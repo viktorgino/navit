@@ -4,10 +4,13 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "NavitRoutingPlugin.h"
 #include "core/geometry.h"
+#include "core/known_routes.h"
 #include "core/region_package.h"
 #include "core/street_flags.h"
 #include "core/translations.h"
@@ -75,6 +78,7 @@ class RouteBuilder {
                                      (i + 1 == streets.size() || streets[i + 1].leg != street.leg);
             /* the time of a street that is left out belongs to the next one */
             m_time += street.duration;
+            m_cost += street.cost;
             if (!addSegment(street, is_only_one)) return false;
             m_time += street.waiting;
             if (m_route.segments.size() > used.size())
@@ -112,7 +116,9 @@ class RouteBuilder {
     /* All of it is rounded together. Most streets are short, so the errors would add up to a percent. */
     double m_length = 0;     /**< Up to the last segment, in meters */
     double m_time = 0;       /**< In seconds */
+    double m_cost = 0;       /**< The same */
     int m_assigned_time = 0; /**< RouteSegment::duration of all segments */
+    int64_t m_assigned_cost = 0;
 
     bool open(const DirectedStreet &street) { return m_reader->find(street.street) && m_item.coords().size() > 1; }
 
@@ -147,7 +153,8 @@ class RouteBuilder {
         m_assigned_time += ret.duration;
         /* so that travel_time() is the duration at the start of the segment, and has the waiting at its end */
         ret.delay = ret.duration - static_cast<int>(static_cast<int64_t>(ret.length) * 36 / ret.speed);
-        ret.routeCost = ret.duration;
+        ret.routeCost = std::max(static_cast<int>(std::llround(m_cost * 10) - m_assigned_cost), 1);
+        m_assigned_cost += ret.routeCost;
         ret.flags = flags();
         ret.direction = street.street.direction;
         ret.legIndex = street.leg;
@@ -247,6 +254,190 @@ bool has_other_side(ItemType type, int flags) {
            (type == type_street_n_lanes && (flags & (AF_ONEWAY | AF_ONEWAYREV)) != 0);
 }
 
+/** Calculates routes between the same places, all of them have the same conditions. Never changes. */
+class PackageTrip {
+   public:
+    PackageTrip(Map map, RouteRequest request) : m_map(std::move(map)), m_request(std::move(request)) {
+        for (const Point2i &point : m_request.points()) m_query.places.push_back(to_geo(m_request.pro, point));
+        describeVehicle();
+        findStart();
+    }
+
+    const RouteRequest &request() const { return m_request; }
+
+    /** @brief The costs for a route that stays on a known one if it isn't much worse, see RouteAlternatives::stayOn()
+     */
+    RoutingQuery::ExtraCosts stayOn(const RouteResult &route, int percent) const {
+        RoutingQuery::ExtraCosts ret;
+        for (const RouteSegment &segment : route.segments) {
+            /* it may be one of other maps */
+            if (segment.item.map == m_map.routing()->streets()->id())
+                ret.streets.push_back({.street = {.street = {segment.item.id_hi, segment.item.id_lo}}});
+        }
+        if (!ret.streets.empty()) ret.others = percent;
+        return ret;
+    }
+
+    /** @return With the status `NotFound` if there is no route or if it was canceled */
+    RouteResult calculate(RoutingQuery::ExtraCosts extra, const std::atomic<bool> *canceled) const {
+        RouteResult route;
+        route.maps = {m_map};
+        route.pro = m_request.pro;
+        route.startPos = m_request.start.point;
+        route.waypoints = m_request.waypoints;
+        route.options = m_request.options;
+        route.status = RouteStatus::NotFound;
+        if (m_request.waypoints.empty()) return route;
+
+        NavitRoutingData &data = *m_map.routing();
+        RoutingQuery query = m_query;
+        query.extra = std::move(extra);
+        const RoutingAnswer answer = data.calculate(query, canceled);
+        if (answer.status == RoutingAnswer::Status::Canceled) return route;
+        if (answer.status != RoutingAnswer::Status::Done) {
+            route.error = answer.error;
+            return route;
+        }
+        const auto fail = [&](const QString &error) {
+            route.segments.clear();
+            route.roundabouts.clear();
+            route.cost = 0;
+            route.startReverse = false;
+            route.error = error;
+            return std::move(route);
+        };
+        if (!RouteBuilder(m_map, data, m_request, route).add(answer.streets, canceled)) {
+            const bool is_canceled = canceled && canceled->load(std::memory_order_relaxed);
+            return fail(is_canceled ? QString() : Translations::translate("The route can't be calculated."));
+        }
+        const DirectedStreet &first = answer.streets.front().street;
+        route.startReverse = is_reverse(m_request, first, route);
+        /* the motorway leaves the region here, so the data only knows the other side */
+        if (route.startReverse && m_cannotTurn)
+            return fail(
+                Translations::translate("There is no route in this direction, and you can't turn around here."));
+        const auto start = std::ranges::find(m_query.starts, first, &RoutingQuery::Start::street);
+        if (start != m_query.starts.end()) route.cost += std::llround(start->cost * 10);
+        route.finalize();
+        route.status = RouteStatus::Done;
+        return route;
+    }
+
+   private:
+    const Map m_map;
+    const RouteRequest m_request;
+    RoutingQuery m_query;
+    bool m_cannotTurn = false;
+
+    void describeVehicle() {
+        const VehicleProfile &profile = m_request.profile;
+        m_query.profile = m_map.package()->routing->profileFor(profile);
+        m_query.avoid = m_request.options.avoid;
+        /* a profile that is as fast on all streets is meant to find the shortest way */
+        m_query.shortest = std::ranges::all_of(profile.roads, [&](const auto &road) {
+            return road.second.route_weight == profile.roads.begin()->second.route_weight;
+        });
+        /* The other speeds of the profile aren't used: they are low for streets that our own router should avoid */
+        for (const auto &[type, road] : profile.roads) {
+            if (type != type_ferry) m_query.top_speed = std::max(m_query.top_speed, road.speed);
+        }
+        const auto meters = [](int centimeters) { return std::max(centimeters, 0) / 100.; };
+        const auto tons = [](int kilograms) { return std::max(kilograms, 0) / 1000.; };
+        m_query.height = meters(profile.height);
+        m_query.width = meters(profile.width);
+        m_query.length = meters(profile.length);
+        m_query.weight = tons(profile.weight);
+        m_query.axle_weight = tons(profile.axle_weight);
+    }
+
+    void findStart() {
+        const RoutePosition &vehicle = m_request.start;
+        const MapDriver &streets = *m_map.routing()->streets();
+        if (!vehicle.street || vehicle.street->map != streets.id()) {
+            if (vehicle.street || vehicle.lostStreet) m_query.heading = vehicle.heading;
+            return;
+        }
+        const std::unique_ptr<ItemReader> reader = streets.read(std::nullopt);
+        const ItemId id{vehicle.street->id_hi, vehicle.street->id_lo};
+        const int flags = reader->find(id) ? MapItem(*reader).number(attr_flags).value_or(0) : 0;
+        m_cannotTurn = has_other_side(vehicle.street->type, flags);
+        for (const int direction : {1, -1}) {
+            if (!m_request.profile.allows(flags, direction > 0)) continue;
+            const bool turns = vehicle.streetDirection && vehicle.streetDirection != direction;
+            m_query.starts.push_back(
+                {{id, direction}, turns ? kTurnAround + m_request.profile.turn_around_penalty / 10. : 0});
+        }
+    }
+};
+
+/** Finds other ways to the destination in the same way as RouteAlternatives does on our own maps */
+class MorePackageRoutes : public RoutingBackend::MoreRoutes {
+   public:
+    /** @param isBest There is no better one than `first`, so it needn't be searched for */
+    MorePackageRoutes(std::shared_ptr<const PackageTrip> trip, const RouteResult &first, bool isBest)
+        : m_trip(std::move(trip)), m_known(m_trip->request().options.avoid, describe(first)) {
+        for (const RouteSegment &segment : first.segments) m_first.insert(segment.item);
+        if (isBest) makeExpensive(m_first);
+    }
+
+    std::optional<RouteResult> next(const std::atomic<bool> *canceled) override {
+        while (m_attempts < KnownRoutes::max_attempts) {
+            ++m_attempts;
+            RoutingQuery::ExtraCosts extra;
+            for (const auto &[street, percent] : m_percents)
+                extra.streets.push_back({.street = {.street = {street.id_hi, street.id_lo}}, .percent = percent});
+            if (!m_percents.empty()) extra.leaving = static_cast<double>(m_known.leaving()) / 10;
+            RouteResult route = m_trip->calculate(std::move(extra), canceled);
+            if (route.status != RouteStatus::Done) return std::nullopt;
+            route.isUsual = m_percents.empty();
+
+            const RouteWay way = describe(route);
+            const bool isUseful = m_known.isUseful(way);
+            if (m_percents.empty()) makeExpensive(m_first);
+            Streets streets;
+            for (const RouteSegment &segment : route.segments) streets.insert(segment.item);
+            makeExpensive(streets);
+            if (!isUseful) continue;
+            m_known.add(way);
+            return route;
+        }
+        return std::nullopt;
+    }
+
+   private:
+    using Streets = std::unordered_set<ItemRef, ItemRefHash>;
+
+    std::shared_ptr<const PackageTrip> m_trip;
+    KnownRoutes m_known;
+    Streets m_first;
+    std::unordered_map<ItemRef, int, ItemRefHash> m_percents; /**< How much more expensive the streets are now */
+    int m_attempts = 0;
+
+    static RouteWay describe(const RouteResult &route) {
+        const auto join = [](int high, int low) {
+            return static_cast<uint64_t>(static_cast<uint32_t>(high)) << 32 | static_cast<uint32_t>(low);
+        };
+        RouteWay ret{
+            .length = route.totalDistance, .time = route.totalTime, .cost = route.cost, .roads = route.roadLengths};
+        ret.parts.reserve(route.segments.size());
+        for (const RouteSegment &segment : route.segments) {
+            /* streets that meet have the same coordinates there */
+            const Point2i &end = segment.coords.back();
+            ret.parts.push_back(
+                {.street = join(segment.item.id_hi, segment.item.id_lo),
+                 .end = join(end.x, end.y),
+                 .leg = segment.legIndex,
+                 .length = segment.length,
+                 .cost = segment.routeCost});
+        }
+        return ret;
+    }
+
+    void makeExpensive(const Streets &streets) {
+        for (const ItemRef &street : streets) m_percents[street] += KnownRoutes::used;
+    }
+};
+
 }  // namespace
 
 std::vector<std::shared_ptr<RoutingBackend>> PackageRouting::of(const MapCollection &maps) {
@@ -256,6 +447,13 @@ std::vector<std::shared_ptr<RoutingBackend>> PackageRouting::of(const MapCollect
             ret.push_back(std::make_shared<PackageRouting>(map));
     }
     return ret;
+}
+
+RoadKinds PackageRouting::knownKinds(const MapCollection &maps) {
+    RoadKinds ret;
+    for (const RoadKind kind : all_road_kinds) ret |= kind;
+    const bool isOnlyPackages = maps.maps(MapUse::Route).empty() && !maps.maps(MapUse::Streets).empty();
+    return ret.setFlag(RoadKind::Seasonal, !isOnlyPackages);
 }
 
 bool PackageRouting::covers(std::span<const GeoCoord> places) const {
@@ -351,80 +549,13 @@ QString PackageRouting::whyNoRoute(
 }
 
 RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::atomic<bool> *canceled) {
-    const RouteRequest &request = task.request;
-    NavitRoutingData &data = *m_map.routing();
     Answer ret;
     ret.kept = std::make_shared<const NothingKept>();
-    RouteResult &route = ret.route;
-    route.maps = {m_map};
-    route.pro = request.pro;
-    route.startPos = request.start.point;
-    route.waypoints = request.waypoints;
-    route.options = request.options;
-    route.status = RouteStatus::NotFound;
-    if (request.waypoints.empty()) return ret;
-
-    RoutingQuery query;
-    for (const Point2i &point : request.points()) query.places.push_back(to_geo(request.pro, point));
-    const VehicleProfile &profile = request.profile;
-    query.profile = m_map.package()->routing->profileFor(profile);
-    query.avoid = request.options.avoid;
-    /* a profile that is as fast on all streets is meant to find the shortest way */
-    query.shortest = std::ranges::all_of(profile.roads, [&](const auto &road) {
-        return road.second.route_weight == profile.roads.begin()->second.route_weight;
-    });
-    /* The other speeds of the profile aren't used: they are low for streets that our own router should avoid */
-    for (const auto &[type, road] : profile.roads) {
-        if (type != type_ferry) query.top_speed = std::max(query.top_speed, road.speed);
-    }
-    const auto meters = [](int centimeters) { return std::max(centimeters, 0) / 100.; };
-    const auto tons = [](int kilograms) { return std::max(kilograms, 0) / 1000.; };
-    query.height = meters(profile.height);
-    query.width = meters(profile.width);
-    query.length = meters(profile.length);
-    query.weight = tons(profile.weight);
-    query.axle_weight = tons(profile.axle_weight);
-
-    const RoutePosition &vehicle = request.start;
-    const bool has_street = vehicle.street && vehicle.street->map == data.streets()->id();
-    bool cannot_turn = false;
-    if (has_street) {
-        const std::unique_ptr<ItemReader> reader = data.streets()->read(std::nullopt);
-        const ItemId id{vehicle.street->id_hi, vehicle.street->id_lo};
-        const int flags = reader->find(id) ? MapItem(*reader).number(attr_flags).value_or(0) : 0;
-        cannot_turn = has_other_side(vehicle.street->type, flags);
-        for (const int direction : {1, -1}) {
-            if (!profile.allows(flags, direction > 0)) continue;
-            const bool turns = vehicle.streetDirection && vehicle.streetDirection != direction;
-            query.starts.push_back({{id, direction}, turns ? kTurnAround + profile.turn_around_penalty / 10. : 0});
-        }
-    }
-    else if (vehicle.street || vehicle.lostStreet)
-        query.heading = vehicle.heading;
-
-    const RoutingAnswer answer = data.calculate(query, canceled);
-    if (answer.status == RoutingAnswer::Status::Canceled) return ret;
-    if (answer.status != RoutingAnswer::Status::Done) {
-        route.error = answer.error;
-        return ret;
-    }
-    const auto fail = [&](const QString &error) {
-        route.segments.clear();
-        route.roundabouts.clear();
-        route.cost = 0;
-        route.startReverse = false;
-        route.error = error;
-        return std::move(ret);
-    };
-    if (!RouteBuilder(m_map, data, request, route).add(answer.streets, canceled)) {
-        const bool is_canceled = canceled && canceled->load(std::memory_order_relaxed);
-        return fail(is_canceled ? QString() : Translations::translate("The route can't be calculated."));
-    }
-    route.startReverse = is_reverse(request, answer.streets.front().street, route);
-    /* the motorway leaves the region here, so the data only knows the other side */
-    if (route.startReverse && cannot_turn)
-        return fail(Translations::translate("There is no route in this direction, and you can't turn around here."));
-    route.finalize();
-    route.status = RouteStatus::Done;
+    auto trip = std::make_shared<const PackageTrip>(m_map, task.request);
+    RoutingQuery::ExtraCosts extra;
+    if (task.chosen) extra = trip->stayOn(*task.chosen, task.stay);
+    ret.route = trip->calculate(std::move(extra), canceled);
+    if (task.wantsMore && ret.route.status == RouteStatus::Done)
+        ret.more = std::make_shared<MorePackageRoutes>(std::move(trip), ret.route, !task.chosen);
     return ret;
 }

@@ -11,6 +11,7 @@
 #include <valhalla/baldr/nodeinfo.h>
 #include <valhalla/baldr/time_info.h>
 #include <valhalla/proto/options.pb.h>
+#include <valhalla/sif/autocost.h>
 #include <valhalla/sif/dynamiccost.h>
 
 #include "driving_costs.h"
@@ -97,11 +98,12 @@ bool is_between(double value, double low, double high) { return low <= value && 
 class TestDrivingCosts : public QObject {
     Q_OBJECT
 
-    static Cost costOf(const DirectedEdge &road, double use_distance = 0, unsigned top_speed = 140) {
+    static Cost costOf(
+        const DirectedEdge &road, double use_distance = 0, unsigned top_speed = 140, const RouteWishes &wishes = {}) {
         valhalla::Costing costing;
         costing.mutable_options()->set_top_speed(top_speed);
         costing.mutable_options()->set_use_distance(static_cast<float>(use_distance));
-        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing);
+        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
         return costs->EdgeCost(&road, valhalla::baldr::GraphId(), valhalla::baldr::graph_tile_ptr());
     }
 
@@ -194,7 +196,49 @@ class TestDrivingCosts : public QObject {
         QVERIFY(costOf(small, 0.95).cost < 1.03 * costOf(large, 0.95).cost);
         /* in a town a street through the houses is as good as the main road */
         small.set_density(12);
-        QCOMPARE(costOf(small).cost, costOf(large).cost);
+        DirectedEdge largeInTown = large;
+        largeInTown.set_density(12);
+        QCOMPARE(costOf(small).cost, costOf(largeInTown).cost);
+    }
+
+    /** Valhalla itself would drive around it, but the lights and the low limits are counted already */
+    void townIsNoReasonForADetour() {
+        DirectedEdge street = road(RoadClass::kSecondary, 48);
+        const Cost usual = costOf(street);
+        for (unsigned density = 1; density < 16; density++) {
+            street.set_density(density);
+            /* SimpleCosts is the same everywhere, so only what Valhalla has added for a town is missing */
+            const float added = valhalla::sif::kDensityFactor[density] / valhalla::sif::kDensityFactor[0];
+            QVERIFY(std::abs(costOf(street).cost * added - usual.cost) < 0.001 * usual.cost);
+            QCOMPARE(costOf(street).secs, usual.secs);
+        }
+
+        valhalla::Costing costing;
+        costing.mutable_options()->set_top_speed(140);
+        costing.mutable_options()->set_maneuver_penalty(5);
+        costing.mutable_options()->set_destination_only_penalty(600);
+        const RouteWishes wishes;
+        const auto costs = with_usual_times(valhalla::sif::CreateAutoCost(costing), costing, wishes);
+        const DirectedEdge before = road(RoadClass::kSecondary, 48);
+        for (const bool is_private : {false, true}) {
+            DirectedEdge next = street;
+            next.set_stopimpact(0, 5);
+            next.set_turntype(0, valhalla::baldr::Turn::Type::kRight);
+            next.set_dest_only(is_private);
+            valhalla::baldr::NodeInfo node;
+            const auto forward = [&] { return costs->TransitionCost(&next, &node, {}, {}, {}, false); };
+            const auto reverse = [&] {
+                return costs->TransitionCostReverse(
+                    0, &node, &before, &next, {}, {}, {}, false, valhalla::sif::InternalTurn::kNoTurn, false);
+            };
+            const Cost inCountry = forward(), inCountryReverse = reverse();
+            /* turning costs something, and the private street is still avoided */
+            QVERIFY(inCountry.cost > (is_private ? 610 : 10));
+            node.set_density(15);
+            QVERIFY(std::abs(forward().cost - inCountry.cost) < 0.01);
+            QVERIFY(std::abs(reverse().cost - inCountryReverse.cost) < 0.01);
+            QCOMPARE(forward().secs, inCountry.secs);
+        }
     }
 
     /** The arrival time is a believable one, but nobody drives over a track to save time */
@@ -213,11 +257,63 @@ class TestDrivingCosts : public QObject {
         QVERIFY(std::abs(costOf(ferry).secs - 3600. / 97) < 0.01);
     }
 
+    /** The options of the driver change the cost, but not the time */
+    void avoidsRoads() {
+        const RouteWishes wishes{.toll = 50, .motorway = 40, .ferry = 30, .unpaved = 10};
+        const auto isAvoided = [&](const DirectedEdge &road, double factor) {
+            const Cost usual = costOf(road), avoided = costOf(road, 0, 140, wishes);
+            /* a multiple of the time, not of the cost: that is already higher for small roads */
+            const double added = avoided.cost - usual.cost, expected = (factor - 1) * usual.secs;
+            return avoided.secs == usual.secs && std::abs(added - expected) <= 0.001 * expected;
+        };
+        using enum RoadClass;
+        QVERIFY(isAvoided(road(kPrimary, 97), 1));
+        QVERIFY(isAvoided(road(kMotorway, 113), 40));
+        /* as fast as a motorway, but it isn't one */
+        QVERIFY(isAvoided(one_way(road(kTrunk, 113)), 1));
+        DirectedEdge edge = road(kPrimary, 97);
+        edge.set_toll(true);
+        QVERIFY(isAvoided(edge, 50));
+        edge = road(kMotorway, 113);
+        edge.set_toll(true);
+        QVERIFY(isAvoided(edge, 50)); /* not both */
+        edge = road(kSecondary, 20);
+        edge.set_use(valhalla::baldr::Use::kFerry);
+        QVERIFY(isAvoided(edge, 30));
+        edge = road(kUnclassified, 40);
+        edge.set_surface(valhalla::baldr::Surface::kGravel);
+        QVERIFY(isAvoided(edge, 10));
+    }
+
+    /** To find another route: the known roads are more expensive, or all of the others */
+    void singleRoadsAreMoreExpensive() {
+        const valhalla::baldr::GraphId known(1, 0, 1), other(1, 0, 2);
+        RouteWishes wishes;
+        const valhalla::Costing costing;
+        const auto cost = [&](const valhalla::baldr::GraphId &id) {
+            const DirectedEdge edge = road(RoadClass::kPrimary, 48);
+            const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
+            return costs->EdgeCost(&edge, id, valhalla::baldr::graph_tile_ptr()).cost;
+        };
+        const float usual = cost(known);
+        QCOMPARE(cost(other), usual);
+        wishes.extra = {{known, 0.4F}};
+        QCOMPARE(cost(known), usual * 1.4F);
+        QCOMPARE(cost(other), usual);
+        wishes.extra = {{known, 0.F}};
+        wishes.others = 0.5F;
+        QCOMPARE(cost(known), usual);
+        QCOMPARE(cost(other), usual * 1.5F);
+        /* the parts at the start and the destination */
+        QCOMPARE(cost({}), usual);
+    }
+
     /** Most lights aren't in the middle of the junction, but on the street before it. test_route_engine has them too.
      */
     void waitsAtTrafficLights() {
         const valhalla::Costing costing;
-        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing);
+        const RouteWishes wishes;
+        const auto costs = with_usual_times(std::make_shared<SimpleCosts>(costing), costing, wishes);
         const DirectedEdge next = road(RoadClass::kPrimary, 48);
         DirectedEdge before = road(RoadClass::kPrimary, 48);
         valhalla::baldr::NodeInfo node;

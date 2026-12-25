@@ -53,8 +53,9 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 5. Compare `configuration` in `route_engine.cpp` with `scripts/valhalla_build_config`. A value that is missing is an exception when the first route is calculated.
 6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`. `find_route()` needs to know how `thor_worker_t::route()` stops if there is no route: the finished parts are in the trip.
 7. Compare `split()` in `street_tiles.cpp` with `GraphTile::Initialize()`, and `is_street()` and `type_of()` with the enums in `graphconstants.h`.
-8. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`.
-9. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
+8. Compare the default values in `valhalla/sif/hierarchylimits.h` with the ones in the text about small roads below. `use_more_roads()` only works if `allow_modification` is set, and if the values aren't above the ones in `configuration`.
+9. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`.
+10. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
 
 ## What the user of the plugin has to know
 
@@ -88,18 +89,50 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 | Traffic lights | 10 seconds each, also if they are green. Valhalla has 2, and only for the ones in the middle of a junction. Two of three in Wales are at the line where the vehicles stop, then the street before the junction has them in the data. |
 | Turns | The ones of Valhalla, up to 7.5 seconds, and 20 more for turning around |
 
-The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. Outside of towns the driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time, and doesn't count for the length if the shortest way is wanted. Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
+The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. Outside of towns the driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time, and doesn't count for the length if the shortest way is wanted.
 
-**Options.** The size, the weight and the highest speed of the vehicle are given to Valhalla. It would also avoid the roads that are faster than the vehicle, `speed_penalty_factor` stops that. For bicycles and pedestrians the speed is the one on a flat road (`cycling_speed`, `walking_speed`), their times aren't changed by `DrivingCosts`. Roads that the driver wants to avoid:
+Valhalla itself makes streets in a town up to 1.4 times as expensive, and turning there up to 3.5 times. It needs that because it has no time for the lights and the traffic otherwise. With the table above a town would count twice, so `DrivingCosts` leaves this out. Before, the way around a town was often the first route although one of the other routes was shorter and faster: on 10 of 128 trips in Wales, for example 33 km and 27 minutes from Cardiff to Rhiwderin, which is now 23.5 km and 24 minutes. Now it is 4 of 128, or 6 of 256 if the vehicle is on a street and has a direction, and 100 trips inside of towns are 9 % shorter and 2 % faster, with as many instructions and not more small streets. In the ones that are left, the faster route saves up to 9 % of the time on small roads or with many turns, so the first one stays on the main road as described. The overview still offers the other one.
 
-| | In Valhalla |
+Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
+
+**Options.** The size, the weight and the highest speed of the vehicle are given to Valhalla. It would also avoid the roads that are faster than the vehicle, `speed_penalty_factor` stops that. For bicycles and pedestrians the speed is the one on a flat road (`cycling_speed`, `walking_speed`), their times aren't changed by `DrivingCosts`. Roads that the driver wants to avoid are only wishes, and mean the same as on Navit's own maps (`RouteOptions::costFactor()`): a toll road, a motorway or a ferry is used if the way without it takes 50 times as long, an unpaved road if it takes 10 times as long. `DrivingCosts` adds this to the cost of the road, the arrival time stays the right one. Valhalla's own options aren't used:
+
+| | Why not |
 | --- | --- |
-| Toll roads, motorways, ferries | `use_tolls`, `use_highways`, `use_ferry` and `use_rail_ferry` are 0. They cost much more then, but are still possible. |
-| Unpaved roads | `exclude_unpaved` forbids them. If there is no route, it is calculated again with them. |
-| Roads that are closed in a part of the year | Nothing, the data doesn't have them |
+| `use_highways` | It avoids trunk roads together with the motorways. Without the A470 and the A55, 40 trips in Wales took 40 % longer, now it is 5 %. |
+| `use_tolls`, `use_ferry` | They cost five times as much, and a ferry 6 hours more. The driver would get other routes than on the other maps. |
+| `exclude_unpaved` | It forbids them, so there is no route to a farm on a gravel track. |
+
+Only a road with `highway=motorway` in OpenStreetMap is a motorway, and the ramps between two of them. A dual carriageway isn't one, also if it has the rules of a motorway (`motorroad=yes`, which the data doesn't have): this option is for drivers who may not or don't want to use a road with the signs of a motorway, and in Wales they would lose the main roads to the north. A road like the A48(M) is a motorway, also in the map.
+
+If the nearest street to the destination is one that the driver wants to avoid, another one is used if it is at most 100 m farther away. The data doesn't have the roads that are closed in a part of the year. `PackageRouting::knownKinds()` tells that, and there is no switch for them if there are only packages. Bicycles and pedestrians don't have `DrivingCosts`: for them, `use_ferry` is 0, and `exclude_unpaved` is used with a second calculation without it if there is no route.
 
 A profile that has the same weight for all roads gets the shortest route, with `use_distance`. The option `shortest` isn't used: with it, Valhalla ignores the table above. Only the highest speed of the profile is used, the other ones are low for the streets that our own router should avoid.
 
 If the size, the weight or the speed of a vehicle is outside of the limits of Valhalla, it gets the limit. Valhalla itself would take the usual one of the profile. The lowest speed of a moped is 20 km/h.
 
-**Not there.** Traffic lights that aren't at a junction, if the street has both directions and the map doesn't tell for which one they are: Valhalla leaves them out of the data. On long routes the search uses shortcuts for a row of main streets, which don't have the lights between them. The arrival time has them, but the choice of the way doesn't. Other routes, traffic (it is ignored, also closed streets), and restrictions that depend on the time. `DrivingCosts` would be a place for jams, and for a way to avoid motorways but not trunk roads: `use_highways` is for both. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.
+**Other routes.** `package_routing.cpp` looks for them in the same way as `core/route_alternatives.h` on our own maps, and with the same rules (`core/known_routes.h`): the route is calculated again after the roads of the known ones have become 40 % more expensive. `RoutingQuery::extra` has these roads. It is also used to stay on the route that the driver has chosen: then all other roads are more expensive. The cost of the answer is always the one without them, so that routes can be compared. Valhalla can also return other routes itself (`alternates`), with the first one in one search. By the same rules they were useful less often, on 40 trips in Wales:
+
+| | Second route | Third route | Time for all, median | |
+| --- | --- | --- | --- | --- |
+| `alternates` | 17 | 5 | 58 ms | only if there are no stops |
+| Calculated again | 26 | 14 | 66 ms | |
+| Our own router on a `.bin` | 26 | 15 | 76 ms | |
+
+Valhalla finds less because it only has the routes that its search has already seen when it finds the best one. The table was measured before the change for towns above, now our search finds a second route for 25 trips and a third one for 13. The driver doesn't wait for them: the first route is shown at once.
+
+**Small roads.** More than 5 km away from the places, Valhalla ignores lanes and residential streets, and more than 20 km away also secondary and tertiary roads (`hierarchy_limits`). That makes it fast, and usually nobody needs them there. But at the border of a region the main roads lead out of the data, and then a smaller one between two of them can save half an hour. The same is true around a road that the driver wants to avoid. So `needs_more_roads()` in `route_engine.cpp` looks at the result, and up to two other searches follow:
+
+| | Fastest way: it takes longer than | Shortest way: it is longer than | Time on a fast PC, 60 to 250 km |
+| --- | --- | --- | --- |
+| Main roads | | | 35 ms |
+| Secondary and tertiary roads everywhere | 60 km/h in a straight line and 20 minutes more | 1.2 times the straight line and 10 km more | 40 ms |
+| All roads up to 60 km from the places | 50 km/h and 20 minutes more | 1.4 times and 15 km more | 250 ms, at most 800 |
+
+Both of them also follow if a road that should be avoided is used more than 5 km away from the start and the destination. The limits have a part that doesn't depend on the distance, so they also work for short trips, and for a new route when the vehicle has already driven a part of the way.
+
+On 759 trips between any two places in Wales (5 to 250 km) the main roads alone lose more than 3 minutes on 46 of them, up to 25. With the other searches 4 are left, with at most 4.5 minutes. The vehicle was also moved along 84 routes: none of the new routes on the way was worse than the rest of the old one. That is not a proof, a route just below the limits can still miss some minutes. For the shortest way it stays coarse: up to 20 km can be missed on 200 km.
+
+Of the 40 usual trips, 5 need the second search and take 25 to 95 ms instead of 5 to 40, and none needs the third one. Between out-of-the-way places the third one is needed on every third long trip, and for half of these it finds a better way. In the middle of a large region there is nothing to find: on 65 trips in all of Great Britain the secondary roads never gave a better route, but took up to three times as long. So they aren't always searched, and never for trips of more than 250 km or for other routes. All of this is only for cars, taxis and motorcycles: such times are normal for a truck or a moped.
+
+**Not there.** Traffic lights that aren't at a junction, if the street has both directions and the map doesn't tell for which one they are: Valhalla leaves them out of the data. On long routes the search uses shortcuts for a row of main streets, which don't have the lights between them. The arrival time has them, but the choice of the way doesn't. Traffic is ignored, also closed streets, and so are restrictions that depend on the time. `RouteWishes::extra` would be a place for jams, it already has costs for single roads and their shortcuts. Valhalla's own instructions (`odin`) aren't used, it would load its texts in all languages for the first route.

@@ -43,6 +43,17 @@ struct RoutingQuery {
         double cost = 0; /**< How many seconds longer another way can take before this one is used */
     };
 
+    /** Makes streets more expensive, so that the route keeps away from known ones or stays on them */
+    struct ExtraCosts {
+        struct Street {
+            DirectedStreet street; /**< Both directions of it are meant */
+            int percent = 0;       /**< How much more it costs */
+        };
+        std::vector<Street> streets = {};
+        int others = 0;     /**< How much more all other streets cost in percent */
+        double leaving = 0; /**< To change between one of the streets and the others, in seconds */
+    };
+
     std::vector<GeoCoord> places; /**< The start, the places on the way and the destination */
     QString profile = QStringLiteral("car");
     /** The streets where the vehicle is. The start is on the one with the best route. If they are empty or have no
@@ -51,7 +62,9 @@ struct RoutingQuery {
     /** Where the vehicle drives to in degrees, only for the closest street. The other ones are used if there is no
      * route. */
     std::optional<int> heading = std::nullopt;
-    RoadKinds avoid = {};  /**< Only a wish. The data has no RoadKind::Seasonal. */
+    /** Only wishes, see RouteOptions::costFactor(). The data has no RoadKind::Seasonal. */
+    RoadKinds avoid = {};
+    ExtraCosts extra = {}; /**< To find another route than the best one */
     bool shortest = false; /**< Instead of the fastest route, only for vehicles with an engine */
     int top_speed = 0;     /**< The vehicle never drives faster, in km/h. 0 is the usual one of the profile. */
     double height = 0;     /**< Of the vehicle in meters, like the others. 0 is the usual one of the profile. */
@@ -68,7 +81,11 @@ struct RoutedStreet {
     int leg = 0;               /**< The first one leads to the second one of RoutingQuery::places */
     double duration = 0;       /**< In seconds */
     double waiting = 0;        /**< How much time the junction at its end takes in addition, in seconds */
-    QString destination;       /**< What is on the signs, several places have a ';' between them */
+    /** What the search has compared, also in seconds: with what the driver wants to avoid, but without
+     * RoutingQuery::extra. The junction before the street is part of it, not the one at its end: routes that separate
+     * at a junction have come to it at the same cost. */
+    double cost = 0;
+    QString destination; /**< What is on the signs, several places have a ';' between them */
 };
 
 struct RoutingAnswer {
@@ -129,5 +146,5 @@ class NavitRoutingFactory {
      */
     virtual std::unique_ptr<NavitRoutingData> open(const RoutingDataOptions &options, QString *error) = 0;
 };
-#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/3"
+#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/4"
 Q_DECLARE_INTERFACE(NavitRoutingFactory, NavitRoutingFactory_iid)

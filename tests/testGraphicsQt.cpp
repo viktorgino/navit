@@ -20,6 +20,7 @@
 
 #include "config_loader.h"
 #include "core/core_thread.h"
+#include "core/plugin_registry.h"
 #include "graphics/graphics_qt.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
@@ -35,6 +36,7 @@
 #include "graphics/gui/windowinsets.h"
 #include "gui_fixture.h"
 #include "navit.h"
+#include "package_folder.h"
 #include "recording_map.h"
 #include "runtime_paths.h"
 #include "signal_counter.h"
@@ -900,6 +902,41 @@ class TestGraphicsQt : public QObject {
         QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());
     }
 
+    /** Nothing is offered that none of the maps knows, but it is still an option when there is another map */
+    void hidesSeasonalRoadsOnPackages() {
+        if (!PluginRegistry::instance().add("routing_valhalla")) QSKIP("This build has no routes on packages");
+        QVERIFY(PluginRegistry::instance().add("map_pmtiles"));
+        const QTemporaryDir dir;
+        QVERIFY(PackageFolder().write(dir.filePath("package")));
+        const Map package = Map::open({.type = "package", .path = dir.filePath("package")});
+        QVERIFY(package && package.routing());
+
+        NavitRouteOptionsModel model;
+        QAbstractItemModelTester tester(&model);
+        model.setNavit(m_map->property("navit").value<NavitController *>());
+        selectOption(model, "Avoid seasonal roads");
+        QTRY_COMPARE(activeOptions(model), QStringList("Avoid seasonal roads"));
+        const MapCollection maps = m_navit->getMaps();
+        m_navit->setMaps(MapCollection({package}));
+        QTRY_COMPARE(model.rowCount(), int(all_road_kinds.size()) - 1);
+        QCOMPARE(model.activeCount(), 0);
+        selectOption(model, "Avoid unpaved roads");
+        QTRY_COMPARE(activeOptions(model), QStringList("Avoid unpaved roads"));
+        QCOMPARE(m_navit->getRouteOptions().avoid, RoadKind::Unpaved | RoadKind::Seasonal);
+
+        /* one of the maps is enough */
+        std::vector<Map> both(maps.all().begin(), maps.all().end());
+        both.push_back(package);
+        m_navit->setMaps(MapCollection(both));
+        QTRY_COMPARE(activeOptions(model), QStringList({"Avoid unpaved roads", "Avoid seasonal roads"}));
+        selectOption(model, "Avoid unpaved roads");
+        selectOption(model, "Avoid seasonal roads");
+        QTRY_COMPARE(m_navit->getRouteOptions(), RouteOptions());
+        m_navit->setMaps(maps);
+        QTRY_COMPARE(m_navit->getMaps().all().size(), maps.all().size());
+        QCOMPARE(model.rowCount(), int(all_road_kinds.size()));
+    }
+
     /** The first route is the best one, and the other ones can be chosen */
     void showsAlternatives() {
         auto *navit = m_map->property("navit").value<NavitController *>();
@@ -1306,12 +1343,12 @@ class TestGraphicsQt : public QObject {
         /* the destination is shown as long as there is no route: nothing leads there. There is no vehicle here. */
         m_map->setProperty("showOtherRoutes", true);
         QVERIFY(QMetaObject::invokeMethod(m_map, "zoomToRoute"));
-        struct pcoord far = place(51.5, 3);
-        m_navit->set_destination(&far, "Nowhere", 1);
+        struct pcoord nowhere = place(51.5, 3);
+        m_navit->set_destination(&nowhere, "Nowhere", 1);
         const auto shows_place = [&](const struct pcoord &c) {
             return QRect(0, 0, 400, 300).contains(toScreen({c.x, c.y}));
         };
-        QTRY_VERIFY(shows_place(far) && !shows_place(start));
+        QTRY_VERIFY(shows_place(nowhere) && !shows_place(start));
         m_map->setProperty("showOtherRoutes", false);
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_VERIFY(m_navit->get_route()->result()->segments.empty());

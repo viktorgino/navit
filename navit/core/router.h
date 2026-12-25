@@ -154,7 +154,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      * @brief Use another one of routes(), without a new calculation
      *
      * If the costs change later, the new route stays on this one unless it has become much worse. This ends with other
-     * destinations, or if the best route is chosen.
+     * destinations, or if the usual route is chosen (RouteResult::isUsual).
      *
      * @param number The RouteResult::number
      * @return `false` if it isn't available any more
@@ -230,7 +230,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool m_isOnOldCosts = false;       /**< There was no route for the last change of the costs */
     int m_unused = 0;                  /**< How many new routes in a row the vehicle hasn't followed at all */
     std::vector<Alternative> m_others; /**< Without the current route */
-    /** What the driver has chosen although there is a better one */
+    /** What the driver has chosen instead of the usual one */
     std::shared_ptr<const RouteResult> m_chosen;
 
     mutable std::mutex m_mutex;

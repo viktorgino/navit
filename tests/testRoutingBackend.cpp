@@ -53,7 +53,8 @@ class InventedBackend : public RoutingBackend {
     struct Settings {
         double west = 11.50, east = 11.70; /**< The region that it covers */
         QStringList profiles{"car"};
-        int others = 0; /**< How many other routes there are, negative if it can't look for them */
+        int others = 0;                /**< How many other routes there are, negative if it can't look for them */
+        bool missesBetterOnes = false; /**< The others cost less than the first one */
         QString error = {};
     };
 
@@ -85,7 +86,7 @@ class InventedBackend : public RoutingBackend {
             ret.route.segments.clear();
         }
         else if (task.wantsMore && m_settings.others >= 0) {
-            ret.more = std::make_shared<Others>(m_map, task.request, m_settings.others, m_log);
+            ret.more = std::make_shared<Others>(m_map, task.request, m_settings, m_log);
         }
         return ret;
     }
@@ -100,20 +101,27 @@ class InventedBackend : public RoutingBackend {
 
     class Others : public MoreRoutes {
        public:
-        Others(Map map, RouteRequest request, int count, std::shared_ptr<Log> log)
-            : m_map(std::move(map)), m_request(std::move(request)), m_count(count), m_log(std::move(log)) {}
+        Others(Map map, RouteRequest request, const Settings &settings, std::shared_ptr<Log> log)
+            : m_map(std::move(map)),
+              m_request(std::move(request)),
+              m_count(settings.others),
+              m_isBetter(settings.missesBetterOnes),
+              m_log(std::move(log)) {}
         ~Others() override { m_log->usedClosed = m_log->usedClosed || m_log->closed; }
 
         std::optional<RouteResult> next(const std::atomic<bool> *canceled) override {
             ++m_log->attempts;
             if (!proceed(*m_log, m_log->stoppedMore, canceled) || m_found == m_count) return std::nullopt;
-            return route(m_map, m_request, ++m_found);
+            RouteResult ret = route(m_map, m_request, ++m_found);
+            if (m_isBetter) ret.cost /= 2;
+            return ret;
         }
 
        private:
         Map m_map;
         RouteRequest m_request;
         int m_count, m_found = 0;
+        bool m_isBetter;
         std::shared_ptr<Log> m_log;
     };
 
@@ -498,6 +506,34 @@ class TestRoutingBackend : public QObject {
         car.goTo({});
         QCOMPARE(car.log->canceled.load(), 1);
         QVERIFY(car.router.routes().empty());
+    }
+
+    /** The search for the first one doesn't have to be exact, so another one can cost less. It is still a choice. */
+    void remembersAChoiceThatCostsLess() {
+        Car car(m_car, {.others = 1, .missesBetterOnes = true}, 1);
+        car.goTo({stop(11.65)});
+        const Route usual = car.router.result();
+        const std::vector<Route> routes = car.router.routes();
+        QCOMPARE(routes.size(), std::size_t(2));
+        QCOMPARE(routes[1], usual);
+        const auto change = [&](int delay) {
+            car.router.setTrafficPenalties({{.item = usual->segments[0].item, .delay = delay}});
+            car.wait();
+            return car.log->tasks.back().chosen;
+        };
+        QVERIFY(car.router.chooseRoute(routes[0]->number));
+        QCOMPARE(change(100), routes[0]);
+        QVERIFY(car.router.chooseRoute(car.router.result()->number));
+        const Route again = car.router.result();
+        QCOMPARE(change(200), again);
+
+        /* without a choice it is the usual one again, and that is the one to go back to */
+        car.goTo({stop(11.60)});
+        QCOMPARE(car.log->tasks.back().chosen, Route());
+        const Route first = car.router.result();
+        for (const Route &route : car.router.routes()) QVERIFY(car.router.chooseRoute(route->number));
+        QCOMPARE(car.router.result(), first);
+        QCOMPARE(change(300), Route());
     }
 
     void hasNoOtherRoutes_data() {

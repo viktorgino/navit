@@ -82,14 +82,17 @@ class RoutingBackend {
     class MoreRoutes {
        public:
         virtual ~MoreRoutes() = default;
-        /** @return The next one, as complete as Answer::route. Nothing if there isn't any or if it was canceled. */
+        /**
+         * @return The next one, as complete as Answer::route. Nothing if there isn't any or if it was canceled. If the
+         * first one was calculated for Task::chosen, the one without that has to have RouteResult::isUsual.
+         */
         virtual std::optional<RouteResult> next(const std::atomic<bool> *canceled) = 0;
     };
 
     struct Task {
         RouteRequest request;
         std::shared_ptr<const Kept> kept; /**< `nullptr` to start from nothing. Can be the one of another backend. */
-        /** The driver has chosen this route although there was a better one. The new one should stay on it, unless
+        /** The driver has chosen this route instead of the usual one. The new one should stay on it, unless
          * another one is so much better in percent. A backend that can't do this finds the best route. */
         std::shared_ptr<const RouteResult> chosen;
         int stay = 0;

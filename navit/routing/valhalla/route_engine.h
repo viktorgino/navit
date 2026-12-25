@@ -34,12 +34,28 @@ class RouteEngine {
         double cost;      /**< In seconds, only to compare it with the others */
     };
 
+    /** How many times longer the driver wants to drive instead of using such a road, at least 1 */
+    struct Avoid {
+        float toll = 1, motorway = 1, ferry = 1, unpaved = 1;
+    };
+
+    /** Makes roads more expensive, to find another way than the best one */
+    struct ExtraCosts {
+        std::vector<std::pair<std::uint64_t, float>> edges{}; /**< How much more they cost, 0.5 is half more. The
+                                                                   opposite direction is meant too. */
+        float others = 0;                                     /**< How much more all other edges cost */
+        float leaving = 0; /**< To change between one of the edges and the others, in seconds */
+    };
+
     struct Request {
         std::vector<Coordinate> places;
         std::string costing;          /**< The profile, with the name that Valhalla has for it */
         std::string options = "{}";   /**< Of the costing, as JSON */
+        bool shortest = false;        /**< The options ask for the shortest way, not for the fastest */
         std::vector<Start> starts{};  /**< Instead of the streets near the first place, if there is a route */
         std::optional<int> heading{}; /**< At the first place in degrees, the other streets are the second choice */
+        Avoid avoid{};                /**< Only for vehicles with an engine */
+        ExtraCosts extra{};           /**< The same */
     };
 
     /** A part of a road between two junctions, or a part of that */
@@ -47,8 +63,11 @@ class RouteEngine {
         std::uint64_t id;
         double begin, end;   /**< The part that is used, from 0 to 1 */
         int leg;             /**< Between two of the places */
+        double length;       /**< In meters */
         double duration;     /**< In seconds */
         double waiting;      /**< How long the junction at its end takes in addition */
+        double cost;         /**< To compare routes, in seconds. With the junction before it, without Request::extra */
+        bool avoided;        /**< It is a kind of road that Request::avoid has */
         std::string towards; /**< What is on the signs in UTF-8, with a ';' between the places */
     };
 
@@ -69,11 +88,23 @@ class RouteEngine {
     /**
      * @brief Calculate a route
      *
+     * Far away from the places, only the main roads are searched. If the route looks as if a smaller road would be
+     * better, it is calculated again with more roads, which takes longer.
+     *
      * @param canceled Is called every few milliseconds, the calculation ends when it returns `true`. Can be empty.
      */
     Result calculate(const Request &request, const std::function<bool()> &canceled);
 
+    /** Which roads are searched far away from the places, each one has the ones before it */
+    enum class Roads {
+        Main,      /**< Motorways and primary roads */
+        Secondary, /**< Also tertiary ones */
+        All,
+    };
+
    private:
     struct Workers;
     std::unique_ptr<Workers> m_workers;
+
+    Result calculateOnce(const Request &request, Roads roads, const std::function<bool()> &canceled);
 };

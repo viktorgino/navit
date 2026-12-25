@@ -5,7 +5,9 @@ It needs the programs of Valhalla, which can be installed in a virtual environme
 they are in PATH:
 
     pip install pyvalhalla==3.9.3
-    python make_town.py
+    python make_town.py [choices ...]
+
+Without a name it makes all of them. "detour" has too many streets for a drawing, so it has no .osm file, see detour().
 
 The files only have to be made again after a change of the places, or if a new version of Valhalla can't read them
 anymore. The driver takes any file with an index, so this also shows how the files of the packages are made.
@@ -110,8 +112,44 @@ def to_pbf(osm):
     return blob("OSMHeader", header) + blob("OSMData", data)
 
 
+def detour():
+    """Two places 30 km apart. The main road between them makes a detour of 60 km, and a lane in the middle saves it.
+
+    Main Street 1 begins at 46.00 N 29.90 W and Main Street 2 ends at 46.27 N. Lane is between 46.12 N and 46.15 N, and
+    Long Road is the main road in the east of it. Valhalla only ignores small roads that are far away from both places
+    after it has come from 100 of them back to a main road, so there are many short streets beside it at the ends.
+    """
+    osm = ElementTree.Element("osm")
+    ways = []
+
+    def node(lat, lon):
+        number = len(osm) + 1
+        ElementTree.SubElement(osm, "node", id=str(number), lat=f"{lat:.7f}", lon=f"{lon:.7f}")
+        return number
+
+    def way(name, highway, nodes):
+        ways.append(ElementTree.Element("way", id=str(len(ways) + 1)))
+        for number in nodes:
+            ElementTree.SubElement(ways[-1], "nd", ref=str(number))
+        for key, value in (("highway", highway), ("name", name)):
+            ElementTree.SubElement(ways[-1], "tag", k=key, v=value)
+
+    middle = []
+    for number, (begin, step) in enumerate(((46.0, 0.001), (46.27, -0.001)), 1):
+        main = [node(begin + i * step, -29.9) for i in range(121)]
+        way(f"Main Street {number}", "primary", main)
+        for i in range(1, 116):
+            way("Side Street", "residential", [main[i - 1], node(begin + (i - 0.5) * step, -29.8995), main[i]])
+        middle.append(main[-1])
+    way("Lane", "unclassified", middle)
+    way("Long Road", "primary", [middle[0], node(46.12, -29.5), node(46.15, -29.5), middle[1]])
+    osm.extend(ways)
+    return osm
+
+
 def build_tiles(name, folder):
-    (folder / "places.osm.pbf").write_bytes(to_pbf(ElementTree.parse(HERE / f"{name}.osm")))
+    places = detour() if name == "detour" else ElementTree.parse(HERE / f"{name}.osm")
+    (folder / "places.osm.pbf").write_bytes(to_pbf(places))
     (folder / "tiles").mkdir()
     (folder / "tiles.tar").touch()  # only for the check of the configuration, which has more than is needed
     config = valhalla.get_config(tile_dir=str(folder / "tiles"), tile_extract=str(folder / "tiles.tar"))
@@ -153,7 +191,7 @@ def make_tar(tiles, out):
     print(out, len(files), "tiles", out.stat().st_size, "bytes")
 
 
-for name in ("town", "streets", "junctions"):
+for name in sys.argv[1:] or ("town", "streets", "junctions", "choices", "detour"):
     with tempfile.TemporaryDirectory() as temporary:
         build_tiles(name, pathlib.Path(temporary))
         make_tar(pathlib.Path(temporary) / "tiles", HERE / f"{name}.tar")

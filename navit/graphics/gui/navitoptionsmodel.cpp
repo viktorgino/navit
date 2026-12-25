@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "core/core_thread.h"
+#include "core/package_routing.h"
 #include "core/region_package.h"
 
 QHash<int, QByteArray> NavitOptionsModel::roleNames() const {
@@ -194,17 +195,24 @@ QString NavitRouteOptionsModel::name(RoadKind kind) {
 
 void NavitRouteOptionsModel::connectSignals(const NavitSignals &signal) {
     connect(&signal, &NavitSignals::routeOptionsChanged, this, &NavitRouteOptionsModel::update);
+    connect(&signal, &NavitSignals::mapsChanged, this, &NavitRouteOptionsModel::update);
 }
 
 QList<NavitOptionsModel::Option> NavitRouteOptionsModel::read(NavitInterface &navit) {
     QList<Option> ret;
     const RouteOptions options = navit.getRouteOptions();
-    for (const RoadKind kind : all_road_kinds) ret.append({name(kind), options.avoid.testFlag(kind)});
+    const RoadKinds known = PackageRouting::knownKinds(navit.getMaps());
+    m_kinds.clear();
+    for (const RoadKind kind : all_road_kinds) {
+        if (!known.testFlag(kind)) continue;
+        m_kinds.append(kind);
+        ret.append({name(kind), options.avoid.testFlag(kind)});
+    }
     return ret;
 }
 
 void NavitRouteOptionsModel::apply(NavitInterface &navit, int row, const Option &option) {
-    navit.setAvoided(all_road_kinds[row], !option.active);
+    navit.setAvoided(m_kinds[row], !option.active);
 }
 
 #pragma endregion

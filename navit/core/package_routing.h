@@ -16,7 +16,7 @@
  * The plugin for the data finds the way, see NavitRoutingData. This makes a RouteResult from its streets, so that
  * nobody has to know where a route comes from.
  *
- * Not there yet: other routes, and what RouteTrafficPenalty tells about the traffic.
+ * Not there yet: what RouteTrafficPenalty tells about the traffic.
  */
 class NAVIT_CORE_EXPORT PackageRouting : public RoutingBackend {
    public:
@@ -25,6 +25,14 @@ class NAVIT_CORE_EXPORT PackageRouting : public RoutingBackend {
 
     /** @return One for each package that has data for routes, in their order */
     static std::vector<std::shared_ptr<RoutingBackend>> of(const MapCollection &maps);
+
+    /**
+     * @brief The kinds of roads that a driver can avoid on these maps
+     *
+     * The data of the packages doesn't tell which roads are closed in winter. So RoadKind::Seasonal is only there if
+     * routes are calculated on other maps too, or if there are no maps yet.
+     */
+    static RoadKinds knownKinds(const MapCollection &maps);
 
     /**
      * @brief Why no package has a route for a trip, and what the driver can do
