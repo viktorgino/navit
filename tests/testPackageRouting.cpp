@@ -164,6 +164,24 @@ class TestPackageRouting : public QObject {
         return QDir(folder).exists() || west.write(folder) ? openPackage(folder) : Map();
     }
 
+    /** A package with a motorway that leads out of its area, the next exit is behind the border */
+    Map openMotorway() {
+        const QString folder = m_dir.filePath("motorway");
+        PackageFolder motorway("xx-two", "Streets");
+        motorway.set(
+            "area",
+            PackageFolder::area({{-30.05, 45.10}, {-29.97, 45.10}, {-29.97, 45.14}, {-30.05, 45.14}, {-30.05, 45.10}}));
+        return QDir(folder).exists() || motorway.write(folder) ? openPackage(folder) : Map();
+    }
+    /** The motorway in another map, with the exit and a road back into the area */
+    static std::shared_ptr<StreetNetwork> roadsAroundTheMotorway() {
+        auto ret = std::make_shared<StreetNetwork>();
+        const Point2i exit = at({45.120, -29.955});
+        ret->add({.type = type_highway_land, .coords = {at({45.120, -30.0}), exit}, .flags = AF_ALL | AF_ONEWAY});
+        ret->add({.type = type_street_3_land, .coords = {exit, at({45.119, -29.955}), at({45.1190, -30.036})}});
+        return ret;
+    }
+
     /** A vehicle with all that Navit does with its positions, all calculations are done at once */
     struct Car {
         Router router;
@@ -1028,6 +1046,59 @@ class TestPackageRouting : public QObject {
         QCOMPARE(route.status, RouteStatus::NotFound);
         QVERIFY(route.segments.empty() && !route.startReverse);
         QCOMPARE(route.error, "There is no route in this direction, and you can't turn around here.");
+    }
+
+    /** The way to a place in the area can lead out of it: on the motorway the next exit is behind the border. Another
+     * map with all of it has the route, the package is still asked first. */
+    void wayLeadsOutOfTheRegion() {
+        const Map region = openMotorway(), other(roadsAroundTheMotorway(), {});
+        QVERIFY(region && region.routing());
+        const GeoCoord start{45.120, -29.990}, destination{45.119, -30.035};
+
+        const auto begin = [&](Car &car) {
+            for (int i = 0; i < 5; i++) car.drive({start.lat, start.lng - 0.001 + i * 0.00025}, 90, 100);
+            car.router.setDestination(stop(destination), false);
+        };
+        Car alone(MapCollection({region}), m_car);
+        begin(alone);
+        QCOMPARE(alone.state().status, RouteStatus::NotFound);
+        QVERIFY(!alone.state().error.isEmpty());
+
+        for (const std::vector<Map> &list : {std::vector{region, other}, std::vector{other, region}}) {
+            Car car(MapCollection(list), m_car);
+            begin(car);
+            QCOMPARE(car.state().status, RouteStatus::Done);
+            const std::shared_ptr<const RouteResult> route = car.router.result();
+            QVERIFY(route->maps == std::vector{other});
+            QVERIFY(!route->startReverse);
+            /* over the border and back again, it stays on this map */
+            car.follow(*route);
+            QCOMPARE(car.router.result(), route);
+        }
+
+        /* a map without the destination doesn't help, and the package knows why there is no route */
+        const auto elsewhere = std::make_shared<StreetNetwork>();
+        elsewhere->add({.coords = {at({45.120, -29.955}), at({45.120, -29.90})}});
+        Car car(MapCollection({region, Map(elsewhere, {})}), m_car);
+        begin(car);
+        QCOMPARE(car.state().status, RouteStatus::NotFound);
+        QCOMPARE(car.state().error, alone.state().error);
+    }
+
+    /** What was made for a route on the other map is used again, although the package is asked before it */
+    void keepsTheStreetsOfTheOtherMap() {
+        const auto roads = roadsAroundTheMotorway();
+        const Map region = openMotorway(), other(roads, {});
+        Car car(MapCollection({region, other}), m_car);
+        car.start({45.120, -29.990}, 90, {{45.119, -30.035}});
+        QVERIFY(car.router.result()->maps == std::vector{other});
+        const int read = roads->areasRead();
+        car.router.setOptions({.avoid = RoadKind::Unpaved});
+        car.router.waitForIdle();
+        QCoreApplication::processEvents();
+        QCOMPARE(car.state().status, RouteStatus::Done);
+        QVERIFY(car.router.result()->maps == std::vector{other});
+        QCOMPARE(roads->areasRead(), read);
     }
 
     /** The map is switched off, deleted or replaced while the vehicle drives on the route */

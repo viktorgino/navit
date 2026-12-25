@@ -87,7 +87,8 @@ built with it, see `Routes with Valhalla`_.
 
 A route is calculated with a package if the start, the destination and all stops are in its ``area``, and if the
 ``profiles`` in its manifest have this kind of vehicle. Otherwise Navit uses the binfiles, a route is never put together
-from both. A binfile isn't used either if the closest street that it has is more than 1 km away from a place that is only
+from both. They are also used if the package has all places but no route, for example because the next exit of a motorway is
+behind the border. A binfile isn't used either if the closest street that it has is more than 1 km away from a place that is only
 in a package: the way to it would be a wrong one.
 
 If there is no route, Navit says what is missing and what helps: the vehicle, a stop or the destination is in no
@@ -106,7 +107,8 @@ What happens when the vehicle leaves the route:
 * If the driver goes on in a known street instead of turning around, Navit checks each 50 m whether that has become the
   better way. He only gets to know it if it has.
 * The streets of a package can go on a bit behind its ``area``. On them there is still a route. If a motorway
-  leaves the ``area``, Navit says that there is no route instead of telling the driver to turn around.
+  leaves the ``area``, Navit says that there is no route instead of telling the driver to turn around, unless a binfile
+  has the whole way.
 
 The routes don't know anything about the traffic yet: jams don't change the way or the arrival time, and a closed street
 isn't avoided. The arrival time is the one of an empty street, with bends, junctions and traffic lights. Where the map has no

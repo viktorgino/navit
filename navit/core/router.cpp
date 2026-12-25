@@ -422,11 +422,16 @@ void Router::computeSync() {
 
 std::vector<std::shared_ptr<RoutingBackend>> Router::chooseBackends(
     const RouteRequest &request, std::span<const GeoCoord> places) const {
-    for (const std::shared_ptr<RoutingBackend> &backend : m_backends) {
-        if (backend->hasProfile(request.profile) && backend->covers(places)) return {backend};
-    }
     std::vector<std::shared_ptr<RoutingBackend>> ret;
+    std::ranges::copy_if(m_backends, std::back_inserter(ret), [&](const std::shared_ptr<RoutingBackend> &backend) {
+        return backend->hasProfile(request.profile) && backend->covers(places);
+    });
     std::vector<Map> maps = m_maps.maps(MapUse::Route);
+    if (!ret.empty()) {
+        /* the only way between two places can lead out of the region, the other maps may have all of it */
+        if (!maps.empty()) ret.push_back(std::make_shared<GraphRouting>(std::move(maps)));
+        return ret;
+    }
     /* it is made each time, because the user can switch maps off. The other maps aren't kept open then. */
     if (!maps.empty() || !std::ranges::any_of(m_maps.all(), &Map::package) ||
         request.profile.mode == route_mode_offroad)
@@ -484,8 +489,9 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
     for (const std::shared_ptr<RoutingBackend> &backend : task.backends) {
         RoutingBackend::Answer answer = backend->calculate(task.task, canceled);
         if (canceled && canceled->load(std::memory_order_relaxed)) return {};
-        /* also without a route, the next calculation may only need it for another start */
-        if (!ret.kept) ret.kept = std::move(answer.kept);
+        /* Also without a route, the next calculation may only need it for another start. A new graph of our own takes
+         * much longer than what the others keep. */
+        if (!ret.kept || (backend == task.own && answer.kept)) ret.kept = std::move(answer.kept);
         const RouteResult &route = answer.route;
         QString reason = route.error;
         if (route.status == RouteStatus::Done) {
