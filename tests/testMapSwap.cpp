@@ -479,7 +479,7 @@ class TestMapSwap : public QObject {
             m_controller->setMapCenter({{center.x, center.y}, center.pro});
             QSignalSpy finished(pois.findChild<SearchService *>(), &SearchService::finished);
             pois.search("", "", 100000);
-            return finished.wait() ? pois.rowCount() : -1;
+            return finished.wait(timeout) ? pois.rowCount() : -1;
         };
         NavitSearchModel towns;
         towns.setNavit(m_controller);
