@@ -29,6 +29,8 @@ navit_add_plugin(
     gui/navithelper.cpp
     gui/navitalternativesmodel.h
     gui/navitalternativesmodel.cpp
+    gui/navithousesmodel.h
+    gui/navithousesmodel.cpp
     gui/navitoptionsmodel.h
     gui/navitoptionsmodel.cpp
     gui/navitplacesmodel.h
@@ -191,6 +193,7 @@ set(NAVIT_GUI_QML_FILES
     SearchDrawerContextMenu.qml
     SearchDrawerSearchResults.qml
     SearchField.qml
+    SearchNumbers.qml
     SearchPlacesList.qml
     SearchResults.qml
     SearchStart.qml

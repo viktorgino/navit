@@ -478,6 +478,7 @@ class TestSearchField : public QObject {
         if (QTest::currentTestFailed()) return;
         find(text.toUtf8());
         QTest::keyClick(m_gui.window, Qt::Key_Return);
+        if (QTest::currentDataTag() == QByteArray("street")) clickButton("Middle of the street");
         QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
         QTEST(m_place->title(), "title");
         QStringList detail{m_place->kind(), m_place->where()};

@@ -408,6 +408,10 @@ bool HouseFilter::isMeant(const House &house) const {
     return house.isNumber() ? fit_of_normalised_number(house.key, m_key) != NumberFit::No : house.words == m_words;
 }
 
+bool HouseFilter::isExactly(const House &house) const {
+    return !isEmpty() && (house.isNumber() ? house.key == m_key : house.words == m_words);
+}
+
 std::optional<std::size_t> HouseFilter::closest(std::span<const House> houses) const {
     const std::optional<int> number = number_of(m_key);
     if (!number) return std::nullopt;

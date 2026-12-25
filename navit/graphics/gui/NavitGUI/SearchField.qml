@@ -19,6 +19,8 @@ Item {
     property bool open: false
     //* What to type, if it isn't the usual thing
     property string hint: ""
+    //* What the text belongs to, like the street of a house number. It is shown before the text, and can't be changed.
+    property string prefix: ""
     //* The driver sees why there is no field, unless there is a text that he can go on with later
     readonly property bool hasNotice: driving.reduced && !open
 
@@ -70,16 +72,42 @@ Item {
         anchors.right: closeButton.left
         anchors.top: parent.top
 
+        PlainText {
+            id: prefixText
+
+            objectName: "fieldPrefix"
+            anchors.left: parent.left
+            anchors.leftMargin: parent.height / 2
+            anchors.verticalCenter: parent.verticalCenter
+            // a finger has to find the field behind it
+            width: text !== "" ? Math.min(Math.ceil(prefixMetrics.advanceWidth) + 1, parent.width - anchors.leftMargin - Theme.touchSize * 2.7) : 0
+            visible: text !== ""
+            elide: Text.ElideRight
+            text: __root.prefix
+            color: Theme.foreground
+            font.pixelSize: Theme.textSize
+            font.bold: true
+
+            // a text that can be shortened doesn't always tell how wide it wants to be
+            TextMetrics {
+                id: prefixMetrics
+
+                font: prefixText.font
+                text: prefixText.text
+            }
+
+        }
+
         TextField {
             id: field
 
             // the text stays, and the keys come back with it
             enabled: !__root.driving.reduced
-            anchors.right: clearButton.visible ? clearButton.left : searchIcon.left
+            anchors.right: clearButton.visible ? clearButton.left : __root.prefix === "" ? searchIcon.left : parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.leftMargin: parent.height / 4
+            anchors.left: __root.prefix !== "" ? prefixText.right : parent.left
+            anchors.leftMargin: __root.prefix !== "" ? 0 : parent.height / 4
             placeholderText: __root.hint !== "" ? __root.hint : __root.oneField ? qsTr("Address, place or postcode") : qsTr("Enter destination")
             color: enabled ? Theme.foreground : Theme.disabled
             placeholderTextColor: enabled ? Theme.secondary : Theme.disabled
@@ -88,7 +116,7 @@ Item {
             font.pixelSize: Theme.textSize
             // Each letter is searched, and no keyboard should learn where somebody lives. The steps have the keyboard
             // that they always had.
-            inputMethodHints: __root.oneField ? Qt.ImhNoPredictiveText | Qt.ImhSensitiveData : Qt.ImhNone
+            inputMethodHints: __root.oneField ? Qt.ImhNoPredictiveText | Qt.ImhSensitiveData | (__root.prefix === "" ? Qt.ImhNone : Qt.ImhPreferNumbers) : Qt.ImhNone
             EnterKey.type: __root.oneField ? Qt.EnterKeySearch : Qt.EnterKeyDefault
             text: __root.text
             onPressed: __root.opened()
@@ -118,7 +146,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.rightMargin: height / 2
             anchors.right: parent.right
-            visible: !clearButton.visible
+            // the name of the street needs the space
+            visible: !clearButton.visible && __root.prefix === ""
             source: "assets/ionicons/md-search.svg"
             color: field.enabled ? Theme.foreground : Theme.disabled
         }

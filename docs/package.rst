@@ -42,6 +42,17 @@ This list and the ones of the buttons have the places of all packages nearby, th
 of all of them. If there is a binfile too, its places are only used where no package is, up to 15 km away. Reading it takes
 longer, so what is closer than the border comes first.
 
+**A street with house numbers** opens a page with all of them. The numbers are in their order: 1, 2, 2a, 10, 12-14, and names
+like "Flat 1" are at the end. What you type there leaves only the numbers that fit: 12 is also in 10-14, and can become 120.
+
+* If the map doesn't have a number, the page says so and offers the closest one on the same side of the street, where the
+  numbers are even or odd as well. The position of a number with a ``~`` is only estimated from its neighbours, and its card
+  says "Approximate".
+* The numbers come from all parts of the street in this town, and also from another package if the street goes over the
+  border. If two houses have the same number, their postcode or district is below it.
+* The arrow beside the street goes to its middle without asking for a number, and so does "Middle of the street" on the page.
+* While driving there is no such page, every tap shows the route.
+
 **Several packages are searched together**, and their results are in one list with the best ones first:
 
 * Words are only corrected or left out if no package has something with all of them. A town can be in one package, and what

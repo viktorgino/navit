@@ -25,6 +25,7 @@
 #include "graphics/gui/searchcontroller.h"
 #include "graphics/navitcontroller.h"
 #include "gui_fixture.h"
+#include "index_map.h"
 #include "indexed_package.h"
 
 /** Animations only move when the test wants it, so that nobody has to wait for them */
@@ -238,10 +239,11 @@ class TestScreens : public QObject {
         if (is_text && !shown.isEmpty()) {
             const QFont font = item->property("font").value<QFont>();
             QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
-            /* what is in a list can have any length, and so can the address of the home. The opening hours can, too: a
-             * tap shows all of them. */
-            if (!isInList(item) && item->objectName() != "summaryLine" && item->objectName() != "detailLine")
-                QVERIFY2(!item->property("truncated").toBool(), describe(item));
+            /* what is in a list can have any length, and so can the address of the home and the name of a street. The
+             * opening hours can, too: a tap shows all of them. */
+            const bool can_be_long =
+                QStringList{"summaryLine", "detailLine", "fieldPrefix"}.contains(item->objectName());
+            if (!isInList(item) && !can_be_long) QVERIFY2(!item->property("truncated").toBool(), describe(item));
         }
         if (is_text || is_icon) {
             const QColor color = item->property("color").value<QColor>();
@@ -1237,6 +1239,128 @@ class TestScreens : public QObject {
         if (QTest::currentTestFailed()) return;
         QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
         m_layout->setProperty("choosingOnMap", "");
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
+    }
+
+    /** The numbers of a street with a long name */
+    void houseNumbers_data() {
+        QTest::addColumn<bool>("german");
+        QTest::newRow("English") << false;
+        QTest::newRow("German") << true;
+    }
+    void houseNumbers() {
+        QFETCH(bool, german);
+        German translator({"SearchNumbers", "SearchField", "SearchDrawer", "PlaceSheet"});
+        auto *controller = qobject_cast<SearchController *>(searchController());
+        QQuickItem *drawer = item("SearchDrawer");
+        const MapCollection maps = m_gui.navit->getMaps();
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            QVERIFY(Translations::load("de", QStringLiteral(NAVIT_TEST_LOCALE_DIR)));
+            m_gui.engine->retranslate();
+        }
+        const auto finished = qScopeGuard([&] {
+            controller->results()->reset();
+            controller->results()->setFinder({});
+            m_gui.navit->setMaps(maps);
+            QCoreApplication::processEvents();
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            Translations::load(QStringLiteral("C"));
+            m_gui.engine->retranslate();
+        });
+        const auto show_page = [&](const char *name, QQuickItem *top) {
+            show(qPrintable(QString("numbers-") + name + (german ? "-german" : "")), top);
+        };
+
+        const auto map = std::make_shared<IndexMap>();
+        const auto add_street = [&](const QString &name, const QStringList &houses) {
+            MemoryPlaceIndex::Entry &street = map->index.add(
+                {.type = PlaceIndex::Type::Street,
+                 .names = {name},
+                 .town = "Oberhinterniederkirchen",
+                 .town_id = 1,
+                 .position = {.lat = 48.1, .lng = 11.5},
+                 .has_numbers = !houses.isEmpty()});
+            for (const QString &house : houses) {
+                const double north = 0.001 * static_cast<double>(street.houses.size());
+                street.houses.push_back(
+                    {.number = QString(house).remove('~'),
+                     .position = {.lat = 48.1 + north, .lng = 11.5},
+                     .postcode = QString::number(83454 + street.houses.size() % 7),
+                     .estimated = house.startsWith('~')});
+            }
+            FoundPlace ret{
+                .kind = FoundPlace::Kind::Street,
+                .name = name,
+                .address = {.street = name, .town = street.row.town},
+                .town_row = 1,
+                .context = street.row.town,
+                .position = street.row.position,
+                .has_numbers = street.row.has_numbers};
+            return ret;
+        };
+        QStringList houses = {"12a", "12b", "14-16", "18; 20; 22; 24", "7", "~61", "~63", "Flat 1;Flat 2", "The Lodge"};
+        for (int i = 1; i <= 60; i++) houses += QString::number(i);
+        for (int i = 100; i <= 150; i++) houses += QString::number(i);
+        const FoundPlace street = add_street("Wolfgang-Amadeus-Mozart-Straße", houses);
+        const auto broken = std::make_shared<IndexMap>();
+        broken->index.is_broken = true;
+        const auto set_maps = [&](bool with_broken) {
+            std::vector<Map> all(maps.all().begin(), maps.all().end());
+            all.push_back(IndexMap::package(map, "Sampleland", {.lat = 47.6, .lng = 11}, 1));
+            if (with_broken) all.push_back(IndexMap::package(broken, "Brokenland", {.lat = 47.6, .lng = 11}, 1));
+            m_gui.navit->setMaps(MapCollection(std::move(all)));
+            QCoreApplication::processEvents();
+        };
+        set_maps(false);
+        auto own_finder = std::make_unique<InventedFinder>();
+        InventedFinder *finder = own_finder.get();
+        controller->results()->setFinder(std::move(own_finder));
+        NavitHousesModel *model = controller->houses();
+        const auto open = [&](const FoundPlace &place) {
+            m_layout->setState("searchDrawerOpen");
+            finishAnimations();
+            if (drawer->state() != "resultsOpen") {
+                QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+                controller->results()->setText("strasse");
+                controller->results()->search();
+                finder->answer({.places = {place}});
+                QCOMPARE(drawer->state(), "resultsOpen");
+            }
+            emit controller->results()->numbersRequested(place);
+            QCOMPARE(drawer->state(), "numbersOpen");
+            QTRY_VERIFY(model->isLoaded());
+        };
+
+        open(street);
+        if (QTest::currentTestFailed()) return;
+        show_page("all", drawer);
+        if (QTest::currentTestFailed()) return;
+        const auto list = [&]() -> QQuickItem * {
+            for (QQuickItem *view : GuiFixture::findItems(drawer, "QQuickListView")) {
+                if (view->objectName() == "houseNumbers") return view;
+            }
+            return nullptr;
+        };
+        QVERIFY(list());
+        QVERIFY(QMetaObject::invokeMethod(list(), "positionViewAtEnd"));
+        show_page("end", drawer);
+        if (QTest::currentTestFailed()) return;
+        for (const auto &[name, text] : {std::pair("filter", "12"), {"missing", "97"}, {"near-estimated", "65"}}) {
+            model->setFilter(text);
+            show_page(name, drawer);
+            if (QTest::currentTestFailed()) return;
+        }
+        QVERIFY(model->isNearApproximate());
+
+        reset();
+        set_maps(true);
+        open(street);
+        if (QTest::currentTestFailed()) return;
+        QTRY_VERIFY(!model->isComplete() && !model->failedRegions().isEmpty());
+        show_page("problem", drawer);
+        if (QTest::currentTestFailed()) return;
         QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 

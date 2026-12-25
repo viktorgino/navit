@@ -71,6 +71,7 @@ Item {
             searchController.addresses.reset();
             searchController.results.reset();
         }
+        searchController.houses.reset();
         searchController.pois.reset();
         // the keyboard would come back when the vehicle stops
         field.release();
@@ -144,6 +145,10 @@ Item {
             searchController.addresses.searchQuery = text;
             return ;
         }
+        if (state === "numbersOpen") {
+            searchController.houses.filter = text;
+            return ;
+        }
         const results = searchController.results;
         results.text = text;
         if (state === "") {
@@ -173,8 +178,32 @@ Item {
         state = "searchOpen";
     }
 
+    //* The house numbers of a street. The results stay below them.
+    function openNumbers(street) {
+        searchController.houses.open(street);
+        if (state === "textOpen")
+            state = "resultsOpen";
+
+        state = "numbersOpen";
+        // it would be in front of the numbers, and comes back when the field is touched
+        Qt.inputMethod.hide();
+        // a second tap isn't for the number that is there now
+        entriesMoved();
+    }
+
+    //* Only somebody who stands still chooses a number
+    function leaveNumbers() {
+        if (state !== "numbersOpen")
+            return ;
+
+        entriesMoved();
+        state = "resultsOpen";
+    }
+
     function goBack() {
-        if (state === "searchOpen" && oneField) {
+        if (state === "numbersOpen") {
+            leaveNumbers();
+        } else if (state === "searchOpen" && oneField) {
             searchController.addresses.reset();
             state = "resultsOpen";
         } else if (state === "poiView" && stackView.depth > 2 && stackView.get(stackView.depth - 2, StackView.DontLoad) instanceof SearchCategories) {
@@ -273,6 +302,9 @@ Item {
             else
                 stackView.push(categoriesComponent);
             break;
+        case "numbersOpen":
+            stackView.push(numbersComponent);
+            break;
         case "poiView":
             break;
         default:
@@ -301,6 +333,10 @@ Item {
                 anchors.topMargin: Theme.spacing
             }
 
+        },
+        State {
+            name: "numbersOpen"
+            extend: "resultsOpen"
         },
         State {
             name: "poiView"
@@ -371,7 +407,8 @@ Item {
         function onReducedChanged() {
             if (__root.driving.reduced && __root.choosing !== "")
                 __root.leaveChoice();
-
+            else if (__root.driving.reduced)
+                __root.leaveNumbers();
         }
 
         target: __root.driving
@@ -421,6 +458,10 @@ Item {
             __root.resultRequested(coordinate, label, place);
         }
 
+        function onNumbersRequested(street) {
+            __root.openNumbers(street);
+        }
+
         function onCategoryRequested(ids, center, title) {
             __root.openCategory(ids, center, title);
         }
@@ -432,6 +473,15 @@ Item {
         }
 
         target: searchController.results
+    }
+
+    Connections {
+        function onPlaceRequested(coordinate, label, place) {
+            field.release();
+            __root.resultRequested(coordinate, label, place);
+        }
+
+        target: searchController.houses
     }
 
     Rectangle {
@@ -578,30 +628,41 @@ Item {
                     id: field
 
                     readonly property bool isSteps: !__root.oneField || __root.state === "searchOpen"
+                    readonly property bool isNumber: __root.state === "numbersOpen"
 
                     height: Theme.touchSize
                     anchors.top: parent.top
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.width
                     driving: __root.driving
-                    text: isSteps ? searchController.addresses.searchQuery : searchController.results.text
+                    text: {
+                        if (isSteps)
+                            return searchController.addresses.searchQuery;
+
+                        return isNumber ? searchController.houses.filter : searchController.results.text;
+                    }
+                    prefix: isNumber ? searchController.houses.title : ""
                     oneField: !isSteps
                     hint: {
+                        if (isNumber)
+                            return qsTr("House number");
+
                         if (__root.choosing === "")
                             return "";
 
                         return __root.choosing === "work" ? qsTr("Address of your work") : qsTr("Address of your home");
                     }
                     // the driver sees why there is no field if it is empty, that needs the space of the buttons
-                    open: ["searchOpen", "resultsOpen"].includes(__root.state) || (__root.state === "textOpen" && !(__root.driving.reduced && text === ""))
+                    open: ["searchOpen", "resultsOpen", "numbersOpen"].includes(__root.state) || (__root.state === "textOpen" && !(__root.driving.reduced && text === ""))
                     onOpened: __root.open()
                     onEdited: (text) => {
                         __root.edit(text);
                     }
                     onAccepted: {
-                        if (oneField)
+                        if (isNumber)
+                            searchController.houses.chooseTyped();
+                        else if (oneField)
                             searchController.results.openBest();
-
                     }
                     onBackRequested: __root.goBack()
                     onCloseRequested: __root.closeDrawer()
@@ -616,7 +677,7 @@ Item {
                     anchors.right: parent.right
                     height: Theme.focusWidth
                     clip: true
-                    visible: field.oneField && searchController.results.searching
+                    visible: field.oneField && (field.isNumber ? searchController.houses.searching : searchController.results.searching)
 
                     Rectangle {
                         id: runner
@@ -779,6 +840,15 @@ Item {
             onStepsRequested: __root.openSteps()
             onMapRequested: __root.mapRequested()
             onEntriesMoved: __root.entriesMoved()
+        }
+
+    }
+
+    Component {
+        id: numbersComponent
+
+        SearchNumbers {
+            houses: searchController.houses
         }
 
     }

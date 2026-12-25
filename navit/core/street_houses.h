@@ -93,6 +93,8 @@ class HouseFilter {
     bool matches(const StreetHouses::House &house) const;
     /** @return Whether it is what was typed, and not only the beginning of it. 10-14 is also the number 12. */
     bool isMeant(const StreetHouses::House &house) const;
+    /** @return Whether it is only this number, and not 10-14 */
+    bool isExactly(const StreetHouses::House &house) const;
     /**
      * @brief Find the house to go to if the map doesn't have the number
      *
