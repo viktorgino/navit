@@ -60,6 +60,8 @@ add_library(
     core/nmea.cpp
     core/plugin_registry.cpp
     core/found_place.h
+    core/opening_hours.h
+    core/opening_hours.cpp
     core/place_finder.h
     core/place_finder.cpp
     core/place_details.h
