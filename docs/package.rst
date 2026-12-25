@@ -77,8 +77,8 @@ is in the list.
 
 The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
 last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
-screen are outside of all packages. A package and a binfile of the same region are drawn on top of each other. If you only
-want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
+screen are outside of all packages. There a place that is also in the package is found once more, this time in the binfile.
+If you only want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
 
 Routes
 ~~~~~~
@@ -124,6 +124,9 @@ If there are other maps too, the streets are only taken from one of them at the 
   kind of vehicle. The data for cars has almost no paths, so for a bicycle the binfile is better.
 * Otherwise it is the binfile, and if there is none any package that has something there.
 
+A package is still used up to 30 m behind the border of its ``area``. Otherwise the street would change all the time if
+somebody drives along it.
+
 Navit chooses again every 500 m, at the border of an ``area``, when there is another route or another vehicle profile, and
 when a map is switched on or off. Traffic information is looked up in all of them.
 
@@ -167,6 +170,21 @@ All packages together are drawn like one map. The tiles at the border of two reg
   a package that isn't complete.
 * If all of them have ``"edge": "cut"``, something is missing in each of them, so they are drawn on top of each other.
 * If a tile of a complete package is damaged, the one of another package is drawn.
+
+Between two packages a gap of up to about 100 m is filled with the colour of land, because the outlines are simplified and
+don't fit exactly.
+
+A package beside other maps
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In its ``area`` a package knows what is land and what is sea. What is around it depends on the other maps:
+
+* Without a binfile, places outside of all packages have a colour of their own. It is a grey, ``no_map_color`` of the layout,
+  see `Layout Options`_. It means that there is no map, not that there is no street.
+* With a binfile, that one is drawn there. It doesn't tell where its region ends: it has squares of sea everywhere else. So
+  the grey isn't used then, and a country without a map looks like sea.
+* In the ``area`` of a package nothing of the binfile is drawn, and it isn't read if the ``area`` has everything that is on the
+  screen. At the border both are drawn.
+* If the package has no tiles for a place or for a level of detail, the binfile is drawn there.
 
 If there are several packages of the same region, only the one with the newest data is used. The path can have wildcards:
 ``$HOME/maps/*/*`` finds the packages of all regions, and the newest build of each of them is used. Folders without a

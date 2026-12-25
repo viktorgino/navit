@@ -4,6 +4,7 @@
     "icon_w": 22,
     "icon_h": 22,
     "color": "#1f2522",
+    "no_map_color": "#414345",
     "cursors": [
         {
             "w": 57,

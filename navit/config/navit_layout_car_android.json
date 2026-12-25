@@ -1,6 +1,7 @@
 {
     "name": "Car-Android",
     "color": "#fef9ee",
+    "no_map_color": "#bcbab6",
     "icon_w": 22,
     "icon_h": 22,
     "font": "Liberation Sans",

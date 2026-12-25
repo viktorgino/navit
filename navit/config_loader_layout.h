@@ -340,6 +340,10 @@ class Layout {
     QString &getName() { return m_name; }
     int &getActive() { return m_active; }
     QColor &getColor() { return m_color; }
+    /** The colour for places that no map has, always a valid one */
+    QColor noMapColor() const { return m_no_map_color.isValid() ? m_no_map_color : defaultNoMapColor(m_color); }
+    /** @brief A grey that is neither like the land of a layout nor like the usual colours of water and of streets */
+    static QColor defaultNoMapColor(const QColor &land);
     QString &getFont() { return m_font; }
     QString &getDaylayout() { return m_daylayout; }
     QString &getNightlayout() { return m_nightlayout; }
@@ -355,6 +359,7 @@ class Layout {
         f.required("name", m_name);
         f.optional("active", m_active);
         f.optional("color", m_color);
+        f.optional("no_map_color", m_no_map_color);
         f.optional("font", m_font);
         f.optional("daylayout", m_daylayout);
         f.optional("nightlayout", m_nightlayout);
@@ -369,6 +374,7 @@ class Layout {
     QString m_name;
     int m_active = 0; /**< Is used if there is no "default_layout" */
     QColor m_color;
+    QColor m_no_map_color;
     QString m_font;
     QString m_daylayout;
     QString m_nightlayout;
@@ -378,3 +384,10 @@ class Layout {
     std::vector<LayoutCursor> m_cursors;
     std::vector<LayoutLayer> m_layers;
 };
+
+inline QColor Layout::defaultNoMapColor(const QColor &land) {
+    /* a layout without a colour has black land */
+    const int lightness = land.isValid() ? qGray(land.rgb()) : 0;
+    const int grey = lightness > 110 ? lightness * 3 / 4 : lightness + 34;
+    return {grey, grey, grey};
+}

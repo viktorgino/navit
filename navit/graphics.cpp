@@ -606,6 +606,35 @@ void Graphics::draw_background() {
     draw_rectangle(&m_gcBackground, to_point2i(m_r.lu), m_r.rl.x - m_r.lu.x, m_r.rl.y - m_r.lu.y);
 }
 
+void Graphics::draw_no_map(Layout *layout) {
+    GraphicsContext gc(*this);
+    gc.set_foreground(layout->noMapColor());
+    draw_rectangle(&gc, to_point2i(m_r.lu), m_r.rl.x - m_r.lu.x, m_r.rl.y - m_r.lu.y);
+}
+
+void Graphics::draw_land(const Transform &trans, Layout *layout, std::span<const PointList> area) {
+    /* It can be as large as a country, and then the coordinates on the screen would be huge. The corners that this
+     * makes are far outside. */
+    const CoordRect visible = convert_area(trans.visibleArea(), trans.pro(), projection_mg);
+    const int margin = std::max(visible.width(), visible.height()) / 2 + 100;
+    const point_rect around{
+        {visible.left - margin, visible.bottom - margin}, {visible.right + margin, visible.top + margin}};
+    PointList clipped, outline;
+    DisplayitemPolyHoles holes;
+    for (const PointList &line : area) {
+        const bool is_outline = &line == &area.front();
+        graphics_clip_polygon(around, line, clipped);
+        PointList &result = is_outline ? outline : holes.emplace_back();
+        trans.toScreen(projection_mg, clipped, result);
+        if (result.empty() && is_outline) return;
+        if (result.empty()) holes.pop_back();
+    }
+    if (outline.empty()) return;
+    GraphicsContext gc(*this);
+    gc.set_foreground(layout->getColor());
+    draw_polygon_with_holes_clipped(&gc, outline, holes);
+}
+
 void Graphics::set_z_order(int z_order) { m_current_z_order = z_order; }
 
 /**

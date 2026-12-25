@@ -67,6 +67,7 @@ static MapStyle::Element style_element(LayoutItemGraphElement &element, Layout &
 std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
     auto style = std::make_shared<MapStyle>();
     style->background = layout.getColor();
+    style->noMap = layout.noMapColor();
     if (layout.getUndergroundAlpha() > 0) style->undergroundAlpha = layout.getUndergroundAlpha();
     for (LayoutLayer &layer : layout.getLayers()) {
         if (!layer.getActive()) continue;
@@ -80,6 +81,13 @@ std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
         }
     }
     return style;
+}
+
+std::size_t MapStyle::groupsUpToSea(int order) const {
+    for (std::size_t i = groups.size(); i > 0; i--) {
+        if (groups[i - 1].isVisible(order) && std::ranges::count(groups[i - 1].types, type_poly_water_tiled)) return i;
+    }
+    return 0;
 }
 
 std::unordered_set<int> MapStyle::visibleTypes(int lod) const {

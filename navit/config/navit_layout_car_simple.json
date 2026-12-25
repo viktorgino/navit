@@ -3,6 +3,7 @@
     "icon_w": 22,
     "icon_h": 22,
     "color": "#839ea9",
+    "no_map_color": "#6b6f72",
     "cursors": [],
     "layers": [
         {

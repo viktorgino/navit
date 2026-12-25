@@ -1,6 +1,7 @@
 {
     "name": "Bike",
     "color": "#ffefb7",
+    "no_map_color": "#b9b8b4",
     "icon_w": 22,
     "icon_h": 22,
     "font": "Liberation Sans",

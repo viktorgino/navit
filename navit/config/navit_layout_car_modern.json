@@ -1,6 +1,7 @@
 {
     "name": "Car-Modern",
     "color": "#bbe2c6",
+    "no_map_color": "#a9abad",
     "font": "Liberation Sans",
     "icon_w": 22,
     "icon_h": 22,

@@ -126,7 +126,8 @@ struct displayitem {
     DisplayitemPolyHoles holes; /**< Polygons to cut out of the area described by `coords` */
     int z_order = 0;
     int flags = 0;
-    bool muted = false; /**< Drawn with less colour, something of the same type is more important */
+    bool is_below = false; /**< Its map is drawn below the packages, see MapGround */
+    bool muted = false;    /**< Drawn with less colour, something of the same type is more important */
     PointList coords;
     std::optional<CutBorder> border; /**< Where the border of the area is if this is only a part of it */
 };
@@ -244,6 +245,11 @@ class Graphics : public QObject {
 
     void set_layout(Layout *layout);
     void draw_background();
+    /** @brief Fill the background with the colour for places that no map has */
+    void draw_no_map(Layout *layout);
+    /** @brief Fill an area with the colour of land
+     *  @param area An outline and its holes in `projection_mg` */
+    void draw_land(const Transform &trans, Layout *layout, std::span<const PointList> area);
     void set_z_order(int z_order);
     /**
      * @brief Draw items with the element of a layout that is set in the display context
