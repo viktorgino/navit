@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <unordered_map>
 
 #include <valhalla/baldr/graphid.h>
@@ -24,6 +25,12 @@ struct RouteWishes {
     /** How many times longer the driver wants to drive instead of using such a road, at least 1. Valhalla's own options
      * would avoid trunk roads together with the motorways, and don't mean the same as the ones of Navit. */
     float toll = 1, motorway = 1, ferry = 1, unpaved = 1;
+
+    /** Without the preference for larger roads, fewer turns and fewer street names. What nobody can choose stays, like
+     * the cost of a gate or of a road for destinations. */
+    bool onlyTime = false;
+    /** Only a way that costs less than this is wanted, so the search can end earlier. In seconds. */
+    float limit = std::numeric_limits<float>::infinity();
 
     /** How much more single roads cost, 0.5 is half more. Both directions and the shortcuts over them are in it. */
     std::unordered_map<valhalla::baldr::GraphId, float> extra;

@@ -146,7 +146,8 @@ struct NAVIT_CORE_EXPORT RouteResult {
     /** What the router has compared: RouteSegment::routeCost of all segments, and more for turning around */
     int64_t cost = 0;
     /** It is the one that is found if the driver hasn't chosen another one. That isn't always the one with the lowest
-     * cost: a search on routing data may miss a better way, which is found later as another route. */
+     * cost: on routing data a route that is clearly faster is taken instead. And the search there may miss a better
+     * way, which is found later as another route. */
     bool isUsual = false;
     bool startReverse = false; /**< True if the route starts opposite the vehicle's street direction */
     Point2i startPos{};

@@ -79,11 +79,12 @@ void TestRouteEngine::initTestCase() {
 }
 
 /** The engine itself asks as often for each route. So the question for another part of it is from inside of Valhalla,
- * which asks with the same function during a long search, but the town is too small for that. */
+ * which asks with the same function during a long search, but the town is too small for that. There are two searches
+ * for each part, the second one only looks for a faster route. */
 void TestRouteEngine::isAskedByValhalla() {
     const int questions = countQuestions(two_places);
     QVERIFY(questions > 0);
-    QCOMPARE(countQuestions(three_places), questions + 1);
+    QCOMPARE(countQuestions(three_places), questions + 2);
 }
 
 void TestRouteEngine::cancelsAtEachQuestion() {

@@ -6,6 +6,7 @@
 #include <format>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
@@ -158,14 +159,16 @@ class RouteFinder : public valhalla::thor::thor_worker_t {
             hours.places.insert(other);
     }
 
-    /** What the last route costs without RouteWishes::extra. It has the costs with it, but not for all of its edges. */
-    void removeExtra(const valhalla::Api &api, RouteEngine::Result &result) {
-        wishes.extra.clear();
-        wishes.others = wishes.leaving = 0;
-        const valhalla::sif::cost_ptr_t costs = factory.Create(api.options());
-        for (auto begin = result.edges.begin(); begin != result.edges.end();) {
-            const auto end =
-                std::find_if(begin, result.edges.end(), [&](const auto &e) { return e.leg != begin->leg; });
+    /**
+     * What a route costs with #wishes, also if it was found with other ones
+     *
+     * @param set Gets each edge and its cost
+     */
+    template <typename Set>
+    void price(const valhalla::Options &options, std::vector<RouteEngine::Edge> &edges, Set set) {
+        const valhalla::sif::cost_ptr_t costs = factory.Create(options);
+        for (auto begin = edges.begin(); begin != edges.end();) {
+            const auto end = std::find_if(begin, edges.end(), [&](const auto &e) { return e.leg != begin->leg; });
             auto next = begin, current = begin;
             double last = 0;
             valhalla::sif::recost_forward(
@@ -173,7 +176,7 @@ class RouteFinder : public valhalla::thor::thor_worker_t {
                 [&] { return next == end ? valhalla::baldr::GraphId() : valhalla::baldr::GraphId((next++)->id); },
                 [&](const valhalla::sif::PathEdgeLabel &label) {
                     const double all = label.cost().cost;
-                    current->cost = all - last;
+                    set(*current, all - last);
                     last = all;
                     ++current;
                 },
@@ -825,13 +828,66 @@ void RouteEngine::findOpenRoute(const Request &request, valhalla::Api &api, Resu
     }
 }
 
+/**
+ * Uses the route that only counts the time instead of the usual one if that is clearly faster and not longer. The
+ * search for it is a short one: it ends where the way can't be so much faster any more, and nearly always finds
+ * nothing.
+ */
+void RouteEngine::findFasterRoute(const Request &request, const valhalla::Options &found, Result &result) {
+    /* In seconds, and a part of the time. The overview shows whole minutes, so with 60 there still was "-1 min" and a
+     * shorter way below many first routes. */
+    constexpr double min_saved = 45, min_saved_part = 0.05;
+    RouteFinder &thor = m_workers->thor;
+    const TripHours hours = thor.hours;
+    const auto cost = [&](std::vector<Edge> &edges) {
+        double ret = 0;
+        thor.price(found, edges, [&](const Edge &, double part) { ret += part; });
+        const auto start = std::ranges::find(request.starts, edges.front().id, &Start::edge);
+        return start == request.starts.end() ? ret : ret + start->cost;
+    };
+    const auto closed = [](const Result &route) {
+        return std::ranges::count_if(route.edges, [](const Edge &e) { return e.closure && e.closure->active; });
+    };
+    const double saved = std::max(min_saved, min_saved_part * result.duration);
+    thor.wishes.onlyTime = true;
+    /* The time alone isn't enough: a gate, turning around at the start or a road that the driver wants to avoid isn't a
+     * matter of taste. That is in this cost, too. */
+    const double limit = cost(result.edges) - saved;
+    thor.wishes.limit = static_cast<float>(limit);
+    Result faster;
+    thor.cleanup();
+    valhalla::Api api;
+    *api.mutable_options() = found;
+    try {
+        if (limit > 0) findOpenRoute(request, api, faster);
+    } catch (const valhalla::valhalla_exception_t &) {
+        faster.edges.clear(); /* there is none that is so much better */
+    } catch (const TooLong &) {
+        faster.edges.clear();
+    }
+    thor.wishes.limit = std::numeric_limits<float>::infinity();
+    const bool is_better = !faster.edges.empty() && faster.length <= result.length &&
+                           faster.duration + saved <= result.duration && closed(faster) <= closed(result) &&
+                           cost(faster.edges) <= limit;
+    thor.wishes.onlyTime = false;
+    if (!is_better) {
+        /* what this search has found out about the hours isn't about the route that stays */
+        thor.hours = hours;
+        return;
+    }
+    /* so that it can be compared with others, the search has only used the time */
+    thor.price(found, faster.edges, [](Edge &edge, double part) { edge.cost = part; });
+    faster.status = result.status;
+    result = std::move(faster);
+}
+
 RouteEngine::Result RouteEngine::calculateOnce(
     const Request &request, TripHours &hours, Roads roads, int &steps, const std::function<bool()> &canceled) {
     /* the secondary roads come after all of them, and only take a few steps */
     const int last_step = m_maxSteps + (roads == Roads::Secondary ? 20 : 0);
     const std::function<void()> interrupt = [&] {
         if (canceled && canceled()) throw Canceled();
-        const bool is_needed = roads == Roads::Main;
+        const bool is_needed = roads == Roads::Main && !std::isfinite(m_workers->thor.wishes.limit);
         if (++steps > last_step && !is_needed) throw TooLong();
     };
     Result ret;
@@ -841,6 +897,7 @@ RouteEngine::Result RouteEngine::calculateOnce(
         m_workers->thor.set_interrupt(&interrupt);
         interrupt();
         valhalla::ParseApi(make_request(request), valhalla::Options::route, api);
+        auto usual = api.options().costings();
         use_more_roads(*api.mutable_options()->mutable_costings(), roads);
         RouteFinder &thor = m_workers->thor;
         thor.wishes = make_wishes(request, *m_workers->reader);
@@ -850,11 +907,29 @@ RouteEngine::Result RouteEngine::calculateOnce(
         avoid_at_destinations(m_workers->loki, api, request, thor.wishes, *m_workers->reader);
         interrupt();
         thor.findPlaces(api, request.starts);
+        const valhalla::Options found = api.options();
         findOpenRoute(request, api, ret);
+        ret.status = Status::Done;
+        const bool is_last = roads != Roads::Main || !needs_more_roads(request, ret, Roads::Secondary);
+        /* none of 770 longer trips had a clearly faster way, and it would take 0.1 seconds there */
+        constexpr double max_length = 100000; /* in meters */
+        if (is_last && ret.length < max_length && thor.hours.mode && !request.shortest && !thor.wishes.hasExtra()) {
+            valhalla::Options options = found;
+            if (roads == Roads::All) {
+                /* the smallest roads far away hardly ever save time, but take as long as the first search */
+                use_more_roads(usual, Roads::Secondary);
+                options.mutable_costings()->swap(usual);
+            }
+            findFasterRoute(request, options, ret);
+        }
         ret.leftOut = thor.hours.leftOut;
         hours = thor.hours; /* the next search with more roads needn't find it out again */
-        if (thor.wishes.hasExtra()) thor.removeExtra(api, ret);
-        ret.status = Status::Done;
+        if (thor.wishes.hasExtra()) {
+            /* the costs with them can't be compared, and not all of the edges have them */
+            thor.wishes.extra.clear();
+            thor.wishes.others = thor.wishes.leaving = 0;
+            thor.price(found, ret.edges, [](Edge &edge, double cost) { edge.cost = cost; });
+        }
     } catch (const Canceled &) {
         ret = {.status = Status::Canceled};
     } catch (const TooLong &) {
@@ -875,6 +950,7 @@ RouteEngine::Result RouteEngine::calculateOnce(
     /* also after an error, otherwise the next calculation goes on with the old one */
     m_workers->loki.cleanup();
     m_workers->thor.cleanup();
+    m_workers->thor.wishes = {};
     m_workers->loki.set_interrupt(nullptr);
     m_workers->thor.set_interrupt(nullptr);
     return ret;

@@ -15,7 +15,8 @@
 
 namespace valhalla {
 class Api;
-}
+class Options;
+}  // namespace valhalla
 struct TripHours;
 
 /** @brief Calculates routes with Valhalla. Can be used by any thread, but only by one at a time. */
@@ -127,6 +128,9 @@ class RouteEngine {
      * Far away from the places, only the main roads are searched. If the route looks as if a smaller road would be
      * better, it is calculated again with more roads, which takes longer.
      *
+     * Larger roads and fewer turns are preferred, but not at any price: if a route is clearly faster (45 seconds and
+     * 5 %) and not longer, that one is the result. Not for Request::shortest and Request::extra.
+     *
      * It is also calculated again if it comes to a road in the hours in which that is closed, or a minute before or
      * after them. Only a place that can't be reached in another way has a route over such a road, with
      * Closure::active.
@@ -148,6 +152,7 @@ class RouteEngine {
     const int m_maxSteps;
 
     void findOpenRoute(const Request &request, valhalla::Api &api, Result &result);
+    void findFasterRoute(const Request &request, const valhalla::Options &found, Result &result);
     Result calculateOnce(
         const Request &request, TripHours &hours, Roads roads, int &steps, const std::function<bool()> &canceled);
 };

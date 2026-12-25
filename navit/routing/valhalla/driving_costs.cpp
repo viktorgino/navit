@@ -83,6 +83,10 @@ float turn_share(const baldr::NodeInfo &node) {
     return sif::kTransDensityFactor[0] / sif::kTransDensityFactor[node.density()];
 }
 
+/** Valhalla adds 600 seconds for it, other turns cost up to 39 without the part for towns. That isn't a preference: it
+ * is often forbidden, and the map doesn't always tell. */
+constexpr float kTurningAround = 40;
+
 /**
  * How much time a small road has to save on it before it is used instead of a larger one. Drivers stay on the main road
  * for a minute, and the map rarely tells how narrow or steep a small one is. In a town that doesn't matter, and the
@@ -125,7 +129,8 @@ class DrivingCosts : public sif::DynamicCost {
             const float slowest = std::max(ret.secs, usual);
             /* What is multiplied with the wishes of the driver. For the shortest way, most of it is the length. */
             const float before = ret.secs * inv_distance_factor_ + length * distance_factor_;
-            ret.cost *= 1 + (slowest * small_road_factor(*edge) - ret.secs) * inv_distance_factor_ / before;
+            const float small = m_wishes.onlyTime ? 1 : small_road_factor(*edge);
+            ret.cost *= 1 + (slowest * small - ret.secs) * inv_distance_factor_ / before;
             ret.cost *= street_share(*edge);
             ret.secs = is_guess(*edge) && static_cast<float>(edge->speed()) < kLowestGuess ? usual : slowest;
         }
@@ -147,11 +152,10 @@ class DrivingCosts : public sif::DynamicCost {
         const bool is_first = isLocalPlace(pred), is_local = edge_destonly && !is_first;
         const baldr::DirectedEdge *road = withMark(edge, is_local, is_first, copy);
         const sif::Cost all = m_costs->TransitionCost(road, node, pred, tile, reader, is_local);
-        sif::Cost ret = withLight(
-            withoutTown(
-                all, *node,
-                [&] { return base_transition_cost(node, road, &pred, pred.opp_local_idx(), is_local).cost; }),
-            *node, [&] { return hasLight(pred.edgeid(), tile, reader); });
+        const auto fixed = [&] { return base_transition_cost(node, road, &pred, pred.opp_local_idx(), is_local); };
+        const sif::Cost turning = m_wishes.onlyTime ? withoutTaste(all, *node, *road, pred.opp_local_idx(), fixed())
+                                                    : withoutTown(all, *node, [&] { return fixed().cost; });
+        sif::Cost ret = withLight(turning, *node, [&] { return hasLight(pred.edgeid(), tile, reader); });
         /* Valhalla only looks at the mark of the road before. It is open now, but this one isn't. */
         if (is_local && pred.destonly() && !shortest_ && m_hours.isOpened(pred.edgeid(), false))
             ret.cost += destination_only_penalty_ * inv_distance_factor_;
@@ -174,11 +178,13 @@ class DrivingCosts : public sif::DynamicCost {
         const sif::Cost all = m_costs->TransitionCostReverse(
             idx, node, road, next, pred, tile, reader, has_measured_speed, internal_turn, opp_edge_destonly);
         const auto fixed = [&](bool is_local) {
-            return base_transition_cost(node, next, road, idx, is_local, opp_edge_destonly).cost;
+            return base_transition_cost(node, next, road, idx, is_local, opp_edge_destonly);
         };
-        sif::Cost ret = withoutTown(all, *node, [&] { return fixed(pred.destonly()); });
+        sif::Cost ret = m_wishes.onlyTime ? withoutTaste(all, *node, *next, idx, fixed(pred.destonly()))
+                                          : withoutTown(all, *node, [&] { return fixed(pred.destonly()).cost; });
         /* Valhalla has looked at the mark in the label, although the road is open now */
-        if (is_opened) ret.cost = std::max(ret.cost - (fixed(true) - fixed(false)) * inv_distance_factor_, 0.F);
+        if (is_opened)
+            ret.cost = std::max(ret.cost - (fixed(true).cost - fixed(false).cost) * inv_distance_factor_, 0.F);
         ret = withLight(ret, *node, [&] { return opp_edge->traffic_signal(); });
         return withChange(ret, *opp_edge, pred, tile);
     }
@@ -188,13 +194,14 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *edge, const baldr::TransitDeparture *departure, const uint32_t time) const override {
         return m_costs->EdgeCost(edge, departure, time);
     }
-    bool AllowMultiPass() const override { return m_costs->AllowMultiPass(); }
+    /** The second pass is there for places that can hardly be reached. With a limit there is a way to them already. */
+    bool AllowMultiPass() const override { return !std::isfinite(m_wishes.limit) && m_costs->AllowMultiPass(); }
     uint32_t access_mode() const override { return m_costs->access_mode(); }
     bool Allowed(
         const baldr::DirectedEdge *edge, const sif::EdgeLabel &pred, const baldr::graph_tile_ptr &tile,
         const baldr::GraphId &id, const uint64_t time, const uint32_t tz_index, uint8_t &restriction,
         uint8_t &destonly_mask, bool *edge_destonly) const override {
-        if (isBanned(id, pred.edgeid(), m_hours.turns)) return false;
+        if (isTooExpensive(pred) || isBanned(id, pred.edgeid(), m_hours.turns)) return false;
         return isAllowed(
             *edge, pred, false, tile, id, tz_index, restriction, destonly_mask, edge_destonly, [&](bool *local) {
                 return m_costs->Allowed(edge, pred, tile, id, time, tz_index, restriction, destonly_mask, local);
@@ -204,7 +211,7 @@ class DrivingCosts : public sif::DynamicCost {
         const baldr::DirectedEdge *edge, const sif::EdgeLabel &pred, const baldr::DirectedEdge *opp_edge,
         const baldr::graph_tile_ptr &tile, const baldr::GraphId &opp_id, const uint64_t time, const uint32_t tz_index,
         uint8_t &restriction, uint8_t &destonly_mask, bool *edge_destonly) const override {
-        if (isBanned(opp_id, pred.edgeid(), m_hours.turnsBack)) return false;
+        if (isTooExpensive(pred) || isBanned(opp_id, pred.edgeid(), m_hours.turnsBack)) return false;
         return isAllowed(
             *opp_edge, pred, true, tile, opp_id, tz_index, restriction, destonly_mask, edge_destonly, [&](bool *local) {
                 return m_costs->AllowedReverse(
@@ -221,8 +228,11 @@ class DrivingCosts : public sif::DynamicCost {
     bool ModeSpecificAllowed(const baldr::AccessRestriction &restriction) const override {
         return m_costs->ModeSpecificAllowed(restriction);
     }
-    /** Is still right: nothing costs less than before */
-    float AStarCostFactor() const override { return m_costs->AStarCostFactor(); }
+    /** Is still right: nothing costs less than before. With a limit it is a bit more than the least, like 80 km/h for a
+     * car: that search is only there to find a better way in short time, and it finds as many with this. */
+    float AStarCostFactor() const override {
+        return m_costs->AStarCostFactor() * (std::isfinite(m_wishes.limit) ? 1.5F : 1.F);
+    }
     uint32_t UnitSize() const override { return m_costs->UnitSize(); }
     uint8_t travel_type() const override { return m_costs->travel_type(); }
     void set_allow_destination_only(const bool allow) override {
@@ -235,6 +245,11 @@ class DrivingCosts : public sif::DynamicCost {
     const RouteWishes &m_wishes;
     TripHours &m_hours;
     const bool m_hasExtra;
+
+    /** The label has the cost of the way to it, and what the rest costs at least */
+    bool isTooExpensive(const sif::EdgeLabel &label) const {
+        return label.sortcost() > m_wishes.limit * inv_distance_factor_;
+    }
 
     bool isBanned(const baldr::GraphId &id, const baldr::GraphId &pred, const TripHours::Turns &turns) const {
         if (!m_hours.banned.empty() && m_hours.banned.contains(id)) return true;
@@ -330,6 +345,23 @@ class DrivingCosts : public sif::DynamicCost {
             cost.cost -= turning * (1 - share);
         }
         return cost;
+    }
+
+    /**
+     * @brief See RouteWishes::onlyTime, a turn only costs the time that it takes
+     *
+     * @param next The road behind the junction
+     * @param idx The number of the road before it at the junction
+     * @param fixed The part that isn't for turning. Of this only the cost of a new street name is left out: a gate can
+     * be closed, and a road for destinations isn't for everybody.
+     */
+    sif::Cost withoutTaste(
+        const sif::Cost &all, const baldr::NodeInfo &node, const baldr::DirectedEdge &next, const uint32_t idx,
+        const sif::Cost &fixed) const {
+        const float name = !next.link() && !next.name_consistency(idx) ? maneuver_penalty_ : 0;
+        float turning = (all.cost / inv_distance_factor_ - fixed.cost) * turn_share(node);
+        if (turning < kTurningAround) turning = std::max(all.secs - fixed.secs, 0.F);
+        return {(std::max(fixed.cost - name, 0.F) + turning) * inv_distance_factor_, all.secs};
     }
 
     /**

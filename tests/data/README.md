@@ -63,6 +63,13 @@
 - **Content:** A main road with a detour of 60 km, a lane that saves it, and 230 short streets
 - **Purpose:** `test_package_options`: Valhalla itself doesn't use the lane, because it is too far away from both ends. `test_route_engine` has it for searches that take too long.
 
+## `routing/faster.tar`
+
+- **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
+- **Source:** `faster()` in `routing/make_town.py`, which has a drawing of a row
+- **Content:** Six rows with a main road and many lanes with different names. The lanes save a bit less or a bit more than 45 seconds or 5 % of the time, are the longer way, or are only for destinations.
+- **Purpose:** `test_first_route`: when the lanes are the first route although Valhalla prefers the main road.
+
 ### Real routing data
 
 `realData` in `test_valhalla` calculates routes in the file `NAVIT_TEST_ROUTING_DATA`, which is the `routing.tar` of a map package, and logs their length and the time. It also cancels each calculation after a third of its time. This is the only test that cancels the search inside of Valhalla, so run it after an update with some long routes. `NAVIT_TEST_ROUTES` is a file with one route in each line: `name;latitude;longitude;latitude;longitude`. To measure the first route after the start, run it with one of the names only: `test_valhalla "realData:<name>"`.

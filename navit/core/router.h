@@ -152,9 +152,10 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     RouteState state() const;
 
     /**
-     * @brief The routes that the driver can choose from, the one with the lowest cost first
+     * @brief The routes that the driver can choose from
      *
-     * Those with streets that aren't open for everybody come last.
+     * The usual one is the first (RouteResult::isUsual), then the one with the lowest cost. Those with streets that
+     * aren't open for everybody come last.
      *
      * The current one is always part of it. It is empty while there is no route for the current destinations. Can be
      * called from any thread, see routesChanged().

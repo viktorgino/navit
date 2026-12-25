@@ -7,6 +7,7 @@
 #include <limits>
 #include <iterator>
 #include <span>
+#include <tuple>
 #include <utility>
 
 #include <QMetaObject>
@@ -769,8 +770,9 @@ bool Router::updateRoutes() {
     if (m_pending != Reason::Request && !current->segments.empty()) {
         routes.push_back(current);
         for (const Alternative &alternative : m_others) routes.push_back(alternative.locator->route());
+        /* a backend can have a reason to prefer one that doesn't have the lowest cost, see PackageRouting */
         std::ranges::stable_sort(routes, {}, [](const std::shared_ptr<const RouteResult> &route) {
-            return std::pair(route->activeClosure().has_value(), route->cost);
+            return std::tuple(route->activeClosure().has_value(), !route->isUsual, route->cost);
         });
     }
     std::lock_guard lock(m_mutex);

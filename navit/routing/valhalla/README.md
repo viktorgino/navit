@@ -55,8 +55,8 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 6. Check that `tile_extract_` still exists in `GraphReader`, and the numbers of the errors in `src/exceptions.cc`. `find_route()` needs to know how `thor_worker_t::route()` stops if there is no route: the finished parts are in the trip.
 7. Compare `split()` in `street_tiles.cpp` with `GraphTile::Initialize()`, and `is_street()` and `type_of()` with the enums in `graphconstants.h`.
 8. Compare the default values in `valhalla/sif/hierarchylimits.h` with the ones in the text about small roads below. `use_more_roads()` only works if `allow_modification` is set, and if the values aren't above the ones in `configuration`.
-9. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`. `Allowed()` and `AllowedReverse()` have more than one line because of the hours, and depend on when the profiles look at `destonly()`.
-10. Look at `kDensityFactor` in `valhalla/sif/dynamiccost.h`: `street_share()` takes it away again.
+9. `DrivingCosts` passes the virtual functions of `DynamicCost` on to the profile of Valhalla. Compare them with the ones that the profiles in `src/sif` override, a new one would silently be the one of the base class. The kinds of vehicles are in `RouteFinder`. `Allowed()` and `AllowedReverse()` have more than one line because of the hours, and depend on when the profiles look at `destonly()`. `isTooExpensive()` needs `sortcost()` in the labels: the cost of the way to it and an estimate for the rest.
+10. Look at `kDensityFactor` in `valhalla/sif/dynamiccost.h`: `street_share()` takes it away again. Turning around has to cost more than `kTurningAround`, and all other turns less (`AddUturnPenalty()` there, and the turns in `src/sif/autocost.cc`).
 11. Check that `threshold_delta` in `configuration` still means the seconds that the search from both ends goes on after it has found a way (`src/thor/bidirectional_astar.cc`), and that it asks the interrupt function every 5000 steps (`kInterruptIterationsInterval`).
 12. The tests have to pass with the old `town.tar`: people have files of the older version. Then compare routes in real data, see `tests/data/README.md`.
 
@@ -95,6 +95,25 @@ The compiler gets `-ffp-contract=off`, so that all processors calculate the same
 The shares are assumptions, not measurements: 85 % of 60 mph is about what cars drive on British country roads when they are free. They were compared with a calculated driver who brakes for each bend, on 40 and on 80 other trips in Wales. Outside of towns the driver also stays on larger roads: smaller ones are only used if they save 10 % (tertiary) or 20 % of the time on them. This isn't part of the arrival time, and doesn't count for the length if the shortest way is wanted.
 
 Valhalla itself makes streets in a town up to 1.4 times as expensive, and turning there up to 3.5 times. It needs that because it has no time for the lights and the traffic otherwise. With the table above a town would count twice, so `DrivingCosts` leaves this out. In the country Valhalla has 0.85 for each second on the road, but 1 for each second at a light or a junction, so a longer way with fewer lights still won. Now each second costs 1 everywhere. Then come the preferences: 5 seconds for each new street name, Valhalla's cost for turning, and the 10 or 20 % for smaller roads.
+
+**The first route.** With these preferences the first route can still be clearly slower than another one. So `findFasterRoute()` in `route_engine.cpp` searches a second time with `RouteWishes::onlyTime`: only the time counts, and what isn't a matter of taste (gates, streets for destinations, roads that the driver wants to avoid, turning around). It is the result instead of the usual route if
+
+- it is at least 45 seconds and 5 % faster,
+- it isn't longer, and
+- it is also so much better if the gates and so on are counted.
+
+So a larger road is still preferred if the other way is only a little faster, or if it is faster but longer. The usual one is offered as another route then. This is done for each route, also for a new one on the way, so the overview and the way home don't differ. It isn't done for the shortest way, for other routes, for the one that the driver has chosen, and not if the route is longer than 100 km: none of 770 such trips had a clearly faster way.
+
+Measured on random trips, the vehicle is on a street and has a direction in most of them:
+
+| | Trips | Another route is used because of the rule |
+| --- | --- | --- |
+| Towns in Wales | 1000 | 4 % |
+| Large towns in Great Britain and the Peak District | 1899 | 2.6 % |
+| 3 to 15 km between any two places | 856 | 2 % |
+| 15 to 60 km | 611 | 1.5 % |
+
+They save 45 seconds to 8 minutes, usually 5 to 15 %. The limit was one minute at first (1.5 % in the towns of Wales), but the overview has whole minutes, so it still had first routes with "-1 min" and a shorter way below them. An example is Rhayader to Devil's Bridge: 29.4 km and 31 minutes over the mountain instead of 38.5 km and 34 minutes on the main roads. The second search only goes on as long as it could find such a way. It makes the usual route 3 ms slower in a town (11 instead of 8 ms) and 10 ms for 15 to 60 km, on a PC that was doing other things too. The mean time stays the same because the slow searches are shorter now. What is left is on purpose: on 1 to 2 % of the trips in towns another route is clearly faster, but the vehicle has to turn around for it at once, or it uses a street that is only for destinations.
 
 Valhalla lets other programs register their own costs, so nothing in it is changed for this, and the same routing data can be used.
 
@@ -167,7 +186,7 @@ Valhalla finds less because it only has the routes that its search has already s
 
 Both of them also follow if a road that should be avoided is used more than 5 km away from the start and the destination. The limits have a part that doesn't depend on the distance, so they also work for short trips, and for a new route when the vehicle has already driven a part of the way. In a town the time only counts as if the streets were driven with 50 km/h: otherwise nearly each trip in London is slow enough for all of the searches, and none of them gets better.
 
-These searches stop after 375,000 steps of all searches together (`RouteEngine::usual_steps`), about half a second on a fast PC. Then the route is used that is there already. That is needed because of places behind something that costs a lot, like a gate, a private street or a long farm track. The search from there has to pay for that first, and until then the one from the other end goes on in all directions. With all roads it read half of England: 5 million steps, 7 to 14 seconds and 900 MB, on 7 of 1000 trips around a town in the middle of England and 7 of 300 in the Peak District. If all roads take too long, the secondary ones are tried, they need a tenth of the steps. The first search is never stopped, so each place that can be reached has a route.
+These searches, and the one for a faster route, stop after 375,000 steps of all searches together (`RouteEngine::usual_steps`), about half a second on a fast PC. Then the route is used that is there already. That is needed because of places behind something that costs a lot, like a gate, a private street or a long farm track. The search from there has to pay for that first, and until then the one from the other end goes on in all directions. With all roads it read half of England: 5 million steps, 7 to 14 seconds and 900 MB, on 7 of 1000 trips around a town in the middle of England and 7 of 300 in the Peak District. If all roads take too long, the secondary ones are tried, they need a tenth of the steps. The first search is never stopped, so each place that can be reached has a route.
 
 On 4500 random trips in Great Britain, Wales and Scotland the slowest first route takes 0.84 seconds, before it was 9.9. The program needed up to 225 MB for the ones around a town, before it was up to 1100 MB, with the parts of the file that were read. What it costs: compared with before, 23 of 3558 trips are more than a minute slower and not shorter. Most of them are between out-of-the-way places in Wales with a route of more than 180 km (at most 16 of 200 minutes). And one trip on the west coast of Scotland now has a route of 143 km instead of 90 km with a ferry, because that one is only found after nearly a million steps.
 

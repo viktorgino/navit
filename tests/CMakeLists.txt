@@ -107,6 +107,7 @@ if(NAVIT_ENABLE_VALHALLA)
     navit_add_test(test_package_routing testPackageRouting.cpp ../navit/map/pmtiles/tile_address.cpp)
     navit_add_test(test_package_options testPackageOptions.cpp ../navit/map/pmtiles/tile_address.cpp)
     navit_add_test(test_package_hours testPackageHours.cpp ../navit/map/pmtiles/tile_address.cpp)
+    navit_add_test(test_first_route testFirstRoute.cpp ../navit/map/pmtiles/tile_address.cpp)
     # Without the plugins, they have the engine too if they are static
     add_executable(test_route_engine testRouteEngine.cpp)
     target_link_libraries(test_route_engine PRIVATE routing_valhalla_engine navit_valhalla Qt6::Test Qt6::Core)

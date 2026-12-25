@@ -7,7 +7,7 @@ they are in PATH:
     pip install pyvalhalla==3.9.3
     python make_town.py [choices ...]
 
-Without a name it makes all of them. "detour" has too many streets for a drawing, so it has no .osm file, see detour().
+Without a name it makes all of them. "detour" and "faster" have no .osm file, see detour() and faster().
 
 The files only have to be made again after a change of the places, or if a new version of Valhalla can't read them
 anymore. The driver takes any file with an index, so this also shows how the files of the packages are made.
@@ -15,6 +15,7 @@ anymore. The driver takes any file with an index, so this also shows how the fil
 
 import io
 import json
+import math
 import pathlib
 import struct
 import subprocess
@@ -112,13 +113,8 @@ def to_pbf(osm):
     return blob("OSMHeader", header) + blob("OSMData", data)
 
 
-def detour():
-    """Two places 30 km apart. The main road between them makes a detour of 60 km, and a lane in the middle saves it.
-
-    Main Street 1 begins at 46.00 N 29.90 W and Main Street 2 ends at 46.27 N. Lane is between 46.12 N and 46.15 N, and
-    Long Road is the main road in the east of it. Valhalla only ignores small roads that are far away from both places
-    after it has come from 100 of them back to a main road, so there are many short streets beside it at the ends.
-    """
+def new_place():
+    """An empty map, and two functions that add to it: node(lat, lon) and way(name, highway, nodes, other tags)"""
     osm = ElementTree.Element("osm")
     ways = []
 
@@ -127,13 +123,24 @@ def detour():
         ElementTree.SubElement(osm, "node", id=str(number), lat=f"{lat:.7f}", lon=f"{lon:.7f}")
         return number
 
-    def way(name, highway, nodes):
+    def way(name, highway, nodes, **tags):
         ways.append(ElementTree.Element("way", id=str(len(ways) + 1)))
         for number in nodes:
             ElementTree.SubElement(ways[-1], "nd", ref=str(number))
-        for key, value in (("highway", highway), ("name", name)):
+        for key, value in {"highway": highway, "name": name, **tags}.items():
             ElementTree.SubElement(ways[-1], "tag", k=key, v=value)
 
+    return osm, ways, node, way
+
+
+def detour():
+    """Two places 30 km apart. The main road between them makes a detour of 60 km, and a lane in the middle saves it.
+
+    Main Street 1 begins at 46.00 N 29.90 W and Main Street 2 ends at 46.27 N. Lane is between 46.12 N and 46.15 N, and
+    Long Road is the main road in the east of it. Valhalla only ignores small roads that are far away from both places
+    after it has come from 100 of them back to a main road, so there are many short streets beside it at the ends.
+    """
+    osm, ways, node, way = new_place()
     middle = []
     for number, (begin, step) in enumerate(((46.0, 0.001), (46.27, -0.001)), 1):
         main = [node(begin + i * step, -29.9) for i in range(121)]
@@ -147,8 +154,58 @@ def detour():
     return osm
 
 
+# The rows of faster(): the length of the short road and how much longer the other one is, both in meters, the speeds of
+# Main Road and of the lanes, and how many lanes there are.
+FASTER = [
+    (6000, 550, 60, 60, 24, {}),  # 47.0 N: the lanes save less than 45 seconds
+    (6000, 800, 60, 60, 24, {}),  # 47.1 N: more than that
+    (36000, 1300, 60, 60, 24, {}),  # 47.2 N: more than a minute, but less than 5 % of the time
+    (36000, 2400, 60, 60, 24, {}),  # 47.3 N: more than that
+    (6000, -600, 40, 60, 40, {}),  # 47.4 N: two minutes, but the lanes are the longer way
+    (6000, 800, 60, 60, 24, {"motor_vehicle": "destination"}),  # 47.5 N: the lanes are only for destinations
+]
+
+
+def faster():
+    """Six rows that aren't connected, in each one a main road and many lanes lead from the west to the east:
+
+           ___Main Road___
+          /               \
+      W ==---Lane 1, 2...---== E, then Yard, which is only for destinations
+
+    West Road begins at 30.02 W, W is at 30 W. The lanes have so many names that Valhalla prefers the main road. E is
+    where the row ends, East Road is 0.02 degrees long too, and Yard goes 200 m to the south from its middle.
+    """
+    osm, ways, node, way = new_place()
+    for row, (length, longer, speed, lane_speed, lanes, tags) in enumerate(FASTER):
+        lat = 47 + row / 10
+        meters = 111195 * math.cos(math.radians(lat))  # one degree to the east
+
+        def road(length, number):
+            """Points of a road from W to E, with a bend to the north or south in the middle if it is the longer one"""
+            north = math.sqrt(max((length / 2) ** 2 - (direct / 2) ** 2, 0)) / 111195
+            return [
+                node(lat + north * (1 - abs(2 * i / number - 1)), -30 + direct / meters * i / number)
+                for i in range(1, number)
+            ]
+
+        direct = min(length, length + longer)
+        east = -30 + direct / meters
+        begin, end, yard = node(lat, -30), node(lat, east), node(lat, east + 0.01)
+        way("West Road", "primary", [node(lat, -30.02), begin], maxspeed="60")
+        way("East Road", "primary", [end, yard, node(lat, east + 0.02)], maxspeed="60")
+        way("Yard", "residential", [yard, node(lat - 0.0018, east + 0.01)], motor_vehicle="destination")
+        way("Main Road", "primary", [begin, *road(length + longer, 20), end], maxspeed=str(speed))
+        points = [begin, *road(length, lanes), end]
+        for i in range(lanes):
+            way(f"Lane {i + 1}", "tertiary", points[i : i + 2], maxspeed=str(lane_speed), **tags)
+    osm.extend(ways)
+    return osm
+
+
 def build_tiles(name, folder):
-    places = detour() if name == "detour" else ElementTree.parse(HERE / f"{name}.osm")
+    made = {"detour": detour, "faster": faster}
+    places = made[name]() if name in made else ElementTree.parse(HERE / f"{name}.osm")
     (folder / "places.osm.pbf").write_bytes(to_pbf(places))
     (folder / "tiles").mkdir()
     (folder / "tiles.tar").touch()  # only for the check of the configuration, which has more than is needed
@@ -191,7 +248,7 @@ def make_tar(tiles, out):
     print(out, len(files), "tiles", out.stat().st_size, "bytes")
 
 
-for name in sys.argv[1:] or ("town", "streets", "junctions", "choices", "hours", "detour"):
+for name in sys.argv[1:] or ("town", "streets", "junctions", "choices", "hours", "detour", "faster"):
     with tempfile.TemporaryDirectory() as temporary:
         build_tiles(name, pathlib.Path(temporary))
         make_tar(pathlib.Path(temporary) / "tiles", HERE / f"{name}.tar")

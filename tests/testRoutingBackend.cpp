@@ -508,21 +508,23 @@ class TestRoutingBackend : public QObject {
         QVERIFY(car.router.routes().empty());
     }
 
-    /** The search for the first one doesn't have to be exact, so another one can cost less. It is still a choice. */
+    /** The first one doesn't need to have the lowest cost, it stays the first in the list. Another one that costs less
+     * is still a choice. */
     void remembersAChoiceThatCostsLess() {
         Car car(m_car, {.others = 1, .missesBetterOnes = true}, 1);
         car.goTo({stop(11.65)});
         const Route usual = car.router.result();
         const std::vector<Route> routes = car.router.routes();
         QCOMPARE(routes.size(), std::size_t(2));
-        QCOMPARE(routes[1], usual);
+        QCOMPARE(routes[0], usual);
+        QVERIFY(routes[1]->cost < usual->cost);
         const auto change = [&](int delay) {
             car.router.setTrafficPenalties({{.item = usual->segments[0].item, .delay = delay}});
             car.wait();
             return car.log->tasks.back().chosen;
         };
-        QVERIFY(car.router.chooseRoute(routes[0]->number));
-        QCOMPARE(change(100), routes[0]);
+        QVERIFY(car.router.chooseRoute(routes[1]->number));
+        QCOMPARE(change(100), routes[1]);
         QVERIFY(car.router.chooseRoute(car.router.result()->number));
         const Route again = car.router.result();
         QCOMPARE(change(200), again);
@@ -531,7 +533,8 @@ class TestRoutingBackend : public QObject {
         car.goTo({stop(11.60)});
         QCOMPARE(car.log->tasks.back().chosen, Route());
         const Route first = car.router.result();
-        for (const Route &route : car.router.routes()) QVERIFY(car.router.chooseRoute(route->number));
+        QCOMPARE(car.router.routes().front(), first);
+        for (const Route &route : {car.router.routes().back(), first}) QVERIFY(car.router.chooseRoute(route->number));
         QCOMPARE(car.router.result(), first);
         QCOMPARE(change(300), Route());
     }
