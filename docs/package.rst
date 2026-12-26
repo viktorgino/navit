@@ -236,7 +236,8 @@ In its ``area`` a package knows what is land and what is sea. What is around it 
 
 If there are several packages of the same region, only the one with the newest data is used. The path can have wildcards:
 ``$HOME/maps/*/*`` finds the packages of all regions, and the newest build of each of them is used. Folders without a
-manifest, and the ones that end with ``.part`` or ``.old``, are left out then.
+manifest, and the ones that end with ``.part`` or ``.old``, are left out then. The folder with all packages is enough as
+well, see `Installing maps`_.
 
 If something is wrong
 ~~~~~~~~~~~~~~~~~~~~~
@@ -360,3 +361,142 @@ Field                          Meaning
 ============================== ===================================================================
 
 The code is in ``navit/core/region_package.h``.
+
+To load and install a package, Navit also needs these fields:
+
+============================== ===================================================================
+Field                          Meaning
+============================== ===================================================================
+``installed`` of a part        Also ``sha256``, in hexadecimal with small letters
+``download`` of a part         ``name``, ``size``, ``sha256`` and ``compression`` (``none`` or ``zstd``) of the file on the
+                               server
+``maker`` of the package       Who has made it, at most 100 letters. Can be left out. Nobody checks whether it is true.
+============================== ===================================================================
+
+Installing maps
+~~~~~~~~~~~~~~~
+Navit has a folder for the maps that it installs: ``$NAVIT_MAPS_DIR`` (``~/.navit/maps``), unless ``map_manager`` in
+``navit.json`` has another one. **All packages in this folder are used without an entry in** ``mapsets``, also the ones that
+you have copied there yourself:
+
+.. code-block:: none
+
+  maps/installed.json                  which build of each region is used, written by Navit
+  maps/installed.json.last             the version before, in case that the other one is damaged
+  maps/gb-wls/2026110101-car/          the build and the kind of its routes
+  maps/gb-wls/2026120101-car.part/     is being installed
+  maps/gb-wls/2026100101-car.old/      is being deleted
+
+The kind is ``car``, ``all``, ``car-joined``, ``all-joined`` or ``none``. If there is a folder with this name already, the next
+one ends with ``-r2``.
+
+* **What Navit has made** is in ``installed.json``, before the folder exists. Only these folders are ever changed or
+  deleted, and in them only the files of a package. What is behind a symbolic link or a junction isn't touched.
+* **What you have put there** isn't in that file. Navit uses it, but doesn't change or delete it. If there are several builds
+  of a region, a newer one of yours is used instead of the installed one, and an older one only if nothing else can be opened.
+* If ``installed.json`` is lost, the maps aren't: the newest build of each region is used then. Navit can't tell any more
+  which folders are its own, so it doesn't delete them.
+
+**A map can be used at every moment**, also if the power fails while a new one is installed:
+
+1. The new folder is written into ``installed.json`` as ``wanted``, then it is made with ``.part`` at its end.
+2. The manifest is loaded and compared with its hash and signature. Files that are the same as in the build before aren't
+   loaded again: they get a second name on the disk (a hard link), or are copied if the disk can't do that.
+3. Navit checks the space: what has to be copied and loaded, the largest file while it is unpacked, and 100 MB in addition.
+4. The other files are loaded one after the other, with ``.download`` at the end of their names. An interrupted download goes
+   on where it was.
+5. The largest one is unpacked first. Its hash is computed at the same time, everything is flushed to the disk, and the
+   packed file is deleted.
+6. All parts are opened like at the start of Navit, and the index for the search is checked completely.
+7. The folder gets its name without ``.part``, and ``installed.json`` tells that it is the active one. **This is the moment when
+   the new build counts.**
+8. At the next start the new build is used. If it could be opened, the old one is renamed to ``.old`` and deleted.
+
+What was interrupted goes on at the next start. Only one Navit can change the maps in a folder, another one still uses them.
+If the folder was on a card that isn't there any more, nothing is written, and no new folder is made in its place. A single
+file can have 4 GB on a disk with FAT32, larger ones are refused before anything but the manifest is loaded.
+
+Packages of others
+~~~~~~~~~~~~~~~~~~
+The signature of a package is ``manifest.json.sig``: 64 bytes, Ed25519 (RFC 8032) over the exact bytes of the manifest. The
+hashes in the manifest cover all other files. **Navit doesn't know any key yet, because no maps are published.** There is no
+setting to add one.
+
+Everybody can make packages. To sign them, make a key of your own and offer its public part, 32 bytes, as
+``manifest.json.pub``:
+
+* Navit asks once whether the user wants a package that isn't from Navit, before anything but the manifest is loaded.
+  Afterwards the list of maps only has a small note.
+* Updates with the same key don't ask again. Another key does, and also each package without a signature.
+* If the signature doesn't fit to the package, it is refused without a question.
+* The key proves that an update is from the same maker, and not who that is.
+
+This is only about maps that Navit installs. A package that you have copied yourself needs no signature.
+
+The list of maps
+~~~~~~~~~~~~~~~~
+Navit finds the maps that it can install in a JSON file, the catalog. Its address is ``catalog`` of ``map_manager``. It is
+in UTF-8 and has at most 2 MB, 8 levels and 5000 regions:
+
+.. code-block:: json
+
+  {
+      "format": "waypack-catalog",
+      "version": "1.0",
+      "number": 12,
+      "created": "2026-11-02T08:00:00Z",
+      "maker": "Example Maps",
+      "regions": [
+          {"region": "gb", "name": {"en": "Great Britain", "de": "Großbritannien"}},
+          {
+              "region": "gb-wls",
+              "parent": "gb",
+              "name": {"en": "Wales", "cy": "Cymru"},
+              "build": 2026110101,
+              "bounds": [-5.7, 51.3, -2.6, 53.5],
+              "min_navit": "0.6.0",
+              "manifest": {
+                  "url": "gb-wls-2026110101/manifest.json",
+                  "size": 45565,
+                  "sha256": "64 digits",
+                  "signature": "128 digits",
+                  "key": "64 digits"
+              },
+              "kinds": [{"kind": "car", "download": 160834000, "installed": 246278000}]
+          }
+      ]
+  }
+
+============================== ===================================================================
+Field                          Meaning
+============================== ===================================================================
+``format``, ``version``        Like the ones of the manifest: another major version isn't read, a minor one only adds
+                               something
+``number``                     **Higher in each new catalog.** One with a lower number than the last one is refused, so that
+                               nobody can hide an update with an old list. It isn't a time, so a wrong clock doesn't matter.
+``created``, ``maker``         Only to show them, can be left out
+``region``                     The id in the manifest, or the one of a group
+``name``                       By language, ``en`` has to be there
+``parent``                     The group that it is in. A group can be in another one. Can be left out.
+``build``                      The one in the manifest. **A group has neither this nor any field below it.**
+``bounds``                     West, south, east and north in degrees. West is higher than east at the date line.
+``min_navit``                  Like in the manifest, can be left out
+``manifest``                   ``url``, ``size`` in bytes and ``sha256`` of the manifest. ``signature`` is the content of
+                               ``manifest.json.sig`` in hexadecimal, without it the user is asked. ``key`` is only for makers
+                               that Navit doesn't know.
+``kinds``                      What the user can choose from. The sizes are in bytes for all files together and are only shown,
+                               the manifest has the ones that count.
+============================== ===================================================================
+
+* The address of the manifest can be relative to the one of the catalog. Only ``https`` is used. The other files are beside
+  the manifest, with these names: ``tiles.pmtiles``, ``search.sqlite.zst`` and ``routing-car.tar.zst``, or ``routing-`` with
+  another kind. This also works with the files of a release on GitHub, which can have up to 2 GB each.
+* **The catalog has a signature too**: ``catalog.json.sig`` beside it, and ``catalog.json.pub`` for a key that Navit doesn't
+  know. One without a signature is refused. If the user accepts the key of a catalog, its packages with the same key don't
+  ask again.
+* A region with a mistake is left out, the others can still be installed.
+* The last good list is kept, for the time without a network.
+* Compress the files with ``zstd -19 --long=27``. A window of more than 128 MB is refused, and so is a file with several frames
+  or with anything behind the first one.
+
+The code is in ``navit/core/map_catalog.h``, ``navit/core/map_store.h`` and ``navit/core/map_manager.h``.

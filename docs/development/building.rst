@@ -10,7 +10,8 @@ Dependencies
 Required:
 
 * CMake 3.21 or newer, and Ninja or another build tool
-* A compiler with C++20: GCC, Clang or MSVC 2022. It also has to compile C for SQLite, see ``NAVIT_ENABLE_PACKAGE_SEARCH``.
+* A compiler with C++20: GCC, Clang or MSVC 2022. It also has to compile C for SQLite and Monocypher, see
+  ``NAVIT_ENABLE_PACKAGE_SEARCH`` and ``NAVIT_ENABLE_DOWNLOADS``.
 * Qt 6 with the modules Core, Gui, Network, Quick and Svg. The automated builds use Qt 6.9.1.
 * zlib
 
@@ -26,6 +27,7 @@ Optional, CMake uses them if they are installed:
 * Qt Linguist Tools: the translations
 * Qt Test: the automated tests
 * liblzma
+* libzstd: maps can be installed and updated in the program, see ``NAVIT_ENABLE_DOWNLOADS``
 
 Only for ``NAVIT_ENABLE_VALHALLA``: the headers of Boost, version 1.71 or newer. Valhalla and protobuf are downloaded and
 built.
@@ -161,11 +163,16 @@ Add these to the first command, for example ``-DNAVIT_STATIC_PLUGINS=ON``.
 
 ``NAVIT_ENABLE_PACKAGE_SEARCH``
   On by default: builds the plugin ``map_package`` for the search index of map packages, with the SQLite in
-  ``navit/map/package/sqlite``. Without it a package is like one without an index, and no C compiler is needed.
+  ``navit/map/package/sqlite``. Without it a package is like one without an index. No C compiler is needed if maps can't be
+  installed either.
 
 ``NAVIT_ENABLE_DOWNLOADS``
   On by default: Navit can load files from the internet, for the maps. It uses Qt Network, which needs a library for TLS,
   for example OpenSSL. Without the option the core library is built without Qt Network.
+
+  Maps can only be installed if libzstd is there as well, for example from the package ``libzstd-dev``. CMake tells it with
+  "Map manager: ON". The signatures are checked with the Monocypher in ``navit/core/monocypher``. Without this, Navit still
+  uses the maps that are there.
 
 ``NAVIT_ENABLE_SANITIZERS``
   Finds memory errors and undefined behaviour while Navit runs. For GCC and Clang on Linux.
