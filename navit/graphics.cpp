@@ -1330,7 +1330,6 @@ void Graphics::displayitem_draw_pin(
         const std::optional<PlacePin> pin = icons.pin(di->item.type, icons.colors(*layout));
         if (!pin) return;
         dc->img = pin_image(*pin, pin->size(layout->iconSize(*element)));
-        dc->pin_radius[di->item.type] = dc->img->width / 2;
     }
     struct point p = {pos.x - dc->img->hot.x, pos.y - dc->img->hot.y};
     draw_image(&m_gcBackground, &p, dc->img);

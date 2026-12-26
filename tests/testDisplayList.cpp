@@ -1,5 +1,8 @@
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
+#include "config_loader.h"
 #include "graphics_displaylist.h"
 #include "memory_map.h"
 
@@ -170,8 +173,44 @@ class TestDisplayList : public QObject {
         QVERIFY(found(0, 150).empty());
     }
 
+    /** The name of a place is beside its pin, whichever of them the layout draws first */
+    void namesAreBesidePins() {
+        const Point2i center{1000000, 6700000};
+        const auto map = std::make_shared<MemoryMap>();
+        map->add({.type = type_poi_church, .points = {center}, .label = "St. John"});
+        NoGraphics factory;
+        Graphics graphics(dummyNavit(), factory);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("layout.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray name =
+            R"({"item_types": "poi_church", "elements": [{"type": "circle", "radius": 0, "text_size": 10}]})";
+        const QByteArray pin = R"({"item_types": "poi_church", "elements": [{"type": "icon"}]})";
+        file.write(
+            R"({"name": "a", "color": "#ffffff", "layers": [{"name": "1", "itemgraphs": [)" + name +
+            R"(]}, {"name": "2", "itemgraphs": [)" + pin + R"(]}, {"name": "3", "itemgraphs": [)" + name + "]}]}");
+        file.close();
+        Layout layout;
+        QString error;
+        QVERIFY2(ConfigLoader::loadLayout(file.fileName(), layout, &error), qPrintable(error));
+        Transform view({center, projection_mg}, 2 * 16, 0);
+        view.setScreenSize(800, 600);
+        GraphicsDisplayList dl(graphics);
+        for (const bool has_pin : {true, false}) {
+            layout.getLayers()[1].setActive(has_pin);
+            factory.texts.clear();
+            factory.images.clear();
+            dl.load_mapset(MapCollection({Map(map, {})}), view, &layout, 0, 0);
+            QCOMPARE(factory.images.size(), size_t(has_pin ? 1 : 0));
+            QCOMPARE(factory.texts.size(), size_t(2));
+            QCOMPARE(factory.texts[0], factory.texts[1]);
+            /* the middle of the pin is at the place */
+            if (has_pin) QCOMPARE_GT(factory.texts[0].x, 400 + (400 - factory.images[0].x));
+        }
+    }
+
    private:
-    /** Draws nothing */
+    /** Draws nothing, and knows where it would be */
     class NoGraphics : public NavitGraphicsFactory {
         struct Context : NavitGraphicsContextInterface {
             void set_foreground(const QColor &) override {}
@@ -181,6 +220,8 @@ class TestDisplayList : public QObject {
             void set_dashes(int, int, unsigned char[], int) override {}
         };
         struct Screen : NavitGraphicsInterface {
+            NoGraphics &factory;
+            explicit Screen(NoGraphics &f) : factory(f) {}
             using Gc = NavitGraphicsContextInterface;
             using Font = NavitGraphicsFontInterface;
             using Image = NavitGraphicsImageInterface;
@@ -189,8 +230,10 @@ class TestDisplayList : public QObject {
             void draw_polygon(Gc *, std::span<const Point2i>) override {}
             void draw_rectangle(Gc *, struct point *, int, int) override {}
             void draw_circle(Gc *, struct point *, int) override {}
-            void draw_text(Gc *, Gc *, const Font *, QString &, struct point *, int, int) override {}
-            void draw_image(Gc *, struct point *, const Image *) override {}
+            void draw_text(Gc *, Gc *, const Font *, QString &, struct point *p, int, int) override {
+                factory.texts.push_back({p->x, p->y});
+            }
+            void draw_image(Gc *, struct point *p, const Image *) override { factory.images.push_back({p->x, p->y}); }
             void draw_image_warp(Gc *, struct point *, int, const Image *) override {}
             void draw_polygon_with_holes(Gc *, std::span<const Point2i>, std::span<const PointList>) override {}
             void draw_drag(struct point *) override {}
@@ -209,12 +252,13 @@ class TestDisplayList : public QObject {
         };
 
        public:
+        std::vector<Point2i> texts, images;
         std::unique_ptr<NavitGraphicsInterface> new_graphics(NavitInterface &, std::function<void(int, int)>) override {
-            return std::make_unique<Screen>();
+            return std::make_unique<Screen>(*this);
         }
         std::unique_ptr<NavitGraphicsInterface> new_graphics_overlay(
             point, int, int, int, NavitGraphicsInterface &) override {
-            return std::make_unique<Screen>();
+            return std::make_unique<Screen>(*this);
         }
         std::unique_ptr<NavitGraphicsContextInterface> new_graphics_context() override {
             return std::make_unique<Context>();
