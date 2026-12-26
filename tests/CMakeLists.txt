@@ -115,6 +115,11 @@ if(NAVIT_USE_MAP_MANAGER)
         target_link_libraries(${TEST_NAME} PRIVATE Qt6::Network ZLIB::ZLIB)
         target_include_directories(${TEST_NAME} SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
     endforeach()
+    if(NAVIT_ENABLE_PACKAGE_SEARCH)
+        # To make an index, the one of Navit is in the plugin
+        target_link_libraries(test_map_manager PRIVATE navit_sqlite)
+        target_compile_definitions(test_map_manager PRIVATE NAVIT_ENABLE_PACKAGE_SEARCH)
+    endif()
 endif()
 
 if(NAVIT_ENABLE_TRAFFIC)

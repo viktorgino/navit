@@ -36,6 +36,9 @@
 #include "map_fixture.h"
 #include "published_package.h"
 #include "sanitizers.h"
+#ifdef NAVIT_ENABLE_PACKAGE_SEARCH
+#include "search_file.h"
+#endif
 #include "test_parts.h"
 
 using namespace Publishing;
@@ -1609,6 +1612,63 @@ class TestMapManager : public QObject {
         QCOMPARE(MapProblem().text(), QString());
         QCOMPARE(int(MapProblem::fromName("of a later version")), int(MapFailure::Unknown));
     }
+
+#ifdef NAVIT_ENABLE_PACKAGE_SEARCH
+    /**
+     * All files have the right hashes, but they can't be used. The last map has to stay then.
+     *
+     * **This has to be the last test:** the plugins stay, and the others have no real index.
+     */
+    void refusesPartsThatCantBeUsed() {
+        PackageFolder folder("xx-one", "Old", first_build);
+        const QString file = m_dir->filePath("index.sqlite");
+        SearchFile::write(file);
+        QFile index(file);
+        QVERIFY(index.open(QIODevice::ReadOnly));
+        folder.search = index.readAll();
+        QVERIFY(folder.search.size() > 5 * 4096);
+        QVERIFY(PluginRegistry::instance().add("map_package"));
+        const bool has_routes = PluginRegistry::instance().add("routing_valhalla");
+        m_server->publish(Package(folder));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+
+        const std::unique_ptr<Program> program = start();
+        QVERIFY(program);
+        qint64 build = second_build;
+        const auto isRefused = [&](PackageFolder next) {
+            next.set("build", build++);
+            m_server->publish(Package(next));
+            if (!load(*program->manager) || !program->manager->install("xx-one")) return QString("not offered");
+            const bool has_ended = QTest::qWaitFor(
+                [&] { return program->state() == MapState::Failed || program->state() == MapState::Installed; },
+                long_time);
+            if (!has_ended || program->failure() != MapFailure::Damaged) return QString("not refused");
+            if (program->region().installed_build != first_build) return QString("the old one is gone");
+            return program->region().problem.detail;
+        };
+        /* a page in the middle, which nobody reads when it is opened */
+        PackageFolder next = folder;
+        next.search.replace(4 * 4096, 4096, QByteArray(4096, '\xff'));
+        QCOMPARE(isRefused(next), "search");
+        next = folder;
+        next.search = QByteArray("SQLite format 3\0", 16) + QByteArray(100, 's');
+        QCOMPARE(isRefused(next), "search");
+        if (has_routes) {
+            next = folder;
+            next.routing.replace(1024, next.routing.size() - 1024, QByteArray(next.routing.size() - 1024, '\xff'));
+            const QString problem = isRefused(next);
+            QVERIFY2(problem.contains("routes: "), qPrintable(problem));
+        }
+        QCOMPARE(names(), QStringList("Old"));
+
+        folder.set("build", build);
+        folder.set("name.en", "New");
+        m_server->publish(Package(folder));
+        QVERIFY(load(*program->manager) && program->manager->install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(program->region().installed_build, build, long_time);
+    }
+#endif
 };
 
 int main(int argc, char **argv) {
