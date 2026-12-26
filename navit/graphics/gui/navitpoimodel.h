@@ -36,8 +36,7 @@ class NavitPOIModel : public QAbstractListModel {
         TypeRole,
         DistanceRole, /**< Like "3.4 km" */
         MetersRole,
-        IconRole,        /**< The same as in the results for a text, see placeicons.h */
-        ColoredIconRole, /**< It is one of the map instead, with colours of its own */
+        IconRole, /**< The one that it has on the map, see placeicons.h */
         CoordinatesRole,
         DetailRole, /**< Where it is */
         LabelRole
@@ -123,5 +122,4 @@ class NavitPOIModel : public QAbstractListModel {
     static QString address(const PoiResult &poi);
     QString detail(const PoiResult &poi) const;
     bool isChosen(const PoiResult &poi) const;
-    QUrl mapIcon(const PoiResult &poi) const;
 };

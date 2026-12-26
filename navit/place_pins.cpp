@@ -32,6 +32,10 @@ constexpr int max_pixels = 1024;
 
 const QString ring_key = QStringLiteral("ring"), picture_key = QStringLiteral("picture");
 const QString default_group = QStringLiteral("public");
+/** For a tag whose class isn't in the table either */
+const QString any_place = QStringLiteral("*");
+/** An entry can be the same as another one, which can be the same as a third one */
+constexpr int max_steps = 3;
 
 bool is_name(const QString &text) {
     static const QRegularExpression name(QStringLiteral("\\A[a-z0-9_]+\\z"));
@@ -157,9 +161,13 @@ PlaceIcons PlaceIcons::load(const QString &path) {
 
     static const QHash<QString, PlaceRank> ranks{
         {QStringLiteral("important"), PlaceRank::Important}, {QStringLiteral("minor"), PlaceRank::Minor}};
-    const QJsonObject kinds = table[QLatin1String("kinds")].toObject();
-    for (auto i = kinds.begin(); i != kinds.end(); ++i) {
-        const QJsonObject object = i.value().toObject();
+    QJsonObject kinds = table[QLatin1String("kinds")].toObject();
+    const QJsonObject tags = table[QLatin1String("tags")].toObject();
+    for (auto i = tags.begin(); i != tags.end(); ++i) kinds.insert(i.key(), i.value());
+    for (auto i = kinds.constBegin(); i != kinds.constEnd(); ++i) {
+        QJsonValue value = i.value();
+        for (int step = 0; step < max_steps && value.isString(); step++) value = kinds.value(value.toString());
+        const QJsonObject object = value.toObject();
         const QString rank = object[QLatin1String("rank")].toString();
         Icon icon{
             .picture = object[QLatin1String("picture")].toString(),
@@ -167,7 +175,7 @@ PlaceIcons PlaceIcons::load(const QString &path) {
             .is_small = object[QLatin1String("small")].toBool(),
             .rank = ranks.value(rank, PlaceRank::Usual)};
         const ItemType type = ItemType::fromName(i.key().toStdString());
-        const bool is_known = i.key().contains(QLatin1Char('=')) || type != type_none;
+        const bool is_known = tags.contains(i.key()) || type != type_none;
         if (icon.rank != PlaceRank::Usual && type != type_none) ret.m_ranks[type] = icon.rank;
         if (!is_known || !is_name(icon.picture) || !ret.m_day.contains(icon.group) ||
             (!rank.isEmpty() && !ranks.contains(rank)))
@@ -187,8 +195,21 @@ PlaceIcons PlaceIcons::load(const QString &path) {
 
 const PlaceIcons::Icon *PlaceIcons::find(const QString &kind) const {
     static const Icon unknown{.picture = {}, .group = default_group};
-    if (const auto found = m_icons.constFind(kind); found != m_icons.constEnd()) return &*found;
+    const auto end = m_icons.constEnd();
+    auto found = m_icons.constFind(kind);
+    if (const qsizetype equals = kind.indexOf(QLatin1Char('=')); equals >= 0) {
+        if (found == end) found = m_icons.constFind(kind.first(equals + 1) + any_place);
+        if (found == end) found = m_icons.constFind(any_place);
+    }
+    if (found != end) return &*found;
     return m_without.contains(kind) ? nullptr : &unknown;
+}
+
+const PlaceIcons::Icon &PlaceIcons::find(ItemType type, const QString &tag) const {
+    const Icon *icon = type != type_none ? find(QString::fromLatin1(type.name())) : nullptr;
+    if (icon && !icon->picture.isEmpty()) return *icon;
+    /* any text with a "=" finds something */
+    return *find(tag.contains(QLatin1Char('=')) ? tag : QStringLiteral("="));
 }
 
 PinColors PlaceIcons::colors(Layout &layout) const {
@@ -200,11 +221,14 @@ PinColors PlaceIcons::colors(Layout &layout) const {
 
 std::optional<PlacePin> PlaceIcons::pin(ItemType type, const PinColors &colors) const {
     const Icon *icon = find(QString::fromLatin1(type.name()));
-    if (!icon) return {};
-    return PlacePin{
-        .picture = icon->picture,
-        .color = colors.value(icon->group, colors.value(default_group)),
+    return icon ? std::optional(pin(*icon, colors)) : std::nullopt;
+}
+
+PlacePin PlaceIcons::pin(const Icon &icon, const PinColors &colors) {
+    return {
+        .picture = icon.picture,
+        .color = colors.value(icon.group, colors.value(default_group)),
         .ring = colors.value(ring_key),
         .foreground = colors.value(picture_key),
-        .is_small = icon->is_small};
+        .is_small = icon.is_small};
 }

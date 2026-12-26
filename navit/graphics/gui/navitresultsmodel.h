@@ -200,8 +200,8 @@ class NavitResultsModel : public QAbstractListModel {
     struct Row {
         int id = 0;
         std::optional<FoundPlace> place; /**< Nothing for the row of the category */
+        /* they depend on the layout, the language, the units, the vehicle and #reduced, see describe() */
         QUrl icon;
-        /* they depend on the language, the units, the vehicle and #reduced, see describe() */
         QString name;
         QString detail;
         QString distance;
@@ -279,7 +279,7 @@ class NavitResultsModel : public QAbstractListModel {
     void setResults(Results results);
 
     void describe(Row &row) const;
-    QUrl iconOf(const FoundPlace &place) const;
+    QUrl iconOf(const Row &row) const;
     static bool isSamePlace(const Row &a, const Row &b);
     void updateRows();
     void replaceRow(std::size_t index, const Row &row);

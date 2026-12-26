@@ -720,7 +720,7 @@ class TestSearchField : public QObject {
         setMaps({}, true);
         clickBar(0);
         QTRY_COMPARE(m_drawer->x(), 0);
-        clickButton("fuel-14.svg");
+        clickButton("gasoline_pump");
         QTRY_VERIFY(findRow("Tankstelle Nord"));
         clickRow("Tankstelle Nord");
         QTRY_VERIFY(m_gui.findItem("PlaceSheet")->isVisible());
@@ -1078,7 +1078,7 @@ class TestSearchField : public QObject {
         clickButton("md-arrow-back.svg");
         click([&] { return m_field; }, "field");
         QTRY_VERIFY(m_field->hasActiveFocus());
-        clickButton("fuel-14.svg");
+        clickButton("gasoline_pump");
         QCOMPARE(m_drawer->state(), "poiView");
         QVERIFY(!m_field->hasActiveFocus());
     }

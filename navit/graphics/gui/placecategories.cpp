@@ -28,6 +28,7 @@ void PlaceCategories::setNavit(NavitController *navit) {
     connect(&navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, [this] {
         if (m_maps) update();
     });
+    connect(&navit->getNavit().getSignals(), &NavitSignals::layoutChanged, this, &PlaceCategories::show);
 }
 
 void PlaceCategories::update() {
@@ -40,14 +41,15 @@ void PlaceCategories::update() {
     m_service.findCategories(std::move(maps), max_categories);
 }
 
-/** Also if there is only another language */
+/** Also if there is only another language or another layout */
 void PlaceCategories::show() {
+    Layout *layout = m_navit ? m_navit->getNavit().getCurrentLayout() : nullptr;
     QVariantList list;
     for (const QString &id : std::as_const(m_ids)) {
         const QString name = category_title(id);
         /* somebody has added it to the file */
         if (name.isEmpty()) continue;
-        list << QVariantMap{{"id", id}, {"name", name}, {"icon", icon_of_tag(category_tag(id))}};
+        list << QVariantMap{{"id", id}, {"name", name}, {"icon", icon_of_kind(layout, type_none, category_tag(id))}};
     }
     if (std::exchange(m_list, list) != list) emit listChanged();
 }

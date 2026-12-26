@@ -212,6 +212,8 @@ Rectangle {
             spacing: Theme.spacing
 
             ThemeButton {
+                id: backButton
+
                 objectName: "placeBack"
                 Layout.alignment: Qt.AlignTop
                 // the second page has its own button for the first one
@@ -220,12 +222,24 @@ Rectangle {
                 onClicked: __root.backRequested()
             }
 
+            PlaceIcon {
+                id: placeIcon
+
+                objectName: "placeIcon"
+                Layout.alignment: Qt.AlignTop
+                Layout.leftMargin: backButton.visible ? 0 : Theme.spacing
+                Layout.preferredWidth: size
+                Layout.preferredHeight: size
+                visible: source.toString() !== ""
+                source: __root.place.icon
+            }
+
             Column {
                 id: texts
 
                 objectName: "placeTexts"
                 Layout.fillWidth: true
-                Layout.leftMargin: Theme.spacing
+                Layout.leftMargin: placeIcon.visible ? 0 : Theme.spacing
                 Layout.minimumHeight: Math.ceil(metrics.lineSpacing) * 2 + kindLine.implicitHeight * 2
                 // some fonts have higher lines
                 Layout.maximumHeight: __root.compact ? Layout.minimumHeight : Infinity

@@ -811,14 +811,14 @@ class TestHomeAndWork : public QObject {
     void categories() {
         setMaps({package()});
         openSearch();
-        QTRY_VERIFY(m_gui.findButton("fuel-14.svg"));
-        QVERIFY(!m_gui.findButton("charging-station-14.svg") && !m_gui.findButton("hospital-14.svg"));
-        clickButton("fuel-14.svg");
+        QTRY_VERIFY(m_gui.findButton("gasoline_pump"));
+        QVERIFY(!m_gui.findButton("charging_station_with_bolt") && !m_gui.findButton("hospital_h"));
+        clickButton("gasoline_pump");
         QCOMPARE(m_drawer->state(), "poiView");
         QTRY_VERIFY(findRow("Harbour Fuels") && findRow("Mill Garage"));
-        QVERIFY(findRow("Mill Garage")->property("icon").toUrl().path().endsWith("fuel-14.svg"));
+        QVERIFY(findRow("Mill Garage")->property("icon").toUrl().fileName().startsWith("gasoline_pump-"));
         clickButton("md-arrow-back.svg");
-        QTRY_VERIFY(m_gui.findButton("fuel-14.svg"));
+        QTRY_VERIFY(m_gui.findButton("gasoline_pump"));
 
         const auto map = IndexMap::sampleTown();
         const auto add = [&](const char *tag, const char *name) {
@@ -833,7 +833,7 @@ class TestHomeAndWork : public QObject {
         add("amenity=hospital", "Alpha Hospital");
         add("amenity=dentist", "Dr. Dent");
         setMaps({package(map)});
-        QTRY_VERIFY(m_gui.findButton("charging-station-14.svg") && m_gui.findButton("hospital-14.svg"));
+        QTRY_VERIFY(m_gui.findButton("charging_station_with_bolt") && m_gui.findButton("hospital_h"));
 
         /* the page with all of them, and back to it */
         clickChild("allCategories");
@@ -845,7 +845,7 @@ class TestHomeAndWork : public QObject {
         QCOMPARE(m_drawer->state(), "categories");
         clickRow("Points of Interest");
         QTRY_VERIFY(findRow("Dr. Dent"));
-        QVERIFY(findRow("Dr. Dent")->property("icon").toUrl().path().endsWith("dentist-14.svg"));
+        QVERIFY(findRow("Dr. Dent")->property("icon").toUrl().fileName().startsWith("molar_tooth-"));
         clickButton("md-arrow-back.svg");
         QTRY_VERIFY(findRow("Hospitals"));
         clickButton("md-arrow-back.svg");
@@ -854,16 +854,16 @@ class TestHomeAndWork : public QObject {
 
         /* other maps can't tell what they have */
         setMaps({}, true);
-        QTRY_VERIFY(m_gui.findButton("fuel-14.svg") && m_gui.findButton("hospital-14.svg"));
+        QTRY_VERIFY(m_gui.findButton("gasoline_pump") && m_gui.findButton("hospital_h"));
         setMaps({});
-        QTRY_VERIFY(!m_gui.findButton("fuel-14.svg") && !child("allCategories"));
+        QTRY_VERIFY(!m_gui.findButton("gasoline_pump") && !child("allCategories"));
     }
 
     /** The map is only behind the drawer */
     void categoriesAroundTheVehicle() {
         openSearch();
-        QTRY_VERIFY(m_gui.findButton("fuel-14.svg"));
-        clickButton("fuel-14.svg");
+        QTRY_VERIFY(m_gui.findButton("gasoline_pump"));
+        clickButton("gasoline_pump");
         QTRY_VERIFY(m_controller->pois()->isComplete() && findRow("Harbour Fuels"));
         /* the vehicle is 150 m beside it */
         const int distance = findRow("Harbour Fuels")->property("distance").toString().section(' ', 0, 0).toInt();

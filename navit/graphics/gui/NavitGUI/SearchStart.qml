@@ -165,17 +165,19 @@ Item {
             }
 
             Repeater {
-                model: buttons.categories.slice(0, Math.min(6, Math.max(0, buttons.space - buttons.own.length)))
+                // a number, so that the same buttons get the colours of the night
+                model: Math.min(6, buttons.categories.length, Math.max(0, buttons.space - buttons.own.length))
 
                 Cell {
                     id: categoryCell
 
-                    required property var modelData
+                    required property int index
 
                     ThemeButton {
                         anchors.centerIn: parent
-                        icon: categoryCell.modelData.icon
-                        onClicked: __root.categoryRequested(categoryCell.modelData.id)
+                        // there may be fewer of them now
+                        icon: categoryCell.index < buttons.categories.length ? buttons.categories[categoryCell.index].icon : ""
+                        onClicked: __root.categoryRequested(buttons.categories[categoryCell.index].id)
                     }
 
                 }

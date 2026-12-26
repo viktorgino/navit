@@ -22,8 +22,10 @@
 #include <QTest>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "config_loader.h"
+#include "core/place_texts.h"
 #include "graphics/gui/icon.h"
 #include "graphics/gui/pinimages.h"
 #include "place_pins.h"
@@ -185,6 +187,97 @@ class TestPlacePins : public QObject {
         }
     }
 
+    /** The search has the tags of OpenStreetMap and the map has its types, but the same place has to look the same */
+    void tagsLookLikeTheMap() {
+        static constexpr item_type types[] = {
+#define ITEM2(x, y) type_##y,
+#define ITEM(x) type_##x,
+#include "item_def.h"
+#undef ITEM2
+#undef ITEM
+        };
+        const PlaceIcons &icons = PlaceIcons::instance();
+        int count = 0;
+        for (const item_type type : types) {
+            const QString tag = tag_of_symbol(type);
+            if (tag.isEmpty()) continue;
+            count++;
+            const QString kind = QString::fromLatin1(ItemType(type).name());
+            const PlaceIcons::Icon *of_type = icons.find(kind), *of_tag = icons.find(tag);
+            QVERIFY2(of_type && !of_type->picture.isEmpty(), qPrintable(kind + " has a name in lists, but no picture"));
+            QCOMPARE(&icons.find(type, tag), of_type);
+            QCOMPARE(&icons.find(type_none, tag), of_tag);
+            /* the tag doesn't say which religion it is */
+            if (tag == "amenity=place_of_worship") continue;
+            QVERIFY2(of_type->picture == of_tag->picture && of_type->group == of_tag->group, qPrintable(tag));
+        }
+        QCOMPARE_GT(count, 90);
+
+        /* the kinds that have a button */
+        QFile file(NAVIT_TEST_ICONS_DIR "/../search/common.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonArray categories = QJsonDocument::fromJson(file.readAll()).object()["categories"].toArray();
+        QCOMPARE_GT(categories.size(), 30);
+        const PlaceIcons::Icon *any = icons.find("=");
+        for (const QJsonValue &category : categories) {
+            for (const QJsonValue &tag : category["tags"].toArray()) {
+                const PlaceIcons::Icon *icon = icons.find(tag.toString());
+                QVERIFY2(icon != any && !icon->picture.isEmpty(), qPrintable(tag.toString()));
+            }
+            QStringList pictures;
+            for (const QJsonValue &item : category["items"].toArray()) pictures += icons.find(item.toString())->picture;
+            const QString picture = icons.find(category_tag(category["id"].toString()))->picture;
+            QVERIFY2(pictures.isEmpty() || pictures.contains(picture), qPrintable(category["id"].toString() + picture));
+        }
+    }
+
+    void everyPlaceHasAPicture() {
+        const PlaceIcons &icons = PlaceIcons::instance();
+        const PlaceIcons::Icon &any = icons.find(type_none, "");
+        QVERIFY(!any.picture.isEmpty());
+        for (const char *tag : {"amenity=igloo", "igloo=yes", "=", "igloo"})
+            QCOMPARE(icons.find(type_none, tag).picture, any.picture);
+        /* the class says something about it */
+        QCOMPARE(icons.find(type_none, "shop=igloo").picture, icons.find("shop=*")->picture);
+        QVERIFY(icons.find("shop=*")->picture != any.picture);
+        QCOMPARE(icons.find("shop=*")->group, "shop");
+        QVERIFY(icons.find("shop=bakery")->picture != icons.find("shop=*")->picture);
+        /* the map only shows the name of this one, and doesn't know the other one at all */
+        QVERIFY(!icons.find("poi_bend"));
+        QCOMPARE(icons.find(type_poi_bend, "shop=bakery").picture, icons.find("shop=bakery")->picture);
+        QCOMPARE(icons.find(type_poi_bend, "").picture, any.picture);
+        QCOMPARE(icons.find(type_poi_custom0, "").picture, any.picture);
+    }
+
+    /** What isn't a place has a symbol of the interface. Each one that is named somewhere has to be there. */
+    void interfaceHasItsSymbols() {
+        QSet<QString> names;
+        const auto read = [&](const QString &folder, const QStringList &filter, const QRegularExpression &expression) {
+            for (const QFileInfo &info : QDir(NAVIT_TEST_ICONS_DIR + folder).entryInfoList(filter)) {
+                QFile file(info.filePath());
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                const QString text = QString::fromUtf8(file.readAll());
+                for (auto i = expression.globalMatch(text); i.hasNext();) names += i.next().captured(1);
+            }
+        };
+        const QRegularExpression files(R"(assets/([\w/-]+\.(?:svg|png)))");
+        read("/../graphics/gui/NavitGUI", {"*.qml"}, files);
+        read("/../graphics/gui", {"*.cpp"}, files);
+        QCOMPARE_GT(names.size(), 30);
+        const auto count = names.size();
+        const QRegularExpression assets(R"((ionicons/[\w-]+))");
+        QSet<QString> all = std::exchange(names, {});
+        read("/../graphics/gui", {"*.cpp"}, assets);
+        QCOMPARE_GT(names.size(), 5);
+        for (const QString &name : std::as_const(names)) all += name + ".svg";
+        QCOMPARE_GT(all.size(), count);
+        for (const QString &name : std::as_const(all)) {
+            const QString path = ":/NavitGUI/assets/" + name;
+            QVERIFY2(QFile::exists(path), qPrintable(path));
+            if (path.endsWith(".svg")) QVERIFY2(QSvgRenderer(path).isValid(), qPrintable(path));
+        }
+    }
+
     void picturesCanBeSeenByDayAndNight() {
         const PlaceIcons &icons = PlaceIcons::instance();
         Layout day, night;
@@ -270,6 +363,12 @@ class TestPlacePins : public QObject {
         row("a path", R"({"kinds": {"poi_cafe": {"picture": "../a", "group": "public"}, )" + other + "}}", "poi_cafe",
             true);
         row("text instead of an object", R"({"kinds": {"poi_cafe": "cup", )" + other + "}}", "poi_cafe", true);
+        row("the same as nothing", R"({"kinds": {"poi_cafe": "poi_bistro", )" + other + "}}", "poi_cafe", true);
+        row("the same as itself",
+            R"({"kinds": {"poi_cafe": "shop=tea", )" + other + R"(}, "tags": {"shop=tea": "poi_cafe"}})", "poi_cafe",
+            true);
+        row("a tag as a type", R"({"kinds": {"shop=tea": {"picture": "a", "group": "public"}, )" + other + "}}",
+            "shop=tea", true);
         row("unknown kind", R"({"kinds": {"poi_unheard_of": {"picture": "a", "group": "public"}, )" + other + "}}",
             "poi_unheard_of", true);
         row("unknown rank",
@@ -457,7 +556,7 @@ class TestPlacePins : public QObject {
             int x = corner.x() + 4;
             for (Layout *layout : {&day, &night}) {
                 if (layout == &night) painter.fillRect(x, corner.y(), 32, row_height, QColor(0x2a, 0x2f, 0x38));
-                const PlacePin pin = this->pin(qPrintable(kinds[i]), *layout);
+                const PlacePin pin = PlaceIcons::pin(*icons.find(kinds[i]), icons.colors(*layout));
                 const int size = pin.size(icon_size);
                 QImage picture = pin.image(size * ratio);
                 picture.setDevicePixelRatio(ratio);

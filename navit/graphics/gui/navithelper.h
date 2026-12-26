@@ -48,12 +48,6 @@ class NavitHelper {
     /** @param position See NavitInterface::add_stop() */
     static void addStop(
         NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position = {});
-    /**
-     * @brief Get the file of the icon that a layout has for an item, or PlacePin::url()
-     *
-     * @param custom_icon The one of the item itself, see ItemType::isCustomPoi()
-     */
-    static QString get_icon(Layout &layout, ItemType type, const QString &custom_icon = {});
     /** A distance in the units of the user, like "3.4 km" */
     static QString distanceText(NavitInterface &navit, double meters);
 };

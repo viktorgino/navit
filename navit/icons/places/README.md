@@ -1,7 +1,8 @@
 # Pictures of places
 
-The pictures on the pins of the map, and `places.json`, the table that says which kind of place has which picture and
-colour. All layouts and both renderers use this table, and it is compiled into the program.
+The pictures on the pins, and `places.json`, the table that says which kind of place has which picture and colour. The
+map with all of its layouts, both renderers, the search, the lists and the cards use this table. It is compiled into the
+program.
 
 ## Origin
 
@@ -22,6 +23,14 @@ and have its licence. They have the same form: a grid of 15 x 15, and a single p
 2. Run `python3 scripts/import_place_icons.py <folder with Pinhead>`. It copies what is missing and says what isn't
    needed any more.
 3. Look at it: `NAVIT_TEST_SCREENSHOTS=<folder> test_place_pins sheet` saves a picture with all pins.
+
+The map calls a place by its item type, these are in `kinds`. The search knows its tag of OpenStreetMap, these are in
+`tags`. If somebody knows both the pin is the one of the type, so that it looks like the one on the map.
+
+- A text instead of a row means "the same as this one": `"shop=tea": "poi_cafe"`. It can be a type or a tag.
+- `shop=*` is for all shops that have no row of their own, and `*` for all other places. So nothing is without a picture,
+  but look at new tags from time to time: a general picture says less.
+- The names of the groups and pictures are only for this table. Colour alone never says what something is.
 
 A kind of place that has no picture on purpose is in `without_picture`, the map only shows its name. The test
 `test_place_pins` finds the ones that were forgotten.

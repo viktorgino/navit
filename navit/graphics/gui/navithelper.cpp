@@ -6,7 +6,6 @@
 
 #include "core/core_thread.h"
 #include "core/navigation.h"
-#include "place_pins.h"
 
 std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) { return navit.getMaps().maps(use); }
 
@@ -57,29 +56,4 @@ void NavitHelper::addStop(NavitInterface &navit, const QString &label, QPoint co
 
 void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y) {
     navit.getBookmarks().addFavourite({label, to_geo(projection_mg, {x, y})});
-}
-
-QString NavitHelper::get_icon(Layout &layout, ItemType type, const QString &custom_icon) {
-    for (LayoutLayer &layer : layout.getLayers()) {
-        for (LayoutItemGraph &itemgra : layer.getItemgraphs()) {
-            if (!itemgra.getItemTypes().contains(type)) continue;
-            for (const auto &element : itemgra.getElements()) {
-                if (element->getType() != LayoutElementType::Icon) continue;
-                auto *layout_icon = static_cast<LayoutIcon *>(element.get());
-                if (layout_icon->isPin(type)) {
-                    const PlaceIcons &icons = PlaceIcons::instance();
-                    const std::optional<PlacePin> pin = icons.pin(type, icons.colors(layout));
-                    if (pin) return pin->url();
-                    continue;
-                }
-                QString icon = layout_icon->getSrc();
-                if (type.isCustomPoi() && !custom_icon.isEmpty())
-                    icon = icon.isEmpty() ? custom_icon : icon.replace("%s", custom_icon);
-                if (icon.isEmpty() || icon.contains("%s")) continue;
-                /* there is one for all of them, the ones with another format have a fixed size */
-                return icon.left(icon.lastIndexOf('.')) + ".svg";
-            }
-        }
-    }
-    return "unknown.svg";
 }

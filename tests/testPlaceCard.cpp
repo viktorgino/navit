@@ -12,10 +12,13 @@
 #include "core/core_thread.h"
 #include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
+#include "graphics/gui/navitpoimodel.h"
+#include "graphics/gui/placecategories.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 #include "indexed_package.h"
+#include "place_pins.h"
 
 /** Takes what would be opened by another program */
 class OpenedAddresses : public QObject {
@@ -588,6 +591,63 @@ class TestPlaceCard : public QObject {
         QVERIFY2(findText("120 Pl\u00e4tze"), qPrintable(texts().join('|')));
         QCOMPARE(m_place->kind(), "Parkplatz");
         QVERIFY(m_place->where().startsWith("Nahe Hafenweg"));
+    }
+
+    /** The same picture on the card, in the list and on the button, in the colours that the map has now */
+    void icon() {
+        const auto pin_of = [](const QUrl &url) { return PlacePin::fromId(url.path().mid(1)).value_or(PlacePin()); };
+        SearchController *controller = m_layout->findChild<SearchController *>();
+        NavitPOIModel *pois = controller->pois();
+        pois->search("", "", 100'000);
+        const auto listed = [&] {
+            for (int i = 0; i < pois->rowCount(); i++) {
+                const QModelIndex row = pois->index(i, 0);
+                if (row.data(NavitPOIModel::NameRole).toString() == "Alpha Charge")
+                    return pin_of(row.data(NavitPOIModel::IconRole).toUrl());
+            }
+            return PlacePin();
+        };
+        QTRY_VERIFY(!listed().picture.isEmpty());
+        controller->categories()->update();
+        const auto button = [&] {
+            for (const QVariant &entry : controller->categories()->list()) {
+                if (entry.toMap()["id"] == "charging") return pin_of(entry.toMap()["icon"].toUrl());
+            }
+            return PlacePin();
+        };
+        QTRY_VERIFY(!button().picture.isEmpty());
+
+        m_index->may_go_on = false;
+        open(Charger, "Alpha Charge");
+        QVERIFY(m_sheet->isVisible());
+        QVERIFY(m_place->icon().path().endsWith("md-pin.svg")); /* it could be something else with this name */
+        m_gui.window->grabWindow();
+        const QRectF texts_before = rect(child("placeTexts"));
+        m_index->may_go_on = true;
+        QTRY_COMPARE(m_place->icon().scheme(), "image");
+        QVERIFY(isShown("placeIcon"));
+        m_gui.window->grabWindow();
+        QCOMPARE(rect(child("placeTexts")).left(), texts_before.left());
+        const PlacePin day = pin_of(m_place->icon());
+        QCOMPARE(day.picture, "charging_station_with_bolt");
+        const auto all_are = [&](const PlacePin &pin) {
+            return pin_of(m_place->icon()) == pin && button() == pin && listed() == pin;
+        };
+        QVERIFY(all_are(day));
+
+        const QString layout = m_navit->getCurrentLayout()->getName();
+        QSignalSpy row_changed(pois, &QAbstractItemModel::dataChanged);
+        m_navit->set_layout_by_name("Car-dark");
+        QTRY_VERIFY(pin_of(m_place->icon()).color != day.color);
+        QTRY_VERIFY(all_are(pin_of(m_place->icon())));
+        QTRY_VERIFY(!row_changed.isEmpty());
+        m_navit->set_layout_by_name(layout);
+        QTRY_VERIFY(all_are(day));
+        pois->reset();
+
+        /* a point on the map is only its address */
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "openPlace", QVariant(QPoint(1000, 1000)), QVariant("")));
+        QTRY_VERIFY(!isShown("placeIcon"));
     }
 
     /** Places that were used before only have a label, and it often ends with an address */

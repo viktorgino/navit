@@ -13,6 +13,8 @@ Rectangle {
     //* A long press and the right button of the mouse do something else than a tap
     property bool hasMenu: false
     readonly property bool highlighted: primary && enabled && !mouseArea.pressed
+    //* The pin of a kind of place is as large as the button: that can be read best while the sun is shining on it
+    readonly property bool isPin: icon.toString().startsWith("image:")
 
     signal clicked()
     signal menuRequested(point position)
@@ -28,9 +30,11 @@ Rectangle {
         id: image
 
         anchors.centerIn: parent
-        width: Math.min(parent.width, parent.height) * 0.6
+        width: Math.min(parent.width, parent.height) * (root.isPin ? 1 : 0.6)
         height: width
         color: Theme.foreground
+        // the colour of a button that is pressed is behind it
+        opacity: root.isPin && mouseArea.pressed ? 0.5 : 1
     }
 
     PlainText {

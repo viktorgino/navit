@@ -17,8 +17,9 @@ class Layout;
  * @file
  * @brief The pins for places on the map: a white picture on a round spot, whose colour says what kind of place it is
  *
- * There is one table for all layouts and renderers, icons/places/places.json. It is part of the program, together with
- * the pictures. A layout only says from which zoom level a kind of place is shown, and can change the colours.
+ * There is one table for all layouts and renderers, and for the lists and buttons of the interface:
+ * icons/places/places.json. It is part of the program, together with the pictures. A layout only says from which zoom
+ * level a kind of place is shown, and can change the colours.
  */
 
 /** The colours of the groups (`food`, `shop` and so on), of the `ring` around the pins and of the `picture` on them */
@@ -85,11 +86,20 @@ class PlaceIcons {
     /**
      * @brief Get the picture for a kind of place
      *
-     * @param kind The name of a type of item_def.h. Names with a `=` are for tags of OpenStreetMap, like `shop=bakery`,
-     * the map doesn't need them.
-     * @return `nullptr` if it has none on purpose. An unknown one has an empty picture.
+     * @param kind The name of a type of item_def.h, or a tag of OpenStreetMap like `shop=bakery`: the search knows more
+     * kinds than the map, which only has the types. A tag that isn't in the table has the picture of its class
+     * (`shop=*`), or the one for any place.
+     * @return `nullptr` if it has none on purpose. An unknown type has an empty picture.
      */
     const Icon *find(const QString &kind) const;
+    /**
+     * @brief Get the picture for a place in a list, there is always one
+     *
+     * It is the one that the map has for the type, so that a place looks the same everywhere.
+     *
+     * @param tag Used if the map has no picture for the type. Can be empty.
+     */
+    const Icon &find(ItemType type, const QString &tag) const;
     PlaceRank rank(ItemType type) const {
         const auto found = m_ranks.find(type);
         return found != m_ranks.end() ? found->second : PlaceRank::Usual;
@@ -101,6 +111,7 @@ class PlaceIcons {
     PinColors colors(Layout &layout) const;
     /** @return Nothing if this kind of place has no pin on purpose */
     std::optional<PlacePin> pin(ItemType type, const PinColors &colors) const;
+    static PlacePin pin(const Icon &icon, const PinColors &colors);
 
    private:
     QHash<QString, Icon> m_icons;

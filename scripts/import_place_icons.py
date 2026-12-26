@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the pictures for places on the map from Pinhead, only the ones that Navit uses.
+"""Copy the pictures for places from Pinhead, only the ones that Navit uses.
 
     git clone https://github.com/waysidemapping/pinhead.git
     git -C pinhead checkout 492a9fefac4d579f9e34a42b2d7a22e973ad4eee
@@ -59,7 +59,9 @@ def main():
 
     target = Path(__file__).resolve().parent.parent / "navit" / "icons" / "places"
     table = json.loads((target / "places.json").read_text(encoding="utf-8"))
-    names = {kind["picture"] for kind in table["kinds"].values()}
+    # a text is the name of another entry
+    entries = [*table["kinds"].values(), *table["tags"].values()]
+    names = {entry["picture"] for entry in entries if isinstance(entry, dict)}
 
     icons = arguments.pinhead / "icons"
     found = checksum(icons.glob("*.svg"))
