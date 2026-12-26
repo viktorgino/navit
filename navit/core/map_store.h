@@ -137,6 +137,8 @@ class NAVIT_CORE_EXPORT MapStore {
         bool is_own = false;
         bool is_foreign = false; /**< It #is_own, but it has no signature with a key that Navit knows */
         qint64 size = 0;         /**< Of all its files */
+        /** Files that are missing or have the wrong size, but it can be opened without them. Only if it #is_own. */
+        QStringList damaged;
         std::shared_ptr<const RegionPackage> package;
     };
     /** @brief The active build of a region if it can't be opened any more, or isn't there */
@@ -239,6 +241,7 @@ class NAVIT_CORE_EXPORT MapStore {
     qint64 freeSpace() const;
     qint64 largestFile() const;
     bool isInUse(const QString &path) const;
+    QStringList wrongSizes(const QString &folder) const;
 
     QString freeFolderName(const QString &region, const InstalledRegion &entry) const;
     Content readContent(const QString &region, const QString &path, const QByteArray &accepted_key) const;

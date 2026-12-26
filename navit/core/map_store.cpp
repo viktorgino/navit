@@ -395,6 +395,7 @@ MapStore::Maps MapStore::findAll() const {
                     found.is_foreign = found.is_own && !isFromNavit(
                                                            read_all(found.folder + u'/' + manifest_name),
                                                            read_all(found.folder + u'/' + signature_name));
+                    if (found.is_own) found.damaged = wrongSizes(found.folder);
                     const RegionPackage &package = *result.package;
                     found.size = QFileInfo(found.folder + u'/' + manifest_name).size() + package.tiles.size +
                                  (package.search ? package.search->size : 0) +
@@ -407,6 +408,17 @@ MapStore::Maps MapStore::findAll() const {
                 if (folder == entry.active) ret.broken[region] = {folder, result.error};
             }
         }
+    }
+    return ret;
+}
+
+/** The search or the routes can be missing without a reason that a manifest or another version of Navit has */
+QStringList MapStore::wrongSizes(const QString &folder) const {
+    QStringList ret;
+    const PackageContent content = RegionPackage::describe(
+        read_all(folder + u'/' + manifest_name), InstalledMaps::kindOf(QFileInfo(folder).fileName()), m_options.reader);
+    for (const PackageFile &file : content.files) {
+        if (QFileInfo(folder + u'/' + file.name).size() != file.size) ret << file.name;
     }
     return ret;
 }

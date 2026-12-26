@@ -56,8 +56,8 @@ struct MapRegion {
     /** The installed build can't be opened any more. If there is another one it is used instead, otherwise this is
      * MapState::Failed. install() loads it again. */
     bool is_broken = false;
-    QString maker;            /**< Who says that he has made it, if it is_foreign. Can be empty. */
-    QStringList damaged;      /**< Files that checkMaps() has found. install() loads them again. */
+    QString maker;       /**< Who says that he has made it, if it is_foreign. Can be empty. */
+    QStringList damaged; /**< Files that checkMaps() has found, or that are too short. install() loads them again. */
     bool is_checking = false; /**< By checkMaps(), then the next two are for this */
 
     /** Bytes of the whole map: loaded ones while it is MapState::Downloading, otherwise what was read or unpacked */

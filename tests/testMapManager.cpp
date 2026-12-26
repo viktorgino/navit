@@ -1494,7 +1494,26 @@ class TestMapManager : public QObject {
         QCOMPARE(names(), QStringList("New"));
     }
 
-    /** The same without a list from the server: the user can see it, and remove what is left */
+    /** The map can still be opened, but not everything of it can be used. That is known without checking all files. */
+    void noticesAFileThatIsTooShort() {
+        m_server->publish(package("xx-one", first_build));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QFile::resize(m_maps + "/xx-one/2026110101-car/search.sqlite", 10));
+        const std::unique_ptr<Program> program = start();
+        QVERIFY(program);
+        QCOMPARE(int(program->state()), int(MapState::Installed));
+        QCOMPARE(program->region().damaged, QStringList("search.sqlite"));
+        requested();
+        QVERIFY(program->manager->install("xx-one"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            program->region().damaged.isEmpty() && program->state() == MapState::Installed, long_time);
+        QCOMPARE(requested(), (QList<QByteArray>{"manifest.json", "search.sqlite.zst"}));
+        QCOMPARE(entry().active, "2026110101-car-r2");
+        QVERIFY(!program->manager->install("xx-one"));
+    }
+
+    /** Without a list from the server the user can still see that a map is broken, and remove what is left */
     void removesAMapThatCantBeOpened() {
         m_server->publish(package("xx-one", first_build));
         installNow();

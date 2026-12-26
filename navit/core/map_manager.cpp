@@ -116,6 +116,7 @@ QStringList MapManager::useMaps(MapStore::Maps maps) {
         /* not one that is only used because the active one is broken */
         if (is_new && found.is_own && QFileInfo(found.folder).fileName() == m_store.region(region).active)
             ret << region;
+        if (!found.damaged.isEmpty()) m_damaged[region] = found.damaged;
     }
     m_found = std::move(maps.found);
     m_broken = std::move(maps.broken);
