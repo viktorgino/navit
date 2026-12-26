@@ -188,7 +188,7 @@ endif()
 
 if(NAVIT_ENABLE_DOWNLOADS)
     target_sources(navit_core PRIVATE core/downloader.h core/downloader.cpp)
-    target_link_libraries(navit_core Qt6::Network)
+    target_link_libraries(navit_core PUBLIC Qt6::Network)
 endif()
 
 # For the packages that need a newer version
@@ -216,7 +216,7 @@ target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:Re
 if(TARGET Qt6::TextToSpeech)
     target_compile_definitions(navit_core PRIVATE NAVIT_HAVE_QT_TTS=1)
 endif()
-target_link_libraries(navit_core ${NAVIT_LIBS})
+target_link_libraries(navit_core PUBLIC ${NAVIT_LIBS})
 
 target_include_directories(navit_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/
                                              ${CMAKE_CURRENT_SOURCE_DIR}/includes/ ${CMAKE_BINARY_DIR})
