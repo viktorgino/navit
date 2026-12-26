@@ -20,6 +20,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QTimer>
 
 #ifdef Q_OS_WIN
@@ -210,7 +211,13 @@ class TestMapManager : public QObject {
         return ret;
     }
     InstalledRegion entry(const QString &region = "xx-one") const {
-        return InstalledMaps::read(m_maps).regions[region];
+        InstalledMaps ret = InstalledMaps::read(m_maps);
+        /* the one before that, because the file is just being replaced */
+        for (int i = 0; ret.is_last && i < 50; i++) {
+            QThread::msleep(10);
+            ret = InstalledMaps::read(m_maps);
+        }
+        return ret.regions[region];
     }
 
     /** Installs what the server has, and lets the program end */
@@ -501,8 +508,14 @@ class TestMapManager : public QObject {
                 disconnect(connection);
                 QVERIFY(program->state() == (pauses ? MapState::Paused : MapState::Available));
                 manager.cancel("xx-one");
-                QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
-                QTRY_VERIFY_WITH_TIMEOUT(entry().isEmpty(), long_time);
+                /* Several times, because it can be written later that there was something at all */
+                int times = 0;
+                QVERIFY(QTest::qWaitFor(
+                    [&] {
+                        times = !QDir().exists(m_maps + "/xx-one") && entry().isEmpty() ? times + 1 : 0;
+                        return times > 5;
+                    },
+                    long_time));
             }
         }
         QVERIFY(manager.install("xx-one"));
