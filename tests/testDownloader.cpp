@@ -893,6 +893,25 @@ class TestDownloader : public QObject {
         QVERIFY(isComplete());
     }
 
+    void failedFlushIsNotTriedAgain() {
+        /* Linux reports such an error once, after that it says that everything is fine */
+        std::atomic<int> flushes = 0;
+        DownloadOptions options = quick_options();
+        options.before_sync = [&] { return ++flushes != 2; };
+        Load load(options);
+        load.downloader->start(request());
+        QTRY_COMPARE_WITH_TIMEOUT(load.state(), DownloadState::Failed, long_time);
+        QCOMPARE(load.failure(), DownloadFailure::WriteError);
+        QCOMPARE(flushes, 2);
+        const qint64 kept = flushed();
+        QVERIFY(kept >= mb && kept < 2 * mb);
+        QCOMPARE(load.received(), kept);
+        load.downloader->resume();
+        QTRY_COMPARE_WITH_TIMEOUT(load.state(), DownloadState::Finished, long_time);
+        QCOMPARE(m_server->requests.last().first, kept);
+        QVERIFY(isComplete());
+    }
+
     void slowDiskStopsTheNetwork() {
         m_server->data = make_data(mb).repeated(100);
         std::atomic<bool> is_blocked = true;

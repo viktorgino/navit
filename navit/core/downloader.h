@@ -98,6 +98,8 @@ struct DownloadOptions {
     bool allow_local_http = false;
     /** Called before each write, by the thread of the downloader. A slow disk for tests. */
     std::function<void()> before_write;
+    /** Called before the data is flushed to the disk, which fails if it returns `false` */
+    std::function<bool()> before_sync;
 };
 
 class DownloadWorker;

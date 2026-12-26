@@ -565,11 +565,18 @@ bool DownloadWorker::openPartial() {
     return m_file.seek(0);
 }
 
-/** Write everything to the disk, and then how much that is */
+/** Write everything to the disk, and then how much that is. If that fails the file is closed. */
 bool DownloadWorker::flush() {
     m_last_flush.start();
     if (m_position <= m_note.flushed) return true;
-    if (!sync_file(m_file)) return false;
+    if ((m_options.before_sync && !m_options.before_sync()) || !sync_file(m_file)) {
+        /* Linux reports an error only once: the next call would succeed although the data is lost. So nobody may ask
+         * again, and only what was noted before counts. */
+        qCWarning(lcCore) << "Can't flush" << m_partial << "at" << m_position;
+        m_file.close();
+        m_position = m_note.flushed;
+        return false;
+    }
     m_note.flushed = m_position;
     /* only the rest since the last one is lost without it */
     if (!write_note(m_partial, m_request, m_note)) qCWarning(lcCore) << "Can't save" << note_name(m_partial);
