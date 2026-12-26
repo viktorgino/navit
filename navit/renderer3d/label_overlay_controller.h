@@ -84,8 +84,9 @@ class LabelOverlayController : public QAbstractListModel {
     /**
      * @brief Choose the labels that can be shown without overlapping each other
      *
-     * A pin still says what is there if its name doesn't fit. Important places with a name show both of their pins
-     * instead of one of them with its name. Only places of a minor rank aren't there at all without their names.
+     * A pin still says what is there if its name doesn't fit. Two important places show both of their pins instead of
+     * one of them with its name. Only places of a minor rank aren't there at all without their names. The names of
+     * towns come first, then a limited number of important pins, then the names of streets and the rest.
      *
      * @param labels The labels sorted by importance, the most important one first
      * @param camera The view they are shown in

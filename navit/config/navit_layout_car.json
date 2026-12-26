@@ -2743,16 +2743,16 @@
                     "elements": [{"type": "icon"}]
                 },
                 {
-                    "item_types": "poi_car_parking,poi_hotel,poi_hostel,poi_motel,poi_guesthouse,poi_resort,poi_pharmacy,poi_firebrigade,poi_townhall,poi_theater,poi_church,poi_bahai,poi_buddhist,poi_hindu,poi_islamic,poi_jain,poi_jewish,poi_pagan,poi_pastafarian,poi_shinto,poi_sikh,poi_taoist,poi_worship,poi_monument,poi_archaeological_site,poi_ruins,poi_cave,poi_mall,poi_car_rent,poi_car_sharing,poi_auto_club,poi_wrecker,poi_military,poi_skiing,poi_marina,tec_common,poi_danger_area,poi_danger_sea_wreck,poi_forbidden_area,poi_restricted_area",
+                    "item_types": "poi_hotel,poi_hostel,poi_motel,poi_guesthouse,poi_resort,poi_pharmacy,poi_firebrigade,poi_townhall,poi_theater,poi_attraction,poi_monument,poi_archaeological_site,poi_ruins,poi_cave,poi_mall,poi_car_rent,poi_car_sharing,poi_auto_club,poi_wrecker,poi_military,poi_skiing,poi_marina,tec_common,poi_danger_area,poi_danger_sea_wreck,poi_forbidden_area,poi_restricted_area",
                     "order": "14-",
                     "elements": [{"type": "icon"}]
                 },
                 {
-                    "item_types": "poi_camping,poi_camp_rv,poi_bus_station,highway_exit,poi_toll_booth,poi_level_crossing,poi_truck_stop,poi_border_station,poi_police,poi_attraction,poi_landmark,poi_castle,poi_museum_history,poi_stadium,poi_zoo",
+                    "item_types": "poi_camping,poi_camp_rv,poi_bus_station,highway_exit,poi_toll_booth,poi_level_crossing,poi_truck_stop,poi_border_station,poi_police,poi_landmark,poi_castle,poi_museum_history,poi_stadium,poi_zoo,poi_church,poi_bahai,poi_buddhist,poi_hindu,poi_islamic,poi_jain,poi_jewish,poi_pagan,poi_pastafarian,poi_shinto,poi_sikh,poi_taoist,poi_worship",
                     "order": "13-",
                     "elements": [{"type": "icon"}]
                 },
-                {"item_types": "poi_fuel,poi_hospital,poi_emergency", "order": "12-", "elements": [{"type": "icon"}]},
+                {"item_types": "poi_fuel,poi_hospital,poi_emergency,poi_car_parking", "order": "12-", "elements": [{"type": "icon"}]},
                 {"item_types": "poi_charging_station", "order": "11-", "elements": [{"type": "icon"}]},
                 {"item_types": "town_ghost,poi_viewpoint", "order": "10-", "elements": [{"type": "icon"}]},
                 {"item_types": "poi_heliport", "order": "8-", "elements": [{"type": "icon"}]},

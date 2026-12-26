@@ -34,8 +34,9 @@ The map calls a place by its item type, these are in `kinds`. The search knows i
 
 A new kind also has to be in the layouts in `navit/config`, with the order at which it appears. All of them use the same
 steps, which begin with what drivers need: petrol and hospitals at 12, stations and landmarks at 13, car parks, hotels and
-churches at 14, cafés and supermarkets at 15, other shops, bus stops and traffic lights at 16, benches at 17. Its name
-can't appear before its pin.
+churches at 14, cafés and supermarkets at 15, other shops, bus stops and traffic lights at 16, benches at 17. The layouts
+Car, Car-dark and Bike already have the car parks at 12 and the churches at 13, so that there is something in the
+country. Its name can't appear before its pin.
 
 A kind of place that has no picture on purpose is in `without_picture`, the map only shows its name. The test
 `test_place_pins` finds the ones that were forgotten.

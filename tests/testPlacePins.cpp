@@ -221,6 +221,12 @@ class TestPlacePins : public QObject {
                 if (rank == PlaceRank::Important) QVERIFY2(found->second <= 14, qPrintable(what));
                 if (rank == PlaceRank::Minor) QVERIFY2(found->second >= 16, qPrintable(what));
             }
+            /* many castles are also an attraction, this symbol tells less */
+            QCOMPARE_LT(icons.rank(type_poi_castle), icons.rank(type_poi_attraction));
+            QCOMPARE_LT(first["poi_castle"], first["poi_attraction"]);
+            /* in the country there is hardly anything else, and these layouts have always shown more than the others */
+            if (name.contains("_modern") || name.contains("_android")) continue;
+            QVERIFY2(first["poi_car_parking"] <= 12 && first["poi_church"] <= 13, qPrintable(name));
         }
     }
 

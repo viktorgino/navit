@@ -117,7 +117,7 @@
         "poi_fair": {"picture": "ferris_wheel", "group": "culture"},
         "poi_stadium": {"picture": "round_structure_with_flag", "group": "culture", "rank": "important"},
         "poi_zoo": {"picture": "elephant", "group": "culture", "rank": "important"},
-        "poi_attraction": {"picture": "star", "group": "culture", "rank": "important"},
+        "poi_attraction": {"picture": "star", "group": "culture"},
         "poi_landmark": {"picture": "obelisk", "group": "culture", "rank": "important"},
         "poi_tower": {"picture": "lattice_tower_with_observation_deck_on_ground", "group": "culture"},
         "poi_castle": {"picture": "castle", "group": "culture", "rank": "important"},
