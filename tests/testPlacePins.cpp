@@ -272,6 +272,11 @@ class TestPlacePins : public QObject {
         row("text instead of an object", R"({"kinds": {"poi_cafe": "cup", )" + other + "}}", "poi_cafe", true);
         row("unknown kind", R"({"kinds": {"poi_unheard_of": {"picture": "a", "group": "public"}, )" + other + "}}",
             "poi_unheard_of", true);
+        row("unknown rank",
+            R"({"kinds": {"poi_cafe": {"picture": "../a", "group": "public", "rank": 1}, "poi_pub":
+            {"picture": "a", "group": "public", "rank": "first"}, )" +
+                other + "}}",
+            "poi_pub", true);
         row("no color", R"({"colors": {"day": {"public": "x"}}, "kinds": {)" + other + "}}", "public", true);
     }
     /** There is a warning, and a pin without a picture */

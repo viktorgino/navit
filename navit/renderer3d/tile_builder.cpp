@@ -359,16 +359,17 @@ class TileMesher {
 
     QPointF toMercator(const Position &p) const { return m_tile.key.origin() + QPointF(p[0], p[1]); }
 
-    /** Places with a name come before the ones without, and important kinds before benches and the like. What was
-     * there first can't change that: the pins without a name often appear at a lower zoom level than the names. */
+    /** Places with a name come before the ones without, and important kinds before the others. What was there first
+     * can't change that: the pins without a name often appear at a lower zoom level than the names. */
     static int priority(item_type type, int text_size, bool has_name) {
         const int size = 100 - std::min(text_size, 99);
         constexpr int step = 150;
         static_assert(step > 100 + TileLabel::shown_bonus); /* whatever the size is */
         if (type >= type_town_label && type < type_district_label) return size;
         if (type >= type_district_label && type <= type_district_label_1e7) return 100 + size;
-        if (type == type_house_number) return 1200 + size;
-        return 600 + size + (has_name ? 0 : 2 * step) + (PlaceIcons::instance().isMinor(type) ? step : 0);
+        if (type == type_house_number) return 600 + 6 * step + size;
+        const int rank = static_cast<int>(PlaceIcons::instance().rank(type));
+        return 600 + size + step * (rank + (has_name ? 0 : 3));
     }
 
     void addPointLabel(item_type type, const BuildItem &item, const MapStyle::Element &element) {

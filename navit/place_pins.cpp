@@ -151,18 +151,23 @@ PlaceIcons PlaceIcons::load(const QString &path) {
     ret.m_day = read_colors(QStringLiteral("day"));
     ret.m_night = read_colors(QStringLiteral("night"));
 
+    static const QHash<QString, PlaceRank> ranks{
+        {QStringLiteral("important"), PlaceRank::Important}, {QStringLiteral("minor"), PlaceRank::Minor}};
     const QJsonObject kinds = table[QLatin1String("kinds")].toObject();
     for (auto i = kinds.begin(); i != kinds.end(); ++i) {
         const QJsonObject object = i.value().toObject();
+        const QString rank = object[QLatin1String("rank")].toString();
         Icon icon{
             .picture = object[QLatin1String("picture")].toString(),
             .group = object[QLatin1String("group")].toString(),
             .small = object[QLatin1String("small")].toBool(),
-            .minor = object[QLatin1String("minor")].toBool()};
+            .rank = ranks.value(rank, PlaceRank::Usual)};
         const ItemType type = ItemType::fromName(i.key().toStdString());
         const bool is_known = i.key().contains(QLatin1Char('=')) || type != type_none;
-        if (icon.minor && type != type_none) ret.m_minor.insert(type);
-        if (!is_known || !is_name(icon.picture) || !ret.m_day.contains(icon.group)) problems += i.key();
+        if (icon.rank != PlaceRank::Usual && type != type_none) ret.m_ranks[type] = icon.rank;
+        if (!is_known || !is_name(icon.picture) || !ret.m_day.contains(icon.group) ||
+            (!rank.isEmpty() && !ranks.contains(rank)))
+            problems += i.key();
         if (!is_name(icon.picture)) icon.picture.clear();
         ret.m_icons.insert(i.key(), icon);
     }

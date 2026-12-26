@@ -55,7 +55,7 @@ An element ``{"type": "icon"}`` draws the pin of the kind of place: a white pict
 
 The spot is as wide as ``icon_w``, or as ``w`` of the element, and the ring is outside of it. Things at the road like traffic lights and bus stops are smaller, because there can be many of them at one crossing.
 
-If there isn't enough space for all of them, the map drawn by the graphics hardware prefers the ones with a name. Among these, and among the ones without a name, the kinds that are ``minor`` in the table come last, like benches and cemeteries. The order in the layout doesn't matter for that.
+If there isn't enough space for all of them, the map drawn by the graphics hardware prefers the ones with a name. Among these, and among the ones without a name, their ``rank`` in the table decides: landmarks, stations, car parks, petrol stations and hospitals come first, benches and cemeteries last. The order in the layout doesn't matter for that.
 
 The colour of the spot depends on the group that the kind belongs to. There are colours for the day and for the night, Navit takes the ones that fit to the ``color`` of the layout. It can have its own, the ones that it doesn't name stay as they are:
 

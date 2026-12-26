@@ -2817,6 +2817,9 @@ class TestRenderer3d : public QObject {
         row("car park and bench", type_poi_bench, "", type_poi_car_parking, "", true);
         row("named car park and bench", type_poi_bench, "Best View", type_poi_car_parking, "North", true);
         row("named bench and car park", type_poi_car_parking, "", type_poi_bench, "Best View", true);
+        /* they are different by the rank, "Owain" would come before "St." otherwise */
+        row("named church and pub", type_poi_pub, "Owain", type_poi_church, "St. John", true);
+        row("pub later", type_poi_church, "St. John", type_poi_pub, "Owain", false);
         row("two churches", type_poi_church, "St. Mary", type_poi_church, "St. John", false);
         row("two graves", type_poi_cemetery, "", type_poi_cemetery, "", false);
         row("grave later", type_poi_church, "St. John", type_poi_cemetery, "", false);

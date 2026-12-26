@@ -1,7 +1,7 @@
 #pragma once
 
 #include <optional>
-#include <unordered_set>
+#include <unordered_map>
 
 #include <QColor>
 #include <QHash>
@@ -60,6 +60,13 @@ struct PlacePin {
     QImage draw(int pixels, const QString &folder = QString::fromLatin1(pictures)) const;
 };
 
+/** Which kind of place is shown if there isn't enough space for all of them, the first one is preferred */
+enum class PlaceRank {
+    Important, /**< A landmark, or something that drivers need */
+    Usual,
+    Minor, /**< Like a bench */
+};
+
 /** @brief The table of the kinds of places. Nothing changes it after it was loaded, so several threads can use it. */
 class PlaceIcons {
    public:
@@ -67,7 +74,7 @@ class PlaceIcons {
         QString picture;
         QString group;      /**< For the colour, see PinColors */
         bool small = false; /**< Something at the road, there can be ten of them at a single crossing */
-        bool minor = false; /**< Like a bench, it isn't shown if there is no space for all symbols */
+        PlaceRank rank = PlaceRank::Usual;
     };
 
     /** The one of the program */
@@ -83,8 +90,10 @@ class PlaceIcons {
      * @return `nullptr` if it has none on purpose. An unknown one has an empty picture.
      */
     const Icon *find(const QString &kind) const;
-    /** See Icon::minor */
-    bool isMinor(ItemType type) const { return m_minor.contains(type); }
+    PlaceRank rank(ItemType type) const {
+        const auto found = m_ranks.find(type);
+        return found != m_ranks.end() ? found->second : PlaceRank::Usual;
+    }
     QStringList kinds() const { return m_icons.keys(); }
     QStringList withoutPicture() const { return m_without; }
 
@@ -96,6 +105,6 @@ class PlaceIcons {
    private:
     QHash<QString, Icon> m_icons;
     QStringList m_without;
-    std::unordered_set<int> m_minor;
+    std::unordered_map<int, PlaceRank> m_ranks; /**< The ones that aren't usual, by the type */
     PinColors m_day, m_night;
 };
