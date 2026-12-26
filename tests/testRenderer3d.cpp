@@ -625,8 +625,52 @@ class TestRenderer3d : public QObject {
                                                label(600, 100, "Street", true)};
         std::vector<const TileLabel *> pointers;
         for (const TileLabel &l : labels) pointers.push_back(&l);
-        QVERIFY(LabelOverlayController::selectLabels(pointers, camera, 100) == (std::vector{0, 2, 4, 6}));
+        using Selected = std::vector<LabelOverlayController::Selected>;
+        QVERIFY(
+            LabelOverlayController::selectLabels(pointers, camera, 100) ==
+            (Selected{{0, false}, {2, false}, {4, false}, {6, false}}));
         QCOMPARE(LabelOverlayController::selectLabels(pointers, camera, 2).size(), size_t(2));
+    }
+
+    void pinsWithoutSpaceForTheirNames_data() {
+        QTest::addColumn<PlaceRank>("first");
+        QTest::addColumn<PlaceRank>("second");
+        QTest::addColumn<int>("distance");     /**< Of the pins, to the right */
+        QTest::addColumn<QString>("expected"); /**< Each one is "name", "pin" or "nothing" */
+        const PlaceRank important = PlaceRank::Important, usual = PlaceRank::Usual, minor = PlaceRank::Minor;
+        QTest::newRow("far away") << important << important << 200 << "name name";
+        QTest::newRow("the name hides the other pin") << important << important << 40 << "pin name";
+        QTest::newRow("two that aren't important") << usual << usual << 40 << "name nothing";
+        QTest::newRow("an important one is first") << important << usual << 40 << "name nothing";
+        QTest::newRow("the same place") << important << important << 10 << "name nothing";
+        QTest::newRow("no space for the name") << important << important << -60 << "name pin";
+        QTest::newRow("a usual one, too") << important << usual << -60 << "name pin";
+        QTest::newRow("a bench") << important << minor << -60 << "name nothing";
+    }
+    /** A symbol tells more than an empty place, but there shouldn't be more of them than somebody can read */
+    void pinsWithoutSpaceForTheirNames() {
+        QFETCH(PlaceRank, first);
+        QFETCH(PlaceRank, second);
+        QFETCH(int, distance);
+        QFETCH(QString, expected);
+        const MapCamera camera = make_camera(14, 0, 0);
+        const auto label = [&](double x, PlaceRank rank) {
+            TileLabel ret;
+            ret.coordinate = *camera.screenToGround({x, 300});
+            ret.icon = "pin";
+            ret.iconSize = 24;
+            ret.name = ret.text = "A long name";
+            ret.textSize = 14;
+            ret.priority = 700;
+            ret.poi = true;
+            ret.rank = rank;
+            return ret;
+        };
+        const std::array labels{label(400, first), label(400 + distance, second)};
+        QStringList shown{"nothing", "nothing"};
+        for (const auto &[i, only_icon] : LabelOverlayController::selectLabels({&labels[0], &labels[1]}, camera, 100))
+            shown[i] = only_icon ? "pin" : "name";
+        QCOMPARE(shown.join(' '), expected);
     }
 
     void controllerMovesTheMap() {
