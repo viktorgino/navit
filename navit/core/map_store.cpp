@@ -185,10 +185,12 @@ static bool read_file(const QString &name, const PackageFile &expected, ByteCoun
     return ret;
 }
 
+static constexpr const char *part_names[] = {"tiles.pmtiles", "search.sqlite", "routing.tar"};
+
 /** The files that can be in a folder. Everything else isn't from Navit. */
 static QStringList known_files() {
     QStringList ret{signature_name, key_name, manifest_name};
-    for (const char *name : {"tiles.pmtiles", "search.sqlite", "routing.tar"}) {
+    for (const char *name : part_names) {
         const QString file = QString::fromLatin1(name);
         ret << file << file + download_suffix << file + unpacking_suffix;
     }
@@ -231,23 +233,47 @@ void MapStore::change(const std::function<void(InstalledMaps &)> &function) {
 
 MapFailure MapStore::save() {
     const std::lock_guard writing(m_writing);
+    const MapFailure ret = saveLocked();
+    /* the other one means that the folder isn't open */
+    if (ret != MapFailure::NoStorage) m_save_failure = ret;
+    return ret;
+}
+
+/** Write it as installed.json.new */
+bool MapStore::writeList(const QByteArray &json) {
+    const QString file = m_folder + QStringLiteral("/installed.json"), next = file + QStringLiteral(".new"),
+                  last = file + QStringLiteral(".last");
+    const auto write = [&] {
+        if ((!m_options.before_list || m_options.before_list()) && DiskFiles::write(next, json)) return true;
+        DiskFiles::remove(next);
+        return false;
+    };
+    at("write the list");
+    if (write()) return true;
+    /* If the disk is full, the last list is in the way: it needs as much space as this one. It must not be the only
+     * good one. */
+    if (writeError().failure != MapFailure::NoSpace || !m_has_good_file || !QFileInfo::exists(last) ||
+        read_all(file) != m_content)
+        return false;
+    at("delete the last list");
+    return DiskFiles::remove(last) && write();
+}
+
+MapFailure MapStore::saveLocked() {
     if (!m_is_open) return MapFailure::NoStorage;
-    QByteArray json;
+    InstalledMaps now;
     qint64 version = 0;
     {
         const std::lock_guard lock(m_mutex);
         if (m_version == m_saved) return MapFailure::None;
-        json = m_installed.toJson();
+        now = m_installed;
         version = m_version;
     }
+    const QByteArray json = now.toJson();
     if (!isSameStorage()) return closeOther();
     const QString file = m_folder + QStringLiteral("/installed.json"), next = file + QStringLiteral(".new");
     if (json != m_content) {
-        at("write the list");
-        if (!DiskFiles::write(next, json)) {
-            DiskFiles::remove(next);
-            return writeError().failure;
-        }
+        if (!writeList(json)) return writeError().failure;
         at("keep the last list");
         /* a damaged one must not replace a good one */
         if (m_has_good_file && QFileInfo::exists(file) && !DiskFiles::rename(file, file + QStringLiteral(".last")))
@@ -258,6 +284,7 @@ MapFailure MapStore::save() {
             return writeError().failure;
         }
         m_content = json;
+        m_on_disk = std::move(now);
         m_has_good_file = true;
         at("flush the list");
         if (!DiskFiles::syncFolder(m_folder)) return writeError().failure;
@@ -313,6 +340,8 @@ MapFailure MapStore::openLocked() {
     /* what was left by a power loss */
     if (!installed.is_last) DiskFiles::remove(m_folder + QStringLiteral("/installed.json.new"));
     const std::lock_guard lock(m_mutex);
+    m_on_disk = installed;
+    m_save_failure = MapFailure::None;
     m_installed = std::move(installed);
     m_saved = ++m_version;
     /* then there should be a good one again soon */
@@ -339,33 +368,43 @@ MapFailure MapStore::closeOther() {
     return MapFailure::NoStorage;
 }
 
-std::map<QString, MapStore::Found> MapStore::findAll() const {
+MapStore::Maps MapStore::findAll() const {
     const InstalledMaps installed = this->installed();
-    std::map<QString, Found> ret;
-    for (const QString &region : QDir(m_folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    Maps ret;
+    QStringList regions = QDir(m_folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    /* Somebody can have deleted the whole folder of a region. If the list isn't there either, it is the storage that is
+     * missing. */
+    if (isUsed()) {
+        for (const auto &[region, entry] : installed.regions) {
+            if (!regions.contains(region)) regions << region;
+        }
+    }
+    for (const QString &region : std::as_const(regions)) {
         const auto known = installed.regions.find(region);
         const InstalledRegion entry = known == installed.regions.end() ? InstalledRegion() : known->second;
-        bool is_first = true;
-        for (const QStringList &builds :
-             InstalledMaps::foldersToOpen(entry, InstalledMaps::finishedFolders(m_folder, region))) {
+        const QStringList finished = InstalledMaps::finishedFolders(m_folder, region);
+        if (!entry.active.isEmpty() && !finished.contains(entry.active))
+            ret.broken[region] = {
+                entry.active, RegionPackage::open(path(region, entry.active), m_options.reader).error};
+        for (const QStringList &builds : InstalledMaps::foldersToOpen(entry, finished)) {
             for (const QString &folder : builds) {
                 const RegionPackageResult result = RegionPackage::open(path(region, folder), m_options.reader);
                 if (result.package) {
                     Found found{
-                        .folder = path(region, folder),
-                        .is_own = entry.isOwn(folder),
-                        .is_fallback = !is_first && !entry.active.isEmpty(),
-                        .package = result.package};
+                        .folder = path(region, folder), .is_own = entry.isOwn(folder), .package = result.package};
+                    found.is_foreign = found.is_own && !isFromNavit(
+                                                           read_all(found.folder + u'/' + manifest_name),
+                                                           read_all(found.folder + u'/' + signature_name));
                     const RegionPackage &package = *result.package;
                     found.size = QFileInfo(found.folder + u'/' + manifest_name).size() + package.tiles.size +
                                  (package.search ? package.search->size : 0) +
                                  (package.routing ? package.routing->size : 0);
                     /* the same rule as when they are opened: the newest one. It can be in any folder. */
-                    Found &best = ret[package.region];
+                    Found &best = ret.found[package.region];
                     if (!best.package || best.package->build < package.build) best = std::move(found);
                     break;
                 }
-                is_first = false;
+                if (folder == entry.active) ret.broken[region] = {folder, result.error};
             }
         }
     }
@@ -403,7 +442,7 @@ void MapStore::cleanUp() {
             changed.previous.clear();
         });
     }
-    if (save() != MapFailure::None) return;
+    if (save() != MapFailure::None && (!deleteForTheList() || save() != MapFailure::None)) return;
     for (const auto &[region, entry] : installed().regions) {
         for (const QString &folder : entry.garbage) {
             if (folder == entry.active || isInUse(path(region, folder)) || !deleteFolder(region, folder)) continue;
@@ -415,6 +454,33 @@ void MapStore::cleanUp() {
         if (this->region(region).isEmpty() && DiskFiles::isRealFolder(parent)) QDir().rmdir(parent);
     }
     save();
+}
+
+/**
+ * There is no space to write what has changed. The user has cancelled or removed something to get some, so that is done
+ * first where it does no harm: the list on the disk doesn't use these folders. After a restart it would only load them
+ * again.
+ *
+ * @return Whether something was deleted
+ */
+bool MapStore::deleteForTheList() {
+    InstalledMaps last;
+    {
+        const std::lock_guard writing(m_writing);
+        if (!m_is_open || !isSameStorage()) return false;
+        last = m_on_disk;
+    }
+    bool ret = false;
+    for (const auto &[region, entry] : installed().regions) {
+        const InstalledRegion &before = last.regions[region];
+        for (const QString &folder : entry.garbage) {
+            if (folder == entry.active || folder == before.active || !before.isOwn(folder) ||
+                isInUse(path(region, folder)))
+                continue;
+            ret |= deleteFolder(region, folder);
+        }
+    }
+    return ret;
 }
 
 /** @return Whether nothing of Navit is left there */
@@ -576,6 +642,12 @@ MapStore::Begun MapStore::begin(const QString &region, const MapWatcher &watcher
     return ret;
 }
 
+bool MapStore::isFromNavit(const QByteArray &manifest, const QByteArray &signature) const {
+    const auto fits = [&](const QByteArray &known) { return Signature::fits(manifest, signature, known); };
+    return !signature.isEmpty() &&
+           (std::ranges::any_of(Signature::knownKeys(), fits) || std::ranges::any_of(m_options.keys, fits));
+}
+
 /** Read the manifest of the wanted build, and find out who has made it */
 MapStore::Content MapStore::readContent(
     const QString &region, const QString &path, const QByteArray &accepted_key) const {
@@ -588,17 +660,19 @@ MapStore::Content MapStore::readContent(
     ret.package = RegionPackage::describe(manifest, wanted.kind, m_options.reader);
     /* who has made it is the first question, everything else can be wrong because of that */
     const QByteArray signature = QByteArray::fromHex(wanted.signature), key = QByteArray::fromHex(wanted.key);
-    const auto fits = [&](const QByteArray &known) { return Signature::fits(manifest, signature, known); };
-    ret.is_known = !signature.isEmpty() &&
-                   (std::ranges::any_of(Signature::knownKeys(), fits) || std::ranges::any_of(m_options.keys, fits));
-    if (!ret.is_known) {
-        if (!signature.isEmpty() && !fits(key)) return {.problem = MapFailure::WrongSignature};
-        const bool is_accepted = signature.isEmpty() ? entry.accepted.manifest == wanted.manifest_sha256
-                                                     : entry.accepted.key == wanted.key || accepted_key == wanted.key;
-        if (!is_accepted) {
+    if (!isFromNavit(manifest, signature)) {
+        if (!signature.isEmpty() && !Signature::fits(manifest, signature, key))
+            return {.problem = MapFailure::WrongSignature};
+        ret.maker = {
+            signature.isEmpty() ? QByteArray() : wanted.key,
+            signature.isEmpty() ? wanted.manifest_sha256 : QByteArray(),
+            ret.package.package ? ret.package.package->maker : QString()};
+        const bool was_accepted = signature.isEmpty() ? entry.accepted.manifest == wanted.manifest_sha256
+                                                      : entry.accepted.key == wanted.key || accepted_key == wanted.key;
+        if (!wanted.is_accepted && !was_accepted) {
             ret.question = MakerQuestion{
-                .maker = ret.package.package ? ret.package.package->maker : QString(),
-                .key = signature.isEmpty() ? QByteArray() : wanted.key,
+                .maker = ret.maker.name,
+                .key = ret.maker.key,
                 .manifest = wanted.manifest_sha256,
                 .was_other = !entry.active.isEmpty()};
         }
@@ -624,6 +698,13 @@ MapStore::Prepared MapStore::prepare(const QString &region, const QByteArray &ac
     if ((!signature.isEmpty() && !DiskFiles::write(part + u'/' + signature_name, signature)) ||
         (!key.isEmpty() && !DiskFiles::write(part + u'/' + key_name, key)))
         return {writeError()};
+    /* An interrupted unpacking or copy begins again. What is left of it must not count as used space. */
+    for (const char *name : part_names) {
+        const QString file = part + u'/' + QLatin1String(name) + unpacking_suffix;
+        if (!exists(file)) continue;
+        at("delete an unfinished file");
+        if (!DiskFiles::remove(file)) return {writeError()};
+    }
 
     if (const RegionPackageResult active = RegionPackage::open(path(region, entry.active), m_options.reader);
         !entry.active.isEmpty() && active.package) {
@@ -667,7 +748,11 @@ MapProblem MapStore::takeOver(
     std::erase_if(files, [&](const PackageFile &file) {
         const QString target = part + u'/' + file.name;
         if (exists(target)) {
-            if (read_file(target, file, counter)) return true;
+            if (read_file(target, file, counter)) {
+                /* it was unpacked already, but the program ended before this one was deleted */
+                DiskFiles::remove(target + download_suffix);
+                return true;
+            }
             if (counter.isStopped()) return false;
             DiskFiles::remove(target);
         }
@@ -766,7 +851,7 @@ MapProblem MapStore::finish(const QString &region, const MapWatcher &watcher) {
     }
     at("flush the folder of the region");
     if (!DiskFiles::syncFolder(path(region)) || !DiskFiles::syncFolder(m_folder)) return writeError();
-    return activate(region, entry.wanted->folder, content.is_known);
+    return activate(region, entry.wanted->folder, content);
 }
 
 /** Open all parts as Navit does it later, and find out whether everything is there that the manifest promises */
@@ -789,7 +874,7 @@ MapProblem MapStore::openAll(
 }
 
 /** The moment when the new build counts */
-MapProblem MapStore::activate(const QString &region, const QString &folder, bool is_known) {
+MapProblem MapStore::activate(const QString &region, const QString &folder, const Content &content) {
     const InstalledRegion before = this->region(region);
     bool is_wanted = false;
     const bool last_was_used = before.active.isEmpty() || isInUse(path(region, before.active));
@@ -807,7 +892,9 @@ MapProblem MapStore::activate(const QString &region, const QString &folder, bool
         entry.garbage.removeAll(folder);
         entry.previous.removeAll(folder);
         entry.wanted.reset();
-        if (is_known) entry.accepted = {};
+        /* Also if the maker was accepted together with the catalog: then updates don't ask without that catalog either
+         */
+        entry.accepted = content.maker;
     });
     if (!is_wanted) return MapFailure::Stopped;
     const MapFailure failure = save();
@@ -829,7 +916,7 @@ MapProblem MapStore::finishLastStep(const QString &region, const QString &folder
     if (content.problem)
         return content.problem.failure == MapFailure::Stopped ? content.problem : MapProblem(MapFailure::Damaged);
     if (const MapProblem problem = openAll(region, path, content.package, watcher)) return problem;
-    return activate(region, folder, content.is_known);
+    return activate(region, folder, content);
 }
 
 #pragma endregion
@@ -845,6 +932,7 @@ QStringList MapStore::check(const QString &folder, const MapWatcher &watcher) co
     if (kind.isEmpty()) kind = QStringLiteral("none");
     PackageContent content = RegionPackage::describe(manifest, kind, m_options.reader);
     if (content.files.empty()) return {manifest_name};
+    std::erase_if(content.files, [](const PackageFile &file) { return file.sha256.isEmpty(); });
     QStringList ret;
     qint64 total = 0;
     for (const PackageFile &file : content.files) total += file.size;

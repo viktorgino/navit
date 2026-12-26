@@ -41,10 +41,10 @@ MapManager::MapManager(const QString &folder, MapManagerOptions options, QObject
             const MapFailure failure = m_store.isUsed() ? m_store.open() : MapFailure::Stopped;
             return std::pair(failure, m_store.findAll());
         },
-        [this](std::pair<MapFailure, std::map<QString, MapStore::Found>> result) {
+        [this](const std::pair<MapFailure, MapStore::Maps> &result) {
             m_is_open = result.first == MapFailure::None;
             if (!m_is_open && result.first != MapFailure::Stopped) m_problem = result.first;
-            m_found = std::move(result.second);
+            useMaps(result.second);
             m_is_loaded = true;
             emit regionsChanged();
             startNext();
@@ -62,7 +62,14 @@ MapManager::~MapManager() {
 template <class Work, class Done>
 void MapManager::work(Work work, Done done) {
     m_worker.start([this, work = std::move(work), done = std::move(done)] {
-        QMetaObject::invokeMethod(this, [done, result = work()] { done(result); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this,
+            [this, done, result = work()] {
+                done(result);
+                /* most of the work also writes the list */
+                tellProblem();
+            },
+            Qt::QueuedConnection);
     });
 }
 
@@ -71,31 +78,72 @@ void MapManager::work(Work work, Done done) {
 void MapManager::whenOpen(const QString &region, std::function<void()> function) {
     if (m_is_open) return function();
     work(
-        [this] { return m_store.open(); },
-        [this, region, function = std::move(function)](MapFailure failure) {
-            m_is_open = failure == MapFailure::None;
-            m_problem = failure;
+        [this] {
+            const MapFailure failure = m_store.open();
+            /* it can be another card, or another program has changed something */
+            return std::pair(failure, failure == MapFailure::None ? m_store.findAll() : MapStore::Maps());
+        },
+        [this, region, function = std::move(function)](const std::pair<MapFailure, MapStore::Maps> &result) {
+            m_is_open = result.first == MapFailure::None;
+            m_problem = result.first;
+            QStringList ready;
             if (m_is_open) {
+                ready = useMaps(result.second);
                 m_problems.erase(region);
                 function();
                 startNext();
             }
-            else
-                m_problems[region] = failure;
-            emit regionsChanged();
+            else if (!region.isEmpty())
+                m_problems[region] = result.first;
+            announce(ready);
         });
+}
+
+MapProblem MapManager::problem() const { return m_problem ? m_problem : MapProblem(m_store.saveFailure()); }
+
+void MapManager::tellProblem() {
+    if (const MapProblem now = problem(); now != m_told_problem) {
+        m_told_problem = now;
+        emit regionsChanged();
+    }
+}
+
+QStringList MapManager::useMaps(MapStore::Maps maps) {
+    QStringList ret;
+    for (const auto &[region, found] : maps.found) {
+        const auto last = m_found.find(region);
+        const bool is_new = last == m_found.end() || last->second.folder != found.folder;
+        /* not one that is only used because the active one is broken */
+        if (is_new && found.is_own && QFileInfo(found.folder).fileName() == m_store.region(region).active)
+            ret << region;
+    }
+    m_found = std::move(maps.found);
+    m_broken = std::move(maps.broken);
+    return ret;
+}
+
+void MapManager::announce(const QStringList &ready) {
+    emit regionsChanged();
+    for (const QString &region : ready) {
+        /* somebody could have removed it just now */
+        if (const auto found = m_found.find(region); found != m_found.end()) {
+            const QString folder = found->second.folder;
+            emit installed(region, folder);
+        }
+    }
 }
 
 void MapManager::save() {
     m_saver.start([this] {
         const MapFailure failure = m_store.save();
-        if (failure == MapFailure::None) return;
         QMetaObject::invokeMethod(
             this,
             [this, failure] {
-                if (failure == MapFailure::NoStorage) m_is_open = false;
-                m_problem = failure;
-                emit regionsChanged();
+                if (failure == MapFailure::NoStorage) {
+                    m_is_open = false;
+                    m_problem = failure;
+                }
+                tellProblem();
             },
             Qt::QueuedConnection);
     });
@@ -118,10 +166,7 @@ void MapManager::refresh() {
             m_store.cleanUp();
             return m_store.findAll();
         },
-        [this](std::map<QString, MapStore::Found> found) {
-            m_found = std::move(found);
-            emit regionsChanged();
-        });
+        [this](const MapStore::Maps &maps) { announce(useMaps(maps)); });
 }
 
 void MapManager::setMapsInUse(const QStringList &folders) {
@@ -137,19 +182,29 @@ std::vector<MapRegion> MapManager::regions() const {
     if (m_catalog)
         for (const auto &[id, region] : m_catalog->regions) ids.insert(id);
     for (const auto &[id, found] : m_found) ids.insert(id);
+    for (const auto &[id, broken] : m_broken) ids.insert(id);
     for (const auto &[id, entry] : m_store.installed().regions) {
         if (entry.wanted) ids.insert(id);
     }
     std::vector<MapRegion> ret;
-    for (const QString &id : ids) ret.push_back(region(id).value_or(MapRegion()));
+    for (const QString &id : ids) {
+        if (std::optional<MapRegion> known = region(id)) ret.push_back(std::move(*known));
+    }
     return ret;
+}
+
+const MapStore::Broken *MapManager::brokenBuild(const QString &region) const {
+    const auto found = m_broken.find(region);
+    /* another build can have become the active one since then */
+    return found != m_broken.end() && found->second.folder == m_store.region(region).active ? &found->second : nullptr;
 }
 
 std::optional<MapRegion> MapManager::region(const QString &id) const {
     const CatalogRegion *const offered = m_catalog ? m_catalog->region(id) : nullptr;
     const auto found = m_found.find(id);
     const InstalledRegion entry = m_store.region(id);
-    if (!offered && found == m_found.end() && !entry.wanted) return std::nullopt;
+    const MapStore::Broken *const broken = brokenBuild(id);
+    if (!offered && found == m_found.end() && !entry.wanted && !broken) return std::nullopt;
     MapRegion ret;
     ret.id = id;
     if (offered) {
@@ -170,15 +225,23 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         ret.installed_kind = kind_of(found->second);
         ret.installed_size = found->second.size;
         ret.is_by_hand = !found->second.is_own;
-        ret.is_foreign = found->second.is_own && !entry.accepted.isEmpty();
-        if (ret.is_foreign) ret.maker = entry.accepted.name.isEmpty() ? package.maker : entry.accepted.name;
+        ret.is_foreign = found->second.is_foreign;
+        if (ret.is_foreign) ret.maker = package.maker;
         ret.state =
             offered && !ret.problem && offered->build > package.build ? MapState::UpdateAvailable : MapState::Installed;
         if (const auto damaged = m_damaged.find(id); damaged != m_damaged.end()) ret.damaged = damaged->second;
-        if (m_check && m_check->left.first() == id) {
+        if (m_check && !m_check->left.isEmpty() && m_check->left.first() == id) {
             ret.is_checking = true;
             ret.done = m_check->progress->done;
             ret.total = m_check->progress->total;
+        }
+    }
+    if (broken) {
+        ret.is_broken = true;
+        if (found == m_found.end()) {
+            ret.state = MapState::Failed;
+            ret.problem = {MapFailure::NotUsable, broken->error};
+            if (ret.names.empty()) ret.names[QStringLiteral("en")] = id;
         }
     }
     const bool is_working = m_job && m_job->region == id && !m_job->is_ending;
@@ -192,7 +255,7 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
     }
     ret.problem = {};
     if (entry.wanted) {
-        if (ret.names.empty()) ret.names = entry.wanted->names;
+        if (!offered && found == m_found.end()) ret.names = entry.wanted->names;
         ret.build = entry.wanted->build;
         if (entry.wanted->state == WantedState::Paused) {
             ret.state = MapState::Paused;
@@ -215,11 +278,13 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
     }
     ret.state = MapState::Downloading;
     ret.total = m_job->total;
-    if (m_job->step == Step::Files && m_downloader) {
+    if ((m_job->step == Step::Manifest || m_job->step == Step::Files) && m_downloader) {
         const DownloadStatus &status = m_downloader->status();
-        ret.done = m_job->loaded + status.received;
-        ret.speed = m_job->speed.speed();
-        ret.seconds_left = m_job->speed.secondsLeft(ret.total - ret.done);
+        if (m_job->step == Step::Files) {
+            ret.done = m_job->loaded + status.received;
+            ret.speed = m_job->speed.speed();
+            ret.seconds_left = m_job->speed.secondsLeft(ret.total - ret.done);
+        }
         if (status.state == DownloadState::Waiting) {
             ret.problem = MapFailure::Download;
             ret.problem.download = status.failure;
@@ -231,20 +296,23 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
 /** Whether it is worth to install what the server has */
 bool MapManager::hasBetter(const QString &region, const CatalogRegion &offered, const QString &kind) const {
     if (m_damaged.contains(region)) return true;
-    /* this is newer than what was found */
+    /* This is newer than what was found. But it doesn't help if it can't be opened. */
+    const bool is_broken = brokenBuild(region) != nullptr;
     if (const QString active = m_store.region(region).active;
-        InstalledMaps::buildOf(active) == offered.build && InstalledMaps::kindOf(active) == kind)
+        !is_broken && InstalledMaps::buildOf(active) == offered.build && InstalledMaps::kindOf(active) == kind)
         return false;
     const auto found = m_found.find(region);
     if (found == m_found.end()) return true;
     const qint64 build = found->second.package->build;
-    return offered.build > build || (offered.build == build && kind != kind_of(found->second));
+    return offered.build > build || (offered.build == build && (is_broken || kind != kind_of(found->second)));
 }
 
 QString MapManager::kindFor(const QString &region, const CatalogRegion &offered) const {
     if (const auto found = m_found.find(region); found != m_found.end()) {
         if (const QString kind = kind_of(found->second); offered.kind(kind)) return kind;
     }
+    else if (const QString kind = InstalledMaps::kindOf(m_store.region(region).active); offered.kind(kind))
+        return kind;
     return offered.kind(QStringLiteral("car")) ? QStringLiteral("car") : offered.kinds.front().name;
 }
 
@@ -260,8 +328,9 @@ bool MapManager::install(const QString &region, const QString &kind) {
         const std::optional<WantedMap> last = m_store.region(region).wanted;
         const bool is_same = last && last->manifest_sha256 == offered.manifest_sha256 && last->kind == chosen;
         if (!is_same) {
+            const bool is_accepted = last && last->is_accepted && !last->key.isEmpty() && last->key == offered.key;
             if (last) drop(region);
-            want(region, offered, chosen);
+            want(region, offered, chosen, is_accepted);
         }
         else if (last->state != WantedState::Queued) {
             changeRegion(region, [](InstalledRegion &entry) {
@@ -275,7 +344,7 @@ bool MapManager::install(const QString &region, const QString &kind) {
     return true;
 }
 
-void MapManager::want(const QString &region, const CatalogRegion &offered, const QString &kind) {
+void MapManager::want(const QString &region, const CatalogRegion &offered, const QString &kind, bool is_accepted) {
     WantedMap wanted;
     wanted.build = offered.build;
     wanted.kind = kind;
@@ -284,6 +353,7 @@ void MapManager::want(const QString &region, const CatalogRegion &offered, const
     wanted.manifest_sha256 = offered.manifest_sha256;
     wanted.signature = offered.signature;
     wanted.key = offered.key;
+    wanted.is_accepted = is_accepted;
     wanted.names = offered.names;
     for (const auto &[id, entry] : m_store.installed().regions) {
         if (entry.wanted) wanted.order = std::max(wanted.order, entry.wanted->order + 1);
@@ -319,16 +389,16 @@ void MapManager::pause(const QString &region) {
 }
 
 void MapManager::resume(const QString &region) {
-    /* what was wanted may not exist on the server any more */
+    /* What was wanted may not exist on the server any more. The same build can also have been published again. */
     const CatalogRegion *const offered = m_catalog ? m_catalog->region(region) : nullptr;
     const std::optional<WantedMap> wanted = m_store.region(region).wanted;
-    if (offered && !offered->isGroup() && (!wanted || offered->build > wanted->build)) {
-        install(region, wanted && offered->kind(wanted->kind) ? wanted->kind : QString());
-        return;
-    }
+    const bool is_other = offered && !offered->isGroup() &&
+                          (!wanted || offered->build > wanted->build ||
+                           (offered->build == wanted->build && offered->manifest_sha256 != wanted->manifest_sha256));
+    if (is_other && install(region, wanted && offered->kind(wanted->kind) ? wanted->kind : QString())) return;
     if (!wanted) return;
     if (m_job && m_job->region == region && !m_job->is_ending) {
-        if (m_downloader && m_job->step == Step::Files) m_downloader->resume();
+        if (m_downloader && (m_job->step == Step::Manifest || m_job->step == Step::Files)) m_downloader->resume();
         return;
     }
     whenOpen(region, [this, region] {
@@ -363,7 +433,9 @@ void MapManager::cancel(const QString &region) {
 bool MapManager::remove(const QString &region) {
     const InstalledRegion now = m_store.region(region);
     if (now.active.isEmpty() && now.previous.isEmpty() && !now.wanted) return false;
-    whenOpen(region, [this, region] {
+    /* Without the name of the region: a map that couldn't be removed is still a good one, and resume() would install
+     * it. */
+    whenOpen(QString(), [this, region] {
         drop(region);
         changeRegion(region, [](InstalledRegion &entry) {
             if (!entry.active.isEmpty()) entry.garbage << entry.active;
@@ -391,11 +463,10 @@ void MapManager::answer(const QString &region, bool is_accepted) {
     const auto found = m_questions.find(region);
     if (found == m_questions.end()) return;
     if (!is_accepted) return cancel(region);
-    const MakerQuestion question = found->second;
     m_questions.erase(found);
-    changeRegion(region, [&](InstalledRegion &entry) {
-        /* with a key all updates of the same maker are accepted, without one only this build */
-        entry.accepted = {question.key, question.key.isEmpty() ? question.manifest : QByteArray(), question.maker};
+    /* it is about the map that is used now only when the new one is ready */
+    changeRegion(region, [](InstalledRegion &entry) {
+        if (entry.wanted) entry.wanted->is_accepted = true;
     });
     startNext();
 }
@@ -572,17 +643,13 @@ void MapManager::finished() {
     /* it is only shown as installed when it was found there */
     work(
         [this] { return m_store.findAll(); },
-        [this, number = m_job->number](std::map<QString, MapStore::Found> found) {
+        [this, number = m_job->number](const MapStore::Maps &maps) {
             if (!isCurrent(number)) return;
-            /* it can have been removed meanwhile, then the end of the job looks again */
-            const QString region = m_job->region;
-            const bool is_ending = m_job->is_ending;
-            if (!is_ending) m_found = std::move(found);
+            /* If it was removed or cancelled meanwhile, the end of the job looks again. A pause was just too late. */
+            const bool looks_again = m_cleans_later;
+            const QStringList ready = looks_again ? QStringList() : useMaps(maps);
             endJob();
-            if (is_ending) return;
-            emit regionsChanged();
-            if (const auto place = m_found.find(region); place != m_found.end())
-                emit installed(region, place->second.folder);
+            if (!looks_again) announce(ready);
         });
 }
 
@@ -595,7 +662,10 @@ void MapManager::updateTick() {
 
 void MapManager::tick() {
     const double seconds = static_cast<double>(m_since_tick.restart()) / 1000;
-    if (m_check) emit regionChanged(m_check->left.first());
+    if (m_check && !m_check->left.isEmpty()) {
+        const QString region = m_check->left.first();
+        emit regionChanged(region);
+    }
     if (!m_job) return;
     if (m_job->step == Step::Files) {
         /* What was there already isn't a part of the speed. While it waits for the network, nothing comes. */
@@ -638,7 +708,6 @@ void MapManager::checkNext() {
     const QString region = m_check->left.first();
     const std::shared_ptr<Progress> progress = m_check->progress;
     progress->done = progress->total = 0;
-    emit regionChanged(region);
     MapWatcher watcher{
         .stop = std::shared_ptr<const std::atomic<bool>>(progress, &progress->stop),
         .progress = [progress](qint64 done, qint64 total) {
@@ -662,8 +731,11 @@ void MapManager::checkNext() {
             }
             m_check->left.removeFirst();
             emit regionChanged(region);
-            checkNext();
+            /* somebody could have stopped it because of that */
+            if (m_check && m_check->progress == progress) checkNext();
         });
+    /* the last thing here, because whoever gets this can stop the check or remove the map */
+    emit regionChanged(region);
 }
 
 #pragma endregion

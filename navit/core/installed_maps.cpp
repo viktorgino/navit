@@ -60,6 +60,7 @@ QJsonObject to_json(const WantedMap &map) {
     if (!map.failure.isEmpty()) ret["failure"] = map.failure;
     if (!map.signature.isEmpty()) ret["signature"] = QString::fromLatin1(map.signature);
     if (!map.key.isEmpty()) ret["key"] = QString::fromLatin1(map.key);
+    if (map.is_accepted) ret["accepted"] = true;
     return ret;
 }
 
@@ -80,6 +81,7 @@ std::optional<WantedMap> read_wanted(const QJsonValue &value) {
     ret.manifest_sha256 = fields.hex("sha256", 32);
     if (fields.has("signature")) ret.signature = fields.hex("signature", 64);
     if (fields.has("key")) ret.key = fields.hex("key", 32);
+    ret.is_accepted = fields.value("accepted").toBool();
     ret.names = fields.names("name");
     if (!fields.wrong().isEmpty() || !InstalledMaps::isFolder(InstalledMaps::folderName(ret.build, ret.kind)))
         return std::nullopt;

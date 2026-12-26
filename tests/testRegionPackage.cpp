@@ -1126,6 +1126,7 @@ class TestRegionPackage : public QObject {
                     .manifest_sha256 = QByteArray(64, 'a'),
                     .signature = QByteArray(128, 'b'),
                     .key = QByteArray(64, 'c'),
+                    .is_accepted = true,
                     .names = {{"en", "One"}, {"de", "Eins"}}},
             .accepted = {QByteArray(64, 'd'), QByteArray(64, 'e'), "Somebody"}};
         maps.regions["xx-two"].wanted = WantedMap{

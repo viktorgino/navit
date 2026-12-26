@@ -396,6 +396,9 @@ one ends with ``-r2``.
   of a region, a newer one of yours is used instead of the installed one, and an older one only if nothing else can be opened.
 * If ``installed.json`` is lost, the maps aren't: the newest build of each region is used then. Navit can't tell any more
   which folders are its own, so it doesn't delete them.
+* If the used build can't be opened any more, or somebody has deleted it, the one before is used if it is still there. The
+  list of maps says so, and Navit can load the build again.
+* A package that is switched off in ``mapsets`` (``"enabled": false``) isn't used, although it is in this folder.
 
 **A map can be used at every moment**, also if the power fails while a new one is installed:
 
@@ -416,6 +419,10 @@ What was interrupted goes on at the next start. Only one Navit can change the ma
 If the folder was on a card that isn't there any more, nothing is written, and no new folder is made in its place. A single
 file can have 4 GB on a disk with FAT32, larger ones are refused before anything but the manifest is loaded.
 
+If the disk is full, what was loaded stays, so that the installation can go on when there is space again. Cancelling it
+deletes that, and removing another map also gives space back. Navit writes ``installed.json`` before it deletes a map; if there
+is no space even for that, it deletes ``installed.json.last`` first.
+
 Packages of others
 ~~~~~~~~~~~~~~~~~~
 The signature of a package is ``manifest.json.sig``: 64 bytes, Ed25519 (RFC 8032) over the exact bytes of the manifest. The
@@ -426,7 +433,7 @@ Everybody can make packages. To sign them, make a key of your own and offer its 
 ``manifest.json.pub``:
 
 * Navit asks once whether the user wants a package that isn't from Navit, before anything but the manifest is loaded.
-  Afterwards the list of maps only has a small note.
+  Afterwards the list of maps only has a small note. The answer counts for the new package only, until that is installed.
 * Updates with the same key don't ask again. Another key does, and also each package without a signature.
 * If the signature doesn't fit to the package, it is refused without a question.
 * The key proves that an update is from the same maker, and not who that is.

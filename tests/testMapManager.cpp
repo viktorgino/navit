@@ -9,6 +9,7 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -228,6 +229,18 @@ class TestMapManager : public QObject {
         QTRY_VERIFY2_WITH_TIMEOUT(
             program->state(region) == MapState::Installed, qPrintable(program->region(region).problem.text()),
             long_time);
+    }
+    /** Waits until the server was asked for the list once more */
+    static bool load(MapManager &manager) {
+        manager.loadCatalog();
+        return QTest::qWaitFor([&] { return !manager.isLoadingCatalog(); }, long_time);
+    }
+    /** All bytes in the folder of the maps */
+    qint64 usedSpace() const {
+        qint64 ret = 0;
+        QDirIterator files(m_maps, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (files.hasNext()) ret += QFileInfo(files.next()).size();
+        return ret;
     }
     /** The next start of the program, until everything old is deleted */
     void startAndClean() {
@@ -542,6 +555,102 @@ class TestMapManager : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(all("xx-one"), installedFiles("2026120101-car"), long_time);
     }
 
+    /** The maker has corrected something without another number */
+    void takesTheSameBuildAgain() {
+        m_server->publish(package("xx-one", first_build, "Old"));
+        const std::unique_ptr<Program> program = start();
+        QVERIFY(program);
+        m_server->http.answers = {{.status = 404}};
+        QVERIFY(program->manager->install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Failed), long_time);
+        m_server->publish(package("xx-one", first_build, "New"));
+        QVERIFY(load(*program->manager));
+        program->manager->resume("xx-one");
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Installed), long_time);
+        QCOMPARE(names(), QStringList("New"));
+    }
+
+    /** Without a network nothing else would happen for ever */
+    void saysWhyTheManifestWaits() {
+        m_server->publish(package("xx-one", first_build));
+        MapManagerOptions slow = options();
+        slow.downloads.first_delay = slow.downloads.longest_delay = std::chrono::hours(1);
+        const std::unique_ptr<Program> program = start(slow);
+        QVERIFY(program);
+        requested();
+        m_server->http.answers = {{.status = 503}};
+        QVERIFY(program->manager->install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->failure()), int(MapFailure::Download), long_time);
+        QCOMPARE(int(program->state()), int(MapState::Downloading));
+        QVERIFY(program->region().problem.download != DownloadFailure::None);
+        QVERIFY(!program->region().problem.text().isEmpty());
+        QCOMPARE(requested().size(), 1);
+        program->manager->resume("xx-one");
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Installed), long_time);
+        QVERIFY(!program->region().problem);
+    }
+
+    /** It can be too late for that. Then the new map is there, and everybody knows it. */
+    void isStoppedInTheLastStep_data() {
+        QTest::addColumn<QByteArray>("step");
+        QTest::addColumn<bool>("pauses");
+        for (const char *step :
+             {"open the new map", "flush the folder", "rename the folder", "flush the folder of the region",
+              "write the list", "use the new list", "after the list"}) {
+            QTest::addRow("%s, pause", step) << QByteArray(step) << true;
+            QTest::addRow("%s, cancel", step) << QByteArray(step) << false;
+        }
+    }
+    void isStoppedInTheLastStep() {
+        QFETCH(const QByteArray, step);
+        QFETCH(const bool, pauses);
+        m_server->publish(package("xx-one", first_build, "Old"));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        m_server->publish(package("xx-one", second_build, "New"));
+        MapManager *manager = nullptr;
+        std::atomic<bool> is_last = false, is_stopped = false;
+        MapManagerOptions watched = options();
+        watched.store.at_step = [&](const char *name) {
+            if (name == QByteArray("open the new map")) is_last = true;
+            if (!is_last || name != step || is_stopped.exchange(true)) return;
+            QMetaObject::invokeMethod(
+                manager, [&] { pauses ? manager->pause("xx-one") : manager->cancel("xx-one"); },
+                Qt::BlockingQueuedConnection);
+        };
+        const std::unique_ptr<Program> program = start(watched);
+        QVERIFY(program);
+        manager = program->manager.get();
+        QSignalSpy installed(manager, &MapManager::installed);
+        QVERIFY(manager->install("xx-one"));
+        QTRY_VERIFY_WITH_TIMEOUT(is_stopped, long_time);
+        /* what is shown is what is on the disk, as soon as nothing changes any more */
+        int times = 0;
+        const auto isSettled = [&] {
+            const bool is_new = entry().active == "2026120101-car";
+            const MapRegion region = program->region();
+            const MapState expected = is_new                     ? MapState::Installed
+                                      : pauses && entry().wanted ? MapState::Paused
+                                                                 : MapState::UpdateAvailable;
+            const bool fits = region.state == expected && installed.size() == (is_new ? 1 : 0) &&
+                              region.installed_build == (is_new ? second_build : first_build);
+            times = fits ? times + 1 : 0;
+            return times > 5;
+        };
+        QVERIFY2(
+            QTest::qWaitFor(isSettled, long_time), qPrintable(QString("state %1, active %2, %3 signals")
+                                                                  .arg(int(program->state()))
+                                                                  .arg(entry().active)
+                                                                  .arg(installed.size())));
+        if (step.contains("list")) QCOMPARE(entry().active, "2026120101-car");
+        /* and it can go on in any case */
+        if (entry().active != "2026120101-car") {
+            pauses ? manager->resume("xx-one") : void(manager->install("xx-one"));
+            QTRY_COMPARE_WITH_TIMEOUT(program->region().installed_build, second_build, long_time);
+        }
+        QCOMPARE(names(), QStringList("New"));
+    }
+
 #pragma endregion
 #pragma region Wrong files
 
@@ -633,11 +742,7 @@ class TestMapManager : public QObject {
         QCOMPARE(manager.catalogQuestion()->key, Key::example(2).open.toHex());
         manager.answerCatalog(false);
         QVERIFY(!manager.catalog() && !manager.catalogQuestion());
-        const auto load = [&] {
-            manager.loadCatalog();
-            return QTest::qWaitFor([&] { return !manager.isLoadingCatalog(); }, long_time);
-        };
-        QVERIFY(load());
+        QVERIFY(load(manager));
         manager.answerCatalog(true);
         QVERIFY(manager.catalog());
 
@@ -645,6 +750,10 @@ class TestMapManager : public QObject {
         QVERIFY(manager.install("xx-one"));
         QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Installed), long_time);
         QCOMPARE(read("xx-one/2026110101-car/manifest.json.pub"), Key::example(2).open);
+        QVERIFY(program->region().is_foreign);
+        QCOMPARE(program->region().maker, "Somebody");
+        /* so that an update doesn't ask without this list either */
+        QCOMPARE(entry().accepted.key, Key::example(2).open.toHex());
 
         /* but not a map of somebody else in it, and it isn't loaded before the answer */
         Package other = package("xx-two", first_build, "Two");
@@ -653,7 +762,7 @@ class TestMapManager : public QObject {
         m_server->regions.removeLast();
         m_server->regions.append(other.entry(&third, false));
         m_server->writeCatalog();
-        QVERIFY(load());
+        QVERIFY(load(manager));
         QVERIFY(!manager.catalogQuestion());
         QSignalSpy asked(&manager, &MapManager::questionAsked);
         requested();
@@ -680,10 +789,51 @@ class TestMapManager : public QObject {
         m_server->regions.removeLast();
         m_server->regions.append(other.entry(&third, false));
         m_server->writeCatalog();
-        QVERIFY(load());
+        QVERIFY(load(manager));
         QVERIFY(manager.install("xx-two"));
         QTRY_COMPARE_WITH_TIMEOUT(program->region("xx-two").installed_build, second_build, long_time);
         QCOMPARE(asked.size(), 2);
+    }
+
+    /** The answer is about the new map. The one before it is still from Navit. */
+    void answersOnlyForTheNewMap() {
+        m_server->publish(package("xx-one", first_build, "Old"));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        Package map = package("xx-one", second_build, "New");
+        map.folder.set("maker", "Somebody");
+        m_server->publish(map);
+        const Key other = Key::example(2);
+        m_server->regions = {QJsonValue(map.entry(&other, false))};
+        m_server->writeCatalog();
+        std::unique_ptr<Program> program = start();
+        QVERIFY(program);
+        QSignalSpy asked(program->manager.get(), &MapManager::questionAsked);
+        for (int i = 1; i <= 2; i++) {
+            QVERIFY(program->manager->install("xx-one"));
+            QTRY_COMPARE_WITH_TIMEOUT(asked.size(), i, long_time);
+            QCOMPARE(program->manager->question("xx-one")->maker, "Somebody");
+            /* the rest doesn't come */
+            m_server->http.usual.silent_after = 10;
+            program->manager->answer("xx-one", true);
+            QVERIFY(!program->region().is_foreign);
+            if (i == 2) break;
+            program->manager->cancel("xx-one");
+            QVERIFY(!program->region().is_foreign && program->region().maker.isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one/2026120101-car.part"), long_time);
+            QVERIFY(entry().accepted.isEmpty());
+            m_server->http.usual = {};
+        }
+        /* the answer is known after a restart, and then it counts for this maker */
+        QTRY_VERIFY_WITH_TIMEOUT(entry().wanted && entry().wanted->is_accepted, long_time);
+        program.reset();
+        m_server->http.usual = {};
+        program = start();
+        QVERIFY(program);
+        QTRY_COMPARE_WITH_TIMEOUT(program->region().installed_build, second_build, long_time);
+        QVERIFY(program->region().is_foreign && !program->manager->question("xx-one"));
+        QCOMPARE(program->region().maker, "Somebody");
+        QCOMPARE(entry().accepted.key, other.open.toHex());
     }
 
     void asksForEachMapWithoutASignature() {
@@ -1019,6 +1169,127 @@ class TestMapManager : public QObject {
         QCOMPARE(requested(), QList<QByteArray>());
     }
 
+    /** Then not even the list can be written. What the user gives up has to give back its space nevertheless. */
+    void freesSpaceOnAFullDisk() {
+        for (const char *region : {"xx-one", "xx-two", "xx-three"})
+            m_server->publish(package(region, first_build, region));
+        std::atomic<bool> is_full = false, has_reserve = true;
+        const QString last = m_maps + "/installed.json.last";
+        MapManagerOptions limited = options();
+        limited.store.free_space = [&] { return is_full ? qint64(0) : qint64(1'000'000'000); };
+        limited.store.before_write = [&] { return !is_full; };
+        limited.store.before_list = [&] { return !is_full || (has_reserve && !QFile::exists(last)); };
+        std::unique_ptr<Program> program = start(limited);
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        QVERIFY(manager.install("xx-one") && manager.install("xx-three"));
+        for (const char *region : {"xx-one", "xx-three"})
+            QTRY_COMPARE_WITH_TIMEOUT(int(program->state(region)), int(MapState::Installed), long_time);
+
+        /* the space of the last list is enough for the next one */
+        is_full = true;
+        QVERIFY(QFile::exists(last));
+        QVERIFY(manager.remove("xx-three"));
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-three") && entry("xx-three").isEmpty(), long_time);
+        QVERIFY(!manager.problem());
+        is_full = false;
+        has_reserve = false;
+
+        /* now nothing at all can be written, it gets full while xx-two is loaded */
+        const auto connection = connect(&manager, &MapManager::regionChanged, this, [&] {
+            if (program->state("xx-two") == MapState::Installing) is_full = true;
+        });
+        QVERIFY(manager.install("xx-two"));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state("xx-two")), int(MapState::Failed), long_time);
+        disconnect(connection);
+        QCOMPARE(int(program->failure("xx-two")), int(MapFailure::NoSpace));
+        QTRY_COMPARE_WITH_TIMEOUT(int(manager.problem().failure), int(MapFailure::NoSpace), long_time);
+        QVERIFY(!all("xx-two").isEmpty());
+        manager.cancel("xx-two");
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-two/2026110101-car.part"), long_time);
+        QVERIFY(entry("xx-two").wanted);
+
+        /* a map isn't deleted as long as the list on the disk says that it is used */
+        manager.remove("xx-one");
+        QTest::qWait(200);
+        QCOMPARE(all("xx-one"), installedFiles("2026110101-car"));
+        QCOMPARE(names(), QStringList("xx-one"));
+
+        is_full = false;
+        manager.setMapsInUse(program->used());
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(entry("xx-one").isEmpty() && entry("xx-two").isEmpty(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.problem(), long_time);
+        program.reset();
+        QCOMPARE(names(), QStringList());
+    }
+
+    /** One failure isn't for ever */
+    void forgetsAProblemThatIsGone() {
+        for (const char *region : {"xx-one", "xx-two"}) m_server->publish(package(region, first_build, region));
+        std::atomic<bool> is_broken = false;
+        MapManagerOptions limited = options();
+        limited.store.before_list = [&] { return !is_broken; };
+        const std::unique_ptr<Program> program = start(limited);
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        QVERIFY(manager.install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state("xx-one")), int(MapState::Installed), long_time);
+        is_broken = true;
+        QVERIFY(manager.install("xx-two"));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state("xx-two")), int(MapState::Failed), long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(int(manager.problem().failure), int(MapFailure::WriteError), long_time);
+        is_broken = false;
+        bool is_told = false;
+        connect(&manager, &MapManager::regionsChanged, this, [&] { is_told |= !manager.problem(); });
+        manager.resume("xx-two");
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state("xx-two")), int(MapState::Installed), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(is_told, long_time);
+        QVERIFY(!manager.problem());
+    }
+
+    /** What an interrupted step has left is made again, so it isn't used space */
+    void leftoversDontNeedSpace() {
+        Package map = package("xx-one", first_build);
+        map.folder.search += QByteArray(5'000'000, 's');
+        map.pack();
+        m_server->publish(map);
+        const QString part = m_maps + "/xx-one/2026110101-car.part/";
+        QStringList at_download;
+        MapManagerOptions limited = options();
+        limited.store.free_space = [&] { return 6'500'000 - usedSpace(); };
+        limited.store.at_step = [&](const char *step) {
+            if (step == QByteArray("load the files"))
+                at_download = QDir(part).entryList({"*.unpacking", "search.sqlite.download"}, QDir::Files);
+        };
+        const auto stopBeforeUnpacking = [&] {
+            MapManagerOptions broken = limited;
+            broken.store.before_write = [] { return false; };
+            const std::unique_ptr<Program> program = start(broken);
+            QVERIFY(program && program->manager->install("xx-one"));
+            QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Failed), long_time);
+        };
+        for (const bool is_unpacked : {false, true}) {
+            stopBeforeUnpacking();
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(QFile::exists(part + "search.sqlite.download"));
+            if (is_unpacked)
+                QVERIFY(VectorMap::Archive::writeFile(part + "search.sqlite", map.folder.search));
+            else
+                QVERIFY(VectorMap::Archive::writeFile(part + "search.sqlite.unpacking", QByteArray(3'000'000, 's')));
+            const std::unique_ptr<Program> program = start(limited);
+            QVERIFY(program);
+            program->manager->resume("xx-one");
+            QTRY_VERIFY2_WITH_TIMEOUT(
+                program->state() == MapState::Installed || program->state() == MapState::Failed, "", long_time);
+            QVERIFY2(program->state() == MapState::Installed, qPrintable(program->region().problem.text()));
+            QCOMPARE(at_download, is_unpacked ? QStringList() : QStringList("search.sqlite.download"));
+            QTRY_COMPARE_WITH_TIMEOUT(all("xx-one"), installedFiles("2026110101-car"), long_time);
+            QVERIFY(program->manager->remove("xx-one"));
+            QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
+        }
+    }
+
     void refusesFilesThatAreTooLarge() {
         m_server->publish(package("xx-one", first_build));
         MapManagerOptions limited = options();
@@ -1091,7 +1362,10 @@ class TestMapManager : public QObject {
         QCOMPARE(int(second->failure("xx-two")), int(MapFailure::InUse));
         QVERIFY(second->manager->remove("xx-one"));
         QTest::qWait(50);
-        QCOMPARE(int(second->failure("xx-one")), int(MapFailure::InUse));
+        /* it is still a good map */
+        QCOMPARE(int(second->manager->problem().failure), int(MapFailure::InUse));
+        QCOMPARE(int(second->state("xx-one")), int(MapState::Installed));
+        QCOMPARE(int(second->failure("xx-one")), int(MapFailure::None));
         QCOMPARE(entry("xx-one").active, "2026110101-car");
         first.reset();
         second->manager->resume("xx-two");
@@ -1162,6 +1436,145 @@ class TestMapManager : public QObject {
         }
         startAndClean();
         QCOMPARE(all("xx-one"), installedFiles("2026110101-car-r2"));
+    }
+
+    /** The user needs this most when the card has a problem */
+    void repairsAMapThatCantBeOpened_data() {
+        QTest::addColumn<bool>("has_old");
+        QTest::addColumn<bool>("is_missing");
+        QTest::newRow("a damaged file") << false << false;
+        QTest::newRow("a missing folder") << false << true;
+        QTest::newRow("a damaged file after an update") << true << false;
+        QTest::newRow("a missing folder after an update") << true << true;
+    }
+    void repairsAMapThatCantBeOpened() {
+        QFETCH(const bool, has_old);
+        QFETCH(const bool, is_missing);
+        if (has_old) {
+            m_server->publish(package("xx-one", first_build, "Old"));
+            installNow();
+            if (QTest::currentTestFailed()) return;
+        }
+        m_server->publish(package("xx-one", second_build, "New"));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        const QString build = m_maps + "/xx-one/2026120101-car";
+        if (!is_missing)
+            QVERIFY(QFile::resize(build + "/tiles.pmtiles", 10));
+        else
+            deleteFolder(has_old ? build : m_maps + "/xx-one");
+        const QStringList before = has_old ? QStringList("Old") : QStringList();
+        QCOMPARE(names(), before);
+        {
+            const std::unique_ptr<Program> program = start();
+            QVERIFY(program);
+            MapRegion region = program->region();
+            QVERIFY(region.is_broken);
+            QCOMPARE(int(region.state), int(has_old ? MapState::UpdateAvailable : MapState::Failed));
+            QCOMPARE(region.installed_build, has_old ? first_build : 0);
+            QCOMPARE(int(region.problem.failure), int(has_old ? MapFailure::None : MapFailure::NotUsable));
+            QCOMPARE(region.names["en"], "New");
+            /* the one that still works isn't deleted because of that */
+            QTest::qWait(50);
+            QCOMPARE(names(), before);
+            has_old ? void(program->manager->install("xx-one")) : program->manager->resume("xx-one");
+            QTRY_VERIFY2_WITH_TIMEOUT(
+                program->region().installed_build == second_build && program->state() == MapState::Installed,
+                qPrintable(program->region().problem.text()), long_time);
+            region = program->region();
+            QVERIFY(!region.is_broken && !region.problem);
+            QVERIFY(!program->manager->install("xx-one"));
+            QCOMPARE(names(), QStringList("New"));
+        }
+        startAndClean();
+        QCOMPARE(all("xx-one"), installedFiles("2026120101-car-r2"));
+        QCOMPARE(names(), QStringList("New"));
+    }
+
+    /** The same without a list from the server: the user can see it, and remove what is left */
+    void removesAMapThatCantBeOpened() {
+        m_server->publish(package("xx-one", first_build));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QFile::resize(m_maps + "/xx-one/2026110101-car/tiles.pmtiles", 10));
+        const Program program(m_maps, options_for({}));
+        QTRY_VERIFY_WITH_TIMEOUT(program.manager->isLoaded(), long_time);
+        QCOMPARE(program.manager->regions().size(), 1u);
+        QCOMPARE(int(program.state()), int(MapState::Failed));
+        QVERIFY(program.region().problem.text().contains("wrong size"));
+        QVERIFY(!program.region().names["en"].isEmpty());
+        QVERIFY(program.manager->remove("xx-one"));
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
+        QCOMPARE(program.manager->regions().size(), 0u);
+    }
+
+    /** What the interface does when something changes */
+    void checkCanBeUsedByItsSignals() {
+        for (const char *region : {"xx-one", "xx-two"}) m_server->publish(package(region, first_build, region));
+        installNow("xx-one");
+        if (!QTest::currentTestFailed()) installNow("xx-two");
+        if (QTest::currentTestFailed()) return;
+        const std::unique_ptr<Program> program = start();
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        QSignalSpy checked(&manager, &MapManager::checked);
+        int changes = 0;
+        const auto asking = connect(&manager, &MapManager::regionChanged, this, [&](const QString &id) {
+            changes++;
+            manager.region(id);
+            QCOMPARE(manager.regions().size(), 2u);
+        });
+        manager.checkMaps();
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 1, long_time);
+        QVERIFY(changes >= 4);
+        QVERIFY(!program->region("xx-one").is_checking && !program->region("xx-two").is_checking);
+
+        /* at the beginning of a map, and at its end */
+        for (const bool at_end : {false, true}) {
+            const auto stopping = connect(&manager, &MapManager::regionChanged, this, [&](const QString &id) {
+                if (id == "xx-one" && program->region("xx-one").is_checking != at_end) manager.stopChecking();
+            });
+            const qsizetype before = checked.size();
+            manager.checkMaps();
+            QTRY_COMPARE_WITH_TIMEOUT(checked.size(), before + 1, long_time);
+            QTest::qWait(50);
+            QVERIFY(!manager.isChecking());
+            QCOMPARE(checked.size(), before + 1);
+            disconnect(stopping);
+        }
+        disconnect(asking);
+
+        bool is_removed = false;
+        const auto removing = connect(&manager, &MapManager::regionChanged, this, [&](const QString &id) {
+            if (id != "xx-one" || !program->region("xx-one").is_checking || std::exchange(is_removed, true)) return;
+            manager.remove("xx-one");
+        });
+        const qsizetype before = checked.size();
+        manager.checkMaps();
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), before + 1, long_time);
+        disconnect(removing);
+        QCOMPARE(int(program->state("xx-one")), int(MapState::Available));
+        QCOMPARE(int(program->state("xx-two")), int(MapState::Installed));
+    }
+
+    /** They are only needed to load a package, so a good map of the user can be without them */
+    void checksOnlyWhatHasAHash() {
+        PackageFolder folder;
+        QVERIFY(folder.write(m_maps + "/xx-one/2026110101-car"));
+        const auto damaged = [&] {
+            const Program program(m_maps, options_for({}));
+            QSignalSpy checked(program.manager.get(), &MapManager::checked);
+            if (!QTest::qWaitFor([&] { return program.manager->isLoaded(); }, long_time)) return QStringList("no map");
+            program.manager->checkMaps();
+            if (!QTest::qWaitFor([&] { return !checked.isEmpty(); }, long_time)) return QStringList("no end");
+            return program.region().damaged;
+        };
+        QCOMPARE(damaged(), QStringList());
+        /* the ones that are there are used */
+        folder.set("parts.1.installed.sha256", QString(64, 'a'));
+        folder.set("parts.2.installed.sha256", QString::fromLatin1(sha256(folder.routing)));
+        QVERIFY(folder.write(m_maps + "/xx-one/2026110101-car"));
+        QCOMPARE(damaged(), QStringList("search.sqlite"));
     }
 
     /** The file was lost, but the maps are still there */

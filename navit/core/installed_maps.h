@@ -28,15 +28,17 @@ struct WantedMap {
     QByteArray manifest_sha256;
     QByteArray signature; /**< Empty if there is none. In hexadecimal, like the next one. */
     QByteArray key;       /**< Of a maker that Navit doesn't know */
+    /** The user wants it although it isn't from Navit. It only becomes InstalledRegion::accepted with this build. */
+    bool is_accepted = false;
     std::map<QString, QString> names;
 
     bool operator==(const WantedMap &) const = default;
 };
 
-/** @brief What the user has decided about a package that isn't from Navit. Nothing is set for the ones of Navit. */
+/** @brief Who has made the active build, and that the user wants it. Nothing is set for the ones of Navit. */
 struct AcceptedMaker {
     QByteArray key;      /**< In hexadecimal, empty if the package had no signature. Updates with it don't ask again. */
-    QByteArray manifest; /**< SHA-256 of the manifest that was accepted without a signature */
+    QByteArray manifest; /**< SHA-256 of the manifest if it was accepted without a signature */
     QString name;        /**< What the package says */
 
     bool isEmpty() const { return key.isEmpty() && manifest.isEmpty(); }

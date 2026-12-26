@@ -51,8 +51,11 @@ struct MapRegion {
     qint64 installed_build = 0; /**< 0 if there is no map */
     QString installed_kind;     /**< Of its routes, like CatalogKind::name */
     qint64 installed_size = 0;
-    bool is_by_hand = false;  /**< The user has put it there. It is used, but can't be removed here. */
-    bool is_foreign = false;  /**< Not from Navit, the user has accepted that */
+    bool is_by_hand = false; /**< The user has put it there. It is used, but can't be removed here. */
+    bool is_foreign = false; /**< Not from Navit, the user has accepted that */
+    /** The installed build can't be opened any more. If there is another one it is used instead, otherwise this is
+     * MapState::Failed. install() loads it again. */
+    bool is_broken = false;
     QString maker;            /**< Who says that he has made it, if it is_foreign. Can be empty. */
     QStringList damaged;      /**< Files that checkMaps() has found. install() loads them again. */
     bool is_checking = false; /**< By checkMaps(), then the next two are for this */
@@ -96,8 +99,9 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::optional<MapRegion> region(const QString &id) const;
     /** @return Whether the folder was read. Before that nothing is known. */
     bool isLoaded() const { return m_is_loaded; }
-    /** @return Why nothing can be installed or removed at all, for example without the SD card */
-    MapProblem problem() const { return m_problem; }
+    /** @return Why nothing can be installed or removed at all now, for example without the SD card. regionsChanged()
+     * tells that it is another one. */
+    MapProblem problem() const;
 
     /**
      * @brief Install a region or its update, after the ones that wait already
@@ -114,13 +118,15 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /**
      * @brief Delete the map of a region
      *
-     * If the program uses it now, that happens at the next start.
+     * If the program uses it now, that happens at the next start. If the folder can't be changed the map stays, and
+     * problem() tells why.
      *
      * @return `false` for a map that the user has put there
      */
     bool remove(const QString &region);
 
-    /** @brief Read all installed files and compare them with what they should be. That can take minutes. */
+    /** @brief Read all installed files and compare them with what they should be. That can take minutes. What can't
+     * even be opened is known without it, see MapRegion::is_broken. */
     void checkMaps();
     void stopChecking();
     bool isChecking() const { return m_check.has_value(); }
@@ -211,8 +217,10 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     bool m_is_loaded = false;
     bool m_is_open = false;      /**< Whether something can be changed. What waits for that is done by whenOpen(). */
     bool m_cleans_later = false; /**< As soon as the #m_job has ended */
-    MapProblem m_problem;
+    MapProblem m_problem;        /**< Why the folder can't be opened */
+    MapProblem m_told_problem;   /**< The last problem() that somebody could have seen */
     std::map<QString, MapStore::Found> m_found;
+    std::map<QString, MapStore::Broken> m_broken;
     std::map<QString, MapProblem> m_problems; /**< With the details, which aren't in installed.json */
     std::map<QString, MakerQuestion> m_questions;
     std::map<QString, QStringList> m_damaged;
@@ -241,6 +249,12 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /** @brief Do something as soon as the folder can be changed. If it can't, that is the #problem and, if there is
      * one, the one of the region */
     void whenOpen(const QString &region, std::function<void()> function);
+    /** @brief Use what was found on the disk
+     * @return The regions with another active build than before, for announce() */
+    QStringList useMaps(MapStore::Maps maps);
+    /** Tells that there are other maps now, and that these ones are ready */
+    void announce(const QStringList &ready);
+    void tellProblem();
     /** @brief Look at all folders again, and delete old ones before that */
     void refresh();
     void save();
@@ -250,7 +264,9 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
 
     bool hasBetter(const QString &region, const CatalogRegion &offered, const QString &kind) const;
     QString kindFor(const QString &region, const CatalogRegion &offered) const;
-    void want(const QString &region, const CatalogRegion &offered, const QString &kind);
+    /** @return What is wrong with the active build of a region, `nullptr` if nothing is */
+    const MapStore::Broken *brokenBuild(const QString &region) const;
+    void want(const QString &region, const CatalogRegion &offered, const QString &kind, bool is_accepted);
     void drop(const QString &region);
 
     void startNext();

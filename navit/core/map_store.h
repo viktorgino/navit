@@ -80,6 +80,7 @@ struct MapStoreOptions {
     /** Before each step after which the disk is different. The name is only for messages. */
     std::function<void(const char *step)> at_step = {};
     std::function<bool()> before_write = {}; /**< See UnpackWatcher */
+    std::function<bool()> before_list = {};  /**< The same for installed.json */
 };
 
 /** @brief Tells somebody how it goes on, and is told when to stop */
@@ -116,6 +117,8 @@ class NAVIT_CORE_EXPORT MapStore {
     void change(const std::function<void(InstalledMaps &)> &function);
     /** @brief Wait until the last change is on the disk, does nothing if it is already */
     MapFailure save();
+    /** @return Why the last save() couldn't write it, `None` if it is there. For any thread, never waits. */
+    MapFailure saveFailure() const { return m_save_failure; }
 
 #pragma endregion
 #pragma region Start and end
@@ -132,12 +135,22 @@ class NAVIT_CORE_EXPORT MapStore {
     struct Found {
         QString folder; /**< With its path */
         bool is_own = false;
-        bool is_fallback = false; /**< The best build can't be opened, this one is used instead */
-        qint64 size = 0;          /**< Of all its files */
+        bool is_foreign = false; /**< It #is_own, but it has no signature with a key that Navit knows */
+        qint64 size = 0;         /**< Of all its files */
         std::shared_ptr<const RegionPackage> package;
     };
-    /** @return By region, also what the user has put there. This only reads. */
-    std::map<QString, Found> findAll() const;
+    /** @brief The active build of a region if it can't be opened any more, or isn't there */
+    struct Broken {
+        QString folder; /**< Like InstalledRegion::active */
+        QString error;  /**< For the user */
+    };
+    /** By region. A broken one can also be found, then that is another build which is used instead. */
+    struct Maps {
+        std::map<QString, Found> found;
+        std::map<QString, Broken> broken;
+    };
+    /** @return Also what the user has put there. This only reads, and only the beginning of each file. */
+    Maps findAll() const;
 
     /** @param folders What the program has opened, with their paths. Nothing is deleted before this is known. */
     void setInUse(const QStringList &folders);
@@ -145,7 +158,7 @@ class NAVIT_CORE_EXPORT MapStore {
      * @brief Finish what was interrupted and delete what nobody needs any more
      *
      * A build that was replaced is deleted if the new one is one of the folders in setInUse(). It does nothing if the
-     * folder isn't open.
+     * folder isn't open. If the disk is too full for the list, what the last list doesn't use either is deleted first.
      */
     void cleanUp();
 
@@ -176,6 +189,7 @@ class NAVIT_CORE_EXPORT MapStore {
 
     /** @brief Read all files of a map and compare them with the manifest
      * @return The names of the ones that are damaged, `manifest.json` if there is none. Not complete if it was stopped.
+     * A manifest doesn't need hashes to be opened, files without one can't be checked.
      */
     QStringList check(const QString &folder, const MapWatcher &watcher) const;
 
@@ -192,8 +206,10 @@ class NAVIT_CORE_EXPORT MapStore {
     bool m_is_open = false;
     bool m_was_there = false; /**< The folder existed before, so it is never created again */
     bool m_has_good_file = false;
-    QByteArray m_content; /**< Of installed.json, empty if there was none */
+    QByteArray m_content;    /**< Of installed.json, empty if there was none */
+    InstalledMaps m_on_disk; /**< The same, to know what a restart would find */
     DiskFiles::FolderLock m_lock;
+    std::atomic<MapFailure> m_save_failure = MapFailure::None;
 
     /* only for the thread that does the work */
     bool m_knows_use = false;
@@ -203,7 +219,7 @@ class NAVIT_CORE_EXPORT MapStore {
     struct Content {
         PackageContent package = {};
         std::optional<MakerQuestion> question = {};
-        bool is_known = false; /**< It is from Navit */
+        AcceptedMaker maker = {}; /**< Empty if it is from Navit */
         MapProblem problem = {};
     };
 
@@ -213,6 +229,10 @@ class NAVIT_CORE_EXPORT MapStore {
     QString path(const QString &region, const QString &folder = {}) const;
 
     MapFailure openLocked();
+    MapFailure saveLocked();
+    bool writeList(const QByteArray &json);
+    bool deleteForTheList();
+    bool isFromNavit(const QByteArray &manifest, const QByteArray &signature) const;
     bool isSameStorage() const;
     MapFailure closeOther();
     MapProblem writeError(qint64 needed = 0) const;
@@ -228,7 +248,7 @@ class NAVIT_CORE_EXPORT MapStore {
         const QString &part, const std::vector<PackageFile> &copies, const std::vector<PackageFile> &files) const;
     MapProblem openAll(
         const QString &region, const QString &path, const PackageContent &content, const MapWatcher &watcher) const;
-    MapProblem activate(const QString &region, const QString &folder, bool is_known);
+    MapProblem activate(const QString &region, const QString &folder, const Content &content);
     MapProblem finishLastStep(const QString &region, const QString &folder, const MapWatcher &watcher);
     bool deleteFolder(const QString &region, const QString &folder);
 };
