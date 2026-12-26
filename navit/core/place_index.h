@@ -260,6 +260,12 @@ class PlaceIndex {
      * part of it. If that takes too long the index has failed, for a while.
      */
     virtual void open(const SearchStop &) const {}
+    /**
+     * @brief Read all of the file and look for damage, before it is used for the first time
+     *
+     * @return Also `false` if it was stopped
+     */
+    virtual bool isIntact(const SearchStop &) const { return !failed(); }
     /** @brief Read what most searches need, so that the first one doesn't have to wait for a slow disk. That can take
      * some seconds, and it doesn't matter if it is stopped. */
     virtual void readAhead(const SearchStop &) const {}
