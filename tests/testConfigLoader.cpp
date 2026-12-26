@@ -43,9 +43,9 @@ class TestConfigLoader : public QObject {
         QVERIFY(!cfg.default_layout.isEmpty());
         QCOMPARE(cfg.renderer, "gpu");
         QCOMPARE(std::size_t(cfg.performance.map_cache_mb) << 20, FileCache::default_capacity);
-        // "center": "5150 N 75 W" -> ~51.8333 N, -1.25 W
-        QVERIFY(qAbs(cfg.center.lat - 51.8333) < 0.05);
-        QVERIFY(qAbs(cfg.center.lng - (-1.25)) < 0.05);
+        // "center": "4808 N 1134 E" -> ~48.1333 N, 11.5667 E
+        QVERIFY(qAbs(cfg.center.lat - 48.1333) < 0.05);
+        QVERIFY(qAbs(cfg.center.lng - 11.5667) < 0.05);
     }
 
     void loadsValidModernLayoutAndRange() {
