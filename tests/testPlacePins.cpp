@@ -326,6 +326,9 @@ class TestPlacePins : public QObject {
         QCOMPARE(icons.find(type_poi_bend, "shop=bakery").picture, icons.find("shop=bakery")->picture);
         QCOMPARE(icons.find(type_poi_bend, "").picture, any.picture);
         QCOMPARE(icons.find(type_poi_custom0, "").picture, any.picture);
+        /* a theme park is nothing to sleep in */
+        QCOMPARE(icons.find("tourism=theme_park")->group, "culture");
+        QCOMPARE(icons.find("leisure=resort")->group, "stay");
     }
 
     /** What isn't a place has a symbol of the interface. Each one that is named somewhere has to be there. */
