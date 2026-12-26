@@ -2,4 +2,5 @@ Unless stated otherwise, all files are:
 Copyright 2005 - 2016 Navit Team (see AUTHORS) and are licensed under the GPLv2 (see GPL-2 and COPYING)
 
 The pictures of places in navit/icons/places are from Pinhead (https://github.com/waysidemapping/pinhead) and are in the
-public domain (CC0 1.0), see README.md and LICENSE.txt there
+public domain (CC0 1.0), except the ones that begin with navit_: these were drawn for Navit and are licensed like all
+other files. See README.md and LICENSE.txt there.
