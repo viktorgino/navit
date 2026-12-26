@@ -106,6 +106,12 @@ if(NAVIT_ENABLE_DOWNLOADS)
     target_link_libraries(test_downloader PRIVATE Qt6::Network)
 endif()
 
+if(NAVIT_USE_MAP_MANAGER)
+    navit_add_test(test_map_catalog testMapCatalog.cpp published_package.h ../navit/map/pmtiles/tile_address.cpp)
+    target_link_libraries(test_map_catalog PRIVATE Qt6::Network ZLIB::ZLIB)
+    target_include_directories(test_map_catalog SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
+endif()
+
 if(NAVIT_ENABLE_TRAFFIC)
     navit_add_test(test_traffic testTraffic.cpp)
 endif()

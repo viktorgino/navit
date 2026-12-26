@@ -186,6 +186,23 @@ if(NAVIT_ENABLE_DOWNLOADS)
     target_link_libraries(navit_core Qt6::Network)
 endif()
 
+# Changes the class Navit, so that everything that uses it needs to know it
+if(NAVIT_USE_MAP_MANAGER)
+    target_sources(
+        navit_core
+        PRIVATE core/map_catalog.h
+                core/map_catalog.cpp
+                core/signature.h
+                core/signature.cpp
+                core/small_download.h
+                core/small_download.cpp
+                core/unpacker.h
+                core/unpacker.cpp)
+    target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)
+    target_include_directories(navit_core SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
+    target_link_libraries(navit_core navit_monocypher ${NAVIT_ZSTD_LIBRARY})
+endif()
+
 # For the packages that need a newer version
 set_property(
     SOURCE core/region_package.cpp

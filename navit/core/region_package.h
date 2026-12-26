@@ -12,6 +12,7 @@
 #include "core/coordinates.h"
 #include "core/json_fields.h"
 
+class QDir;
 struct VehicleProfile;
 
 /** @brief What a program can read, the default is this one */
@@ -24,6 +25,7 @@ struct RegionPackageReader {
 };
 
 struct RegionPackageResult;
+struct PackageContent;
 
 /**
  * @brief The map of a region in a folder of its own: its description, and which files can be used
@@ -79,6 +81,16 @@ struct RegionPackage {
     static RegionPackageResult open(
         const QString &folder, const RegionPackageReader &reader = RegionPackageReader::current());
 
+    /**
+     * @brief Read the description of a package that isn't there yet, to load and install it
+     *
+     * @param manifest The content of the file manifest.json
+     * @param kind Of the routes that the user wants to have, one of PackageContent::kinds
+     */
+    static PackageContent describe(
+        const QByteArray &manifest, const QString &kind,
+        const RegionPackageReader &reader = RegionPackageReader::current());
+
     QString region;                   /**< An id like `gb-wls`, the same one for all builds */
     std::map<QString, QString> names; /**< By language (BCP 47), there is always an English one */
     /* For the search. They can be empty, and what isn't a code is left out: a package without them is still useful. */
@@ -94,6 +106,8 @@ struct RegionPackage {
     std::vector<Polygon> area;            /**< Where the package has everything. It is split at the date line. */
     CoordRect bounds;                     /**< Around the #area, in the projection of the tiles */
     std::vector<Attribution> attribution; /**< At least one */
+    /** Who says that he has made the package, can be empty. Anybody can write anything there. */
+    QString maker;
 
     Part tiles;
     std::optional<Search> search;
@@ -125,9 +139,39 @@ struct RegionPackage {
     QString name(const QStringList &languages) const;
     /** @return The name in the language of the user */
     QString name() const;
+
+   private:
+    /** @param folder `nullptr` if there are no files yet, then the kind of the routes is the one of `content` */
+    static RegionPackageResult read(
+        const QByteArray &json, const QDir *folder, const RegionPackageReader &reader, PackageContent *content);
 };
 
 struct RegionPackageResult {
     std::shared_ptr<const RegionPackage> package; /**< `nullptr` if it can't be used */
     QString error;                                /**< Tells why, with the name of the region. For the user. */
+};
+
+/** @brief A file of a package: how it is loaded, and what it has to be in the folder */
+struct PackageFile {
+    QString name; /**< In the folder. Always one that Navit knows, like the next one: a package can't choose a path. */
+    qint64 size = 0;
+    QByteArray sha256; /**< Hexadecimal, like the next one */
+    QString download;  /**< Its name on the server, beside the manifest */
+    qint64 download_size = 0;
+    QByteArray download_sha256;
+    bool is_packed = false; /**< With zstd. Otherwise both are the same file. */
+    QString error;          /**< What is wrong with its description, only for RegionPackage::describe() */
+};
+
+/** @brief What is needed to install a package, see RegionPackage::describe() */
+struct PackageContent {
+    /** As if its files were there, but they have no path. `nullptr` if it can't be installed. If only a part of it
+     * can't be used, that is in RegionPackage::problem. */
+    std::shared_ptr<const RegionPackage> package;
+    QString kind;
+    /** The kinds of routes to choose from: `car`, `all`, and the same with `-joined` for routes into other regions.
+     * `none` if it can be used without routes. */
+    QStringList kinds;
+    std::vector<PackageFile> files; /**< For this #kind */
+    QString error;                  /**< Tells why it can't be installed, for the user */
 };
