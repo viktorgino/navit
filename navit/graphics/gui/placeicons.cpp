@@ -62,5 +62,5 @@ QUrl icon_of_place(Layout *layout, const FoundPlace &place) {
         case FoundPlace::Kind::Poi:
             break;
     }
-    return icon_of_kind(layout, place.item, place.tag);
+    return icon_of_kind(layout, place.item, place.tag, place.icon);
 }

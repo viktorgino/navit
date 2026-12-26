@@ -112,6 +112,7 @@ struct MapSymbol {
     /** The other ones nearby with the same type and the same name, usually without any. An index may only have the
      * place of one of them. Positions like the one above. */
     std::vector<Point2i> others = {};
+    QString icon = {}; /**< Only for ItemType::isCustomPoi() */
 
     bool operator==(const MapSymbol &) const = default;
 };

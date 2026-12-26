@@ -40,6 +40,7 @@ struct TileLabel {
     PlaceRank rank = PlaceRank::Usual;
     QString name; /**< All of it, the #text can be shortened or not be there at all */
     MapId map = MapId::None;
+    QString customIcon; /**< What the map says for the #icon, see ItemType::isCustomPoi() */
 
     bool operator==(const TileLabel &) const = default;
 };

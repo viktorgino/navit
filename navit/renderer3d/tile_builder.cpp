@@ -384,6 +384,7 @@ class TileMesher {
             label.rank = rank;
             label.name = item.name;
             label.map = item.map;
+            label.customIcon = item.icon;
         }
         if (element.type == LayoutElementType::Icon) {
             if (element.icon.isEmpty() && !ItemType(type).isCustomPoi()) {

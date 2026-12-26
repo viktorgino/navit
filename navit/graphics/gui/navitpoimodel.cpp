@@ -243,7 +243,12 @@ void NavitPOIModel::viewOnMap(int index) {
     if (isChosen(poi)) return;
     /* the one of a binfile has no reference, but a name and an address */
     FoundPlace place{
-        .kind = FoundPlace::Kind::Poi, .ref = poi.ref, .item = poi.type, .tag = poi.tag, .name = name(poi)};
+        .kind = FoundPlace::Kind::Poi,
+        .ref = poi.ref,
+        .item = poi.type,
+        .tag = poi.tag,
+        .icon = poi.icon,
+        .name = name(poi)};
     place.address.district = poi.address.district;
     place.address.town = poi.address.town;
     place.context = place.address.toString();

@@ -66,6 +66,7 @@ struct FoundPlace {
     PlaceRef ref;  /**< Of a house it is its street. None for postcodes, coordinates and saved places. */
     ItemType item; /**< For the icon, `type_none` if there is none */
     QString tag;   /**< What it is, like `amenity=dentist`. See PlaceIndex::Row::tag */
+    QString icon;  /**< Only for ItemType::isCustomPoi() */
     /** The one that fits to the text best. Of a house it is the one of the street. A point of interest without a name
      * has its brand here, otherwise who operates it, or nothing: then the user has to see what it is. */
     QString name;

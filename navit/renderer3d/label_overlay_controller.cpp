@@ -306,7 +306,8 @@ QVariantMap LabelOverlayController::poiAt(double x, double y) const {
         .type = best->label.type,
         .name = best->label.name,
         .position = position_of(best->label),
-        .map = best->label.map};
+        .map = best->label.map,
+        .icon = best->label.customIcon};
     /* Also the ones that aren't shown because there is no space. In units of the map, far more than the index needs. */
     constexpr double nearby = 200;
     for (const TileLabel *label : m_tiles ? m_tiles->visibleLabels() : std::vector<const TileLabel *>()) {
