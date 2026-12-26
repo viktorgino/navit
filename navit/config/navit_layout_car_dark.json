@@ -3127,56 +3127,41 @@
             "name": "POI Symbols",
             "itemgraphs": [
                 {
-                    "item_types": "poi_shop_gps",
+                    "item_types": "poi_bench,poi_post_box,poi_boundary_stone,poi_fountain,poi_hunting_stand,poi_loudspeaker,poi_mark",
+                    "order": "17-",
+                    "elements": [{"type": "icon"}]
+                },
+                {
+                    "item_types": "poi_shop_apparel,poi_shop_bicycle,poi_shop_computer,poi_shop_furniture,poi_shop_handg,poi_shop_gps,poi_shop_merchandise,poi_shop_retail,poi_shop_baker,poi_shop_beverages,poi_shop_butcher,poi_shop_drugstore,poi_shop_florist,poi_shop_fruit,poi_shop_kiosk,poi_shop_optician,poi_shop_parfum,poi_shop_photo,poi_shop_shoes,poi_hairdresser,poi_personal_service,poi_wine,traffic_signals,mini_roundabout,turning_circle,poi_bridge,poi_tunnel,poi_crossing,poi_bus_stop,poi_information,poi_restroom,poi_toilets,poi_shower,poi_drinking_water,poi_potable_water,poi_telephone,poi_wifi,poi_tower,poi_communication,poi_cemetery,poi_memorial,poi_height,poi_shelter,poi_picnic,poi_dam,poi_levee,poi_daymark,poi_recycling,poi_vending_machine,poi_gc_event,poi_gc_multi,poi_gc_mystery,poi_gc_question,poi_gc_reference,poi_gc_stages,poi_gc_tradi,poi_gc_webcam",
+                    "order": "16-",
+                    "elements": [{"type": "icon"}]
+                },
+                {
+                    "item_types": "poi_post_office,poi_taxi,poi_car_dealer_parts,poi_shopping,poi_cafe,poi_bar,poi_pub,poi_dining,poi_fastfood,poi_autoservice,poi_bank,poi_atm,poi_bay,poi_bend,poi_boat_ramp,poi_bowling,poi_business_service,poi_car_wash,poi_casino,poi_cinema,poi_concert,poi_cove,poi_diving,poi_fair,poi_fish,poi_golf,poi_government_building,poi_hotspring,poi_icesport,poi_justice,poi_library,poi_locale,poi_manmade_feature,poi_marine,poi_marine_type,poi_mine,poi_nondangerous,poi_oil_field,poi_public_office,poi_repair_service,poi_restaurant,poi_sailing,poi_scenic_area,poi_school,poi_service,poi_shop_department,poi_shop_grocery,poi_social_service,poi_sounding,poi_sport,poi_swimming,poi_tide,poi_trail,poi_playground,poi_biergarten,poi_baseball,poi_basketball,poi_burgerking,poi_climbing,poi_kfc,poi_kindergarten,poi_mcdonalds,poi_motor_sport,poi_nightclub,poi_park,poi_prison,poi_school_college,poi_school_university,poi_soccer,poi_tennis,poi_wienerwald",
                     "order": "15-",
                     "elements": [{"type": "icon"}]
                 },
                 {
-                    "item_types": "traffic_signals,poi_drinking_water,poi_post_office,poi_post_box,poi_restroom,poi_shower,poi_telephone,poi_tower,poi_wifi,poi_taxi,poi_bench,poi_boundary_stone,poi_fountain,poi_potable_water",
+                    "item_types": "poi_car_parking,poi_hotel,poi_hostel,poi_motel,poi_guesthouse,poi_resort,poi_pharmacy,poi_firebrigade,poi_townhall,poi_theater,poi_church,poi_bahai,poi_buddhist,poi_hindu,poi_islamic,poi_jain,poi_jewish,poi_pagan,poi_pastafarian,poi_shinto,poi_sikh,poi_taoist,poi_worship,poi_monument,poi_archaeological_site,poi_ruins,poi_cave,poi_mall,poi_car_rent,poi_car_sharing,poi_auto_club,poi_wrecker,poi_military,poi_skiing,poi_marina,tec_common,poi_danger_area,poi_danger_sea_wreck,poi_forbidden_area,poi_restricted_area",
+                    "order": "14-",
+                    "elements": [{"type": "icon"}]
+                },
+                {
+                    "item_types": "poi_camping,poi_camp_rv,poi_bus_station,highway_exit,poi_toll_booth,poi_level_crossing,poi_truck_stop,poi_border_station,poi_police,poi_attraction,poi_landmark,poi_castle,poi_museum_history,poi_stadium,poi_zoo",
                     "order": "13-",
                     "elements": [{"type": "icon"}]
                 },
-                {
-                    "item_types": "mini_roundabout,turning_circle,poi_bridge,poi_bus_stop,poi_crossing,poi_tunnel,poi_hotel,poi_car_dealer_parts,poi_fuel,poi_shopping,poi_cafe,poi_bar,poi_pub,poi_camp_rv,poi_museum_history,poi_hospital,poi_dining,poi_fastfood,poi_police,poi_auto_club,poi_autoservice,poi_bank,poi_atm,poi_bay,poi_bend,poi_boat_ramp,poi_border_station,poi_bowling,poi_business_service,poi_car_rent,poi_car_wash,poi_casino,poi_cemetery,poi_cinema,poi_communication,poi_concert,poi_cove,poi_dam,poi_danger_area,poi_danger_sea_wreck,poi_daymark,poi_diving,poi_emergency,poi_fair,poi_firebrigade,poi_fish,poi_forbidden_area,poi_shop_bicycle,poi_golf,poi_government_building,poi_height,poi_hotspring,poi_icesport,poi_information,poi_justice,poi_levee,poi_library,poi_locale,poi_loudspeaker,poi_mall,poi_manmade_feature,poi_marine,poi_marine_type,poi_mark,poi_mine,poi_nondangerous,poi_oil_field,poi_personal_service,poi_pharmacy,poi_public_office,poi_repair_service,poi_resort,poi_restaurant,poi_restricted_area,poi_sailing,poi_scenic_area,poi_school,poi_service,poi_shop_apparel,poi_shop_computer,poi_shop_department,poi_shop_furniture,poi_shop_grocery,poi_shop_handg,poi_shop_merchandise,poi_shop_retail,poi_social_service,poi_sounding,poi_sport,poi_swimming,poi_theater,poi_tide,poi_townhall,poi_trail,poi_truck_stop,poi_wine,poi_wrecker,poi_zoo,poi_picnic,poi_playground,poi_gc_multi,poi_gc_tradi,poi_gc_event,poi_gc_mystery,poi_gc_question,poi_gc_stages,poi_gc_reference,poi_gc_webcam,poi_biergarten,poi_hunting_stand,poi_memorial,poi_monument,poi_archaeological_site,poi_toilets",
-                    "order": "12-",
-                    "elements": [{"type": "icon"}]
-                },
-                {
-                    "item_types": "highway_exit,poi_level_crossing,tec_common,poi_car_parking,poi_car_sharing,poi_attraction,poi_cave,poi_bus_station,poi_church,poi_bahai,poi_buddhist,poi_hindu,poi_islamic,poi_jain,poi_jewish,poi_pagan,poi_pastafarian,poi_shinto,poi_sikh,poi_taoist,poi_landmark,poi_military,poi_skiing,poi_stadium,poi_worship,poi_castle,poi_ruins,poi_shelter",
-                    "order": "11-",
-                    "elements": [{"type": "icon"}]
-                },
-                {
-                    "item_types": "town_ghost,poi_viewpoint",
-                    "order": "10-",
-                    "elements": [{"type": "icon"}]
-                },
-                {
-                    "item_types": "poi_heliport",
-                    "order": "8-",
-                    "elements": [{"type": "icon"}]
-                },
-                {
-                    "item_types": "poi_peak",
-                    "order": "7-",
-                    "elements": [{"type": "icon"}]
-                },
-                {
-                    "item_types": "poi_airport",
-                    "order": "5-",
-                    "elements": [{"type": "icon"}]
-                },
+                {"item_types": "poi_fuel,poi_hospital,poi_emergency", "order": "12-", "elements": [{"type": "icon"}]},
+                {"item_types": "poi_charging_station", "order": "11-", "elements": [{"type": "icon"}]},
+                {"item_types": "town_ghost,poi_viewpoint", "order": "10-", "elements": [{"type": "icon"}]},
+                {"item_types": "poi_heliport", "order": "8-", "elements": [{"type": "icon"}]},
+                {"item_types": "poi_peak", "order": "7-", "elements": [{"type": "icon"}]},
+                {"item_types": "poi_airport", "order": "5-", "elements": [{"type": "icon"}]},
                 {
                     "item_types": "poi_rail_halt",
-                    "order": "11-",
+                    "order": "11-12",
                     "elements": [
-                        {
-                            "type": "circle",
-                            "color": "#1f1617",
-                            "background_color": "#55c4bd",
-                            "radius": 3,
-                            "width": 3
-                        },
+                        {"type": "circle", "color": "#1f1617", "background_color": "#55c4bd", "radius": 3, "width": 3},
                         {
                             "type": "circle",
                             "color": "#100c08",
@@ -3188,16 +3173,25 @@
                     ]
                 },
                 {
-                    "item_types": "poi_rail_station",
-                    "order": "9-",
+                    "item_types": "poi_rail_halt",
+                    "order": "13-",
                     "elements": [
+                        {"type": "icon"},
                         {
                             "type": "circle",
-                            "color": "#1f1617",
+                            "color": "#1c1c20",
                             "background_color": "#55c4bd",
-                            "radius": 3,
-                            "width": 3
-                        },
+                            "radius": 0,
+                            "width": 0,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_rail_station",
+                    "order": "9-11",
+                    "elements": [
+                        {"type": "circle", "color": "#1f1617", "background_color": "#55c4bd", "radius": 3, "width": 3},
                         {
                             "type": "circle",
                             "color": "#100c08",
@@ -3209,35 +3203,53 @@
                     ]
                 },
                 {
-                    "item_types": "poi_rail_tram_stop",
-                    "order": "10-11",
+                    "item_types": "poi_rail_station",
+                    "order": "12-",
                     "elements": [
+                        {"type": "icon"},
                         {
                             "type": "circle",
-                            "color": "#1f1617",
+                            "color": "#1c1c20",
                             "background_color": "#55c4bd",
-                            "radius": 2,
-                            "width": 2
+                            "radius": 0,
+                            "width": 0,
+                            "text_size": 10
                         }
                     ]
                 },
                 {
                     "item_types": "poi_rail_tram_stop",
-                    "order": "12-",
+                    "order": "10-11",
                     "elements": [
-                        {
-                            "type": "circle",
-                            "color": "#1f1617",
-                            "background_color": "#55c4bd",
-                            "radius": 3,
-                            "width": 3
-                        },
+                        {"type": "circle", "color": "#1f1617", "background_color": "#55c4bd", "radius": 2, "width": 2}
+                    ]
+                },
+                {
+                    "item_types": "poi_rail_tram_stop",
+                    "order": "12-14",
+                    "elements": [
+                        {"type": "circle", "color": "#1f1617", "background_color": "#55c4bd", "radius": 3, "width": 3},
                         {
                             "type": "circle",
                             "color": "#1c1c20",
                             "background_color": "#55c4bd",
                             "radius": 5,
                             "width": 2,
+                            "text_size": 8
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_rail_tram_stop",
+                    "order": "15-",
+                    "elements": [
+                        {"type": "icon"},
+                        {
+                            "type": "circle",
+                            "color": "#1c1c20",
+                            "background_color": "#55c4bd",
+                            "radius": 0,
+                            "width": 0,
                             "text_size": 8
                         }
                     ]
@@ -3264,7 +3276,49 @@
             "name": "POI Labels",
             "itemgraphs": [
                 {
-                    "item_types": "poi_airport,town_ghost,poi_hotel,poi_car_parking,poi_car_dealer_parts,poi_car_sharing,poi_fuel,poi_shopping,poi_cave,poi_attraction,poi_cafe,poi_bar,poi_pub,highway_exit,poi_camp_rv,poi_museum_history,poi_hospital,poi_dining,poi_fastfood,poi_police,poi_autoservice,poi_bank,poi_atm,poi_bus_station,poi_bus_stop,poi_business_service,poi_car_rent,poi_church,poi_bahai,poi_buddhist,poi_hindu,poi_islamic,poi_jain,poi_jewish,poi_pagan,poi_pastafarian,poi_shinto,poi_sikh,poi_taoist,poi_cinema,poi_concert,poi_drinking_water,poi_emergency,poi_fair,poi_fish,poi_government_building,poi_hotspring,poi_information,poi_justice,poi_landmark,poi_library,poi_mall,poi_manmade_feature,poi_marine,poi_marine_type,poi_mark,poi_oil_field,poi_peak,poi_personal_service,poi_pharmacy,poi_post_office,poi_public_office,poi_rail_halt,poi_rail_station,poi_rail_tram_stop,poi_repair_service,poi_resort,poi_restaurant,poi_restricted_area,poi_sailing,poi_scenic_area,poi_school,poi_service,poi_shop_bicycle,poi_shop_retail,poi_skiing,poi_social_service,poi_sport,poi_stadium,poi_swimming,poi_theater,poi_townhall,poi_trail,poi_truck_stop,poi_tunnel,poi_worship,poi_wrecker,poi_zoo,poi_biergarten,poi_castle,poi_ruins,poi_archaeological_site,poi_memorial,poi_monument,poi_shelter,poi_fountain,poi_viewpoint,vehicle",
+                    "item_types": "poi_fountain,poi_mark",
+                    "order": "17-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1c1c20",
+                            "background_color": "#55c4bd",
+                            "radius": 0,
+                            "width": 0,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_shop_apparel,poi_shop_bicycle,poi_shop_computer,poi_shop_furniture,poi_shop_handg,poi_shop_gps,poi_shop_merchandise,poi_shop_retail,poi_shop_baker,poi_shop_beverages,poi_shop_butcher,poi_shop_drugstore,poi_shop_florist,poi_shop_fruit,poi_shop_kiosk,poi_shop_optician,poi_shop_parfum,poi_shop_photo,poi_shop_shoes,poi_hairdresser,poi_personal_service,poi_wine,poi_tunnel,poi_bus_stop,poi_information,poi_drinking_water,poi_memorial,poi_shelter",
+                    "order": "16-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1c1c20",
+                            "background_color": "#55c4bd",
+                            "radius": 0,
+                            "width": 0,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_car_dealer_parts,poi_shopping,poi_cafe,poi_bar,poi_pub,poi_dining,poi_fastfood,poi_autoservice,poi_bank,poi_atm,poi_business_service,poi_cinema,poi_concert,poi_fair,poi_fish,poi_government_building,poi_hotspring,poi_justice,poi_library,poi_manmade_feature,poi_marine,poi_marine_type,poi_oil_field,poi_post_office,poi_public_office,poi_rail_halt,poi_rail_station,poi_rail_tram_stop,poi_repair_service,poi_restaurant,poi_sailing,poi_scenic_area,poi_school,poi_service,poi_social_service,poi_sport,poi_swimming,poi_trail,poi_biergarten,vehicle,poi_burgerking,poi_kfc,poi_kindergarten,poi_mcdonalds,poi_nightclub,poi_school_college,poi_school_university,poi_wienerwald",
+                    "order": "15-",
+                    "elements": [
+                        {
+                            "type": "circle",
+                            "color": "#1c1c20",
+                            "background_color": "#55c4bd",
+                            "radius": 0,
+                            "width": 0,
+                            "text_size": 10
+                        }
+                    ]
+                },
+                {
+                    "item_types": "poi_airport,poi_peak,town_ghost,poi_viewpoint,poi_charging_station,poi_fuel,poi_hospital,poi_emergency,poi_camping,poi_camp_rv,poi_bus_station,highway_exit,poi_truck_stop,poi_police,poi_attraction,poi_landmark,poi_castle,poi_museum_history,poi_stadium,poi_zoo,poi_car_parking,poi_hotel,poi_hostel,poi_motel,poi_guesthouse,poi_resort,poi_pharmacy,poi_townhall,poi_theater,poi_church,poi_bahai,poi_buddhist,poi_hindu,poi_islamic,poi_jain,poi_jewish,poi_pagan,poi_pastafarian,poi_shinto,poi_sikh,poi_taoist,poi_worship,poi_monument,poi_archaeological_site,poi_ruins,poi_cave,poi_mall,poi_car_rent,poi_car_sharing,poi_wrecker,poi_skiing,poi_marina,poi_restricted_area",
                     "order": "14-",
                     "elements": [
                         {

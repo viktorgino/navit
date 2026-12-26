@@ -22,6 +22,8 @@
 #include <QTest>
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <set>
 #include <utility>
 
 #include "config_loader.h"
@@ -142,6 +144,83 @@ class TestPlacePins : public QObject {
         for (const QString &kind : icons.withoutPicture()) {
             QVERIFY2(!icons.find(kind), qPrintable(kind + " has a picture"));
             QVERIFY2(ItemType::fromName(kind.toStdString()) != type_none, qPrintable(kind));
+        }
+    }
+
+    /** A name alone doesn't tell whether it is a café or a bank */
+    void namesComeWithTheirPins() {
+        const PlaceIcons &icons = PlaceIcons::instance();
+        int names = 0;
+        for (const QString &path : layoutFiles()) {
+            Layout layout;
+            QVERIFY(ConfigLoader::loadLayout(path, layout));
+            /* some layers have the same places as others that are switched off, nobody needs both of them */
+            for (const bool active : {true, false}) {
+                std::map<item_type, std::set<int>> symbols, texts;
+                for (LayoutLayer &layer : layout.getLayers()) {
+                    if (bool(layer.getActive()) != active) continue;
+                    for (LayoutItemGraph &graph : layer.getItemgraphs()) {
+                        bool has_symbol = false, has_text = false;
+                        for (const auto &element : graph.getElements()) {
+                            has_symbol |= element->getType() == LayoutElementType::Icon ||
+                                          (element->getType() == LayoutElementType::Circle &&
+                                           static_cast<LayoutCircle &>(*element).getRadius() > 0);
+                            has_text |= element->getTextSize() > 0;
+                        }
+                        for (const item_type type : graph.getItemTypes()) {
+                            if (!ItemType(type).isPoi() && type != type_highway_exit && type != type_town_ghost)
+                                continue;
+                            for (int order = graph.getOrder()->getMin();
+                                 order <= std::min(graph.getOrder()->getMax(), 18); order++) {
+                                if (has_symbol) symbols[type].insert(order);
+                                if (has_text) texts[type].insert(order);
+                            }
+                        }
+                    }
+                }
+                for (const auto &[type, orders] : texts) {
+                    if (!icons.find(QString::fromLatin1(ItemType(type).name()))) continue;
+                    names++;
+                    QVERIFY2(
+                        std::ranges::includes(symbols[type], orders),
+                        qPrintable(path.section('/', -1) + ' ' + ItemType(type).name()));
+                }
+            }
+        }
+        QCOMPARE_GT(names, 300);
+    }
+
+    /** What drivers need is there early, and the small things only when there is space for them */
+    void importantPlacesAppearFirst() {
+        const PlaceIcons &icons = PlaceIcons::instance();
+        for (const QString &path : layoutFiles()) {
+            const QString name = path.section('/', -1);
+            /* these only have a few places */
+            if (name.contains("simple") || name.contains("_th.")) continue;
+            Layout layout;
+            QVERIFY(ConfigLoader::loadLayout(path, layout));
+            std::map<QString, int> first;
+            for (LayoutLayer &layer : layout.getLayers()) {
+                for (LayoutItemGraph &graph : layer.getItemgraphs()) {
+                    for (const auto &element : graph.getElements()) {
+                        if (element->getType() != LayoutElementType::Icon) continue;
+                        for (const item_type type : graph.getItemTypes()) {
+                            const auto [found, is_new] = first.try_emplace(
+                                QString::fromLatin1(ItemType(type).name()), graph.getOrder()->getMin());
+                            if (!is_new) found->second = std::min(found->second, graph.getOrder()->getMin());
+                        }
+                    }
+                }
+            }
+            for (const QString &kind : icons.kinds()) {
+                if (kind == "*" || kind.contains('=') || kind.startsWith("poi_bicycle_")) continue;
+                const QString what = name + ' ' + kind;
+                const auto found = first.find(kind);
+                QVERIFY2(found != first.end(), qPrintable(what + " isn't on the map"));
+                const PlaceRank rank = icons.find(kind)->rank;
+                if (rank == PlaceRank::Important) QVERIFY2(found->second <= 14, qPrintable(what));
+                if (rank == PlaceRank::Minor) QVERIFY2(found->second >= 16, qPrintable(what));
+            }
         }
     }
 
