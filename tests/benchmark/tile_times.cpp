@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
     parser.addOptions({
         {"map", "The map: a .bin or .pmtiles file, or the folder of a package. Several ones are drawn together.",
          "path"},
-        {"center", "The place on this map, for example 51.813,-1.28.", "latitude,longitude"},
+        {"center", "The place on this map, for example 51.481,-3.179.", "latitude,longitude"},
         {"to", "Where the drive from there ends.", "latitude,longitude"},
         {"cache", "Capacity of the cache for the data of the files in MB, otherwise the default.", "MB"},
         {"threads", "How many tiles are built at the same time.", "number", "1"},

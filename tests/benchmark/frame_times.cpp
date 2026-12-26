@@ -126,7 +126,7 @@ int main(int argc, char **argv) {
         {"api", "The interface: opengl, gles (OpenGL ES), vulkan or d3d11.", "name", default_api},
         {"frames", "Frames to draw for each line.", "number", "300"},
         {"map", "A binfile map instead of a generated town.", "file"},
-        {"center", "The place on this map, for example 51.813,-1.28.", "latitude,longitude", "0,0"},
+        {"center", "The place on this map, for example 51.481,-3.179.", "latitude,longitude", "0,0"},
     });
     parser.process(app);
     Options options{
