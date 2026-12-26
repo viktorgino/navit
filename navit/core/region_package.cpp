@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
+#include "core/json_fields.h"
 #include "core/street_flags.h"
 #include "core/text_normaliser.h"
 #include "core/translations.h"
@@ -23,6 +24,7 @@
 namespace {
 
 using Translations::translate;
+using Fields = JsonFields;
 
 /** The only major version that is known, of the package and of each of its parts */
 constexpr int known_major = 1;
@@ -32,7 +34,6 @@ constexpr qint64 max_manifest_size = 1'000'000;
 constexpr int max_depth = 16;
 constexpr qsizetype max_parts = 16;
 constexpr qsizetype max_area_points = 2000;
-constexpr qsizetype max_names = 200;
 constexpr qsizetype max_codes = 50;
 constexpr qsizetype max_attributions = 50;
 constexpr qint64 max_part_size = 64'000'000'000;
@@ -49,110 +50,6 @@ constexpr const char *routing_file = "routing.tar";
 
 QString tooOld() { return translate("this version of Navit is too old"); }
 QString damaged(const QString &field) { return translate("its description is damaged (%1)").arg(field); }
-
-QRegularExpression wholeText(const char *pattern) {
-    return QRegularExpression(QRegularExpression::anchoredPattern(QLatin1String(pattern)));
-}
-
-/** The parser of Qt has a limit of its own, but it is a lot higher */
-bool isTooDeep(const QByteArray &json) {
-    int depth = 0;
-    bool in_text = false;
-    for (qsizetype i = 0; i < json.size(); i++) {
-        switch (json[i]) {
-            case '"':
-                in_text = !in_text;
-                break;
-            case '\\':
-                if (in_text) i++;
-                break;
-            case '[':
-            case '{':
-                if (!in_text && ++depth > max_depth) return true;
-                break;
-            case ']':
-            case '}':
-                if (!in_text) depth--;
-                break;
-            default:
-                break;
-        }
-    }
-    return false;
-}
-
-/** @return Nothing if there is another type, if it is empty or too long, or if it isn't just one line */
-std::optional<QString> toText(const QJsonValue &value, qsizetype max_size) {
-    if (!value.isString()) return std::nullopt;
-    QString ret = value.toString();
-    if (ret.trimmed().isEmpty() || ret.size() > max_size) return std::nullopt;
-    if (std::ranges::any_of(ret, [](QChar c) { return c.category() == QChar::Other_Control; })) return std::nullopt;
-    return ret;
-}
-
-/** @brief Reads the fields of an object, and remembers the first one that is missing or wrong */
-class Fields {
-   public:
-    /** @param place Of the object in the manifest, for the message */
-    explicit Fields(const QJsonValue &value, QString place = {})
-        : m_object(value.toObject()), m_place(std::move(place)) {
-        if (!value.isObject()) m_wrong = m_place;
-    }
-
-    /** The place of the first field that is wrong, empty if there is none */
-    const QString &wrong() const { return m_wrong; }
-    bool has(const char *name) const { return m_object.contains(QLatin1String(name)); }
-    QJsonValue value(const char *name) const { return m_object.value(QLatin1String(name)); }
-    QString place(const char *name) const {
-        return m_place.isEmpty() ? QString::fromLatin1(name) : m_place + u'.' + QLatin1String(name);
-    }
-    void fail(const char *name) {
-        if (m_wrong.isEmpty()) m_wrong = place(name);
-    }
-
-    /** @param pattern All of the text has to match it, `nullptr` for any text */
-    QString text(const char *name, qsizetype max_size, const char *pattern = nullptr) {
-        const std::optional<QString> ret = toText(value(name), max_size);
-        if (ret && (!pattern || wholeText(pattern).match(*ret).hasMatch())) return *ret;
-        fail(name);
-        return {};
-    }
-    qint64 integer(const char *name, qint64 min, qint64 max) {
-        /* this is the default value if there is no number, or a fraction */
-        const qint64 ret = value(name).toInteger(-1);
-        if (ret >= std::max<qint64>(min, 0) && ret <= max) return ret;
-        fail(name);
-        return 0;
-    }
-    /** `false` if it isn't there */
-    bool flag(const char *name) {
-        if (has(name) && !value(name).isBool()) fail(name);
-        return value(name).toBool();
-    }
-    QJsonArray list(const char *name, qsizetype max_size) {
-        const QJsonArray ret = value(name).toArray();
-        if (value(name).isArray() && ret.size() <= max_size) return ret;
-        fail(name);
-        return {};
-    }
-    RegionPackage::Version version(const char *name) {
-        const QStringList numbers = text(name, 9, "[0-9]{1,4}\\.[0-9]{1,4}").split(u'.');
-        if (numbers.size() < 2) return {};
-        const RegionPackage::Version ret{numbers[0].toInt(), numbers[1].toInt()};
-        if (ret.major < known_major) fail(name);
-        return ret;
-    }
-    /** The one of a program, like 3.9.3 */
-    QVersionNumber release(const char *name) {
-        /* 1.0 would be before 1.0.0 */
-        return QVersionNumber::fromString(text(name, 30, "[0-9]{1,5}(\\.[0-9]{1,5}){0,3}")).normalized();
-    }
-
-   private:
-    QJsonObject m_object;
-    QString m_place;
-    QString m_wrong;
-};
 
 /** @brief The files of a kind, a manifest can have several of them for the user to choose from */
 using Entries = std::vector<Fields>;
@@ -356,21 +253,9 @@ bool touches(const RegionPackage::Polygon &polygon, const GeoCoord &low, const G
     return is_inside;
 }
 
-void readNames(Fields &fields, std::map<QString, QString> &names) {
-    const QJsonObject object = fields.value("name").toObject();
-    if (object.size() > max_names) return fields.fail("name");
-    static const QRegularExpression language = wholeText("[A-Za-z0-9-]{1,35}");
-    for (auto entry = object.begin(); entry != object.end(); ++entry) {
-        const std::optional<QString> name = toText(entry.value(), 100);
-        if (!name || !language.match(entry.key()).hasMatch()) return fields.fail("name");
-        names[entry.key()] = *name;
-    }
-    if (!names.contains(QStringLiteral("en"))) fields.fail("name");
-}
-
 /** @return What is a code in a list that doesn't have to be there */
 QStringList readCodes(const Fields &fields, const char *name, const char *pattern) {
-    const QRegularExpression code = wholeText(pattern);
+    const QRegularExpression code = Fields::wholeText(pattern);
     QStringList ret;
     for (const QJsonValue &value : fields.value(name).toArray()) {
         if (ret.size() == max_codes) break;
@@ -400,9 +285,9 @@ void readAttribution(Fields &fields, std::vector<RegionPackage::Attribution> &re
 QString titleOf(const QJsonObject &manifest, const QString &folder) {
     Fields fields(manifest);
     RegionPackage package;
-    readNames(fields, package.names);
+    package.names = fields.names("name");
     if (fields.wrong().isEmpty()) return package.name();
-    if (const std::optional<QString> region = toText(fields.value("region"), 40)) return *region;
+    if (const std::optional<QString> region = Fields::toText(fields.value("region"), 40)) return *region;
     /* the folder of a build is in the one of its region */
     const QStringList path = QDir::cleanPath(folder).split(u'/');
     return path.mid(std::max<qsizetype>(path.size() - 2, 0)).join(u'/');
@@ -423,15 +308,8 @@ RegionPackageReader RegionPackageReader::current() {
 }
 
 QString RegionPackage::name(const QStringList &languages) const {
-    for (QString language : languages) {
-        language.replace(u'_', u'-');
-        /* "de-CH", then "de" */
-        for (; !language.isEmpty(); language.truncate(std::max<qsizetype>(language.lastIndexOf(u'-'), 0))) {
-            if (const auto found = names.find(language); found != names.end()) return found->second;
-        }
-    }
-    const auto english = names.find(QStringLiteral("en"));
-    return english == names.end() ? region : english->second;
+    const QString ret = name_for(names, languages);
+    return ret.isEmpty() ? region : ret;
 }
 
 QString RegionPackage::name() const { return name(Translations::languages()); }
@@ -499,7 +377,8 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     if (!isFile(path) || !file.open(QIODevice::ReadOnly)) return refuse(translate("there is no map in this folder"));
     const QByteArray json = file.read(max_manifest_size + 1);
     file.close();
-    if (json.size() > max_manifest_size || isTooDeep(json)) return refuse(damaged(QLatin1String(manifest_file)));
+    if (json.size() > max_manifest_size || Fields::isTooDeep(json, max_depth))
+        return refuse(damaged(QLatin1String(manifest_file)));
     QJsonParseError error;
     const QJsonDocument document = QJsonDocument::fromJson(json, &error);
     if (!document.isObject()) return refuse(damaged(QLatin1String(manifest_file)));
@@ -513,7 +392,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
 
     auto package = std::make_shared<RegionPackage>();
     package->region = fields.text("region", 40, "[a-z0-9-]+");
-    readNames(fields, package->names);
+    package->names = fields.names("name");
     package->languages = readCodes(fields, "languages", "[A-Za-z0-9-]{1,35}");
     package->countries = readCodes(fields, "countries", "[A-Z]{2}");
     /* the most common one is the first. If it can't be used the next one would be wrong for most places. */

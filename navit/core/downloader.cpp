@@ -3,9 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <filesystem>
 #include <optional>
-#include <system_error>
 #include <utility>
 
 #include <QCryptographicHash>
@@ -17,7 +15,6 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QNetworkAccessManager>
-#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRandomGenerator>
@@ -27,15 +24,10 @@
 #include <QTimer>
 #if QT_CONFIG(ssl)
 #include <QSslError>
-#include <QSslSocket>
 #endif
 
-#ifdef Q_OS_WIN
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
-
+#include "core/disk_files.h"
+#include "core/download_rules.h"
 #include "core/logging.h"
 #include "core/translations.h"
 
@@ -46,8 +38,6 @@ static constexpr qint64 block_size = 256 * 1024;
 static constexpr int blocks_per_step = 4;
 /** What Qt keeps in memory if the disk is slower than the network. The server has to wait then. */
 static constexpr qint64 network_buffer = 2 * 1024 * 1024;
-/** GitHub needs one */
-static constexpr int longest_redirection = 5;
 /** New tries if the server has a problem, without anything new meanwhile. There is no limit if there is no network. */
 static constexpr int most_busy_answers = 8;
 /** How often everything can be thrown away because the server can't continue, it may cost the user money */
@@ -113,54 +103,11 @@ int DownloadSpeed::secondsLeft(qint64 bytes) const {
     return ret > longest ? -1 : static_cast<int>(ret);
 }
 
-/** The proxy of the system, only for the downloads. QNetworkProxyFactory::setUseSystemConfiguration() would change it
- * for the whole program, also for a GPS receiver in the local network. */
-class SystemProxy : public QNetworkProxyFactory {
-   public:
-    QList<QNetworkProxy> queryProxy(const QNetworkProxyQuery &query) override {
-        if (query.url().scheme() != "https") return {QNetworkProxy::NoProxy}; /* the server of a test */
-        return systemProxyForQuery(query);
-    }
-};
-
 /** Time of HTTP, always in this format and in English */
 static QDateTime parse_date(const QByteArray &text) {
     QDateTime ret = QLocale::c().toDateTime(QString::fromLatin1(text.trimmed()), "ddd, dd MMM yyyy hh:mm:ss 'GMT'");
     ret.setTimeZone(QTimeZone::UTC);
     return ret;
-}
-
-/** On Windows a file can't be changed while another program has it open, like a virus scanner that checks it */
-template <class Function>
-static bool try_often(Function function) {
-    constexpr int attempts = 10;
-    for (int i = 1; !function(); i++) {
-        if (i == attempts) return false;
-        QThread::msleep(5 * static_cast<unsigned long>(i));
-    }
-    return true;
-}
-
-static bool remove_file(const QString &name) {
-    return try_often([&] { return !QFile::exists(name) || QFile::remove(name); });
-}
-
-/** Another file with this name is replaced, there is always one of them */
-static bool rename_file(const QString &from, const QString &to) {
-    return try_often([&] {
-        std::error_code error;
-        std::filesystem::rename(QFileInfo(from).filesystemFilePath(), QFileInfo(to).filesystemFilePath(), error);
-        return !error;
-    });
-}
-
-/** Wait until everything is on the disk. QFile::flush() only gives it to the system. */
-static bool sync_file(QFile &file) {
-#ifdef Q_OS_WIN
-    return _commit(file.handle()) == 0;
-#else
-    return fsync(file.handle()) == 0;
-#endif
 }
 
 namespace {
@@ -210,11 +157,8 @@ static bool write_note(const QString &partial, const DownloadRequest &request, c
     root["validator"] = QString::fromLatin1(note.validator);
     root["flushed"] = QString::number(note.flushed);
     const QByteArray data = QJsonDocument(root).toJson();
-    QFile file(new_note_name(partial));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Unbuffered)) return false;
-    if (file.write(data) != data.size() || !sync_file(file)) return false;
-    file.close();
-    return rename_file(file.fileName(), note_name(partial));
+    const QString name = new_note_name(partial);
+    return DiskFiles::write(name, data) && DiskFiles::rename(name, note_name(partial));
 }
 
 /** @return "bytes 100-199/200", or "bytes *" + "/200" if the server hasn't got the range */
@@ -255,14 +199,6 @@ static milliseconds get_retry_after(const QNetworkReply &reply) {
     }
     constexpr qint64 longest = 24 * 3600;
     return std::chrono::seconds(std::clamp<qint64>(seconds, 0, longest));
-}
-
-/** `http` is only possible for tests, and never after `https` */
-static bool is_allowed(const QUrl &url, const QUrl &from, bool allows_local_http) {
-    if (!url.isValid() || url.host().isEmpty()) return false;
-    if (url.scheme() == "https") return true;
-    const bool is_local = url.host() == "127.0.0.1" || url.host() == "localhost";
-    return allows_local_http && url.scheme() == "http" && is_local && from.scheme() != "https";
 }
 
 #pragma endregion
@@ -471,7 +407,7 @@ void DownloadWorker::cancel(int job) {
     suspend();
     removePartial();
     /* the caller didn't know that it is finished, see Downloader::cancel() */
-    if (m_status.state == DownloadState::Finished) remove_file(m_request.file);
+    if (m_status.state == DownloadState::Finished) DiskFiles::remove(m_request.file);
     m_position = m_checked_size = 0;
     m_status = {};
     setState(DownloadState::Idle);
@@ -500,7 +436,7 @@ void DownloadWorker::prepare() {
     m_hash.reset();
     m_note = {};
     constexpr int hash_size = 32;
-    if (!is_allowed(m_request.url, QUrl(), m_options.allow_local_http) || m_request.size < 0 ||
+    if (!DownloadRules::isAllowed(m_request.url, QUrl(), m_options.allow_local_http) || m_request.size < 0 ||
         m_request.file.isEmpty() || m_request.sha256.size() != 2 * hash_size ||
         QByteArray::fromHex(m_request.sha256).size() != hash_size)
         return fail(DownloadFailure::InvalidRequest);
@@ -561,7 +497,7 @@ bool DownloadWorker::openPartial() {
     /* What is behind the noted position may be missing or full of zeros after a power loss */
     const bool is_useful = note && QFileInfo(m_partial).size() >= note->flushed;
     /* first the note, it must not be there with something else in the file */
-    if (!is_useful && !remove_file(note_name(m_partial))) return false;
+    if (!is_useful && !DiskFiles::remove(note_name(m_partial))) return false;
     if (!m_file.open(QIODevice::ReadWrite | QIODevice::Unbuffered)) return false;
     if (!m_file.resize(is_useful ? note->flushed : 0)) return false;
     if (is_useful) m_note = *note;
@@ -573,7 +509,7 @@ bool DownloadWorker::openPartial() {
 bool DownloadWorker::flush() {
     m_last_flush.start();
     if (m_position <= m_note.flushed) return true;
-    if ((m_options.before_sync && !m_options.before_sync()) || !sync_file(m_file)) {
+    if ((m_options.before_sync && !m_options.before_sync()) || !DiskFiles::sync(m_file)) {
         /* Linux reports an error only once: the next call would succeed although the data is lost. So nobody may ask
          * again, and only what was noted before counts. */
         qCWarning(lcCore) << "Can't flush" << m_partial << "at" << m_position;
@@ -590,7 +526,7 @@ bool DownloadWorker::flush() {
 void DownloadWorker::removePartial() {
     m_file.close();
     for (const QString &name : {note_name(m_partial), new_note_name(m_partial), m_partial}) {
-        if (!remove_file(name)) qCWarning(lcCore) << "Can't delete" << name;
+        if (!DiskFiles::remove(name)) qCWarning(lcCore) << "Can't delete" << name;
     }
 }
 
@@ -608,32 +544,10 @@ void DownloadWorker::connectFirst() {
 void DownloadWorker::connectTo(const QUrl &url) {
     closeReply();
     if (m_position == m_request.size) return complete();
-#if QT_CONFIG(ssl)
-    const bool has_encryption = QSslSocket::supportsSsl();
-#else
-    const bool has_encryption = false;
-#endif
-    if (url.scheme() == "https" && !has_encryption) return fail(DownloadFailure::NoEncryption);
+    if (!DownloadRules::canConnect(url)) return fail(DownloadFailure::NoEncryption);
 
-    if (!m_network) {
-        m_network = std::make_unique<QNetworkAccessManager>();
-        m_network->setProxyFactory(new SystemProxy);
-    }
-    QNetworkRequest request(url);
-    /* Qt would forward to any encrypted address, but this has to know where it goes */
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    /* with HTTP/2 Qt asks for more data although its buffer is full, so all of a file could end up in the memory */
-    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
-    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
-    /* The size and the hash are the ones of the file as it is on the server. Qt doesn't unpack anything either if this
-     * is set. */
-    request.setRawHeader("Accept-Encoding", "identity");
-    /* Qt would send the language of the user */
-    request.setRawHeader("Accept-Language", "*");
-    /* the same as all programs with Qt that don't set one */
-    request.setRawHeader("User-Agent", "Mozilla/5.0");
+    if (!m_network) m_network = DownloadRules::createNetwork();
+    QNetworkRequest request = DownloadRules::makeRequest(url);
     if (m_position > 0 && !m_note.validator.isEmpty()) {
         request.setRawHeader("Range", "bytes=" + QByteArray::number(m_position) + "-");
         request.setRawHeader("If-Range", m_note.validator);
@@ -705,8 +619,8 @@ void DownloadWorker::evaluateAnswer() {
 void DownloadWorker::redirect() {
     const QUrl target = m_reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
     const QUrl url = m_reply->url().resolved(target);
-    if (target.isEmpty() || ++m_redirections > longest_redirection ||
-        !is_allowed(url, m_reply->url(), m_options.allow_local_http))
+    if (target.isEmpty() || ++m_redirections > DownloadRules::longest_redirection ||
+        !DownloadRules::isAllowed(url, m_reply->url(), m_options.allow_local_http))
         return fail(DownloadFailure::UnsafeRedirect);
     /* the whole address isn't logged, it can have a signature */
     qCDebug(lcCore) << "Download: goes on at" << url.host();
@@ -832,7 +746,7 @@ bool DownloadWorker::throwAway() {
     m_position = m_checked_size = m_newest = 0;
     m_hash.reset();
     m_note = {};
-    if (!remove_file(note_name(m_partial)) || !m_file.resize(0) || !m_file.seek(0)) {
+    if (!DiskFiles::remove(note_name(m_partial)) || !m_file.resize(0) || !m_file.seek(0)) {
         failToWrite();
         return false;
     }
@@ -912,7 +826,7 @@ void DownloadWorker::complete() {
     }
     if (!flush()) return failToWrite();
     m_file.close();
-    if (!rename_file(m_partial, m_request.file)) return failToWrite();
+    if (!DiskFiles::rename(m_partial, m_request.file)) return failToWrite();
     finish();
 }
 

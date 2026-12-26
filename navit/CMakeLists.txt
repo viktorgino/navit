@@ -42,8 +42,12 @@ add_library(
     core/coordinate_text.cpp
     core/core_thread.cpp
     core/crash_handler.cpp
+    core/disk_files.h
+    core/disk_files.cpp
     core/geometry.cpp
     core/house_numbers.cpp
+    core/json_fields.h
+    core/json_fields.cpp
     core/address.cpp
     core/bookmarks_import.cpp
     core/bookmarks_store.cpp
@@ -172,7 +176,8 @@ if(NAVIT_ENABLE_TRAFFIC)
 endif()
 
 if(NAVIT_ENABLE_DOWNLOADS)
-    target_sources(navit_core PRIVATE core/downloader.h core/downloader.cpp)
+    target_sources(navit_core PRIVATE core/download_rules.h core/download_rules.cpp core/downloader.h
+                                      core/downloader.cpp)
     target_link_libraries(navit_core Qt6::Network)
 endif()
 

@@ -10,6 +10,7 @@
 #include <QVersionNumber>
 
 #include "core/coordinates.h"
+#include "core/json_fields.h"
 
 struct VehicleProfile;
 
@@ -34,11 +35,7 @@ struct RegionPackageResult;
  * are not looked at. No file is kept open. Nothing changes after it was opened, several threads can use it.
  */
 struct RegionPackage {
-    struct Version {
-        int major = 0;
-        int minor = 0;
-        bool operator==(const Version &) const = default;
-    };
+    using Version = FormatVersion;
     /** A file that is there, with the right size and the right beginning. Its hash isn't checked, that would take too
      * long at each start. */
     struct Part {
