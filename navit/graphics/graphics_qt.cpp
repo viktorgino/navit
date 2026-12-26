@@ -139,6 +139,10 @@ std::unique_ptr<NavitGraphicsImageInterface> GraphicsQt::image_new(
     return std::make_unique<GraphicsImageQt>(image);
 }
 
+std::unique_ptr<NavitGraphicsImageInterface> GraphicsQt::image_from(const QImage &image) {
+    return std::make_unique<GraphicsImageQt>(image);
+}
+
 static QPolygon to_polygon(std::span<const Point2i> points) {
     QPolygon polygon;
     polygon.reserve(points.size());

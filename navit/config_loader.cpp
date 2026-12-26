@@ -54,6 +54,7 @@ struct Json {
     static bool load(const QVariant &json, std::vector<T> &out, QString *error);
 
     static bool load(const QVariant &json, QColor &out, QString *error);
+    static bool load(const QVariant &json, QHash<QString, QColor> &out, QString *error);
     static bool load(const QVariant &json, LayoutRange &out, QString *error);
     static bool load(const QVariant &json, QVector<item_type> &out, QString *error);
     static bool load(const QVariant &json, QVector<int> &out, QString *error);
@@ -144,6 +145,19 @@ bool Json::load(const QVariant &json, QColor &out, QString *error) {
     const QColor color = QColor::fromString(text);
     if (!color.isValid()) return setError(error, QStringLiteral("Invalid color: '%1'").arg(json.toString()));
     out = color;
+    return true;
+}
+
+/** An object with a name for each colour */
+bool Json::load(const QVariant &json, QHash<QString, QColor> &out, QString *error) {
+    if (json.typeId() != QMetaType::QVariantMap)
+        return setError(error, QStringLiteral("Expected JSON object for the colors"));
+    QHash<QString, QColor> colors;
+    const QVariantMap map = json.toMap();
+    for (auto i = map.begin(); i != map.end(); ++i) {
+        if (!load(i.value(), colors[i.key()], error)) return false;
+    }
+    out = colors;
     return true;
 }
 

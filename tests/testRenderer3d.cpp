@@ -5,6 +5,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtMath>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include <thread>
 #include <tuple>
 
+#include "config_loader.h"
 #include "core/core_thread.h"
 #include "core/map_transform.h"
 #include "core/route_follower.h"
@@ -21,6 +23,7 @@
 #include "core/way_ahead.h"
 #include "memory_map.h"
 #include "navit_fixture.h"
+#include "place_pins.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera.h"
 #include "renderer3d/map_camera_controller.h"
@@ -2759,6 +2762,108 @@ class TestRenderer3d : public QObject {
         QCOMPARE(color(LabelOverlayController::HaloRole), QColor(Qt::blue));
         QCOMPARE(labels.count(), count);
         QVERIFY(removed.isEmpty());
+    }
+
+    /** The usual ones are pins, but a layout can still name a file */
+    void symbolsOfLayouts() {
+        QTemporaryDir dir;
+        const QString picture = dir.filePath("own.svg");
+        QFile file(picture);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("<svg/>") > 0);
+        file.close();
+        const std::atomic<bool> canceled = false;
+        for (const bool is_own : {false, true}) {
+            QFile config(dir.filePath("layout.json"));
+            QVERIFY(config.open(QIODevice::WriteOnly));
+            const QString src = is_own ? QString(R"(, "src": "%1", "w": 30)").arg(picture) : QString();
+            const QString json =
+                R"({"name": "a", "color": "#ffffff", "icon_w": 22, "layers": [{"itemgraphs": [{"order": "0-",
+                "item_types": "poi_rail_station", "elements": [{"type": "icon"%1}, {"type": "circle", "radius": 0, "text_size": 8}
+                ]}]}]})";
+            config.write(json.arg(src).toUtf8());
+            config.close();
+            Layout layout;
+            QString error;
+            QVERIFY2(ConfigLoader::loadLayout(config.fileName(), layout, &error), qPrintable(error));
+            const std::unique_ptr<TileMeshData> tile = m_builder->build(
+                TileKey::at(mercator_from_geo({51.5004, 0.0008}), 16), MapStyle::fromLayout(layout), canceled);
+            QVERIFY(tile);
+            const auto label = std::ranges::find(tile->labels, "Station", &TileLabel::text);
+            QVERIFY(label != tile->labels.end());
+            if (is_own) {
+                QCOMPARE(label->icon, picture);
+                QCOMPARE(label->iconSize, 30);
+                continue;
+            }
+            const PlaceIcons &icons = PlaceIcons::instance();
+            const std::optional<PlacePin> pin = icons.pin(type_poi_rail_station, icons.colors(layout));
+            QVERIFY(pin);
+            QCOMPARE(label->icon, pin->url());
+            QCOMPARE(label->iconSize, 24);
+        }
+    }
+
+    void placesWithNamesAreFirst_data() {
+        QTest::addColumn<ItemType>("first");
+        QTest::addColumn<QString>("first_name");
+        QTest::addColumn<ItemType>("later");
+        QTest::addColumn<QString>("later_name");
+        QTest::addColumn<bool>("changes");
+        const auto row = [](const char *name, ItemType a, const char *a_name, ItemType b, const char *b_name, bool c) {
+            QTest::newRow(name) << a << a_name << b << b_name << c;
+        };
+        row("church and grave", type_poi_cemetery, "", type_poi_church, "St. John", true);
+        row("church and hospital", type_poi_hospital, "", type_poi_church, "St. John", true);
+        row("car park and bench", type_poi_bench, "", type_poi_car_parking, "", true);
+        row("named car park and bench", type_poi_bench, "Best View", type_poi_car_parking, "North", true);
+        row("named bench and car park", type_poi_car_parking, "", type_poi_bench, "Best View", true);
+        /* they are different by the rank, "Owain" would come before "St." otherwise */
+        row("named church and pub", type_poi_pub, "Owain", type_poi_church, "St. John", true);
+        row("pub later", type_poi_church, "St. John", type_poi_pub, "Owain", false);
+        row("two churches", type_poi_church, "St. Mary", type_poi_church, "St. John", false);
+        row("two graves", type_poi_cemetery, "", type_poi_cemetery, "", false);
+        row("grave later", type_poi_church, "St. John", type_poi_cemetery, "", false);
+    }
+    /** Two places with space for one of them, and the second one comes when the first one is already shown. That is so
+     * if the layout has it at a higher zoom level, or if it is in another tile. */
+    void placesWithNamesAreFirst() {
+        QFETCH(ItemType, first);
+        QFETCH(QString, first_name);
+        QFETCH(ItemType, later);
+        QFETCH(QString, later_name);
+        QFETCH(bool, changes);
+        const auto map_with = [](const std::vector<MemoryMap::Item> &items) {
+            const auto map = std::make_shared<MemoryMap>();
+            for (const MemoryMap::Item &item : items) map->add(item);
+            return Map(map, MapOptions{});
+        };
+        const Point2i place = *from_geo(projection_mg, map_center), beside{place.x + 1, place.y + 1};
+        const MemoryMap::Item a{.type = first, .points = {place}, .label = first_name.toStdString()};
+        const MemoryMap::Item b{.type = later, .points = {beside}, .label = later_name.toStdString()};
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(17);
+        MapTileManager manager;
+        manager.setSource(std::make_shared<TileBuilder>(std::vector{map_with({a})}), m_style);
+        manager.setCamera(&controller);
+        LabelOverlayController labels;
+        labels.setCamera(&controller);
+        labels.setTiles(&manager);
+        /** Whether it is the only one */
+        const auto shows = [&](Point2i p) {
+            if (labels.count() != 1) return false;
+            const QModelIndex row = labels.index(0);
+            const QPointF position(
+                labels.data(row, LabelOverlayController::XRole).toDouble(),
+                labels.data(row, LabelOverlayController::YRole).toDouble());
+            return is_near(position, *controller.camera().groundToScreen(QPointF(p.x, p.y)), 0.1);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shows(place), timeout);
+        manager.setMaps({map_with({a, b})});
+        QTRY_COMPARE_WITH_TIMEOUT(manager.visibleLabels().size(), size_t(2), timeout);
+        QTest::qWait(300); /* they are chosen from time to time */
+        QVERIFY(shows(changes ? beside : place));
     }
 
     void labelsCanBeDifferentInTheNextPicture_data() {

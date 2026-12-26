@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -26,7 +27,7 @@ struct MapStyle {
         bool oneway = false;  /**< Only for one-way streets */
         int textSize = 0;     /**< In pixels, 0 for no text */
         int radius = 0;
-        QString icon; /**< File of an icon, may contain "%s" */
+        QString icon; /**< File of an icon, may contain "%s". Empty for a pin, see MapStyle::pins. */
         int iconSize = 0;
 
         bool operator==(const Element &) const = default;
@@ -41,10 +42,20 @@ struct MapStyle {
         bool isVisible(int order) const { return order >= orderMin && order <= orderMax; }
     };
 
+    /** How a kind of place is shown, see place_pins.h */
+    struct Pin {
+        QString url;
+        bool small = false;
+
+        bool operator==(const Pin &) const = default;
+    };
+
     QColor background; /**< Of land */
     QColor noMap;      /**< For places that no map has, see MapGround */
     int undergroundAlpha = 255;
     std::vector<Group> groups; /**< The first one is at the bottom */
+    /** Of all types that have one with this layout, in its colours */
+    std::unordered_map<int, Pin> pins;
 
     bool operator==(const MapStyle &) const = default;
 

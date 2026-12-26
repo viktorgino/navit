@@ -1,16 +1,22 @@
 #pragma once
 
+#include <optional>
+
 #include <QColor>
 #include <QQuickPaintedItem>
 #include <QSvgRenderer>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+#include "place_pins.h"
+
 /**
  * @brief Draws an SVG image in the middle of the item, in one colour if it is set
  *
  * This way the icons of the user interface have the colour of the text next to them, by day and night. Image would show
  * them as they are in the file.
+ *
+ * The source can also be the pin of a place on the map, see PlacePin::url(). It always keeps its own colours.
  */
 class Icon : public QQuickPaintedItem {
     Q_OBJECT
@@ -32,7 +38,10 @@ class Icon : public QQuickPaintedItem {
     void colorChanged();
 
    private:
+    void paintPin(QPainter &painter) const;
+
     QUrl m_source;
     QColor m_color = Qt::transparent;
     QSvgRenderer m_renderer;
+    std::optional<PlacePin> m_pin;
 };

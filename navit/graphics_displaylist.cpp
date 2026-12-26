@@ -1,5 +1,6 @@
 #include "graphics_displaylist.h"
 #include "core/logging.h"
+#include "place_pins.h"
 
 #include <algorithm>
 #include <cmath>
@@ -100,6 +101,25 @@ void GraphicsDisplayList::xdisplay_draw_elements(LayoutItemGraph *itemGraph, Lay
     }
 }
 
+/** The names are beside the pins, also if the layout draws them first or in another layer */
+void GraphicsDisplayList::find_pins(std::span<LayoutItemGraph *const> visible, Layout &layout) {
+    std::unordered_map<int, int> &ret = m_display_context.pin_radius;
+    ret.clear();
+    for (LayoutItemGraph *itemGraph : visible) {
+        for (const std::unique_ptr<LayoutItemGraphElement> &element : itemGraph->getElements()) {
+            if (element->getType() != LayoutElementType::Icon) continue;
+            auto &icon = static_cast<LayoutIcon &>(*element);
+            for (item_type type : itemGraph->getItemTypes()) {
+                if (!icon.isPin(type)) continue;
+                const std::vector<displayitem> *items = get_items(type);
+                if (!items || items->empty()) continue;
+                const PlaceIcons::Icon *place = PlaceIcons::instance().find(QString::fromLatin1(ItemType(type).name()));
+                if (place) ret[type] = std::max(ret[type], PlacePin::size(layout.iconSize(icon), place->small) / 2);
+            }
+        }
+    }
+}
+
 void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
     m_graphics.set_z_order(0);
     std::vector<LayoutItemGraph *> visible;
@@ -114,6 +134,7 @@ void GraphicsDisplayList::xdisplay_draw(Layout *layout, int order) {
         }
     }
     const std::span<LayoutItemGraph *> all(visible);
+    find_pins(all, *layout);
     if (m_ground.areas.empty()) sea = 0;
     /* The sea of the other maps, and what is below it, comes before the packages. It would hide their land. */
     for (LayoutItemGraph *itemGraph : all.first(sea)) xdisplay_draw_elements(itemGraph, layout, Items::Below);

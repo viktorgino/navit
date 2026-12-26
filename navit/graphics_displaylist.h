@@ -115,6 +115,7 @@ class GraphicsDisplayList {
         NotBelow, /**< All others */
     };
     void set_transform(const Transform &trans);
+    void find_pins(std::span<LayoutItemGraph *const> visible, Layout &layout);
     void xdisplay_draw_elements(LayoutItemGraph *itemGraph, Layout *layout, Items which);
     void update_types();
     void start_reading();

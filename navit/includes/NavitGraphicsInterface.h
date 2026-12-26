@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include <QImage>
 #include <QObject>
 
 #include "NavitInterface.h"
@@ -77,6 +78,8 @@ class NavitGraphicsInterface {
      */
     virtual std::unique_ptr<NavitGraphicsImageInterface> image_new(
         const QString &path, int *w, int *h, struct point *hot, int rotation) = 0;
+    /** @brief Use an image that was drawn by the program. It isn't scaled any more. */
+    virtual std::unique_ptr<NavitGraphicsImageInterface> image_from(const QImage &image) = 0;
     virtual void get_text_bbox(
         const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret, int estimate) = 0;
     virtual int show_native_keyboard(struct graphics_keyboard *kbd) = 0;
@@ -95,5 +98,5 @@ class NavitGraphicsFactory {
         point position, int w, int h, int wraparound, NavitGraphicsInterface &parent) = 0;
     virtual std::unique_ptr<NavitGraphicsContextInterface> new_graphics_context() = 0;
 };
-#define NavitGraphicsFactory_iid "navit.NavitGraphicsFactory/2"
+#define NavitGraphicsFactory_iid "navit.NavitGraphicsFactory/3"
 Q_DECLARE_INTERFACE(NavitGraphicsFactory, NavitGraphicsFactory_iid)

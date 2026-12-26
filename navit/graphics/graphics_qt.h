@@ -118,6 +118,7 @@ class GraphicsQt : public QObject, public NavitGraphicsInterface {
     void background_gc(NavitGraphicsContextInterface *gc) override;
     std::unique_ptr<NavitGraphicsImageInterface> image_new(
         const QString &path, int *w, int *h, struct point *hot, int rotation) override;
+    std::unique_ptr<NavitGraphicsImageInterface> image_from(const QImage &image) override;
     void get_text_bbox(
         const NavitGraphicsFontInterface *font, QString &text, int dx, int dy, struct point *ret,
         int estimate) override;

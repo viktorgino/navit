@@ -46,6 +46,8 @@ navit_add_plugin(
     gui/navitsearchmodel.cpp
     gui/onscreenkeyboard.h
     gui/onscreenkeyboard.cpp
+    gui/pinimages.h
+    gui/pinimages.cpp
     gui/placecategories.h
     gui/placecategories.cpp
     gui/placechoice.h

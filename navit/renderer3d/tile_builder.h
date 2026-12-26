@@ -21,9 +21,12 @@
  * @brief A text or icon that is shown on top of the map
  */
 struct TileLabel {
+    /** Labels that are already shown count as if their #priority was lower by this, they would flicker otherwise */
+    static constexpr int shown_bonus = 30;
+
     QPointF coordinate; /**< Mercator */
     QString text;
-    QString icon; /**< File of the icon, empty if there is none */
+    QString icon; /**< File of the icon or PlacePin::url(), empty if there is none */
     int iconSize = 0;
     int textSize = 0; /**< In pixels */
     int radius = 0;   /**< Of the circle marking the position, 0 if there is none */

@@ -37,11 +37,13 @@
 #include "gui_fixture.h"
 #include "navit.h"
 #include "package_folder.h"
+#include "place_pins.h"
 #include "recording_map.h"
 #include "runtime_paths.h"
 #include "signal_counter.h"
 
-/** Two streets, a wood and two cafes around 51.5 N 0 E, and three roads between two villages around 51.5 N 2 E */
+/** Two streets, a wood and two cafes around 51.5 N 0 E, a cafe and a church at 51.5 N 1 E, and three roads between two
+ * villages around 51.5 N 2 E */
 static const char *const map_data =
     "type=street_3_city label=\"First Street\"\n0.0000 51.4950\n0.0000 51.5050\n"
     "type=street_1_city label=\"Second Street\"\n-0.0100 51.5000\n0.0100 51.5000\n"
@@ -50,6 +52,7 @@ static const char *const map_data =
     "type=poi_cafe label=\"Near Cafe\"\n0.0005 51.5000\n"
     "type=poi_bank label=\"Bank\"\n0.0020 51.5000\n"
     "type=poi_cafe label=\"Other Town\"\n1.0000 51.5000\n"
+    "type=poi_church label=\"Old Church\"\n1.0010 51.5000\n"
     "type=street_4_land label=\"Long Road\"\n1.9000 51.5000\n1.9900 51.5000\n"
     "type=street_4_land label=\"West Village\"\n1.9900 51.5000\n2.0000 51.5000\n"
     "type=street_4_land label=\"East Village\"\n2.1000 51.5000\n2.1100 51.5000\n"
@@ -763,6 +766,88 @@ class TestGraphicsQt : public QObject {
         m_navit->transformView({200, 150}, {200, 150}, 0.5, 0);
         m_navit->set_center(const_cast<struct pcoord *>(&here), 1);
         QTRY_COMPARE(coordinateAt(middle), shown);
+    }
+
+    /** The CPU renderer has the same pins as the item of the GPU renderer in testPlacePins.cpp, with the names beside
+     */
+    void placesHavePins() {
+        m_map->setProperty("followVehicle", false);
+        const struct pcoord cafe = place(51.5, 0.005);
+        const QPoint middle(200, 150);
+        const double factor = scale() / 4.;
+        m_navit->transformView({200, 150}, {200, 150}, factor, 0);
+        m_navit->set_center(const_cast<struct pcoord *>(&cafe), 1);
+        QTRY_COMPARE(coordinateAt(middle), QPoint(cafe.x, cafe.y));
+        const PlaceIcons &icons = PlaceIcons::instance();
+        const PlacePin pin = icons.pin(type_poi_cafe, icons.colors(*m_navit->getCurrentLayout())).value_or(PlacePin());
+        QVERIFY(!pin.picture.isEmpty());
+        const QImage expected = pin.image(24);
+        const auto different = [&] {
+            const QImage map = m_graphics->frame().map;
+            int ret = 0;
+            for (int y = 0; y < 24; y++) {
+                for (int x = 0; x < 24; x++) {
+                    if (qAlpha(expected.pixel(x, y)) < 255) continue;
+                    ret += map.pixel(middle + QPoint(x - 12, y - 12)) != expected.pixel(x, y);
+                }
+            }
+            return ret;
+        };
+        QTRY_COMPARE(different(), 0);
+        m_navit->transformView({200, 150}, {200, 150}, 1 / factor, 0);
+    }
+
+    /** Kinds that the lists have no icon for show the one of the map, see NavitPOIModel::mapIcon() */
+    void listsShowThePinsOfTheMap() {
+        m_map->setProperty("followVehicle", false);
+        const struct pcoord here = place(51.5, 1), before = place(51.5, 0);
+        m_navit->set_center(const_cast<struct pcoord *>(&here), 1);
+        QTRY_COMPARE(coordinateAt({200, 150}), QPoint(here.x, here.y));
+        NavitPOIModel pois;
+        pois.setNavit(m_map->property("navit").value<NavitController *>());
+        pois.search("", "", 2000);
+        QTRY_COMPARE(pois.rowCount(), 2);
+        QCOMPARE(pois.data(pois.index(1), NavitPOIModel::NameRole).toString(), "Old Church");
+
+        QSignalSpy warnings(m_engine.get(), &QQmlEngine::warnings);
+        QQmlComponent component(m_engine.get());
+        component.setData(
+            "import QtQuick\nimport NavitGUI\nWindow { property alias results: list.results; width: 400; height: 300; "
+            "visible: true; SearchDrawerSearchResults { id: list; anchors.fill: parent } }",
+            QUrl("qrc:/NavitGUI/TestPins.qml"));
+        const std::unique_ptr<QObject> object(component.create());
+        auto *window = qobject_cast<QQuickWindow *>(object.get());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(window->setProperty("results", QVariant::fromValue<QObject *>(&pois)));
+        QQuickItem *icon = nullptr;
+        QTRY_VERIFY([&] {
+            for (QQuickItem *item : GuiFixture::findItems(window->contentItem(), "Icon")) {
+                if (item->isVisible() && item->property("source") == pois.data(pois.index(1), NavitPOIModel::IconRole))
+                    icon = item;
+            }
+            return icon != nullptr;
+        }());
+        const PlaceIcons &icons = PlaceIcons::instance();
+        const PlacePin pin =
+            icons.pin(type_poi_church, icons.colors(*m_navit->getCurrentLayout())).value_or(PlacePin());
+        QCOMPARE(icon->property("source").toUrl(), QUrl(pin.url()));
+        /** How much of it has a colour, the edges are between two of them */
+        const auto part = [&](const QColor &color) {
+            const QImage image = window->grabWindow();
+            const double ratio = image.width() / double(window->width());
+            const QRectF area = GuiFixture::rect(icon);
+            const QRect pixels = QRectF(area.topLeft() * ratio, area.size() * ratio).toRect() & image.rect();
+            int ret = 0;
+            for (int y = pixels.top(); y <= pixels.bottom(); y++) {
+                for (int x = pixels.left(); x <= pixels.right(); x++) ret += image.pixelColor(x, y) == color;
+            }
+            return ret / std::max(double(pixels.width()) * pixels.height(), 1.);
+        };
+        QTRY_VERIFY2(part(pin.color) > 0.3, qPrintable(QString::number(part(pin.color))));
+        QVERIFY2(part(pin.foreground) > 0.02, qPrintable(QString::number(part(pin.foreground))));
+        QCOMPARE(warnings.size(), 0);
+        m_navit->set_center(const_cast<struct pcoord *>(&before), 1);
+        QTRY_COMPARE(coordinateAt({200, 150}), QPoint(before.x, before.y));
     }
 
     void insetsAreConfigurable() {
