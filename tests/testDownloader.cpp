@@ -722,6 +722,29 @@ class TestDownloader : public QObject {
         const Downloader unused;
     }
 
+    /** The thread that destroys it is normally the one of the window */
+    void endDoesNotWaitForManyWrites() {
+        std::atomic<int> writes = 0;
+        DownloadOptions options = quick_options();
+        options.before_write = [&] {
+            writes++;
+            QThread::msleep(100);
+        };
+        m_server->data = make_data(mb).repeated(8);
+        for (int i = 1; i <= 5; i++) {
+            m_file = m_dir->filePath(QString::number(i));
+            Load load(options);
+            writes = 0;
+            load.downloader->start(request());
+            QTRY_VERIFY_WITH_TIMEOUT(writes >= i, long_time);
+            const int before = writes;
+            load.downloader.reset();
+            /* one can have begun meanwhile */
+            QVERIFY2(writes <= before + 1, qPrintable(QString::number(writes - before)));
+            QVERIFY(flushed() > 0);
+        }
+    }
+
     void anotherFileInterrupts() {
         m_server->answers = {{.silent_after = mb}};
         Load load;

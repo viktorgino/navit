@@ -124,7 +124,11 @@ class NAVIT_CORE_EXPORT Downloader : public QObject {
 
    public:
     explicit Downloader(DownloadOptions options = {}, QObject *parent = nullptr);
-    /** In any state. What is there of the file is kept. Waits until the last data is on the disk. */
+    /**
+     * In any state, what is there of the file is kept. While it loads, this waits until one block of 256 kB is written
+     * and at most DownloadOptions::flush_size is flushed, which can be some seconds with a slow SD card. So a program
+     * with a window should call pause() first and wait for DownloadState::Paused, or do this only at its end.
+     */
     ~Downloader() override;
 
     /**

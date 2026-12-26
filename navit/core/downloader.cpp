@@ -1,6 +1,7 @@
 #include "core/downloader.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <filesystem>
 #include <optional>
@@ -286,6 +287,8 @@ class DownloadWorker : public QObject {
     void pause();
     void resume();
     void cancel(int job);
+    /** For another thread: nothing more is written than the block that is being written */
+    void stopWriting() { m_is_ending = true; }
 
    signals:
     void statusChanged(int job, const DownloadStatus &status);
@@ -336,6 +339,7 @@ class DownloadWorker : public QObject {
     qint64 m_newest = 0; /**< The highest position until now */
     int m_restarts = 0;
     int m_wrong_files = 0;
+    std::atomic<bool> m_is_ending = false;
 
     DownloadSpeed m_speed;
     QElapsedTimer m_last_tick;
@@ -758,6 +762,7 @@ void DownloadWorker::dataStep() {
 
 /** @return `false` if this reply is of no use any more */
 bool DownloadWorker::readBlock() {
+    if (m_is_ending) return false;
     m_buffer.resize(block_size);
     const qint64 count = m_reply->read(m_buffer.data(), block_size);
     if (count <= 0) return false;
@@ -932,6 +937,7 @@ Downloader::Downloader(DownloadOptions options, QObject *parent)
 }
 
 Downloader::~Downloader() {
+    m_worker->stopWriting();
     /* after the commands that were given before, for example cancel() */
     QMetaObject::invokeMethod(m_worker, [] { QThread::currentThread()->quit(); }, Qt::QueuedConnection);
     m_thread.wait();
