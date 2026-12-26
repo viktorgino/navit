@@ -24,6 +24,7 @@
 #include <cmath>
 
 #include "config_loader.h"
+#include "graphics/gui/icon.h"
 #include "graphics/gui/pinimages.h"
 #include "place_pins.h"
 #include "runtime_paths.h"
@@ -354,6 +355,43 @@ class TestPlacePins : public QObject {
         window->setProperty("icon", QUrl::fromLocalFile(file).toString());
         const auto middle = [&] { return window->grabWindow().pixelColor((QPointF(60, 50) * ratio).toPoint()); };
         QTRY_COMPARE(middle(), QColor(Qt::magenta));
+    }
+
+    /** The lists of places have the same ones, in the size that they have there */
+    void symbolsInTheLists() {
+        Layout layout;
+        const PlacePin expected = pin("poi_church", layout);
+        Icon icon;
+        icon.setSource(QUrl(expected.url()));
+        icon.setSize({24, 20});
+        for (const double ratio : {1., 1.25, 1.5, 2.}) {
+            QImage image((QSizeF(24, 20) * ratio).toSize(), QImage::Format_ARGB32_Premultiplied);
+            image.setDevicePixelRatio(ratio);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            icon.paint(&painter);
+            painter.end();
+            image.setDevicePixelRatio(1);
+            const int pixels = qRound(20 * ratio);
+            QCOMPARE(image.copy((image.width() - pixels) / 2, 0, pixels, pixels), expected.image(pixels));
+            QCOMPARE(qAlpha(image.pixel(0, image.height() / 2)), 0);
+        }
+        /* a file is still possible after it, and an address that isn't one of a pin is reported */
+        icon.setSource(QUrl::fromLocalFile(NAVIT_TEST_ICONS_DIR "/church.svg"));
+        QImage image(24, 20, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        const QImage empty = image;
+        const auto paint = [&] {
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            icon.paint(&painter);
+        };
+        paint();
+        QVERIFY(image != empty);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Can't read the icon"));
+        icon.setSource(QUrl("image://pins/church"));
+        paint();
+        QCOMPARE(image, empty);
     }
 
     /** One picture with all of them and their names, if NAVIT_TEST_SCREENSHOTS is set */
