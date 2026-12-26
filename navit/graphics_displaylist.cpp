@@ -114,7 +114,7 @@ void GraphicsDisplayList::find_pins(std::span<LayoutItemGraph *const> visible, L
                 const std::vector<displayitem> *items = get_items(type);
                 if (!items || items->empty()) continue;
                 const PlaceIcons::Icon *place = PlaceIcons::instance().find(QString::fromLatin1(ItemType(type).name()));
-                if (place) ret[type] = std::max(ret[type], PlacePin::size(layout.iconSize(icon), place->small) / 2);
+                if (place) ret[type] = std::max(ret[type], PlacePin::size(layout.iconSize(icon), place->is_small) / 2);
             }
         }
     }

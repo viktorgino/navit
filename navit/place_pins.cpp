@@ -42,8 +42,8 @@ QString hex(const QColor &color) { return color.name(QColor::HexArgb).mid(1); }
 
 }  // namespace
 
-int PlacePin::size(int icon_size, bool small) {
-    const double diameter = icon_size * (1 + ring_width) * (small ? small_size : 1);
+int PlacePin::size(int icon_size, bool is_small) {
+    const double diameter = icon_size * (1 + ring_width) * (is_small ? small_size : 1);
     return std::max(static_cast<int>(std::lround(diameter / 2)), 1) * 2;
 }
 
@@ -51,7 +51,7 @@ QString PlacePin::url() const {
     return QStringLiteral("image://%1/%2-%3-%4-%5-%6")
         .arg(
             QLatin1StringView(image_provider), picture, hex(color), hex(ring), hex(foreground),
-            small ? QStringLiteral("small") : QString());
+            is_small ? QStringLiteral("small") : QString());
 }
 
 std::optional<PlacePin> PlacePin::fromId(const QString &id) {
@@ -59,7 +59,11 @@ std::optional<PlacePin> PlacePin::fromId(const QString &id) {
     if (parts.size() != 5 || (!parts[0].isEmpty() && !is_name(parts[0]))) return {};
     const auto color = [&](int part) { return QColor::fromString(QLatin1Char('#') + parts[part]); };
     PlacePin ret{
-        .picture = parts[0], .color = color(1), .ring = color(2), .foreground = color(3), .small = !parts[4].isEmpty()};
+        .picture = parts[0],
+        .color = color(1),
+        .ring = color(2),
+        .foreground = color(3),
+        .is_small = !parts[4].isEmpty()};
     if (!ret.color.isValid() || !ret.ring.isValid() || !ret.foreground.isValid()) return {};
     return ret;
 }
@@ -160,7 +164,7 @@ PlaceIcons PlaceIcons::load(const QString &path) {
         Icon icon{
             .picture = object[QLatin1String("picture")].toString(),
             .group = object[QLatin1String("group")].toString(),
-            .small = object[QLatin1String("small")].toBool(),
+            .is_small = object[QLatin1String("small")].toBool(),
             .rank = ranks.value(rank, PlaceRank::Usual)};
         const ItemType type = ItemType::fromName(i.key().toStdString());
         const bool is_known = i.key().contains(QLatin1Char('=')) || type != type_none;
@@ -202,5 +206,5 @@ std::optional<PlacePin> PlaceIcons::pin(ItemType type, const PinColors &colors) 
         .color = colors.value(icon->group, colors.value(default_group)),
         .ring = colors.value(ring_key),
         .foreground = colors.value(picture_key),
-        .small = icon->small};
+        .is_small = icon->is_small};
 }

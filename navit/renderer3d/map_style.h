@@ -45,7 +45,7 @@ struct MapStyle {
     /** How a kind of place is shown, see place_pins.h */
     struct Pin {
         QString url;
-        bool small = false;
+        bool is_small = false;
 
         bool operator==(const Pin &) const = default;
     };

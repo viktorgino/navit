@@ -359,7 +359,7 @@ class TestPlacePins : public QObject {
             for (const char *kind : {"poi_cafe", "traffic_signals", "poi_hospital"}) {
                 const PlacePin expected = pin(kind, *layout);
                 const int size = expected.size(icon_size);
-                QCOMPARE(size, expected.small ? 18 : 24);
+                QCOMPARE(size, expected.is_small ? 18 : 24);
                 add(expected.url(), size, expected.image(qRound(size * ratio)));
             }
         }
@@ -439,7 +439,7 @@ class TestPlacePins : public QObject {
         QStringList kinds = icons.kinds();
         std::ranges::sort(kinds, {}, [&](const QString &kind) {
             const PlaceIcons::Icon *icon = icons.find(kind);
-            return std::tuple(icon->group, icon->small, kind);
+            return std::tuple(icon->group, icon->is_small, kind);
         });
         Layout day, night;
         night.getColor() = Qt::black;

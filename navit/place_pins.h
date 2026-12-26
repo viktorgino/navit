@@ -35,14 +35,14 @@ struct PlacePin {
     QColor color;
     QColor ring;
     QColor foreground; /**< Of the picture */
-    bool small = false;
+    bool is_small = false;
 
     bool operator==(const PlacePin &) const = default;
 
     /** The diameter with the ring, always an even number. The middle would be between two pixels otherwise.
      * @param icon_size The one of the layout, which is the spot without the ring */
-    static int size(int icon_size, bool small);
-    int size(int icon_size) const { return size(icon_size, small); }
+    static int size(int icon_size, bool is_small);
+    int size(int icon_size) const { return size(icon_size, is_small); }
 
     /** @return The source for an Image of Qt Quick. The pin is made with the `sourceSize`, in pixels of the screen. */
     QString url() const;
@@ -72,8 +72,8 @@ class PlaceIcons {
    public:
     struct Icon {
         QString picture;
-        QString group;      /**< For the colour, see PinColors */
-        bool small = false; /**< Something at the road, there can be ten of them at a single crossing */
+        QString group;         /**< For the colour, see PinColors */
+        bool is_small = false; /**< Something at the road, there can be ten of them at a single crossing */
         PlaceRank rank = PlaceRank::Usual;
     };
 

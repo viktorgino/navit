@@ -390,7 +390,7 @@ class TileMesher {
                 const auto pin = m_style.pins.find(type);
                 if (pin == m_style.pins.end()) return;
                 label.icon = pin->second.url;
-                label.iconSize = PlacePin::size(element.iconSize, pin->second.small);
+                label.iconSize = PlacePin::size(element.iconSize, pin->second.is_small);
             }
             else {
                 QString icon = element.icon.isEmpty() ? QString("%s") : element.icon;

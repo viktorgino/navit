@@ -71,7 +71,7 @@ static void add_pins(
     for (const item_type type : types) {
         if (!icon.isPin(type)) continue;
         if (const std::optional<PlacePin> pin = PlaceIcons::instance().pin(type, colors))
-            style.pins[type] = {.url = pin->url(), .small = pin->small};
+            style.pins[type] = {.url = pin->url(), .is_small = pin->is_small};
     }
 }
 
