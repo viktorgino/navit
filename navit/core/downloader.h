@@ -43,8 +43,10 @@ enum class DownloadFailure {
     Refused,        /**< The server doesn't want to, or its answer makes no sense */
     Untrusted,      /**< Wrong certificate. Also if the clock of the device is wrong */
     UnsafeRedirect, /**< To an address without encryption, or too many of them */
-    WrongFile,      /**< Another size or hash. What was loaded is deleted */
-    NotContinued,   /**< It broke off several times, and the server only sends the file from its beginning */
+    /** Another size or hash. What was loaded of it is deleted. A part from before is kept if only the last answers had
+     * another size. */
+    WrongFile,
+    NotContinued, /**< It broke off several times, and the server only sends the file from its beginning */
     DiskFull,
     WriteError /**< Also if the storage was removed */
 };

@@ -47,8 +47,8 @@ static constexpr int blocks_per_step = 4;
 static constexpr qint64 network_buffer = 2 * 1024 * 1024;
 /** GitHub needs one */
 static constexpr int longest_redirection = 5;
-/** Without anything new. There is no limit if there is no network. */
-static constexpr int longest_trouble = 8;
+/** New tries if the server has a problem, without anything new meanwhile. There is no limit if there is no network. */
+static constexpr int most_busy_answers = 8;
 /** How often everything can be thrown away because the server can't continue, it may cost the user money */
 static constexpr int most_restarts = 3;
 static constexpr milliseconds status_interval{500};
@@ -292,6 +292,12 @@ class DownloadWorker : public QObject {
 
    private:
     enum class Answer { Unknown, Useful, Handled };
+    /** What isn't as expected, see wrongFile() */
+    enum class Wrong {
+        Answer,  /**< The size of another content. It says nothing about what is there. */
+        Version, /**< The size of the file that a part is there of */
+        Content  /**< What is there */
+    };
 
     const DownloadOptions m_options;
     /* children, so that they come along to the thread */
@@ -322,7 +328,11 @@ class DownloadWorker : public QObject {
     bool m_is_untrusted = false;
     QByteArray m_buffer;
 
-    int m_trouble = 0;   /**< Tries since something new has arrived */
+    /* since something new has arrived */
+    int m_trouble = 0; /**< All tries, for the delay */
+    int m_busy = 0;    /**< Only the ones that end the download at some time, see #most_busy_answers */
+    int m_wrong_answers = 0;
+
     qint64 m_newest = 0; /**< The highest position until now */
     int m_restarts = 0;
     int m_wrong_files = 0;
@@ -361,7 +371,7 @@ class DownloadWorker : public QObject {
     bool throwAway();
     void tryLater(DownloadFailure reason, milliseconds retry_after = milliseconds(0));
     void serverHasNotContinued();
-    void wrongFile(bool keeps_data);
+    void wrongFile(Wrong what);
     void fail(DownloadFailure reason);
     void failToWrite();
     void complete();
@@ -444,7 +454,7 @@ void DownloadWorker::pause() {
 void DownloadWorker::resume() {
     if (m_status.state == DownloadState::Waiting) {
         m_wait->stop();
-        m_trouble = 0;
+        m_trouble = m_busy = m_wrong_answers = 0;
         connectFirst();
     }
     else if (m_status.state == DownloadState::Paused || m_status.state == DownloadState::Failed)
@@ -481,7 +491,7 @@ void DownloadWorker::suspend() {
 /** Find out what is there, and go on with it. After a pause it is the same as after a restart: the storage could have
  * been removed and changed meanwhile. */
 void DownloadWorker::prepare() {
-    m_trouble = m_restarts = m_wrong_files = 0;
+    m_trouble = m_busy = m_wrong_answers = m_restarts = m_wrong_files = 0;
     m_newest = m_position = m_checked_size = 0;
     m_hash.reset();
     m_note = {};
@@ -668,7 +678,7 @@ void DownloadWorker::evaluateAnswer() {
             return fail(DownloadFailure::NotFound);
         case 416: {
             const auto range = parse_range(m_reply->rawHeader("Content-Range"));
-            if (range && range->size >= 0 && range->size != m_request.size) return wrongFile(true);
+            if (range && range->size >= 0 && range->size != m_request.size) return wrongFile(Wrong::Version);
             return serverHasNotContinued();
         }
         default:
@@ -703,7 +713,7 @@ void DownloadWorker::useWholeFile() {
     const qint64 length = content_length(*m_reply);
     if (length >= 0 && length != m_request.size) {
         qCWarning(lcCore) << "Download: the file has" << length << "bytes instead of" << m_request.size;
-        return wrongFile(true);
+        return wrongFile(Wrong::Answer);
     }
     /* there is another file now, or the server doesn't know ranges */
     if (m_position > 0 && !throwAway()) return;
@@ -713,7 +723,7 @@ void DownloadWorker::useWholeFile() {
 
 void DownloadWorker::useRange() {
     const auto range = parse_range(m_reply->rawHeader("Content-Range"));
-    if (range && range->size >= 0 && range->size != m_request.size) return wrongFile(true);
+    if (range && range->size >= 0 && range->size != m_request.size) return wrongFile(Wrong::Version);
     const QByteArray tag = m_reply->rawHeader("ETag").trimmed();
     const bool is_other_file = m_note.validator.startsWith('"') && !tag.isEmpty() && tag != m_note.validator;
     const qint64 length = content_length(*m_reply);
@@ -746,7 +756,7 @@ bool DownloadWorker::readBlock() {
     if (count <= 0) return false;
     if (count > m_request.size - m_position) {
         qCWarning(lcCore) << "Download: more than the expected" << m_request.size << "bytes";
-        wrongFile(false);
+        wrongFile(Wrong::Content);
         return false;
     }
     if (m_options.before_write) m_options.before_write();
@@ -807,7 +817,7 @@ bool DownloadWorker::throwAway() {
         fail(DownloadFailure::NotContinued);
         return false;
     }
-    m_position = m_checked_size = 0;
+    m_position = m_checked_size = m_newest = 0;
     m_hash.reset();
     m_note = {};
     if (!remove_file(note_name(m_partial)) || !m_file.resize(0) || !m_file.seek(0)) {
@@ -829,10 +839,10 @@ void DownloadWorker::tryLater(DownloadFailure reason, milliseconds retry_after) 
     if (!flush()) return failToWrite();
     if (m_position > m_newest) {
         m_newest = m_position;
-        m_trouble = 0;
+        m_trouble = m_busy = m_wrong_answers = 0;
     }
     m_trouble++;
-    if (reason != DownloadFailure::NoConnection && m_trouble > longest_trouble) return fail(reason);
+    if (reason == DownloadFailure::ServerBusy && ++m_busy > most_busy_answers) return fail(reason);
     constexpr int most_doublings = 20;
     const milliseconds growing = m_options.first_delay * (1 << std::min(m_trouble - 1, most_doublings));
     const double limited = static_cast<double>(std::min(growing, m_options.longest_delay).count());
@@ -847,17 +857,19 @@ void DownloadWorker::tryLater(DownloadFailure reason, milliseconds retry_after) 
  * @brief The size or the hash is another one
  *
  * It is tried once more. The connection could have a fault, or an old file was in a cache.
- *
- * @param keeps_data What is there can still be right, only this answer was wrong
  */
-void DownloadWorker::wrongFile(bool keeps_data) {
+void DownloadWorker::wrongFile(Wrong what) {
     closeReply();
-    if (++m_wrong_files > 1) {
-        removePartial();
-        m_position = m_checked_size = 0;
+    int &count = what == Wrong::Answer ? m_wrong_answers : m_wrong_files;
+    if (++count > 1) {
+        /* for example a page that says that the server is repaired: up to 2 GB aren't deleted because of that */
+        if (what != Wrong::Answer || m_position == 0) {
+            removePartial();
+            m_position = m_checked_size = 0;
+        }
         return fail(DownloadFailure::WrongFile);
     }
-    if (!keeps_data && !throwAway()) return;
+    if (what == Wrong::Content && !throwAway()) return;
     tryLater(DownloadFailure::WrongFile);
 }
 
@@ -884,7 +896,7 @@ void DownloadWorker::complete() {
     closeReply();
     if (m_hash.result() != QByteArray::fromHex(m_request.sha256)) {
         qCWarning(lcCore) << "Download: wrong hash";
-        return wrongFile(false);
+        return wrongFile(Wrong::Content);
     }
     if (!flush()) return failToWrite();
     m_file.close();

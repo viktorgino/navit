@@ -32,6 +32,8 @@ using std::chrono::milliseconds;
 
 /** In ms, for what has to happen. It is only that long if something is wrong. */
 static constexpr int long_time = 20000 * slower;
+/** In ms, for a server that is silent. A busy computer can stop the server of the test for some time too. */
+static constexpr int short_silence = slower > 1 ? 6000 : 2000;
 static constexpr qint64 kb = 1024, mb = 1024 * 1024;
 
 static QByteArray make_data(qint64 size, quint32 seed = 1) {
@@ -493,6 +495,58 @@ class TestDownloader : public QObject {
         QCOMPARE(m_server->requests.size(), 9);
     }
 
+    /** The time without a network must not count for a server that is busy later */
+    void busyServerAfterATimeWithoutNetwork() {
+        const FileServer::Answer nothing{.break_after = 0};
+        for (int i = 0; i < 12; i++) m_server->answers << nothing;
+        m_server->answers << FileServer::Answer{.status = 503};
+        for (int i = 0; i < 12; i++) m_server->answers << nothing;
+        /* the only new try after a wrong size, and after a wrong content */
+        m_server->answers << FileServer::Answer{.headers = {"Content-Length: 5"}, .break_after = 5} << nothing;
+        m_server->answers << FileServer::Answer{.break_after = m_server->data.size() - 1, .has_length = false};
+        m_server->answers << FileServer::Answer{.has_length = false, .more = "x"};
+        const qsizetype count = m_server->answers.size();
+        Load load;
+        load.downloader->start(request());
+        QTRY_VERIFY_WITH_TIMEOUT(load.isOver(), long_time);
+        QCOMPARE(load.failure(), DownloadFailure::None);
+        QVERIFY(isComplete());
+        QCOMPARE(m_server->requests.size(), count + 1);
+    }
+
+    /** What arrives after a start from the beginning is new too */
+    void busyServerAfterANewStart() {
+        m_server->answers = {{.break_after = 2 * mb}, {.break_after = 100 * kb, .ignores_range = true}};
+        for (int i = 0; i < 12; i++)
+            m_server->answers << FileServer::Answer{.status = 503} << FileServer::Answer{.break_after = 100 * kb};
+        const qsizetype count = m_server->answers.size();
+        Load load;
+        load.downloader->start(request());
+        QTRY_VERIFY_WITH_TIMEOUT(load.isOver(), long_time);
+        QCOMPARE(load.failure(), DownloadFailure::None);
+        QVERIFY(isComplete());
+        QCOMPARE(m_server->requests.size(), count + 1);
+    }
+
+    /** For example a page that says that the server is repaired, with the status 200 */
+    void anotherPageDoesNotDeleteWhatIsThere() {
+        leavePart(2 * mb);
+        const FileServer::Answer page{.status = 200, .headers = {"Content-Length: 4"}, .more = "page"};
+        /* after something new it can happen again */
+        m_server->answers = {page, {.break_after = 1000}, page, page};
+        Load load;
+        load.downloader->start(request());
+        QTRY_COMPARE_WITH_TIMEOUT(load.state(), DownloadState::Failed, long_time);
+        QCOMPARE(load.failure(), DownloadFailure::WrongFile);
+        QCOMPARE(m_server->requests.size(), 4);
+        QCOMPARE(load.received(), 2 * mb + 1000);
+        QCOMPARE(flushed(), 2 * mb + 1000);
+        load.downloader->resume();
+        QTRY_COMPARE_WITH_TIMEOUT(load.state(), DownloadState::Finished, long_time);
+        QCOMPARE(m_server->requests.last().first, 2 * mb + 1000);
+        QVERIFY(isComplete());
+    }
+
     void waitsAsLongAsTheServerWants_data() {
         QTest::addColumn<QList<QByteArray>>("headers");
         QTest::addColumn<int>("shortest"); /* in ms */
@@ -528,21 +582,14 @@ class TestDownloader : public QObject {
         options.longest_delay = milliseconds(320);
         m_server->usual = {.break_after = 0};
         Load load(options);
-        QList<qint64> waited;
         QElapsedTimer time;
-        connect(load.downloader.get(), &Downloader::statusChanged, this, [&](const DownloadStatus &status) {
-            if (status.state == DownloadState::Waiting) time.start();
-            if (status.state == DownloadState::Downloading && time.isValid()) {
-                waited << time.elapsed();
-                time.invalidate();
-            }
-        });
+        time.start();
         load.downloader->start(request());
-        /* more than for a busy server, it never gives up */
-        QTRY_VERIFY_WITH_TIMEOUT(waited.size() >= 12, long_time);
-        QVERIFY2(waited[3] >= 130, qPrintable(QString::number(waited[3]))); /* 160 to 320 */
-        QVERIFY(waited[11] >= 130);
-        QVERIFY(waited[0] < waited[4] + waited[5]);
+        /* More than for a busy server, it never gives up. Without the longest delay it would need over 80 s. */
+        QTRY_VERIFY_WITH_TIMEOUT(m_server->requests.size() >= 13, long_time);
+        /* 20 + 40 + 80 + 9 * 160 ms at least, and at most 480 if they didn't grow. Only all of them together are
+         * measured, a busy computer can make a single one look shorter. */
+        QVERIFY2(time.elapsed() >= 1300, qPrintable(QString::number(time.elapsed())));
         QVERIFY(!load.isOver());
 
         /* the user doesn't have to wait, for example in Wi-Fi again */
@@ -568,7 +615,7 @@ class TestDownloader : public QObject {
 
     void silentServerIsLeft() {
         DownloadOptions options = quick_options();
-        options.longest_silence = milliseconds(500 * slower);
+        options.longest_silence = milliseconds(short_silence);
         m_server->answers = {{.silent_after = 2 * mb}, {.silent_after = 0}};
         Load load(options);
         load.downloader->start(request());
@@ -580,7 +627,7 @@ class TestDownloader : public QObject {
 
     void connectionThatStaysOpenIsNoProblem() {
         DownloadOptions options = quick_options();
-        options.longest_silence = milliseconds(300 * slower);
+        options.longest_silence = milliseconds(short_silence);
         m_server->answers = {{.silent_after = m_server->data.size(), .has_length = false}};
         m_server->answers[0].headers = {"Connection: close"};
         m_server->answers[0].has_length = true;
@@ -851,7 +898,7 @@ class TestDownloader : public QObject {
         std::atomic<bool> is_blocked = true;
         std::atomic<bool> is_writing = false;
         DownloadOptions options = quick_options();
-        options.longest_silence = milliseconds(300 * slower);
+        options.longest_silence = milliseconds(short_silence);
         options.flush_size = 50 * mb;
         options.before_write = [&] {
             is_writing = true;
@@ -861,7 +908,7 @@ class TestDownloader : public QObject {
         load.downloader->start(request());
         QTRY_VERIFY_WITH_TIMEOUT(is_writing, long_time);
         /* longer than a server may be silent, but here it is the disk */
-        QTest::qWait(600 * slower);
+        QTest::qWait(short_silence + 500);
         /* what Qt and the system keep. It is all of it if Qt doesn't limit it. */
         const qint64 sent = m_server->requests.first().sent;
         is_blocked = false;
