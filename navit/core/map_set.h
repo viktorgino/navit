@@ -211,6 +211,13 @@ class MapItem {
 
     /** A text, empty if the item doesn't have the attribute */
     QString text(enum attr_type type);
+    /**
+     * @brief What is written beside the item on the map
+     *
+     * Of a house it is the number. A package can also have the name of the shop or office at this address, which would
+     * be a place without its symbol.
+     */
+    QString label();
     std::optional<int> number(enum attr_type type);
     bool has(enum attr_type type);
 

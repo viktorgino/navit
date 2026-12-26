@@ -565,7 +565,7 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
             build_item.is_below = ground.isBelow(item->ref().map);
             build_item.points = to_local(coords);
             build_item.flags = item->number(attr_flags).value_or(0);
-            build_item.label = item->text(attr_label);
+            build_item.label = item->label();
             build_item.map = item->ref().map;
             if (type.isPoint()) build_item.name = build_item.label;
             build_item.label = shorten(build_item.label);

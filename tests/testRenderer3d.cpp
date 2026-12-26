@@ -673,6 +673,21 @@ class TestRenderer3d : public QObject {
         QCOMPARE(shown.join(' '), expected);
     }
 
+    /** A package has the name of a shop for its address if it is no place that the map knows. It would have no pin. */
+    void housesShowTheirNumbers() {
+        const auto map = std::make_shared<MemoryMap>();
+        const Point2i place = *from_geo(projection_mg, map_center);
+        map->add({.type = type_house_number, .points = {place}, .label = "Shoe Shop", .house_number = "21-23"});
+        map->add({.type = type_house_number, .points = {{place.x + 50, place.y}}, .label = "Rose Cottage"});
+        const std::atomic<bool> canceled = false;
+        const std::unique_ptr<TileMeshData> tile =
+            TileBuilder({Map(map, MapOptions{})}).build(TileKey::at(QPointF(place.x, place.y), 16), m_style, canceled);
+        QStringList texts;
+        for (const TileLabel &label : tile->labels) texts += label.text;
+        texts.sort();
+        QCOMPARE(texts, QStringList({"21-23", "Rose Cottage"}));
+    }
+
     void controllerMovesTheMap() {
         MapCameraController controller;
         controller.setViewport({800, 600});

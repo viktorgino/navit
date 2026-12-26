@@ -309,7 +309,7 @@ void GraphicsDisplayList::display_add(std::vector<displayitem> &items, MapItem &
     di.item = item.ref();
     di.coords.assign(coords.begin(), coords.end());
     if (item.type().isCustomPoi()) di.icon_src = item.text(attr_icon_src);
-    di.label = item.text(attr_label);
+    di.label = item.label();
     di.flags = item.number(attr_flags).value_or(0);
     di.holes = item.holes();
     di.border = item.cutBorder();
