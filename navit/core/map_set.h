@@ -43,7 +43,8 @@ class Map {
     /**
      * @brief Open a map with the plugin for its type, on any thread
      *
-     * The type `package` is a folder with the map of a region, see RegionPackage. The plugin for its tiles is used.
+     * The type `package` is a folder with the map of a region, see RegionPackage. The plugin for its tiles is used. If
+     * the path is of several ones, see MapCollection::open(), this is only the first of them.
      *
      * @param[out] problem Why a package or a part of it can't be used, for the user. This and all other reasons are
      * logged as well.
@@ -126,7 +127,9 @@ class MapCollection {
      * while the program is used, see Navit::openMaps().
      *
      * If several packages are of the same region, only the newest build is used. The path of a package can have
-     * wildcards, then these are all folders that match. Their options have the path without wildcards and variables.
+     * wildcards, then these are all folders that match. It can also be the folder of all maps. Their options have the
+     * path without wildcards and variables. For a region that Navit has installed only one build is opened, and the
+     * next one if that isn't possible, see InstalledMaps.
      *
      * @param options A map that can't be opened is left out, and the reason is logged
      * @param current Maps with the same options are taken from here instead of opening them again. They stay as they

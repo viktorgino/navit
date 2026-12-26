@@ -216,8 +216,22 @@ if(NAVIT_ENABLE_VALHALLA)
 endif()
 
 message(STATUS "NAVIT_ENABLE_PACKAGE_SEARCH: ${NAVIT_ENABLE_PACKAGE_SEARCH}")
-if(NAVIT_ENABLE_PACKAGE_SEARCH)
-    # Only for SQLite, Navit itself has no C
+
+# To install and update maps. The files of the maps are compressed with zstd.
+set(NAVIT_USE_MAP_MANAGER OFF)
+if(NAVIT_ENABLE_DOWNLOADS)
+    # Not every system has the files for find_package()
+    find_path(NAVIT_ZSTD_INCLUDE_DIR zstd.h)
+    find_library(NAVIT_ZSTD_LIBRARY NAMES zstd zstd_static)
+    mark_as_advanced(NAVIT_ZSTD_INCLUDE_DIR NAVIT_ZSTD_LIBRARY)
+    if(NAVIT_ZSTD_INCLUDE_DIR AND NAVIT_ZSTD_LIBRARY)
+        set(NAVIT_USE_MAP_MANAGER ON)
+    endif()
+endif()
+message(STATUS "Map manager: ${NAVIT_USE_MAP_MANAGER} (needs NAVIT_ENABLE_DOWNLOADS and libzstd)")
+
+if(NAVIT_ENABLE_PACKAGE_SEARCH OR NAVIT_USE_MAP_MANAGER)
+    # Only for SQLite and Monocypher, Navit itself has no C
     enable_language(C)
 endif()
 

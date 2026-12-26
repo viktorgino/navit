@@ -19,6 +19,9 @@ endif()
 if(NAVIT_ENABLE_VALHALLA)
     add_subdirectory(routing/valhalla)
 endif()
+if(NAVIT_USE_MAP_MANAGER)
+    add_subdirectory(core/monocypher)
+endif()
 
 set(NAVIT_LIBS Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg ZLIB::ZLIB)
 if(TARGET Qt6::TextToSpeech)
@@ -42,8 +45,14 @@ add_library(
     core/coordinate_text.cpp
     core/core_thread.cpp
     core/crash_handler.cpp
+    core/disk_files.h
+    core/disk_files.cpp
     core/geometry.cpp
     core/house_numbers.cpp
+    core/installed_maps.h
+    core/installed_maps.cpp
+    core/json_fields.h
+    core/json_fields.cpp
     core/address.cpp
     core/bookmarks_import.cpp
     core/bookmarks_store.cpp
@@ -187,8 +196,30 @@ if(NAVIT_ENABLE_TRAFFIC)
 endif()
 
 if(NAVIT_ENABLE_DOWNLOADS)
-    target_sources(navit_core PRIVATE core/downloader.h core/downloader.cpp)
+    target_sources(navit_core PRIVATE core/download_rules.h core/download_rules.cpp core/downloader.h
+                                      core/downloader.cpp)
     target_link_libraries(navit_core PUBLIC Qt6::Network)
+endif()
+
+# Changes the class Navit, so that everything that uses it needs to know it
+if(NAVIT_USE_MAP_MANAGER)
+    target_sources(
+        navit_core
+        PRIVATE core/map_catalog.h
+                core/map_catalog.cpp
+                core/map_manager.h
+                core/map_manager.cpp
+                core/map_store.h
+                core/map_store.cpp
+                core/signature.h
+                core/signature.cpp
+                core/small_download.h
+                core/small_download.cpp
+                core/unpacker.h
+                core/unpacker.cpp)
+    target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)
+    target_include_directories(navit_core SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
+    target_link_libraries(navit_core PUBLIC navit_monocypher ${NAVIT_ZSTD_LIBRARY})
 endif()
 
 # For the packages that need a newer version

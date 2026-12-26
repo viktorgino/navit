@@ -82,6 +82,19 @@ Navit can use less memory on small devices:
 
 * **map_cache_mb**: how many MB of unpacked data of the maps are kept in the memory, for all maps together, from 1 to 1024. The default is 24. It is only filled as far as it is needed: the country needs about 4 MB, a city like Cardiff or Manchester 12 MB, and the center of London 24 MB. If the streets around the vehicle don't fit into it, Navit needs about eight times as long to load them. More than they need doesn't make it faster. 12 is a good value for a device with 512 MB of memory.
 
+Installing maps
+---------------
+Navit can load maps from the internet and update them, see :ref:`maps`:
+
+.. code-block:: json
+
+  "map_manager": {"catalog": "", "folder": "$NAVIT_MAPS_DIR"}
+
+* **catalog**: the address of a list of maps, only with ``https``. It is empty by default, because Navit has no maps of its own there yet. Without it there is nothing to install, and nothing is loaded.
+* **folder**: where the maps are. The default is ``~/.navit/maps``. All map packages in it are used, they don't need an entry in ``mapsets``. An entry with ``"enabled": false`` switches one of them off, for example ``{"type": "package", "data": "$NAVIT_MAPS_DIR/gb-wls/*", "enabled": false}``. A folder outside of your home, for example on a memory card, has to exist: Navit doesn't make it, because the card could be missing. If this is empty, only the maps in ``mapsets`` are used, and none can be installed.
+
+This needs a Navit that was built with libzstd, see ``NAVIT_ENABLE_DOWNLOADS`` in :doc:`/development/building`.
+
 Plugins
 -------
 The list ``plugins`` has the plugins that Navit can load. They are loaded when they are needed.

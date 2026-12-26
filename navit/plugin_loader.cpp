@@ -1,8 +1,10 @@
 #include "plugin_loader.h"
 
 #include "core/cached_file.h"
+#include "core/installed_maps.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
+#include "runtime_paths.h"
 #include <QStandardPaths>
 #include <algorithm>
 #include <utility>
@@ -141,22 +143,26 @@ void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 }
 
 void PluginLoader::loadMaps(const std::vector<NavitMapset> &mapsets) {
-    if (mapsets.empty()) return;
     std::vector<MapOptions> maps;
-    for (const NavitMap &map : mapsets.back().maps) {
-        if (!map.enabled) continue;
-
-        MapOptions options{.type = map.type, .path = map.data};
+    for (const NavitMap &map : mapsets.empty() ? std::vector<NavitMap>() : mapsets.back().maps) {
+        MapOptions options{.type = map.type, .path = map.data, .is_off = !map.enabled};
         if (options.path.contains("$NAVIT_USER_DATADIR")) {
             QString dataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
             if (dataDir.isEmpty()) dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
             options.path.replace("$NAVIT_USER_DATADIR", dataDir);
         }
         if (options.type.isEmpty() || options.path.isEmpty()) {
-            qCWarning(lcConfig) << "Skipping map with empty type or data path";
+            if (map.enabled) qCWarning(lcConfig) << "Skipping map with empty type or data path";
             continue;
         }
         maps.push_back(std::move(options));
+    }
+    /* What was installed is used without an entry for it. MapCollection knows if both are the same, and leaves out what
+     * is switched off. */
+    if (const QString &folder = m_navitConfig.map_manager.folder; !folder.isEmpty()) {
+        const QString path = NavitPaths::expand(folder).value(0);
+        if (!InstalledMaps::foldersToOpen(path).empty())
+            maps.push_back({.type = QStringLiteral("package"), .path = path});
     }
     setMaps(MapCollection::open(maps));
 }

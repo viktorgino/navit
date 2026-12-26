@@ -42,6 +42,8 @@
 #include "point.h"
 #include "core/attribute_type.h"
 
+class MapManager;
+
 class Navit : public QObject, public NavitInterface {
     Q_OBJECT
    public:
@@ -145,6 +147,10 @@ class Navit : public QObject, public NavitInterface {
      * before Navit is destroyed.
      */
     void setMaps(const MapCollection &maps);
+#ifdef NAVIT_USE_MAP_MANAGER
+    /** Only for the thread of the interface. @return `nullptr` if no folder is set, and after shutdown() */
+    MapManager *getMapManager() const { return m_map_manager.get(); }
+#endif
     void draw_async(int async);
     int get_ready();
     void draw_displaylist();
@@ -203,6 +209,9 @@ class Navit : public QObject, public NavitInterface {
 
     std::atomic<bool> m_is_shut_down = false;
     std::shared_ptr<std::atomic<bool>> m_opening_canceled; /**< `nullptr` if no maps are being opened */
+#ifdef NAVIT_USE_MAP_MANAGER
+    std::unique_ptr<MapManager> m_map_manager;
+#endif
     QThreadPool m_opening; /**< For openMaps(), the core thread doesn't stop before it is done */
 
     int m_ready = 0;
@@ -233,6 +242,7 @@ class Navit : public QObject, public NavitInterface {
     void useMaps();
     void replaceMaps(const MapCollection &maps);
     void stopOpeningMaps();
+    void startMapManager();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
     void findWayAhead(NavitVehicleState &state);
     void updateWayAhead();

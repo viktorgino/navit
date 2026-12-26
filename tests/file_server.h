@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QHostAddress>
 #include <QList>
 #include <QMap>
@@ -14,7 +15,7 @@
 #include <QUrl>
 
 /**
- * @brief A server with one file, which can do everything wrong
+ * @brief A server with one file or several ones, which can do everything wrong
  *
  * It is used by the thread of the test, so that needs an event loop.
  */
@@ -39,6 +40,8 @@ class FileServer {
 
     QByteArray data;
     QByteArray tag = "\"first\"";
+    /** By path. If there are any, #data and #tag are the ones of the path, and all others don't exist. */
+    QMap<QByteArray, QByteArray> files;
     /** For the next requests, one after the other */
     QList<Answer> answers;
     Answer usual; /**< When there are no more #answers */
@@ -88,7 +91,13 @@ class FileServer {
             request.headers[line.left(colon).trimmed().toLower()] = line.mid(colon + 1).trimmed();
         }
         if (before_answer) before_answer(requests.size());
-        const Answer answer = answers.isEmpty() ? usual : answers.takeFirst();
+        Answer answer = answers.isEmpty() ? usual : answers.takeFirst();
+        QByteArray data = this->data, tag = this->tag;
+        if (!files.isEmpty()) {
+            data = files.value(request.path);
+            tag = '"' + QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex() + '"';
+            if (!files.contains(request.path) && answer.status == 0) answer.status = 404;
+        }
 
         QByteArray content;
         int status = answer.status;

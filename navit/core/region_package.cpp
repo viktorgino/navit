@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
+#include "core/json_fields.h"
 #include "core/street_flags.h"
 #include "core/text_normaliser.h"
 #include "core/translations.h"
@@ -23,6 +24,7 @@
 namespace {
 
 using Translations::translate;
+using Fields = JsonFields;
 
 /** The only major version that is known, of the package and of each of its parts */
 constexpr int known_major = 1;
@@ -32,7 +34,6 @@ constexpr qint64 max_manifest_size = 1'000'000;
 constexpr int max_depth = 16;
 constexpr qsizetype max_parts = 16;
 constexpr qsizetype max_area_points = 2000;
-constexpr qsizetype max_names = 200;
 constexpr qsizetype max_codes = 50;
 constexpr qsizetype max_attributions = 50;
 constexpr qint64 max_part_size = 64'000'000'000;
@@ -46,113 +47,12 @@ constexpr const char *manifest_file = "manifest.json";
 constexpr const char *tiles_file = "tiles.pmtiles";
 constexpr const char *search_file = "search.sqlite";
 constexpr const char *routing_file = "routing.tar";
+/* what they are called on the server, the ones for the routes also have their kind in the name */
+constexpr const char *packed_search_file = "search.sqlite.zst";
+constexpr const char *packed_routing_file = "routing-%1.tar.zst";
 
 QString tooOld() { return translate("this version of Navit is too old"); }
 QString damaged(const QString &field) { return translate("its description is damaged (%1)").arg(field); }
-
-QRegularExpression wholeText(const char *pattern) {
-    return QRegularExpression(QRegularExpression::anchoredPattern(QLatin1String(pattern)));
-}
-
-/** The parser of Qt has a limit of its own, but it is a lot higher */
-bool isTooDeep(const QByteArray &json) {
-    int depth = 0;
-    bool in_text = false;
-    for (qsizetype i = 0; i < json.size(); i++) {
-        switch (json[i]) {
-            case '"':
-                in_text = !in_text;
-                break;
-            case '\\':
-                if (in_text) i++;
-                break;
-            case '[':
-            case '{':
-                if (!in_text && ++depth > max_depth) return true;
-                break;
-            case ']':
-            case '}':
-                if (!in_text) depth--;
-                break;
-            default:
-                break;
-        }
-    }
-    return false;
-}
-
-/** @return Nothing if there is another type, if it is empty or too long, or if it isn't just one line */
-std::optional<QString> toText(const QJsonValue &value, qsizetype max_size) {
-    if (!value.isString()) return std::nullopt;
-    QString ret = value.toString();
-    if (ret.trimmed().isEmpty() || ret.size() > max_size) return std::nullopt;
-    if (std::ranges::any_of(ret, [](QChar c) { return c.category() == QChar::Other_Control; })) return std::nullopt;
-    return ret;
-}
-
-/** @brief Reads the fields of an object, and remembers the first one that is missing or wrong */
-class Fields {
-   public:
-    /** @param place Of the object in the manifest, for the message */
-    explicit Fields(const QJsonValue &value, QString place = {})
-        : m_object(value.toObject()), m_place(std::move(place)) {
-        if (!value.isObject()) m_wrong = m_place;
-    }
-
-    /** The place of the first field that is wrong, empty if there is none */
-    const QString &wrong() const { return m_wrong; }
-    bool has(const char *name) const { return m_object.contains(QLatin1String(name)); }
-    QJsonValue value(const char *name) const { return m_object.value(QLatin1String(name)); }
-    QString place(const char *name) const {
-        return m_place.isEmpty() ? QString::fromLatin1(name) : m_place + u'.' + QLatin1String(name);
-    }
-    void fail(const char *name) {
-        if (m_wrong.isEmpty()) m_wrong = place(name);
-    }
-
-    /** @param pattern All of the text has to match it, `nullptr` for any text */
-    QString text(const char *name, qsizetype max_size, const char *pattern = nullptr) {
-        const std::optional<QString> ret = toText(value(name), max_size);
-        if (ret && (!pattern || wholeText(pattern).match(*ret).hasMatch())) return *ret;
-        fail(name);
-        return {};
-    }
-    qint64 integer(const char *name, qint64 min, qint64 max) {
-        /* this is the default value if there is no number, or a fraction */
-        const qint64 ret = value(name).toInteger(-1);
-        if (ret >= std::max<qint64>(min, 0) && ret <= max) return ret;
-        fail(name);
-        return 0;
-    }
-    /** `false` if it isn't there */
-    bool flag(const char *name) {
-        if (has(name) && !value(name).isBool()) fail(name);
-        return value(name).toBool();
-    }
-    QJsonArray list(const char *name, qsizetype max_size) {
-        const QJsonArray ret = value(name).toArray();
-        if (value(name).isArray() && ret.size() <= max_size) return ret;
-        fail(name);
-        return {};
-    }
-    RegionPackage::Version version(const char *name) {
-        const QStringList numbers = text(name, 9, "[0-9]{1,4}\\.[0-9]{1,4}").split(u'.');
-        if (numbers.size() < 2) return {};
-        const RegionPackage::Version ret{numbers[0].toInt(), numbers[1].toInt()};
-        if (ret.major < known_major) fail(name);
-        return ret;
-    }
-    /** The one of a program, like 3.9.3 */
-    QVersionNumber release(const char *name) {
-        /* 1.0 would be before 1.0.0 */
-        return QVersionNumber::fromString(text(name, 30, "[0-9]{1,5}(\\.[0-9]{1,5}){0,3}")).normalized();
-    }
-
-   private:
-    QJsonObject m_object;
-    QString m_place;
-    QString m_wrong;
-};
 
 /** @brief The files of a kind, a manifest can have several of them for the user to choose from */
 using Entries = std::vector<Fields>;
@@ -164,9 +64,9 @@ struct Found {
     QString error;
 };
 
-/** Read what each part has. The file isn't looked at yet. */
+/** Read what each part has. The file isn't looked at yet. @param folder `nullptr` if there are no files yet */
 template <class T>
-Found<T> readPart(Fields &fields, const char *file, const QDir &folder) {
+Found<T> readPart(Fields &fields, const char *file, const QDir *folder) {
     Found<T> ret;
     T part;
     part.version = fields.version("version");
@@ -175,7 +75,7 @@ Found<T> readPart(Fields &fields, const char *file, const QDir &folder) {
     Fields installed(fields.value("installed"), fields.place("installed"));
     if (installed.text("name", 100) != QLatin1String(file)) installed.fail("name");
     part.size = installed.integer("size", 1, max_part_size);
-    part.path = folder.filePath(QLatin1String(file));
+    if (folder) part.path = folder->filePath(QLatin1String(file));
     for (const Fields *object : {&fields, &installed}) {
         if (!object->wrong().isEmpty()) return {{}, damaged(object->wrong())};
     }
@@ -203,7 +103,7 @@ QString checkFile(const RegionPackage::Part &part, const QByteArray &mark, qint6
     return {};
 }
 
-Found<RegionPackage::Search> findSearch(Entries &entries, const QDir &folder, const RegionPackageReader &reader) {
+Found<RegionPackage::Search> findSearch(Entries &entries, const QDir *folder, const RegionPackageReader &reader) {
     if (entries.size() > 1) return {{}, damaged(entries[1].place("part"))};
     Fields &fields = entries.front();
     Found<RegionPackage::Search> ret = readPart<RegionPackage::Search>(fields, search_file, folder);
@@ -215,7 +115,7 @@ Found<RegionPackage::Search> findSearch(Entries &entries, const QDir &folder, co
     if (reader.normaliser && ret.part->normaliser != *reader.normaliser)
         return {
             {}, ret.part->normaliser > *reader.normaliser ? tooOld() : translate("the data is too old for this Navit")};
-    ret.error = checkFile(*ret.part, QByteArray("SQLite format 3\0", 16));
+    if (folder) ret.error = checkFile(*ret.part, QByteArray("SQLite format 3\0", 16));
     return ret;
 }
 
@@ -237,7 +137,7 @@ QString checkEngine(Fields &fields, const RegionPackageReader &reader, QVersionN
     return {};
 }
 
-Found<RegionPackage::Routing> readRouting(Fields &fields, const QDir &folder, const RegionPackageReader &reader) {
+Found<RegionPackage::Routing> readRouting(Fields &fields, const QDir *folder, const RegionPackageReader &reader) {
     Found<RegionPackage::Routing> ret = readPart<RegionPackage::Routing>(fields, routing_file, folder);
     if (!ret.part) return ret;
     RegionPackage::Routing &part = *ret.part;
@@ -263,14 +163,15 @@ Found<RegionPackage::Routing> findRouting(
     const QString path = folder.filePath(QLatin1String(routing_file));
     if (!isFile(path)) {
         /* nobody misses them if the user has decided against them */
-        if (!is_required && folder.dirName().endsWith(QLatin1String("-none"))) return {};
+        static const QRegularExpression without = Fields::wholeText("[0-9]+-none(-r[0-9]+)?(\\.part)?");
+        if (!is_required && without.match(folder.dirName()).hasMatch()) return {};
         return {{}, translate("the file is missing")};
     }
     const qint64 size = QFileInfo(path).size();
     Found<Routing> ret;
     QString error;
     for (Fields &fields : entries) {
-        Found<Routing> found = readRouting(fields, folder, reader);
+        Found<Routing> found = readRouting(fields, &folder, reader);
         if (!found.part) {
             if (error.isEmpty()) error = found.error;
             continue;
@@ -283,6 +184,47 @@ Found<RegionPackage::Routing> findRouting(
     /* its first file is the index, the format of a tar file is at 257 */
     if (ret.error.isEmpty()) ret.error = checkFile(*ret.part, QByteArray("index.bin\0", 10));
     if (ret.error.isEmpty()) ret.error = checkFile(*ret.part, QByteArray("ustar"), 257);
+    return ret;
+}
+
+/** @return The name for the choice of the user, see PackageContent::kinds */
+QString kindOf(const Fields &routing) {
+    const QString variant = routing.value("variant").toString();
+    return routing.value("joins").toBool() ? variant + QStringLiteral("-joined") : variant;
+}
+
+/** The same as findRouting(), but before there are any files */
+Found<RegionPackage::Routing> describeRouting(
+    Entries &entries, const QString &kind, const RegionPackageReader &reader, bool is_required) {
+    if (entries.empty() || kind == QLatin1String("none")) return {{}, is_required ? tooOld() : QString()};
+    for (Fields &fields : entries) {
+        if (kindOf(fields) == kind) return readRouting(fields, nullptr, reader);
+    }
+    return {{}, translate("there are no such routes")};
+}
+
+/** @brief Read what has to be loaded for a part
+ * @param name, packed The names in the folder and on the server. The second one is empty if the file isn't packed. */
+PackageFile readFile(Fields &fields, const char *name, const QString &packed) {
+    PackageFile ret;
+    Fields installed(fields.value("installed"), fields.place("installed"));
+    Fields download(fields.value("download"), fields.place("download"));
+    ret.name = QLatin1String(name);
+    ret.is_packed = !packed.isEmpty();
+    ret.download = ret.is_packed ? packed : ret.name;
+    if (installed.text("name", 100) != ret.name) installed.fail("name");
+    ret.size = installed.integer("size", 1, max_part_size);
+    ret.sha256 = installed.hex("sha256", 32);
+    if (download.text("name", 100) != ret.download) download.fail("name");
+    ret.download_size = download.integer("size", 1, max_part_size);
+    ret.download_sha256 = download.hex("sha256", 32);
+    if (download.text("compression", 20) != QLatin1String(ret.is_packed ? "zstd" : "none"))
+        download.fail("compression");
+    if (!ret.is_packed && ret.download_size != ret.size) download.fail("size");
+    if (!ret.is_packed && ret.download_sha256 != ret.sha256) download.fail("sha256");
+    for (const Fields *object : {&installed, &download}) {
+        if (!object->wrong().isEmpty()) ret.error = damaged(object->wrong());
+    }
     return ret;
 }
 
@@ -356,21 +298,9 @@ bool touches(const RegionPackage::Polygon &polygon, const GeoCoord &low, const G
     return is_inside;
 }
 
-void readNames(Fields &fields, std::map<QString, QString> &names) {
-    const QJsonObject object = fields.value("name").toObject();
-    if (object.size() > max_names) return fields.fail("name");
-    static const QRegularExpression language = wholeText("[A-Za-z0-9-]{1,35}");
-    for (auto entry = object.begin(); entry != object.end(); ++entry) {
-        const std::optional<QString> name = toText(entry.value(), 100);
-        if (!name || !language.match(entry.key()).hasMatch()) return fields.fail("name");
-        names[entry.key()] = *name;
-    }
-    if (!names.contains(QStringLiteral("en"))) fields.fail("name");
-}
-
 /** @return What is a code in a list that doesn't have to be there */
 QStringList readCodes(const Fields &fields, const char *name, const char *pattern) {
-    const QRegularExpression code = wholeText(pattern);
+    const QRegularExpression code = Fields::wholeText(pattern);
     QStringList ret;
     for (const QJsonValue &value : fields.value(name).toArray()) {
         if (ret.size() == max_codes) break;
@@ -400,9 +330,9 @@ void readAttribution(Fields &fields, std::vector<RegionPackage::Attribution> &re
 QString titleOf(const QJsonObject &manifest, const QString &folder) {
     Fields fields(manifest);
     RegionPackage package;
-    readNames(fields, package.names);
+    package.names = fields.names("name");
     if (fields.wrong().isEmpty()) return package.name();
-    if (const std::optional<QString> region = toText(fields.value("region"), 40)) return *region;
+    if (const std::optional<QString> region = Fields::toText(fields.value("region"), 40)) return *region;
     /* the folder of a build is in the one of its region */
     const QStringList path = QDir::cleanPath(folder).split(u'/');
     return path.mid(std::max<qsizetype>(path.size() - 2, 0)).join(u'/');
@@ -423,15 +353,8 @@ RegionPackageReader RegionPackageReader::current() {
 }
 
 QString RegionPackage::name(const QStringList &languages) const {
-    for (QString language : languages) {
-        language.replace(u'_', u'-');
-        /* "de-CH", then "de" */
-        for (; !language.isEmpty(); language.truncate(std::max<qsizetype>(language.lastIndexOf(u'-'), 0))) {
-            if (const auto found = names.find(language); found != names.end()) return found->second;
-        }
-    }
-    const auto english = names.find(QStringLiteral("en"));
-    return english == names.end() ? region : english->second;
+    const QString ret = name_for(names, languages);
+    return ret.isEmpty() ? region : ret;
 }
 
 QString RegionPackage::name() const { return name(Translations::languages()); }
@@ -490,16 +413,35 @@ double RegionPackage::distanceToBorder(const GeoCoord &position) const {
 
 RegionPackageResult RegionPackage::open(const QString &folder, const RegionPackageReader &reader) {
     const QDir dir(QDir::cleanPath(folder));
-    QJsonObject manifest;
-    const auto refuse = [&](const QString &reason) {
-        return RegionPackageResult{nullptr, titleOf(manifest, dir.absolutePath()) + QStringLiteral(": ") + reason};
-    };
     const QString path = dir.filePath(QLatin1String(manifest_file));
     QFile file(path);
-    if (!isFile(path) || !file.open(QIODevice::ReadOnly)) return refuse(translate("there is no map in this folder"));
-    const QByteArray json = file.read(max_manifest_size + 1);
-    file.close();
-    if (json.size() > max_manifest_size || isTooDeep(json)) return refuse(damaged(QLatin1String(manifest_file)));
+    if (!isFile(path) || !file.open(QIODevice::ReadOnly))
+        return {
+            nullptr,
+            titleOf({}, dir.absolutePath()) + QStringLiteral(": ") + translate("there is no map in this folder")};
+    return read(file.read(max_manifest_size + 1), &dir, reader, nullptr);
+}
+
+PackageContent RegionPackage::describe(
+    const QByteArray &manifest, const QString &kind, const RegionPackageReader &reader) {
+    PackageContent ret;
+    ret.kind = kind;
+    RegionPackageResult result = read(manifest, nullptr, reader, &ret);
+    ret.package = std::move(result.package);
+    if (!ret.package) ret.error = result.error;
+    if (!ret.error.isEmpty()) ret.package.reset();
+    return ret;
+}
+
+RegionPackageResult RegionPackage::read(
+    const QByteArray &json, const QDir *dir, const RegionPackageReader &reader, PackageContent *content) {
+    QJsonObject manifest;
+    const auto refuse = [&](const QString &reason) {
+        const QString folder = dir ? dir->absolutePath() : QString();
+        return RegionPackageResult{nullptr, titleOf(manifest, folder) + QStringLiteral(": ") + reason};
+    };
+    if (json.size() > max_manifest_size || Fields::isTooDeep(json, max_depth))
+        return refuse(damaged(QLatin1String(manifest_file)));
     QJsonParseError error;
     const QJsonDocument document = QJsonDocument::fromJson(json, &error);
     if (!document.isObject()) return refuse(damaged(QLatin1String(manifest_file)));
@@ -513,7 +455,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
 
     auto package = std::make_shared<RegionPackage>();
     package->region = fields.text("region", 40, "[a-z0-9-]+");
-    readNames(fields, package->names);
+    package->names = fields.names("name");
     package->languages = readCodes(fields, "languages", "[A-Za-z0-9-]{1,35}");
     package->countries = readCodes(fields, "countries", "[A-Z]{2}");
     /* the most common one is the first. If it can't be used the next one would be wrong for most places. */
@@ -527,6 +469,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     else
         fields.fail("area");
     package->bounds = boundsOf(package->area);
+    package->maker = Fields::toText(fields.value("maker"), 100).value_or(QString());
     readAttribution(fields, package->attribution);
     const QJsonArray parts = fields.list("parts", max_parts);
     if (!fields.wrong().isEmpty()) return refuse(damaged(fields.wrong()));
@@ -569,7 +512,7 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
     Found<Part> found{{}, translate("the file is missing")};
     if (Entries &all = entries[QStringLiteral("tiles")]; all.size() == 1) {
         found = readPart<Part>(all.front(), tiles_file, dir);
-        if (found.part) found.error = checkFile(*found.part, QByteArray("PMTiles"));
+        if (found.part && dir) found.error = checkFile(*found.part, QByteArray("PMTiles"));
     }
     else if (!all.empty())
         found.error = damaged(all[1].place("part"));
@@ -580,9 +523,35 @@ RegionPackageResult RegionPackage::open(const QString &folder, const RegionPacka
             return refusePart();
         package->lacks_search = !package->search;
     }
-    if (const QString name = QStringLiteral("routing");
-        !use(name, translate("routes"), findRouting(entries[name], dir, reader, required[name]), package->routing))
+    if (const QString name = QStringLiteral("routing"); !use(
+            name, translate("routes"),
+            dir ? findRouting(entries[name], *dir, reader, required[name])
+                : describeRouting(entries[name], content->kind, reader, required[name]),
+            package->routing))
         return refusePart();
+    if (content) {
+        /* a part of another major version can't be loaded, everything can mean something else there */
+        const auto isKnown = [](Fields &fields) { return fields.version("version").major == known_major; };
+        const auto add = [&](Fields &fields, const char *file, const QString &packed) {
+            const PackageFile entry = readFile(fields, file, packed);
+            if (!entry.error.isEmpty() && content->error.isEmpty())
+                content->error = package->name() + QStringLiteral(": ") + entry.error;
+            content->files.push_back(entry);
+        };
+        add(entries[QStringLiteral("tiles")].front(), tiles_file, {});
+        for (Fields &fields : entries[QStringLiteral("search")]) {
+            if (isKnown(fields)) add(fields, search_file, QLatin1String(packed_search_file));
+        }
+        for (Fields &fields : entries[QStringLiteral("routing")]) {
+            const QString kind = kindOf(fields);
+            if (content->kinds.contains(kind)) return refuse(damaged(fields.place("variant")));
+            content->kinds << kind;
+            if (kind == content->kind && isKnown(fields))
+                add(fields, routing_file, QString::fromLatin1(packed_routing_file).arg(kind));
+        }
+        if (!required[QStringLiteral("routing")]) content->kinds << QStringLiteral("none");
+        if (!content->kinds.contains(content->kind)) return refuse(translate("there are no such routes"));
+    }
     if (!problems.isEmpty()) package->problem = package->name() + QStringLiteral(", ") + problems.join(u"; ");
     return {std::move(package), {}};
 }

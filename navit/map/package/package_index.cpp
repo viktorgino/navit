@@ -832,6 +832,16 @@ void PackageIndex::open(const SearchStop &stop) const {
     const Connection database(*this, stop);
 }
 
+bool PackageIndex::isIntact(const SearchStop &stop) const {
+    /* Opening has a limit for the time, and a slow disk may need it more than once. What was read stays in memory. */
+    constexpr int attempts = 10;
+    for (int i = 0; i < attempts && !stop.isDue() && !m_failed; i++) {
+        Keys keys;
+        if (const std::shared_ptr<SafeDatabase> database = connect(stop, keys)) return database->isIntact(stop);
+    }
+    return false;
+}
+
 void PackageIndex::readAhead(const SearchStop &caller) const {
     const SearchStop stop = caller.within(max_time_to_read_ahead);
     const Connection database(*this, stop);

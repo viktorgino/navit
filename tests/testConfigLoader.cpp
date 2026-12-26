@@ -43,6 +43,9 @@ class TestConfigLoader : public QObject {
         QVERIFY(!cfg.default_layout.isEmpty());
         QCOMPARE(cfg.renderer, "gpu");
         QCOMPARE(std::size_t(cfg.performance.map_cache_mb) << 20, FileCache::default_capacity);
+        /* nothing is loaded from the internet unless somebody wants it */
+        QCOMPARE(cfg.map_manager.catalog, QString());
+        QCOMPARE(cfg.map_manager.folder, "$NAVIT_MAPS_DIR");
         // "center": "4808 N 1134 E" -> ~48.1333 N, 11.5667 E
         QVERIFY(qAbs(cfg.center.lat - 48.1333) < 0.05);
         QVERIFY(qAbs(cfg.center.lng - 11.5667) < 0.05);
@@ -472,6 +475,20 @@ class TestConfigLoader : public QObject {
         QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
         if (!valid) QTest::ignoreMessage(QtWarningMsg, QRegularExpression("The cache for the maps has to be from 1"));
         QTEST(config.getPerformance().map_cache_mb, "map_cache_mb");
+    }
+
+    void parsesMapManager() {
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(
+            "{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1,\"map_manager\":"
+            "{\"catalog\":\"https://example.org/catalog.json\",\"folder\":\"/media/card/maps\"}}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        QCOMPARE(config.map_manager.catalog, "https://example.org/catalog.json");
+        QCOMPARE(config.map_manager.folder, "/media/card/maps");
     }
 
     /** Nobody but a developer sees what is only for them */

@@ -55,6 +55,7 @@ class PackageIndex : public PlaceIndex {
     bool has(const QStringList &tags) const override;
     bool failed() const override { return m_failed || m_has_break; }
     void open(const SearchStop &stop) const override;
+    bool isIntact(const SearchStop &stop) const override;
     void readAhead(const SearchStop &stop) const override;
     void rate(bool is_fast) const override;
 

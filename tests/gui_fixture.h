@@ -226,6 +226,7 @@ class GuiFixture {
         QStandardPaths::setTestModeEnabled(true); /* the size of the window is stored there */
         qputenv("NAVIT_USER_DATADIR", dir.path().toLocal8Bit());
         qputenv("NAVIT_SHAREDIR", dir.path().toLocal8Bit());
+        qputenv("NAVIT_MAPS_DIR", dir.filePath("maps").toLocal8Bit()); /* not the ones of the developer */
         QVERIFY(QDir().mkdir(dir.filePath("icons")));
         const QStringList icons = {"nav_*.svg", "charging_station.svg", "fuel.svg", "restaurant.svg", "unknown.svg"};
         for (const QFileInfo &icon : QDir(NAVIT_TEST_ICONS_DIR).entryInfoList(icons))

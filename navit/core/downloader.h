@@ -94,6 +94,11 @@ struct DownloadOptions {
     std::chrono::milliseconds longest_silence{30000};
     /** After a power loss at most this much is loaded again */
     qint64 flush_size = 16 * 1024 * 1024;
+    /**
+     * The map and the guidance are more important. On Windows such a thread gets almost no time while other programs
+     * need all of the processor.
+     */
+    QThread::Priority priority = QThread::LowPriority;
     /** `http` for a server on this computer, never for another one */
     bool allow_local_http = false;
     /** Called before each write, by the thread of the downloader. A slow disk for tests. */

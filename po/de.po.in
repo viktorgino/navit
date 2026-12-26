@@ -3195,6 +3195,101 @@ msgstr "Es ist nicht genug Speicherplatz frei, es fehlen %1."
 msgid "The file can't be saved. Check the storage."
 msgstr "Die Datei kann nicht gespeichert werden. Prüfen Sie den Speicher."
 
+msgid "The list of maps is damaged (%1)."
+msgstr "Die Liste der Karten ist beschädigt (%1)."
+
+msgid "The list of maps needs a newer version of Navit."
+msgstr "Für die Liste der Karten ist eine neuere Version von Navit nötig."
+
+msgid "The list of maps has no signature."
+msgstr "Die Liste der Karten hat keine Signatur."
+
+msgid "The server has an older list of maps than the last one."
+msgstr "Der Server hat eine ältere Liste der Karten als die letzte."
+
+msgid "The map couldn't be loaded."
+msgstr "Die Karte konnte nicht geladen werden."
+
+msgid "The map couldn't be installed."
+msgstr "Die Karte konnte nicht installiert werden."
+
+msgid "There isn't enough space for the map, %1 MB more are needed."
+msgstr "Es ist nicht genug Platz für die Karte, es fehlen %1 MB."
+
+msgid "There isn't enough space for the map."
+msgstr "Es ist nicht genug Platz für die Karte."
+
+msgid "The storage can't have files that are as large as this map."
+msgstr ""
+"Auf diesem Speicher sind so große Dateien wie die dieser Karte nicht "
+"möglich."
+
+msgid "The storage with the maps isn't there."
+msgstr "Der Speicher mit den Karten ist nicht da."
+
+msgid "The map can't be written to the storage."
+msgstr "Die Karte kann nicht auf den Speicher geschrieben werden."
+
+msgid "Another Navit is changing the maps."
+msgstr "Ein anderes Navit ändert gerade die Karten."
+
+msgid "The maps were installed by a newer version of Navit."
+msgstr "Die Karten wurden von einer neueren Version von Navit installiert."
+
+msgid "There is something else where the map should be."
+msgstr "Wo die Karte hin soll, ist schon etwas anderes."
+
+msgid "The map from the server is damaged."
+msgstr "Die Karte vom Server ist beschädigt."
+
+msgid "The signature is wrong. Somebody may have changed the map."
+msgstr "Die Signatur ist falsch. Vielleicht hat jemand die Karte verändert."
+
+msgid "Navit can't use this map."
+msgstr "Navit kann diese Karte nicht verwenden."
+
+msgid "The new map has less than the one that is installed."
+msgstr "Die neue Karte enthält weniger als die installierte."
+
+msgid "%1: only the newest one of its maps is used (%2)"
+msgstr "%1: nur die neueste der Karten wird verwendet (%2)"
+
+msgid "map"
+msgstr "Karte"
+
+msgid "search"
+msgstr "Suche"
+
+msgid "routes"
+msgstr "Routen"
+
+msgid "this version of Navit is too old"
+msgstr "diese Version von Navit ist zu alt"
+
+msgid "this version of Navit is too old, %1 is needed"
+msgstr "diese Version von Navit ist zu alt, nötig ist %1"
+
+msgid "its description is damaged (%1)"
+msgstr "die Beschreibung ist beschädigt (%1)"
+
+msgid "the file is missing"
+msgstr "die Datei fehlt"
+
+msgid "the file has the wrong size"
+msgstr "die Datei hat die falsche Größe"
+
+msgid "the file is damaged"
+msgstr "die Datei ist beschädigt"
+
+msgid "the data is too old for this Navit"
+msgstr "die Daten sind zu alt für dieses Navit"
+
+msgid "there are no such routes"
+msgstr "solche Routen sind nicht dabei"
+
+msgid "there is no map in this folder"
+msgstr "in diesem Ordner ist keine Karte"
+
 msgid "Bicycle parking"
 msgstr "Fahrradparkplatz"
 

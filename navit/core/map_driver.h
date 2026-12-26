@@ -287,6 +287,8 @@ class MapDriver {
 struct MapOptions {
     QString type; /**< The name of a driver, like `binfile` */
     QString path; /**< May contain variables, see NavitPaths::expand() */
+    /** It isn't opened. A package is also left out of a folder or a path with wildcards that has it. */
+    bool is_off = false;
 
     bool operator==(const MapOptions &) const = default;
 };
