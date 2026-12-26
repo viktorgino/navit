@@ -16,9 +16,10 @@ class QFile;
 namespace DiskFiles {
 
 /**
- * @brief Try something for up to a quarter of a second
+ * @brief Try something several times, on Windows for up to 3 seconds
  *
- * On Windows a file can't be changed while another program has it open, like a virus scanner that checks it.
+ * On Windows a file can't be changed while another program has it open, like a virus scanner that checks it. So this is
+ * only for a thread that can wait.
  */
 bool tryOften(const std::function<bool()> &function);
 

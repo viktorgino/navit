@@ -126,24 +126,29 @@ class SmallDownloadWorker : public QObject {
 };
 
 SmallDownload::SmallDownload(DownloadOptions options, QObject *parent)
-    : QObject(parent), m_options(std::move(options)) {
-    m_thread.setObjectName("small download");
-}
+    : QObject(parent), m_options(std::move(options)) {}
 
-SmallDownload::~SmallDownload() {
-    m_thread.quit();
-    m_thread.wait();
+SmallDownload::~SmallDownload() { stop(); }
+
+void SmallDownload::stop() {
+    if (!m_thread) return;
+    /* somebody waits for it now */
+    if (m_thread->isRunning()) m_thread->setPriority(QThread::NormalPriority);
+    m_thread->quit();
+    m_thread->wait();
 }
 
 void SmallDownload::start(const QUrl &url, qint64 max_size) {
-    m_thread.quit();
-    m_thread.wait();
+    stop();
+    /* Not the same one again: Qt gives the timers a pointer to what belonged to the thread before, and is destroyed */
+    m_thread = std::make_unique<QThread>();
+    m_thread->setObjectName("small download");
     auto *worker = new SmallDownloadWorker(m_options, url, max_size);
-    worker->moveToThread(&m_thread);
-    connect(&m_thread, &QThread::finished, worker, &QObject::deleteLater);
-    connect(&m_thread, &QThread::started, worker, &SmallDownloadWorker::load);
+    worker->moveToThread(m_thread.get());
+    connect(m_thread.get(), &QThread::finished, worker, &QObject::deleteLater);
+    connect(m_thread.get(), &QThread::started, worker, &SmallDownloadWorker::load);
     connect(worker, &SmallDownloadWorker::finished, this, &SmallDownload::finished);
-    m_thread.start(QThread::LowPriority);
+    m_thread->start(m_options.priority);
 }
 
 #include "small_download.moc"

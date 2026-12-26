@@ -52,6 +52,8 @@ static MapManagerOptions options_for(const QUrl &catalog, const QString &catalog
     ret.store.keys = {Key::example(1).open};
     ret.store.reserve = 0;
     ret.downloads.allow_local_http = true;
+    /* the other tests that run at the same time would take all of the processor */
+    ret.downloads.priority = QThread::NormalPriority;
     ret.downloads.first_delay = std::chrono::milliseconds(10);
     ret.downloads.longest_delay = std::chrono::milliseconds(50);
     ret.downloads.longest_silence = std::chrono::milliseconds(long_time);
@@ -84,6 +86,7 @@ struct Program {
 #pragma region Another process
 
 static std::atomic<int> steps_left = 0;
+static std::atomic<const char *> last_step = "none";
 
 [[noreturn]] static void kill_yourself() {
 #ifdef Q_OS_WIN
@@ -105,6 +108,7 @@ static int run_until_killed(const QStringList &arguments) {
     steps_left = arguments[4].toInt();
     MapManagerOptions options = options_for(catalog);
     options.store.at_step = [](const char *step) {
+        last_step = step;
         if (steps_left-- != 1) return;
         QFile out;
         if (out.open(stdout, QIODevice::WriteOnly)) out.write(step);
@@ -125,14 +129,23 @@ static int run_until_killed(const QStringList &arguments) {
             program.manager->install("xx-one");
             return;
         }
+        if (state != MapState::Installed) return;
         const InstalledMaps list = InstalledMaps::read(folder);
         const auto entry = list.regions.find("xx-one");
-        if (state != MapState::Installed || entry == list.regions.end() || entry->second.wanted) return;
+        if (entry == list.regions.end() || entry->second.wanted) return;
         const bool was_open = program.used() == QStringList(folder + "/xx-one/" + entry->second.active);
         if (!was_open || (entry->second.previous.isEmpty() && entry->second.garbage.isEmpty()))
             QCoreApplication::quit();
     });
-    timer.start(5);
+    /* Not all the time: on Windows a file can't be replaced while somebody reads it */
+    timer.start(20);
+    /* the other process shows this if it takes too long */
+    QTimer::singleShot(long_time / 2, [&] {
+        qWarning() << "Not ready: state" << int(program.state()) << program.region().problem.text() << "loaded"
+                   << program.manager->isLoaded() << "catalog" << (program.manager->catalog() != nullptr)
+                   << program.manager->catalogProblem().text() << "last step" << last_step.load();
+        QCoreApplication::exit(3);
+    });
     program.manager->loadCatalog();
     return QCoreApplication::exec();
 }
@@ -1070,6 +1083,22 @@ class TestMapManager : public QObject {
         first.reset();
         second->manager->resume("xx-two");
         QTRY_COMPARE_WITH_TIMEOUT(int(second->state("xx-two")), int(MapState::Installed), long_time);
+    }
+
+    /** Like a virus scanner. On Windows nobody else can replace the file while it is open. */
+    void waitsForAnotherReader() {
+        m_server->publish(package("xx-one", first_build));
+        m_server->publish(package("xx-two", first_build));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        const std::unique_ptr<Program> program = start();
+        QVERIFY(program);
+        QFile file(m_maps + "/installed.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QTimer::singleShot(700, &file, [&] { file.close(); });
+        QVERIFY(program->manager->install("xx-two"));
+        QTRY_VERIFY_WITH_TIMEOUT(program->state("xx-two") == MapState::Installed && !file.isOpen(), long_time);
+        QCOMPARE(entry("xx-two").active, "2026110101-car");
     }
 
     void leavesALaterVersionAlone() {

@@ -29,7 +29,7 @@ static QString kind_of(const MapStore::Found &found) {
 MapManager::MapManager(const QString &folder, MapManagerOptions options, QObject *parent)
     : QObject(parent), m_options(std::move(options)), m_store(folder, m_options.store) {
     m_worker.setMaxThreadCount(1);
-    m_worker.setThreadPriority(QThread::LowPriority);
+    m_worker.setThreadPriority(m_options.downloads.priority);
     m_worker.setObjectName("map manager");
     m_saver.setMaxThreadCount(1);
     m_saver.setObjectName("map list");

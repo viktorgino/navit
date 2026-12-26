@@ -120,6 +120,7 @@ InstalledMaps read_file(const QString &path) {
     if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) return ret;
     ret.condition = InstalledMaps::Condition::Damaged;
     const QByteArray json = file.read(max_file_size + 1);
+    file.close(); /* nobody can replace it on Windows while it is open */
     if (json.size() > max_file_size || JsonFields::isTooDeep(json, max_file_depth)) return ret;
     const QJsonObject root = QJsonDocument::fromJson(json).object();
     const qint64 version = root["version"].toInteger(0);

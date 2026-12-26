@@ -381,7 +381,10 @@ class TestMapCatalog : public QObject {
         FileServer server;
         server.files["/a"] = "content";
         server.files["/b"] = "";
-        SmallDownload download({.first_delay = std::chrono::milliseconds(1), .allow_local_http = true});
+        SmallDownload download(
+            {.first_delay = std::chrono::milliseconds(1),
+             .priority = QThread::NormalPriority,
+             .allow_local_http = true});
         QSignalSpy spy(&download, &SmallDownload::finished);
         const auto load = [&](const QUrl &url, qint64 max_size) {
             spy.clear();
@@ -424,7 +427,7 @@ class TestMapCatalog : public QObject {
         FileServer server;
         server.data = QByteArray(1000, 'x');
         server.usual.silent_after = 10;
-        SmallDownload download({.allow_local_http = true});
+        SmallDownload download({.priority = QThread::NormalPriority, .allow_local_http = true});
         download.start(server.url(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!server.requests.isEmpty(), long_time);
     }

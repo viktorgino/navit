@@ -55,6 +55,8 @@ static QByteArray http_date() {
 static DownloadOptions quick_options() {
     DownloadOptions ret;
     ret.allow_local_http = true;
+    /* the other tests that run at the same time would take all of the processor */
+    ret.priority = QThread::NormalPriority;
     ret.first_delay = milliseconds(10);
     ret.longest_delay = milliseconds(50);
     ret.longest_silence = milliseconds(long_time);

@@ -1,11 +1,14 @@
 #include "core/disk_files.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
 
 #include <QFile>
 #include <QFileInfo>
 #include <QThread>
+
+#include "core/logging.h"
 
 #ifdef Q_OS_WIN
 #include <io.h>
@@ -22,10 +25,14 @@ namespace DiskFiles {
 static std::filesystem::path path_of(const QString &name) { return QFileInfo(name).filesystemFilePath(); }
 
 bool tryOften(const std::function<bool()> &function) {
-    constexpr int attempts = 10;
+#ifdef Q_OS_WIN
+    constexpr int attempts = 40; /* 3 seconds. A virus scanner can need that long if the computer is busy. */
+#else
+    constexpr int attempts = 5;
+#endif
     for (int i = 1; !function(); i++) {
         if (i == attempts) return false;
-        QThread::msleep(5 * static_cast<unsigned long>(i));
+        QThread::msleep(static_cast<unsigned long>(std::min(5 * i, 100)));
     }
     return true;
 }
@@ -36,11 +43,13 @@ bool remove(const QString &name) {
 }
 
 bool rename(const QString &from, const QString &to) {
-    return tryOften([&] {
-        std::error_code error;
+    std::error_code error;
+    const bool ret = tryOften([&] {
         std::filesystem::rename(path_of(from), path_of(to), error);
         return !error;
     });
+    if (!ret) qCWarning(lcCore) << "Can't rename" << from << "to" << to << error.value() << error.message().c_str();
+    return ret;
 }
 
 bool sync(QFile &file) {

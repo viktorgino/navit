@@ -42,5 +42,7 @@ class NAVIT_CORE_EXPORT SmallDownload : public QObject {
 
    private:
     const DownloadOptions m_options;
-    QThread m_thread;
+    std::unique_ptr<QThread> m_thread; /**< Another one for each file */
+
+    void stop();
 };

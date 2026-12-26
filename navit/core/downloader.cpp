@@ -840,18 +840,20 @@ void DownloadWorker::finish() {
 #pragma endregion
 #pragma region Downloader
 
-Downloader::Downloader(DownloadOptions options, QObject *parent)
-    : QObject(parent), m_worker(new DownloadWorker(std::move(options))) {
+Downloader::Downloader(DownloadOptions options, QObject *parent) : QObject(parent) {
+    const QThread::Priority priority = options.priority;
+    m_worker = new DownloadWorker(std::move(options));
     m_thread.setObjectName("download");
     m_worker->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(m_worker, &DownloadWorker::statusChanged, this, &Downloader::setStatus);
-    /* the map and the guidance are more important */
-    m_thread.start(QThread::LowPriority);
+    m_thread.start(priority);
 }
 
 Downloader::~Downloader() {
     m_worker->stopWriting();
+    /* this thread waits for it now */
+    m_thread.setPriority(QThread::NormalPriority);
     /* after the commands that were given before, for example cancel() */
     QMetaObject::invokeMethod(m_worker, [] { QThread::currentThread()->quit(); }, Qt::QueuedConnection);
     m_thread.wait();
