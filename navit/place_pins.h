@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <unordered_set>
 
 #include <QColor>
 #include <QHash>
@@ -66,6 +67,7 @@ class PlaceIcons {
         QString picture;
         QString group;      /**< For the colour, see PinColors */
         bool small = false; /**< Something at the road, there can be ten of them at a single crossing */
+        bool minor = false; /**< Like a bench, it isn't shown if there is no space for all symbols */
     };
 
     /** The one of the program */
@@ -81,6 +83,8 @@ class PlaceIcons {
      * @return `nullptr` if it has none on purpose. An unknown one has an empty picture.
      */
     const Icon *find(const QString &kind) const;
+    /** See Icon::minor */
+    bool isMinor(ItemType type) const { return m_minor.contains(type); }
     QStringList kinds() const { return m_icons.keys(); }
     QStringList withoutPicture() const { return m_without; }
 
@@ -92,5 +96,6 @@ class PlaceIcons {
    private:
     QHash<QString, Icon> m_icons;
     QStringList m_without;
+    std::unordered_set<int> m_minor;
     PinColors m_day, m_night;
 };

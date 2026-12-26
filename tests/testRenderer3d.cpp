@@ -2803,6 +2803,66 @@ class TestRenderer3d : public QObject {
         }
     }
 
+    void placesWithNamesAreFirst_data() {
+        QTest::addColumn<ItemType>("first");
+        QTest::addColumn<QString>("first_name");
+        QTest::addColumn<ItemType>("later");
+        QTest::addColumn<QString>("later_name");
+        QTest::addColumn<bool>("changes");
+        const auto row = [](const char *name, ItemType a, const char *a_name, ItemType b, const char *b_name, bool c) {
+            QTest::newRow(name) << a << a_name << b << b_name << c;
+        };
+        row("church and grave", type_poi_cemetery, "", type_poi_church, "St. John", true);
+        row("church and hospital", type_poi_hospital, "", type_poi_church, "St. John", true);
+        row("car park and bench", type_poi_bench, "", type_poi_car_parking, "", true);
+        row("named car park and bench", type_poi_bench, "Best View", type_poi_car_parking, "North", true);
+        row("named bench and car park", type_poi_car_parking, "", type_poi_bench, "Best View", true);
+        row("two churches", type_poi_church, "St. Mary", type_poi_church, "St. John", false);
+        row("two graves", type_poi_cemetery, "", type_poi_cemetery, "", false);
+        row("grave later", type_poi_church, "St. John", type_poi_cemetery, "", false);
+    }
+    /** Two places with space for one of them, and the second one comes when the first one is already shown. That is so
+     * if the layout has it at a higher zoom level, or if it is in another tile. */
+    void placesWithNamesAreFirst() {
+        QFETCH(ItemType, first);
+        QFETCH(QString, first_name);
+        QFETCH(ItemType, later);
+        QFETCH(QString, later_name);
+        QFETCH(bool, changes);
+        const auto map_with = [](const std::vector<MemoryMap::Item> &items) {
+            const auto map = std::make_shared<MemoryMap>();
+            for (const MemoryMap::Item &item : items) map->add(item);
+            return Map(map, MapOptions{});
+        };
+        const Point2i place = *from_geo(projection_mg, map_center), beside{place.x + 1, place.y + 1};
+        const MemoryMap::Item a{.type = first, .points = {place}, .label = first_name.toStdString()};
+        const MemoryMap::Item b{.type = later, .points = {beside}, .label = later_name.toStdString()};
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(17);
+        MapTileManager manager;
+        manager.setSource(std::make_shared<TileBuilder>(std::vector{map_with({a})}), m_style);
+        manager.setCamera(&controller);
+        LabelOverlayController labels;
+        labels.setCamera(&controller);
+        labels.setTiles(&manager);
+        /** Whether it is the only one */
+        const auto shows = [&](Point2i p) {
+            if (labels.count() != 1) return false;
+            const QModelIndex row = labels.index(0);
+            const QPointF position(
+                labels.data(row, LabelOverlayController::XRole).toDouble(),
+                labels.data(row, LabelOverlayController::YRole).toDouble());
+            return is_near(position, *controller.camera().groundToScreen(QPointF(p.x, p.y)), 0.1);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shows(place), timeout);
+        manager.setMaps({map_with({a, b})});
+        QTRY_COMPARE_WITH_TIMEOUT(manager.visibleLabels().size(), size_t(2), timeout);
+        QTest::qWait(300); /* they are chosen from time to time */
+        QVERIFY(shows(changes ? beside : place));
+    }
+
     void labelsCanBeDifferentInTheNextPicture_data() {
         QTest::addColumn<bool>("fading");
         QTest::newRow("fading") << true;

@@ -359,12 +359,16 @@ class TileMesher {
 
     QPointF toMercator(const Position &p) const { return m_tile.key.origin() + QPointF(p[0], p[1]); }
 
-    static int priority(item_type type, int text_size) {
+    /** Places with a name come before the ones without, and important kinds before benches and the like. What was
+     * there first can't change that: the pins without a name often appear at a lower zoom level than the names. */
+    static int priority(item_type type, int text_size, bool has_name) {
         const int size = 100 - std::min(text_size, 99);
+        constexpr int step = 150;
+        static_assert(step > 100 + TileLabel::shown_bonus); /* whatever the size is */
         if (type >= type_town_label && type < type_district_label) return size;
         if (type >= type_district_label && type <= type_district_label_1e7) return 100 + size;
-        if (type == type_house_number) return 900 + size;
-        return 600 + size;
+        if (type == type_house_number) return 1200 + size;
+        return 600 + size + (has_name ? 0 : 2 * step) + (PlaceIcons::instance().isMinor(type) ? step : 0);
     }
 
     void addPointLabel(item_type type, const BuildItem &item, const MapStyle::Element &element) {
@@ -402,7 +406,7 @@ class TileMesher {
                 label.textSize = element.textSize;
             }
         }
-        label.priority = priority(type, label.textSize);
+        label.priority = priority(type, label.textSize, !item.name.isEmpty());
     }
 
     /** The part of a segment that is in the tile, as a range from 0 to 1. It is empty if the segment is outside. */

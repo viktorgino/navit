@@ -174,8 +174,7 @@ void LabelOverlayController::updateSelection() {
     entries.reserve(available.size());
     for (const TileLabel *label : available) {
         const int row = find_row(*label);
-        /* labels that are already shown are preferred, they would flicker otherwise */
-        entries.push_back({label->priority - (row >= 0 ? 30 : 0), row, label});
+        entries.push_back({label->priority - (row >= 0 ? TileLabel::shown_bonus : 0), row, label});
     }
     std::ranges::stable_sort(entries, {}, &Entry::priority);
     std::vector<const TileLabel *> labels(entries.size());

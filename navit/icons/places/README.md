@@ -16,7 +16,8 @@ and have its licence. They have the same form: a grid of 15 x 15, and a single p
 ## Another picture or another kind of place
 
 1. Change the row in `places.json`. The name of a picture is the one in the folder `icons` of Pinhead. `group` is one of
-   the `colors`, and `small` is for things at the road that can be close together.
+   the `colors`, and `small` is for things at the road that can be close together. `minor` is for what nobody drives to,
+   like a bench: others are shown first if there isn't enough space.
 2. Run `python3 scripts/import_place_icons.py <folder with Pinhead>`. It copies what is missing and says what isn't
    needed any more.
 3. Look at it: `NAVIT_TEST_SCREENSHOTS=<folder> test_place_pins sheet` saves a picture with all pins.

@@ -157,9 +157,11 @@ PlaceIcons PlaceIcons::load(const QString &path) {
         Icon icon{
             .picture = object[QLatin1String("picture")].toString(),
             .group = object[QLatin1String("group")].toString(),
-            .small = object[QLatin1String("small")].toBool()};
-        const bool is_known =
-            i.key().contains(QLatin1Char('=')) || ItemType::fromName(i.key().toStdString()) != type_none;
+            .small = object[QLatin1String("small")].toBool(),
+            .minor = object[QLatin1String("minor")].toBool()};
+        const ItemType type = ItemType::fromName(i.key().toStdString());
+        const bool is_known = i.key().contains(QLatin1Char('=')) || type != type_none;
+        if (icon.minor && type != type_none) ret.m_minor.insert(type);
         if (!is_known || !is_name(icon.picture) || !ret.m_day.contains(icon.group)) problems += i.key();
         if (!is_name(icon.picture)) icon.picture.clear();
         ret.m_icons.insert(i.key(), icon);
