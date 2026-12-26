@@ -49,6 +49,8 @@ add_library(
     core/disk_files.cpp
     core/geometry.cpp
     core/house_numbers.cpp
+    core/installed_maps.h
+    core/installed_maps.cpp
     core/json_fields.h
     core/json_fields.cpp
     core/address.cpp

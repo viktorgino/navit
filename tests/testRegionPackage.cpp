@@ -9,14 +9,19 @@
  */
 
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <cmath>
 
 #include "NavitMapPlugin.h"
+#include "core/installed_maps.h"
 #include "core/map_set.h"
 #include "core/region_package.h"
 #include "core/street_flags.h"
@@ -983,6 +988,168 @@ class TestRegionPackage : public QObject {
 
         ignoreMessage(QtCriticalMsg, "there is no map in this folder");
         QVERIFY(MapCollection::open({{.type = "package", .path = maps + "/*.missing"}}).all().empty());
+    }
+
+    /** What installed.json says about a region, and which folders of it are used then */
+    void opensTheInstalledBuild_data() {
+        QTest::addColumn<QJsonValue>("region");
+        QTest::addColumn<QStringList>("folders");
+        QTest::addColumn<QStringList>("expected");
+        const QStringList both{"2026100101-car", "2026110101-car"};
+        const auto known = [](const char *active, const QJsonArray &previous = {}, const QJsonArray &garbage = {}) {
+            return QJsonValue(QJsonObject{{"active", active}, {"previous", previous}, {"garbage", garbage}});
+        };
+        const auto wanted = [](const char *active, const char *folder) {
+            return QJsonValue(QJsonObject{
+                {"active", active},
+                {"wanted", QJsonObject{
+                               {"build", 2026110101},
+                               {"kind", "car"},
+                               {"state", "queued"},
+                               {"order", 1},
+                               {"folder", folder},
+                               {"manifest", "https://example.org/manifest.json"},
+                               {"size", 100},
+                               {"sha256", QString(64, 'a')},
+                               {"name", QJsonObject{{"en", "One"}}}}}});
+        };
+        QTest::newRow("the active one, a newer one isn't ready")
+            << known("2026100101-car", {}, {"2026110101-car"}) << both << QStringList{both[0], both[1]};
+        QTest::newRow("the last one is only a reserve")
+            << known("2026110101-car", {both[0]}) << both << QStringList{both[1], both[0]};
+        QTest::newRow("only the last step is missing")
+            << wanted("2026100101-car", "2026110101-car") << both << QStringList{both[1], both[0]};
+        QTest::newRow("one of the user is newer") << known("2026100101-car") << both << QStringList{both[1], both[0]};
+        QTest::newRow("one of the user is older") << known("2026110101-car") << both << QStringList{both[1], both[0]};
+        QTest::newRow("the active one is missing")
+            << known("2026120101-car", {both[0]}) << both << QStringList{both[1], both[0]};
+        QTest::newRow("another name for the same build")
+            << known("2026110101-car-r2") << QStringList{"2026110101-car", "2026110101-car-r2"}
+            << QStringList{"2026110101-car-r2", "2026110101-car"};
+        /* a path isn't a name, so nothing is known */
+        QTest::newRow("a path") << known("../xx-two/2026110101-car") << both << both;
+        QTest::newRow("nonsense") << QJsonValue(5) << both << both;
+    }
+    void opensTheInstalledBuild() {
+        QFETCH(const QJsonValue, region);
+        QFETCH(const QStringList, folders);
+        QFETCH(QStringList, expected);
+        const QString maps = newFolder(), one = maps + "/xx-one/";
+        for (const QString &folder : folders)
+            QVERIFY(PackageFolder("xx-one", qPrintable("In " + folder)).write(one + folder));
+        QVERIFY(QDir().mkpath(one + "2026120101-car.part") && QDir().mkpath(maps + "/empty"));
+        const QByteArray json =
+            QJsonDocument(QJsonObject{{"version", 1}, {"regions", QJsonObject{{"xx-one", region}}}}).toJson();
+        QVERIFY(VectorMap::Archive::writeFile(maps + "/installed.json", json));
+        QStringList found;
+        const std::vector<QStringList> all = InstalledMaps::foldersToOpen(maps);
+        for (const QStringList &builds : all) found << builds;
+        if (all.size() > 1) expected.sort(Qt::CaseInsensitive);
+        if (all.size() > 1) std::ranges::reverse(expected);
+        for (QString &folder : expected) folder.prepend(one);
+        QCOMPARE(found, expected);
+        if (all.size() != 1) return;
+
+        for (const QString &path : {maps, maps + "/", maps + "/*/*"}) {
+            const MapCollection used = MapCollection::open({{.type = "package", .path = path}});
+            QCOMPARE(used.problems(), QStringList());
+            QCOMPARE(used.all().size(), 1u);
+            QCOMPARE(used.all()[0].options().path, expected.first());
+        }
+        /* it can be a folder of the user as well, then only this one counts */
+        const QString other = expected.last();
+        QCOMPARE(MapCollection::open({{.type = "package", .path = other}}).all()[0].options().path, other);
+
+        /* a map that can't be opened any more is replaced by the best one that can */
+        if (expected.size() < 2) return;
+        QVERIFY(QFile::remove(expected.first() + "/tiles.pmtiles"));
+        ignoreMessage(QtCriticalMsg, "Can't open the map .*the file is missing");
+        const MapCollection used = MapCollection::open({{.type = "package", .path = maps}});
+        QCOMPARE(used.all().size(), 1u);
+        QCOMPARE(used.all()[0].options().path, expected[1]);
+        QCOMPARE(used.problems().size(), 1);
+    }
+
+    /** All maps are still there, whatever happens to the file */
+    void survivesADamagedList_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<bool>("has_last");
+        for (const bool has_last : {false, true}) {
+            const char *const more = has_last ? "the last one is good" : "alone";
+            QTest::addRow("missing, %s", more) << QByteArray("-") << has_last;
+            QTest::addRow("empty, %s", more) << QByteArray() << has_last;
+            QTest::addRow("zeros, %s", more) << QByteArray(1000, 0) << has_last;
+            QTest::addRow("half, %s", more) << QByteArray("{\"version\": 1, \"regions\": {\"xx-on") << has_last;
+            QTest::addRow("deep, %s", more) << QByteArray(100000, '[') << has_last;
+            QTest::addRow("no regions, %s", more) << QByteArray("{\"version\": 1}") << has_last;
+        }
+    }
+    void survivesADamagedList() {
+        QFETCH(const QByteArray, json);
+        QFETCH(const bool, has_last);
+        const QString maps = newFolder(), one = maps + "/xx-one/";
+        QVERIFY(PackageFolder("xx-one", "October", 2026100101).write(one + "2026100101-car"));
+        QVERIFY(PackageFolder("xx-one", "November", 2026110101).write(one + "2026110101-car"));
+        const QByteArray last =
+            QJsonDocument(
+                QJsonObject{
+                    {"version", 1},
+                    {"regions",
+                     QJsonObject{
+                         {"xx-one",
+                          QJsonObject{{"active", "2026100101-car"}, {"garbage", QJsonArray{"2026110101-car"}}}}}}})
+                .toJson();
+        if (has_last) QVERIFY(VectorMap::Archive::writeFile(maps + "/installed.json.last", last));
+        if (json != "-") QVERIFY(VectorMap::Archive::writeFile(maps + "/installed.json", json));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Can't use .*installed.json|only the newest one"));
+        const MapCollection used = MapCollection::open({{.type = "package", .path = maps}});
+        QCOMPARE(names(used.maps(), std::nullopt), QStringList{has_last ? "October" : "November"});
+    }
+
+    void installedListIsReadAsItWasWritten() {
+        InstalledMaps maps;
+        InstalledRegion &one = maps.regions["xx-one"];
+        one = {
+            .active = "2026110101-car",
+            .previous = {"2026100101-car"},
+            .garbage = {"2026090101-all-joined-r12"},
+            .wanted =
+                WantedMap{
+                    .folder = "2026120101-all",
+                    .build = 2026120101,
+                    .kind = "all",
+                    .state = WantedState::Failed,
+                    .failure = "no-space",
+                    .order = 5,
+                    .manifest = QUrl("https://example.org/a%20b/manifest.json"),
+                    .manifest_size = 1234,
+                    .manifest_sha256 = QByteArray(64, 'a'),
+                    .signature = QByteArray(128, 'b'),
+                    .key = QByteArray(64, 'c'),
+                    .names = {{"en", "One"}, {"de", "Eins"}}},
+            .accepted = {QByteArray(64, 'd'), QByteArray(64, 'e'), "Somebody"}};
+        maps.regions["xx-two"].wanted = WantedMap{
+            .build = 2026120101,
+            .kind = "car",
+            .manifest = QUrl("https://example.org/manifest.json"),
+            .manifest_size = 1,
+            .manifest_sha256 = QByteArray(64, 'a'),
+            .names = {{"en", "Two"}}};
+        const QString folder = newFolder();
+        QVERIFY(QDir().mkpath(folder));
+        QCOMPARE(int(InstalledMaps::read(folder).condition), int(InstalledMaps::Condition::Missing));
+        QVERIFY(VectorMap::Archive::writeFile(folder + "/installed.json", maps.toJson()));
+        const InstalledMaps read = InstalledMaps::read(folder);
+        QCOMPARE(int(read.condition), int(InstalledMaps::Condition::Good));
+        QVERIFY(!read.is_last);
+        QVERIFY(read.regions == maps.regions);
+        QVERIFY(one.isOwn("2026120101-all") && one.isOwn("2026100101-car") && !one.isOwn("2026010101-car"));
+
+        /* everything of a later version may have another meaning, but the maps should be found */
+        QByteArray later = maps.toJson().replace("\"version\": 1", "\"version\": 2");
+        QVERIFY(VectorMap::Archive::writeFile(folder + "/installed.json", later));
+        QCOMPARE(int(InstalledMaps::read(folder).condition), int(InstalledMaps::Condition::Newer));
+        QVERIFY(InstalledMaps::read(folder).regions == maps.regions);
     }
 
     /** What is in a variable, like the name of the user, can look like another one */
