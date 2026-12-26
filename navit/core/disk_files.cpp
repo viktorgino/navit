@@ -13,6 +13,7 @@
 #else
 #include <cerrno>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 #endif
 
@@ -86,6 +87,39 @@ bool addName(const QString &file, const QString &name) {
     std::error_code error;
     std::filesystem::create_hard_link(path_of(file), path_of(name), error);
     return !error;
+}
+
+FolderLock::Result FolderLock::take(const QString &folder) {
+    release();
+#ifdef Q_OS_WIN
+    const HANDLE handle = CreateFileW(
+        path_of(folder + QStringLiteral("/installed.lock")).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+        FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return GetLastError() == ERROR_SHARING_VIOLATION ? Result::Held : Result::Failed;
+    m_handle = reinterpret_cast<std::intptr_t>(handle);
+#else
+    /* the folder itself, so there is no file that could be left */
+    const int handle = ::open(QFile::encodeName(folder).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (handle < 0) return Result::Failed;
+    if (flock(handle, LOCK_EX | LOCK_NB) != 0) {
+        const bool is_held = errno == EWOULDBLOCK;
+        ::close(handle);
+        return is_held ? Result::Held : Result::Failed;
+    }
+    m_handle = handle;
+#endif
+    return Result::Taken;
+}
+
+void FolderLock::release() {
+    if (m_handle == -1) return;
+#ifdef Q_OS_WIN
+    CloseHandle(reinterpret_cast<HANDLE>(m_handle));
+#else
+    ::close(static_cast<int>(m_handle));
+#endif
+    m_handle = -1;
 }
 
 }  // namespace DiskFiles

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 
 #include <QByteArray>
@@ -49,5 +50,30 @@ bool isRealFolder(const QString &name);
 
 /** @brief A second name for a file on the same disk. Not every file system can do this. */
 bool addName(const QString &file, const QString &name);
+
+/**
+ * @brief Makes sure that only one program changes something in a folder
+ *
+ * The system gives it back when the program ends, also if that crashes. On Windows there is a file `installed.lock` as
+ * long as it is held.
+ */
+class FolderLock {
+   public:
+    FolderLock() = default;
+    FolderLock(const FolderLock &) = delete;
+    FolderLock &operator=(const FolderLock &) = delete;
+    ~FolderLock() { release(); }
+
+    enum class Result {
+        Taken,
+        Held, /**< Somebody else has it, also another object of this program */
+        Failed
+    };
+    Result take(const QString &folder);
+    void release();
+
+   private:
+    std::intptr_t m_handle = -1;
+};
 
 }  // namespace DiskFiles

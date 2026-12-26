@@ -192,6 +192,10 @@ if(NAVIT_USE_MAP_MANAGER)
         navit_core
         PRIVATE core/map_catalog.h
                 core/map_catalog.cpp
+                core/map_manager.h
+                core/map_manager.cpp
+                core/map_store.h
+                core/map_store.cpp
                 core/signature.h
                 core/signature.cpp
                 core/small_download.h

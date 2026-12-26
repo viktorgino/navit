@@ -1,0 +1,234 @@
+#pragma once
+
+#include <atomic>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+#include <QString>
+#include <QStringList>
+
+#include "core/disk_files.h"
+#include "core/downloader.h"
+#include "core/installed_maps.h"
+#include "core/region_package.h"
+#include "navit_core_export.h"
+
+/** @brief Why a map can't be installed, or why the maps can't be changed at all */
+enum class MapFailure {
+    None,
+    Stopped,         /**< By the user or the end of the program, that isn't an error */
+    Download,        /**< See DownloadFailure */
+    NoSpace,         /**< MapProblem::missing says how much */
+    TooLargeForDisk, /**< A single file is too large, like on FAT32 */
+    NoStorage,       /**< The folder of the maps isn't there, for example without the SD card */
+    WriteError,      /**< The disk has a problem, or it can only be read */
+    InUse,           /**< Another program changes the maps */
+    NewerVersion,    /**< A later version of Navit has installed maps there, or the file on the server is for one */
+    UnsafeFolder,    /**< There is a link or something else where a folder should be, nothing is done there */
+    Damaged,         /**< It isn't what the server or the maker has promised */
+    WrongSignature,
+    Unsigned,    /**< A catalog without a signature, there is no question for that */
+    Older,       /**< The server offers an older catalog than the last one */
+    NotUsable,   /**< This version of Navit can't use it */
+    LessThanNow, /**< It would replace a map that has more, for example the search */
+    Unknown      /**< From a file of another version */
+};
+
+struct MapProblem {
+    MapFailure failure = MapFailure::None;
+    DownloadFailure download = DownloadFailure::None;
+    qint64 missing = -1; /**< Bytes that have to be freed, -1 if it isn't known */
+    QString detail;      /**< For the user, in addition. Can be empty. */
+
+    MapProblem() = default;
+    MapProblem(MapFailure failure, QString detail = {}) : failure(failure), detail(std::move(detail)) {}
+
+    explicit operator bool() const { return failure != MapFailure::None; }
+    /** @return What is wrong, for the user. Empty if nothing is */
+    NAVIT_CORE_EXPORT QString text() const;
+    bool operator==(const MapProblem &) const = default;
+
+    /** For installed.json */
+    static QString nameOf(MapFailure failure);
+    static MapFailure fromName(const QString &name);
+};
+
+/** @brief Who has made a package that isn't from Navit. The user has to decide whether he wants to use it. */
+struct MakerQuestion {
+    /** The maker says that he is this one. Nobody has checked it. Can be empty. */
+    QString maker = {};
+    QByteArray key = {};      /**< In hexadecimal. Empty if there is no signature, then each update asks again. */
+    QByteArray manifest = {}; /**< SHA-256 of what was signed or not */
+    bool was_other = false;   /**< The map that is installed is from somebody else, or from Navit */
+    bool is_catalog = false;  /**< It is about the list of all maps, and not about a single one */
+
+    bool operator==(const MakerQuestion &) const = default;
+};
+
+/** @brief What only tests change */
+struct MapStoreOptions {
+    /** Create the folder of the maps if it was never there. Not if it could be on a disk that is missing now. */
+    bool may_create_folder = false;
+    std::vector<QByteArray> keys; /**< See Signature::knownKeys() */
+    RegionPackageReader reader = RegionPackageReader::current();
+    qint64 reserve = 100'000'000;            /**< Stays free, for the rest of the system */
+    std::function<qint64()> free_space = {}; /**< Instead of the one of the disk */
+    qint64 largest_file = 0;                 /**< Instead of the limit of the file system */
+    /** Before each step after which the disk is different. The name is only for messages. */
+    std::function<void(const char *step)> at_step = {};
+    std::function<bool()> before_write = {}; /**< See UnpackWatcher */
+};
+
+/** @brief Tells somebody how it goes on, and is told when to stop */
+struct MapWatcher {
+    std::shared_ptr<const std::atomic<bool>> stop = std::make_shared<const std::atomic<bool>>(false);
+    std::function<void(qint64 done, qint64 total)> progress = {}; /**< In bytes, often */
+};
+
+/**
+ * @brief The installed maps on the disk, and each step to get a new one there
+ *
+ * A map is usable at every moment, also if the power fails: nothing of the current build is touched before the new one
+ * is complete, was opened and is written in installed.json, see InstalledMaps. docs/package.rst has the whole order.
+ *
+ * Only files with the names of a package are written or deleted, only in folders that installed.json lists, and never
+ * behind a link.
+ *
+ * installed(), change() and save() can be called by any thread, the first two never wait for the disk. Everything else
+ * belongs to a single thread which may wait. MapManager decides what is done and loads the files.
+ */
+class NAVIT_CORE_EXPORT MapStore {
+   public:
+    /** @param folder The one of all maps, without variables */
+    explicit MapStore(const QString &folder, MapStoreOptions options = {});
+
+    const QString &folder() const { return m_folder; }
+
+#pragma region Record
+
+    InstalledMaps installed() const;
+    /** @return Nothing special if Navit has never installed it */
+    InstalledRegion region(const QString &id) const;
+    /** @brief Change it in the memory. save() has to follow, before anything on the disk depends on it. */
+    void change(const std::function<void(InstalledMaps &)> &function);
+    /** @brief Wait until the last change is on the disk, does nothing if it is already */
+    MapFailure save();
+
+#pragma endregion
+#pragma region Start and end
+
+    /** @brief Whether there is something of Navit in the folder. Otherwise nothing has to be written there at the
+     * start. */
+    bool isUsed() const;
+    /** @brief Get the right to change something and read what is there, nothing happens if it was open already
+     * @return `InUse`, `WriteError` and `NewerVersion` if installed() can only be shown */
+    MapFailure open();
+    bool isOpen();
+
+    /** @brief A map that is used, or that would be used after a restart */
+    struct Found {
+        QString folder; /**< With its path */
+        bool is_own = false;
+        bool is_fallback = false; /**< The best build can't be opened, this one is used instead */
+        qint64 size = 0;          /**< Of all its files */
+        std::shared_ptr<const RegionPackage> package;
+    };
+    /** @return By region, also what the user has put there. This only reads. */
+    std::map<QString, Found> findAll() const;
+
+    /** @param folders What the program has opened, with their paths. Nothing is deleted before this is known. */
+    void setInUse(const QStringList &folders);
+    /**
+     * @brief Finish what was interrupted and delete what nobody needs any more
+     *
+     * A build that was replaced is deleted if the new one is one of the folders in setInUse(). It does nothing if the
+     * folder isn't open.
+     */
+    void cleanUp();
+
+#pragma endregion
+#pragma region Installing
+
+    struct Begun {
+        MapProblem problem = {};
+        bool is_done = false;          /**< Nothing is left to do, or nothing is wanted any more */
+        DownloadRequest manifest = {}; /**< To load first */
+    };
+    /** @brief Make the folder for the wanted build of a region, or find the one from before */
+    Begun begin(const QString &region, const MapWatcher &watcher);
+
+    struct Prepared {
+        MapProblem problem = {};
+        std::optional<MakerQuestion> question = {};
+        std::vector<DownloadRequest> files = {}; /**< What has to be loaded */
+    };
+    /** @brief Check the manifest and the space, and take over what didn't change
+     * @param accepted_key Of a maker who was accepted for all of his maps, in hexadecimal */
+    Prepared prepare(const QString &region, const QByteArray &accepted_key, const MapWatcher &watcher);
+
+    /** @brief Unpack and open the loaded files, and use them from now on */
+    MapProblem finish(const QString &region, const MapWatcher &watcher);
+
+#pragma endregion
+
+    /** @brief Read all files of a map and compare them with the manifest
+     * @return The names of the ones that are damaged, `manifest.json` if there is none. Not complete if it was stopped.
+     */
+    QStringList check(const QString &folder, const MapWatcher &watcher) const;
+
+   private:
+    const QString m_folder;
+    const MapStoreOptions m_options;
+
+    mutable std::mutex m_mutex; /**< For the next two, never held while the disk is used */
+    InstalledMaps m_installed;
+    qint64 m_version = 0;
+
+    std::mutex m_writing; /**< For what follows, only who writes installed.json or opens it has it */
+    qint64 m_saved = 0;   /**< The #m_version on the disk */
+    bool m_is_open = false;
+    bool m_was_there = false; /**< The folder existed before, so it is never created again */
+    bool m_has_good_file = false;
+    QByteArray m_content; /**< Of installed.json, empty if there was none */
+    DiskFiles::FolderLock m_lock;
+
+    /* only for the thread that does the work */
+    bool m_knows_use = false;
+    QStringList m_in_use;
+
+    /** What is wanted, as it is in its folder */
+    struct Content {
+        PackageContent package = {};
+        std::optional<MakerQuestion> question = {};
+        bool is_known = false; /**< It is from Navit */
+        MapProblem problem = {};
+    };
+
+    void at(const char *step) const {
+        if (m_options.at_step) m_options.at_step(step);
+    }
+    QString path(const QString &region, const QString &folder = {}) const;
+
+    MapFailure openLocked();
+    bool isSameStorage() const;
+    MapFailure closeOther();
+    MapProblem writeError(qint64 needed = 0) const;
+    qint64 freeSpace() const;
+    qint64 largestFile() const;
+    bool isInUse(const QString &path) const;
+
+    QString freeFolderName(const QString &region, const InstalledRegion &entry) const;
+    Content readContent(const QString &region, const QString &path, const QByteArray &accepted_key) const;
+    MapProblem takeOver(
+        const QString &region, const QString &part, std::vector<PackageFile> &files, const MapWatcher &watcher);
+    MapProblem checkSpace(
+        const QString &part, const std::vector<PackageFile> &copies, const std::vector<PackageFile> &files) const;
+    MapProblem openAll(
+        const QString &region, const QString &path, const PackageContent &content, const MapWatcher &watcher) const;
+    MapProblem activate(const QString &region, const QString &folder, bool is_known);
+    MapProblem finishLastStep(const QString &region, const QString &folder, const MapWatcher &watcher);
+    bool deleteFolder(const QString &region, const QString &folder);
+};

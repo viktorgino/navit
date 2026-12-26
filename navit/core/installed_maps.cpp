@@ -160,9 +160,12 @@ InstalledMaps InstalledMaps::read(const QString &folder) {
     const QString path = folder + QStringLiteral("/installed.json");
     InstalledMaps ret = read_file(path);
     if (ret.condition == Condition::Good || ret.condition == Condition::Newer) return ret;
-    InstalledMaps last = read_file(path + QStringLiteral(".last"));
-    if (last.condition == Condition::Good) {
-        qCWarning(lcCore) << "Can't use" << path << "- using the one before it";
+    /* The next one is only there alone if the power failed on a disk that can't replace a file at once. It is complete:
+     * a good one isn't touched before that. */
+    for (const char *other : {".last", ".new"}) {
+        InstalledMaps last = read_file(path + QLatin1String(other));
+        if (last.condition != Condition::Good) continue;
+        qCWarning(lcCore) << "Can't use" << path << "- using" << path + QLatin1String(other);
         last.is_last = true;
         return last;
     }

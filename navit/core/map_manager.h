@@ -1,0 +1,279 @@
+#pragma once
+
+#include <atomic>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include <QElapsedTimer>
+#include <QObject>
+#include <QStringList>
+#include <QThreadPool>
+#include <QTimer>
+#include <QUrl>
+
+#include "core/downloader.h"
+#include "core/map_catalog.h"
+#include "core/map_store.h"
+#include "core/small_download.h"
+#include "navit_core_export.h"
+
+/** @brief What happens with the map of a region. While there is a new one, the last one can still be used. */
+enum class MapState {
+    Available, /**< On the server */
+    Queued,    /**< Waits for others. One map is loaded at a time. */
+    Downloading,
+    Paused,
+    Verifying,  /**< The description, and what is there already */
+    Asking,     /**< It isn't from Navit, see MapManager::question() */
+    Installing, /**< It is unpacked and opened */
+    Installed,
+    UpdateAvailable,
+    Failed /**< MapRegion::problem says why. MapManager::resume() tries it again. */
+};
+
+/** @brief A region that can be installed or is installed, or a group of them. For the interface. */
+struct MapRegion {
+    QString id;
+    std::map<QString, QString> names; /**< By language, there is always an English one */
+    QString parent;                   /**< A group, or empty */
+    bool is_group = false;            /**< Nothing else is set then */
+
+    MapState state = MapState::Available;
+    /** Why it has failed, or why a download waits for its next try */
+    MapProblem problem;
+
+    qint64 build = 0;               /**< The newest one, or the one that is being installed. 0 if none is known */
+    std::vector<CatalogKind> kinds; /**< What the server offers */
+
+    qint64 installed_build = 0; /**< 0 if there is no map */
+    QString installed_kind;     /**< Of its routes, like CatalogKind::name */
+    qint64 installed_size = 0;
+    bool is_by_hand = false;  /**< The user has put it there. It is used, but can't be removed here. */
+    bool is_foreign = false;  /**< Not from Navit, the user has accepted that */
+    QString maker;            /**< Who says that he has made it, if it is_foreign. Can be empty. */
+    QStringList damaged;      /**< Files that checkMaps() has found. install() loads them again. */
+    bool is_checking = false; /**< By checkMaps(), then the next two are for this */
+
+    /** Bytes of the whole map: loaded ones while it is MapState::Downloading, otherwise what was read or unpacked */
+    qint64 done = 0, total = 0;
+    double speed = 0;      /**< Of the download, in bytes per second. 0 if it isn't known. */
+    int seconds_left = -1; /**< Of the download, -1 if it isn't known */
+};
+
+struct MapManagerOptions {
+    QUrl catalog;         /**< The address of the list of all maps. Without one nothing is ever loaded. */
+    QString catalog_file; /**< Where the last list is kept, for the time without a network. Can be empty. */
+    MapStoreOptions store = {};
+    DownloadOptions downloads = {}; /**< Only for tests */
+};
+
+/**
+ * @brief Knows all maps, and installs, updates and removes them
+ *
+ * What the user has started goes on after a restart. A map can be used at every moment, see MapStore for the steps.
+ *
+ * All functions return at once. The disk and the network have their own threads. The functions have to be called by the
+ * thread that the object belongs to, which needs an event loop.
+ *
+ * Nothing is loaded by itself: loadCatalog() and install() have to be called. Only what was interrupted goes on, that
+ * is a part of what the user has started.
+ */
+class NAVIT_CORE_EXPORT MapManager : public QObject {
+    Q_OBJECT
+
+   public:
+    /** @param folder The one of all maps, without variables */
+    explicit MapManager(const QString &folder, MapManagerOptions options = {}, QObject *parent = nullptr);
+    /** Waits for the current step: up to 64 MB are flushed, which can be some seconds with a slow SD card */
+    ~MapManager() override;
+
+    /** @return All of them, by their id. The order is up to the interface. */
+    std::vector<MapRegion> regions() const;
+    /** @return Nothing if it isn't known */
+    std::optional<MapRegion> region(const QString &id) const;
+    /** @return Whether the folder was read. Before that nothing is known. */
+    bool isLoaded() const { return m_is_loaded; }
+    /** @return Why nothing can be installed or removed at all, for example without the SD card */
+    MapProblem problem() const { return m_problem; }
+
+    /**
+     * @brief Install a region or its update, after the ones that wait already
+     *
+     * @param kind Of the routes, one of MapRegion::kinds. If it is empty: as before, or for cars.
+     * @return `false` if the server doesn't have it, or nothing better than what is there
+     */
+    bool install(const QString &region, const QString &kind = {});
+    void pause(const QString &region);
+    /** Go on after pause() or a failure */
+    void resume(const QString &region);
+    /** Stop an installation and delete what was loaded for it. The map before stays. */
+    void cancel(const QString &region);
+    /**
+     * @brief Delete the map of a region
+     *
+     * If the program uses it now, that happens at the next start.
+     *
+     * @return `false` for a map that the user has put there
+     */
+    bool remove(const QString &region);
+
+    /** @brief Read all installed files and compare them with what they should be. That can take minutes. */
+    void checkMaps();
+    void stopChecking();
+    bool isChecking() const { return m_check.has_value(); }
+
+    /** @return For MapState::Asking. Nobody but the user can answer it. */
+    std::optional<MakerQuestion> question(const QString &region) const;
+    /** @param is_accepted `false` cancels the installation */
+    void answer(const QString &region, bool is_accepted);
+
+    /**
+     * @brief Ask the server for the list of all maps
+     *
+     * @param accepts_older Usually a list that is older than the last one is refused, because somebody could hide an
+     * update with it. The user can want it, if the maker has made a mistake with its number.
+     */
+    void loadCatalog(bool accepts_older = false);
+    bool isLoadingCatalog() const { return m_catalog_load.has_value(); }
+    /** @return The last one that was all right, can be `nullptr` */
+    const MapCatalog *catalog() const { return m_catalog.get(); }
+    /** @return Why the last loadCatalog() has failed. The catalog() is still the one before then. */
+    MapProblem catalogProblem() const { return m_catalog_problem; }
+    /** @return If the list isn't from Navit. All of its maps are accepted together with it. */
+    std::optional<MakerQuestion> catalogQuestion() const;
+    void answerCatalog(bool is_accepted);
+
+    /**
+     * @brief Tell which packages the program has opened, with their paths
+     *
+     * An old build is only deleted after the new one was opened by the program, and nothing is deleted before the first
+     * call.
+     */
+    void setMapsInUse(const QStringList &folders);
+
+   signals:
+    /** At most a few times per second for each region */
+    void regionChanged(const QString &region);
+    /** Another list of regions(), or several have changed */
+    void regionsChanged();
+    void questionAsked(const QString &region);
+    /** A new build is ready, it is opened at the next start */
+    void installed(const QString &region, const QString &folder);
+    /** The checkMaps() has finished or was stopped */
+    void checked();
+    /** Also catalogProblem(), catalogQuestion() and isLoadingCatalog() */
+    void catalogChanged();
+
+   private:
+    /** Written by the worker, read by the thread of the interface */
+    struct Progress {
+        std::atomic<bool> stop = false;
+        std::atomic<qint64> done = 0, total = 0;
+    };
+    enum class Step { Begin, Manifest, Prepare, Files, Finish };
+    /** The map that is being installed */
+    struct Job {
+        int number = 0;
+        QString region;
+        Step step = Step::Begin;
+        std::shared_ptr<Progress> progress = std::make_shared<Progress>();
+        std::vector<DownloadRequest> files;
+        std::size_t next = 0;
+        qint64 loaded = 0, total = 0; /**< Bytes, without the current file */
+        bool is_ending = false;       /**< Waits until nobody uses its files any more */
+        DownloadSpeed speed;
+        qint64 last_received = -1; /**< Of the current file, when the speed was measured. -1 if that begins again. */
+    };
+    struct Check {
+        QStringList left;
+        std::shared_ptr<Progress> progress = std::make_shared<Progress>();
+    };
+    struct CatalogLoad {
+        enum class File { Catalog, Signature, Key } file = File::Catalog;
+        bool accepts_older = false;
+        bool is_second = false;
+        QByteArray json, signature, key;
+    };
+    /** A list that was checked by the worker */
+    struct CheckedCatalog {
+        std::shared_ptr<const MapCatalog> catalog = {};
+        QByteArray json = {}, signature = {};
+        QByteArray key = {}; /**< In hexadecimal, empty if it is from Navit */
+        MapProblem problem = {};
+    };
+
+    const MapManagerOptions m_options;
+    MapStore m_store;
+
+    bool m_is_loaded = false;
+    bool m_is_open = false;      /**< Whether something can be changed. What waits for that is done by whenOpen(). */
+    bool m_cleans_later = false; /**< As soon as the #m_job has ended */
+    MapProblem m_problem;
+    std::map<QString, MapStore::Found> m_found;
+    std::map<QString, MapProblem> m_problems; /**< With the details, which aren't in installed.json */
+    std::map<QString, MakerQuestion> m_questions;
+    std::map<QString, QStringList> m_damaged;
+
+    std::optional<Job> m_job;
+    int m_last_job = 0;
+    std::optional<Check> m_check;
+    std::unique_ptr<Downloader> m_downloader; /**< Only made when it is needed, it has a thread */
+    QTimer m_tick;                            /**< While something happens that has a progress */
+    QElapsedTimer m_since_tick;
+
+    std::shared_ptr<const MapCatalog> m_catalog;
+    QByteArray m_catalog_key; /**< Of another maker who was accepted, in hexadecimal */
+    MapProblem m_catalog_problem;
+    std::optional<CheckedCatalog> m_asked_catalog;
+    std::optional<CatalogLoad> m_catalog_load;
+    std::unique_ptr<SmallDownload> m_small_download;
+
+    /* They use everything above, and end before it. There is one thread each: a slow step must not delay that a pause
+     * is written to the disk. */
+    QThreadPool m_worker, m_saver;
+
+    /** @brief Do something with the disk, and then something with its result here */
+    template <class Work, class Done>
+    void work(Work work, Done done);
+    /** @brief Do something as soon as the folder can be changed. If it can't, that is the #problem and, if there is
+     * one, the one of the region */
+    void whenOpen(const QString &region, std::function<void()> function);
+    /** @brief Look at all folders again, and delete old ones before that */
+    void refresh();
+    void save();
+    void changeRegion(const QString &region, const std::function<void(InstalledRegion &)> &function);
+    void tick();
+    void updateTick();
+
+    bool hasBetter(const QString &region, const CatalogRegion &offered, const QString &kind) const;
+    QString kindFor(const QString &region, const CatalogRegion &offered) const;
+    void want(const QString &region, const CatalogRegion &offered, const QString &kind);
+    void drop(const QString &region);
+
+    void startNext();
+    MapWatcher watcher() const;
+    /** @return Whether an answer of the worker is still for the current job */
+    bool isCurrent(int number) const { return m_job && m_job->number == number; }
+    void stopJob();
+    void endJob();
+    void fail(const MapProblem &problem);
+    void download(const DownloadRequest &request);
+    void downloadChanged(const DownloadStatus &status);
+    void prepare();
+    void loadNextFile();
+    void finish();
+    void finished();
+    void checkNext();
+
+    void readLastCatalog();
+    void catalogLoaded(DownloadFailure failure, const QByteArray &data);
+    void loadCatalogFile(CatalogLoad::File file);
+    void checkLoadedCatalog();
+    void endCatalog(const MapProblem &problem);
+    void useCatalog(const CheckedCatalog &checked);
+    /** On any thread. The key is the one from the server, it has 32 bytes or none. */
+    CheckedCatalog checkCatalog(const QByteArray &json, const QByteArray &signature, const QByteArray &key) const;
+};
