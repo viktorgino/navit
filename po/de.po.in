@@ -3144,6 +3144,57 @@ msgstr "Sportplatz"
 msgid "Playground"
 msgstr "Spielplatz"
 
+msgid "The address of the download is not valid."
+msgstr "Die Adresse des Downloads ist ungültig."
+
+msgid "This device can't make secure connections."
+msgstr "Dieses Gerät kann keine sicheren Verbindungen aufbauen."
+
+msgid ""
+"No connection to the server. The download goes on as soon as there is one."
+msgstr ""
+"Keine Verbindung zum Server. Der Download geht weiter, sobald es wieder eine "
+"gibt."
+
+msgid "The server has a problem or is too busy. Try again later."
+msgstr ""
+"Der Server hat ein Problem oder ist überlastet. Versuchen Sie es später noch "
+"einmal."
+
+msgid "The file is no longer on the server."
+msgstr "Die Datei ist nicht mehr auf dem Server."
+
+msgid "The server refuses the download."
+msgstr "Der Server verweigert den Download."
+
+msgid ""
+"The server can't be trusted. Check the date and the time of this device."
+msgstr ""
+"Der Server ist nicht vertrauenswürdig. Prüfen Sie Datum und Uhrzeit dieses "
+"Geräts."
+
+msgid "The server leads to an address that is not secure."
+msgstr "Der Server leitet zu einer unsicheren Adresse weiter."
+
+msgid "The file on the server is not the expected one, or it is damaged."
+msgstr "Die Datei auf dem Server ist nicht die erwartete oder beschädigt."
+
+msgid ""
+"The connection was lost several times, and the server can't continue the "
+"download."
+msgstr ""
+"Die Verbindung ist mehrmals abgebrochen, und der Server kann den Download "
+"nicht fortsetzen."
+
+msgid "There is not enough free space."
+msgstr "Es ist nicht genug Speicherplatz frei."
+
+msgid "There is not enough free space, %1 more are needed."
+msgstr "Es ist nicht genug Speicherplatz frei, es fehlen %1."
+
+msgid "The file can't be saved. Check the storage."
+msgstr "Die Datei kann nicht gespeichert werden. Prüfen Sie den Speicher."
+
 msgid "Bicycle parking"
 msgstr "Fahrradparkplatz"
 

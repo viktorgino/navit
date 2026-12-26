@@ -28,3 +28,12 @@ race_top:QRhiImplementation::prepareForCreate
 # The last picture is still being drawn when the destructor of a window from QML begins. ~QQuickWindow() waits for that
 # before it destroys anything. The render thread only calls functions that QQuickWindowQmlImpl doesn't have itself.
 race_top:QQuickWindowQmlImpl::~QQuickWindowQmlImpl
+
+# A reply of the network and Qt's object that loads for it on another thread are connected to each other, and both can be
+# destroyed or send a signal at the same time. The class is private to Qt, Navit never uses it itself. Seen were:
+# - ~QObject() of the one calls disconnectNotify() of the other one without the lock. The other one can't disappear
+#   meanwhile, because its destructor waits for the lock of the first one (see the comment in ~QObject()), and none of the
+#   two classes has a disconnectNotify() of its own.
+# - ~QObject() clears a bit of the connection while a signal reads another bit of the same word. The signal is only
+#   delivered after it has taken the lock and has seen that the connection is still there.
+race:QHttpThreadDelegate::
