@@ -200,11 +200,14 @@ if(TARGET graphics_qt)
     target_link_libraries(test_graphics_qt PRIVATE graphics_qt Qt6::Quick Qt6::Svg)
     navit_add_test(test_place_pins testPlacePins.cpp)
     target_link_libraries(test_place_pins PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
-    navit_add_test_run(test_place_pins_2x test_place_pins symbolsOnTheMap)
-    set_property(
-        TEST test_place_pins_2x
-        APPEND
-        PROPERTY ENVIRONMENT "QT_SCALE_FACTOR=2")
+    # On screens with more pixels, also with parts of them
+    foreach(FACTOR 1.2 2)
+        navit_add_test_run(test_place_pins_${FACTOR}x test_place_pins symbolsOnTheMap)
+        set_property(
+            TEST test_place_pins_${FACTOR}x
+            APPEND
+            PROPERTY ENVIRONMENT "QT_SCALE_FACTOR=${FACTOR}")
+    endforeach()
     navit_add_test(test_keyboard_layout testKeyboardLayout.cpp)
     target_link_libraries(test_keyboard_layout PRIVATE graphics_qt Qt6::Quick)
     navit_add_test(test_return_timer testReturnTimer.cpp)

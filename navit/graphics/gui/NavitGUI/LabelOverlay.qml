@@ -5,6 +5,12 @@ Item {
     id: root
 
     property alias model: repeater.model
+    readonly property real pixelRatio: Screen.devicePixelRatio
+
+    //* The nearest pixel of the screen. An image that begins in the middle of one is blurred.
+    function onPixel(position) {
+        return Math.round(position * pixelRatio) / pixelRatio;
+    }
 
     Repeater {
         id: repeater
@@ -26,16 +32,16 @@ Item {
             required property double labelOpacity
             property real appeared: 0
 
-            x: Math.round(labelX)
-            y: Math.round(labelY)
+            x: root.onPixel(labelX)
+            y: root.onPixel(labelY)
             opacity: appeared * labelOpacity
 
             Image {
                 visible: label.iconSize > 0
                 source: label.labelIcon
                 sourceSize: Qt.size(label.iconSize, label.iconSize)
-                x: -label.iconSize / 2
-                y: -label.iconSize / 2
+                x: root.onPixel(-label.iconSize / 2)
+                y: x
                 asynchronous: true
             }
 

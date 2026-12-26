@@ -34,12 +34,9 @@ static const char *const window_qml = R"(
 import QtQuick
 import NavitGUI
 Window {
-    id: window
-    property string icon
-    property int iconSize
-    width: 200; height: 120; visible: true; color: "#a0c0a0"
-    onIconChanged: { labels.clear(); labels.append({
-        labelX: 60.2, labelY: 50.4, labelText: "", labelIcon: icon, iconSize: iconSize, textSize: 0, radius: 0,
+    width: 320; height: 320; visible: true; color: "#a0c0a0"
+    function add(icon, size, x, y) { labels.append({
+        labelX: x, labelY: y, labelText: "", labelIcon: icon, iconSize: size, textSize: 0, radius: 0,
         labelColor: "black", haloColor: "white", centered: false, labelOpacity: 1 }) }
     LabelOverlay { anchors.fill: parent; model: ListModel { id: labels; dynamicRoles: true } }
 }
@@ -82,15 +79,19 @@ class TestPlacePins : public QObject {
         return icons.pin(ItemType::fromName(kind), icons.colors(layout)).value_or(PlacePin());
     }
 
-    /** What isn't transparent has to be exactly the same */
-    static bool isPinAt(const QImage &image, QPoint corner, const QImage &pin) {
+    /** @return The largest difference of a colour where the pin isn't transparent, 255 if it isn't there */
+    static int difference(const QImage &image, QPoint corner, const QImage &pin) {
+        if (!image.rect().contains(QRect(corner, pin.size()))) return 255;
+        int ret = 0;
         for (int y = 0; y < pin.height(); y++) {
             for (int x = 0; x < pin.width(); x++) {
                 if (qAlpha(pin.pixel(x, y)) < 255) continue;
-                if (image.pixelColor(corner + QPoint(x, y)) != pin.pixelColor(x, y)) return false;
+                const QRgb a = image.pixel(corner + QPoint(x, y)), b = pin.pixel(x, y);
+                ret = std::max(
+                    {ret, std::abs(qRed(a) - qRed(b)), std::abs(qGreen(a) - qGreen(b)), std::abs(qBlue(a) - qBlue(b))});
             }
         }
-        return true;
+        return ret;
     }
 
    private slots:
@@ -318,11 +319,13 @@ class TestPlacePins : public QObject {
     }
 
     /**
-     * The item of the GPU renderer shows them with every pixel of the screen, this test also runs with a screen that
-     * has 2 x 2 for one. An own layout still has its files.
+     * The item of the GPU renderer shows them with every pixel of the screen, wherever they are. This test also runs
+     * with screens that have 1.2 x 1.2 and 2 x 2 pixels for one. An own layout still has its files.
+     *
+     * It needs graphics hardware to find an image that is a bit beside the pixels. The software of Qt Quick, which is
+     * used without a screen, moves all images to whole pixels.
      */
     void symbolsOnTheMap() {
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         QQmlApplicationEngine engine;
         PinImages::addTo(engine);
         for (const QString &path : NavitPaths::qmlImportPaths()) engine.addImportPath(path);
@@ -330,31 +333,59 @@ class TestPlacePins : public QObject {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         QVERIFY(window);
         const double ratio = window->effectiveDevicePixelRatio();
-        qInfo() << ratio << "pixels";
+        qInfo() << ratio << "pixels," << window->rendererInterface()->graphicsApi();
+        struct Shown {
+            QString source;
+            QPointF middle;
+            QImage expected;
+        };
+        QList<Shown> all;
+        const auto add = [&](const QString &source, int size, const QImage &expected) {
+            for (int i = 0; i < 6; i++) {
+                const QPointF middle(30.2 + 41.3 * i, 24.4 + 41 * (all.size() / 6) + i);
+                QVERIFY(QMetaObject::invokeMethod(
+                    window, "add", QVariant(source), QVariant(size), QVariant(middle.x()), QVariant(middle.y())));
+                all.append({source, middle, expected});
+            }
+        };
         Layout day, night;
         night.getColor() = Qt::black;
-        const auto shows = [&](const QImage &expected, int size) {
-            const QPoint corner = (QPointF(60 - size / 2, 50 - size / 2) * ratio).toPoint();
-            return isPinAt(window->grabWindow(), corner, expected);
-        };
         for (Layout *layout : {&day, &night}) {
             for (const char *kind : {"poi_cafe", "traffic_signals", "poi_hospital"}) {
                 const PlacePin expected = pin(kind, *layout);
-                const int size = expected.size(icon_size), pixels = qRound(size * ratio);
+                const int size = expected.size(icon_size);
                 QCOMPARE(size, expected.small ? 18 : 24);
-                window->setProperty("iconSize", size);
-                window->setProperty("icon", expected.url());
-                QTRY_VERIFY2(shows(expected.image(pixels), size), kind);
+                add(expected.url(), size, expected.image(qRound(size * ratio)));
             }
         }
-        QImage own(icon_size, icon_size, QImage::Format_ARGB32);
+        QImage own(icon_size, icon_size, QImage::Format_ARGB32_Premultiplied);
         own.fill(Qt::magenta);
         const QString file = m_dir.filePath("own.png");
         QVERIFY(own.save(file));
-        window->setProperty("iconSize", icon_size);
-        window->setProperty("icon", QUrl::fromLocalFile(file).toString());
-        const auto middle = [&] { return window->grabWindow().pixelColor((QPointF(60, 50) * ratio).toPoint()); };
-        QTRY_COMPARE(middle(), QColor(Qt::magenta));
+        QImage middle(4, 4, own.format());
+        middle.fill(Qt::magenta);
+        add(QUrl::fromLocalFile(file).toString(), icon_size, middle);
+
+        /* Exactly the images, not more than a pixel of the screen beside their places. A picture of the window can take
+         * a second, so QTRY_VERIFY would need minutes to find out that something is wrong. */
+        QStringList wrong;
+        const auto is_right = [&] {
+            const QImage image = window->grabWindow();
+            wrong.clear();
+            for (const Shown &shown : all) {
+                const QSizeF size = shown.expected.deviceIndependentSize() / ratio;
+                const QPoint corner = ((shown.middle - QPointF(size.width(), size.height()) / 2) * ratio).toPoint();
+                int best = 255;
+                for (int y = -1; y <= 1; y++) {
+                    for (int x = -1; x <= 1; x++)
+                        best = std::min(best, difference(image, corner + QPoint(x, y), shown.expected));
+                }
+                /* the hardware rounds the colours */
+                if (best > 2) wrong << QString("%1 at %2: %3").arg(shown.source).arg(shown.middle.x()).arg(best);
+            }
+            return wrong.isEmpty();
+        };
+        QVERIFY2(QTest::qWaitFor(is_right), qPrintable(wrong.join('\n')));
     }
 
     /** The lists of places have the same ones, in the size that they have there */
