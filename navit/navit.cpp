@@ -29,11 +29,16 @@
 #include <vector>
 
 #include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
 
 #include "navit.h"
 #include "core/bookmarks_import.h"
 #include "core/core_thread.h"
 #include "core/logging.h"
+#ifdef NAVIT_USE_MAP_MANAGER
+#include "core/map_manager.h"
+#endif
 #include "core/map_set.h"
 #include "core/package_routing.h"
 #include "core/plugin_registry.h"
@@ -123,6 +128,36 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     if (Navigation *nav = m_plugins.getNavigation()) CoreThread::adopt(nav);
 #ifdef NAVIT_ENABLE_TRAFFIC
     if (TrafficService *traffic = m_plugins.getTraffic()) CoreThread::adopt(traffic);
+#endif
+    startMapManager();
+}
+
+void Navit::startMapManager() {
+    const NavitMapManagerConfig &config = m_config.map_manager;
+    if (config.folder.isEmpty()) return;
+#ifdef NAVIT_USE_MAP_MANAGER
+    const QString folder = QDir::cleanPath(NavitPaths::expand(config.folder).value(0));
+    MapManagerOptions options;
+    if (!config.catalog.isEmpty()) {
+        options.catalog = QUrl(config.catalog, QUrl::StrictMode);
+        if (options.catalog.scheme() != QLatin1String("https") || options.catalog.host().isEmpty()) {
+            qCWarning(lcConfig) << "The catalog of the maps needs an address with https, not" << config.catalog;
+            options.catalog.clear();
+        }
+    }
+    options.catalog_file = QFileInfo(BookmarksStore::defaultFile()).dir().filePath("catalog.json");
+    /* Anywhere else it could be a card that isn't there now. A new folder would be on the wrong disk then. */
+    options.store.may_create_folder = folder.startsWith(QDir::homePath() + u'/');
+    m_map_manager = std::make_unique<MapManager>(folder, std::move(options));
+    QStringList used;
+    const MapCollection maps = m_plugins.getMaps();
+    for (const Map &map : maps.all()) {
+        if (map.package()) used << map.options().path;
+    }
+    m_map_manager->setMapsInUse(used);
+#else
+    if (!config.catalog.isEmpty())
+        qCWarning(lcConfig) << "Maps can't be loaded, Navit was built without NAVIT_ENABLE_DOWNLOADS or libzstd";
 #endif
 }
 
@@ -1637,6 +1672,9 @@ int Navit::block(int block) {
 int Navit::get_blocked() { return m_blocked; }
 
 void Navit::shutdown() {
+#ifdef NAVIT_USE_MAP_MANAGER
+    m_map_manager.reset();
+#endif
     QThread *caller = QThread::currentThread();
     CoreThread::run(
         [this] {

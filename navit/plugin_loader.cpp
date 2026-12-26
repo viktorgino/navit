@@ -1,8 +1,10 @@
 #include "plugin_loader.h"
 
 #include "core/cached_file.h"
+#include "core/installed_maps.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
+#include "runtime_paths.h"
 #include <QStandardPaths>
 #include <algorithm>
 #include <utility>
@@ -141,9 +143,8 @@ void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 }
 
 void PluginLoader::loadMaps(const std::vector<NavitMapset> &mapsets) {
-    if (mapsets.empty()) return;
     std::vector<MapOptions> maps;
-    for (const NavitMap &map : mapsets.back().maps) {
+    for (const NavitMap &map : mapsets.empty() ? std::vector<NavitMap>() : mapsets.back().maps) {
         if (!map.enabled) continue;
 
         MapOptions options{.type = map.type, .path = map.data};
@@ -157,6 +158,12 @@ void PluginLoader::loadMaps(const std::vector<NavitMapset> &mapsets) {
             continue;
         }
         maps.push_back(std::move(options));
+    }
+    /* What was installed is used without an entry for it. MapCollection knows if both are the same. */
+    if (const QString &folder = m_navitConfig.map_manager.folder; !folder.isEmpty()) {
+        const QString path = NavitPaths::expand(folder).value(0);
+        if (!InstalledMaps::foldersToOpen(path).empty())
+            maps.push_back({.type = QStringLiteral("package"), .path = path});
     }
     setMaps(MapCollection::open(maps));
 }

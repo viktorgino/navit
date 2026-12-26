@@ -311,6 +311,19 @@ struct NavitPerformanceConfig {
     }
 };
 
+/** Where maps are installed, and where they come from. See MapManager. */
+struct NavitMapManagerConfig {
+    QString catalog;                    /**< The address of a list of maps. Without one nothing is ever loaded. */
+    QString folder = "$NAVIT_MAPS_DIR"; /**< Can have variables. If it is empty, only the maps of #mapsets are used. */
+
+    static constexpr const char *configName = "NavitMapManagerConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("catalog", catalog);
+        f.optional("folder", folder);
+    }
+};
+
 struct NavitConfig {
     coord_geo center = {0.0, 0.0};
     int zoom = 256;
@@ -337,6 +350,7 @@ struct NavitConfig {
     NavitDrivingRestrictionsConfig driving_restrictions; /**< See getDrivingRestrictions() */
     NavitPerformanceConfig performance;                  /**< See getPerformance() */
     std::vector<NavitTrafficConfig> traffic;
+    NavitMapManagerConfig map_manager;
     std::vector<NavitMapset> mapsets;
 
     int recentdest_count = 10;
@@ -471,6 +485,7 @@ struct NavitConfig {
         f.optional("driving_restrictions", driving_restrictions);
         f.optional("performance", performance);
         f.optional("traffic", traffic);
+        f.optional("map_manager", map_manager);
         f.optional("mapsets", mapsets);
     }
 };

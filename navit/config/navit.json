@@ -213,6 +213,10 @@
     "performance": {
         "map_cache_mb": 24
     },
+    "map_manager": {
+        "catalog": "",
+        "folder": "$NAVIT_MAPS_DIR"
+    },
     "mapsets": [
         {
             "maps": []

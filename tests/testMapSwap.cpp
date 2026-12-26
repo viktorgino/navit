@@ -12,6 +12,9 @@
 #include <semaphore>
 
 #include "core/core_thread.h"
+#ifdef NAVIT_USE_MAP_MANAGER
+#include "core/map_manager.h"
+#endif
 #include "core/navigation.h"
 #include "core/router.h"
 #include "core/track_file.h"
@@ -82,6 +85,8 @@ class TestMapSwap : public QObject {
         return ret;
     }
 
+    QString installedMap() const { return m_gui.dir.filePath("maps/xx-installed/2026110101-car"); }
+
     QQuickItem *findView() const {
         QQuickItem *ret = m_gui.findItem("MapView2D");
         return ret ? ret : m_gui.findItem("MapViewGpu");
@@ -126,6 +131,7 @@ class TestMapSwap : public QObject {
             records.push_back(record);
         }
         m_gui.writeTrack("driving.nmea", records);
+        QVERIFY(PackageFolder("xx-installed").write(installedMap()));
         m_gui.start([this](QJsonObject &config) {
             QJsonArray vehicles = config["vehicle"].toArray();
             vehicles.append(QJsonObject{
@@ -143,7 +149,19 @@ class TestMapSwap : public QObject {
         m_navit = m_gui.navit.get();
         m_controller = m_gui.engine->singletonInstance<NavitController *>("NavitGUI", "NavitController");
         QVERIFY(m_controller);
-        QCOMPARE(m_navit->getMaps().all().size(), std::size_t(2));
+        QCOMPARE(m_navit->getMaps().all().size(), std::size_t(3));
+    }
+
+    /** What is in the folder for installed maps doesn't need an entry in the configuration */
+    void opensInstalledMaps() {
+        QCOMPARE(paths().last(), installedMap());
+#ifdef NAVIT_USE_MAP_MANAGER
+        MapManager *const manager = m_navit->getMapManager();
+        QVERIFY(manager);
+        QTRY_VERIFY(manager->isLoaded());
+        QCOMPARE(int(manager->region("xx-installed")->state), int(MapState::Installed));
+        QVERIFY(!manager->catalog());
+#endif
     }
 
     /** The user interface doesn't have to wait, and only the last maps count */
