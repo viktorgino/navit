@@ -145,21 +145,20 @@ void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 void PluginLoader::loadMaps(const std::vector<NavitMapset> &mapsets) {
     std::vector<MapOptions> maps;
     for (const NavitMap &map : mapsets.empty() ? std::vector<NavitMap>() : mapsets.back().maps) {
-        if (!map.enabled) continue;
-
-        MapOptions options{.type = map.type, .path = map.data};
+        MapOptions options{.type = map.type, .path = map.data, .is_off = !map.enabled};
         if (options.path.contains("$NAVIT_USER_DATADIR")) {
             QString dataDir = qEnvironmentVariable("NAVIT_USER_DATADIR");
             if (dataDir.isEmpty()) dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
             options.path.replace("$NAVIT_USER_DATADIR", dataDir);
         }
         if (options.type.isEmpty() || options.path.isEmpty()) {
-            qCWarning(lcConfig) << "Skipping map with empty type or data path";
+            if (map.enabled) qCWarning(lcConfig) << "Skipping map with empty type or data path";
             continue;
         }
         maps.push_back(std::move(options));
     }
-    /* What was installed is used without an entry for it. MapCollection knows if both are the same. */
+    /* What was installed is used without an entry for it. MapCollection knows if both are the same, and leaves out what
+     * is switched off. */
     if (const QString &folder = m_navitConfig.map_manager.folder; !folder.isEmpty()) {
         const QString path = NavitPaths::expand(folder).value(0);
         if (!InstalledMaps::foldersToOpen(path).empty())

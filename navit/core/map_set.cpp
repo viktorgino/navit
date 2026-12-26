@@ -227,14 +227,23 @@ Map find_map(std::span<const Map> maps, MapId id) {
  */
 static std::vector<std::vector<MapOptions>> with_package_folders(const std::vector<MapOptions> &options) {
     std::vector<std::vector<MapOptions>> ret;
-    QStringList used;
+    QStringList used, off;
     for (const MapOptions &option : options) {
+        if (!option.is_off || option.type != QLatin1String("package")) continue;
+        for (const QStringList &folders : package_folders(option.path)) off << folders.first();
+    }
+    for (const MapOptions &option : options) {
+        if (option.is_off) continue;
         if (option.type != QLatin1String("package")) {
             ret.push_back({option});
             continue;
         }
         for (const QStringList &folders : package_folders(option.path)) {
             if (used.contains(folders.first())) continue;
+            /* an entry for exactly this one is more than a folder that it is in */
+            if (off.contains(folders.first()) &&
+                folders.first() != QDir::cleanPath(NavitPaths::expand(option.path).first()))
+                continue;
             used << folders.first();
             std::vector<MapOptions> &builds = ret.emplace_back();
             for (const QString &folder : folders) builds.push_back({.type = option.type, .path = folder});

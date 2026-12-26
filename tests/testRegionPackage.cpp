@@ -1152,6 +1152,28 @@ class TestRegionPackage : public QObject {
         QVERIFY(InstalledMaps::read(folder).regions == maps.regions);
     }
 
+    /** The user can switch off a map although all of its folder is used */
+    void leavesOutWhatIsSwitchedOff() {
+        const QString maps = newFolder(), one = maps + "/xx-one/2026110101-car", two = maps + "/xx-two/2026110101-car";
+        QVERIFY(PackageFolder("xx-one", "One").write(one) && PackageFolder("xx-two", "Two").write(two));
+        const auto paths = [](const std::vector<MapOptions> &options) {
+            QStringList ret;
+            const MapCollection used = MapCollection::open(options);
+            for (const Map &map : used.all()) ret << map.options().path;
+            return ret;
+        };
+        const MapOptions all{.type = "package", .path = maps};
+        QCOMPARE(paths({all}), (QStringList{one, two}));
+        for (const QString &path : {one, maps + "/xx-one/*"}) {
+            const MapOptions off{.type = "package", .path = path, .is_off = true};
+            QCOMPARE(paths({off, all}), QStringList(two));
+            QCOMPARE(paths({all, off}), QStringList(two));
+            QCOMPARE(paths({off}), QStringList());
+            /* an entry of its own says more than the folder */
+            QCOMPARE(paths({off, {.type = "package", .path = one}, all}), (QStringList{one, two}));
+        }
+    }
+
     /** What is in a variable, like the name of the user, can look like another one */
     void opensFoldersWithADollar() {
         const QString home = newFolder() + "/us$er";

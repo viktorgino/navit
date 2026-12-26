@@ -132,7 +132,9 @@ class TestMapSwap : public QObject {
         }
         m_gui.writeTrack("driving.nmea", records);
         QVERIFY(PackageFolder("xx-installed").write(installedMap()));
-        m_gui.start([this](QJsonObject &config) {
+        const QString off = m_gui.dir.filePath("maps/xx-off/2026110101-car");
+        QVERIFY(PackageFolder("xx-off").write(off));
+        m_gui.start([this, off](QJsonObject &config) {
             QJsonArray vehicles = config["vehicle"].toArray();
             vehicles.append(QJsonObject{
                 {"name", "Driving"},
@@ -144,6 +146,14 @@ class TestMapSwap : public QObject {
             });
             config["vehicle"] = vehicles;
             m_gui.addRoads(config);
+            /* a map that the user has switched off isn't used again because it is in the folder for installed ones */
+            QJsonArray mapsets = config["mapsets"].toArray();
+            QJsonObject mapset = mapsets[0].toObject();
+            QJsonArray maps = mapset["maps"].toArray();
+            maps.append(QJsonObject{{"type", "package"}, {"data", off}, {"enabled", false}});
+            mapset["maps"] = maps;
+            mapsets[0] = mapset;
+            config["mapsets"] = mapsets;
         });
         if (QTest::currentTestFailed()) return;
         m_navit = m_gui.navit.get();
