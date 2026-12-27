@@ -29,6 +29,7 @@
 #include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
+#include "graphics/gui/stopsuggestion.h"
 #include "graphics/navitcontroller.h"
 #include "gui_fixture.h"
 #include "index_map.h"
@@ -712,9 +713,16 @@ class TestScreens : public QObject {
         QTRY_COMPARE(m_layout->findChild<RouteController *>()->destinations().size(), 2);
         finishAnimations();
         openPlace(48.1022, 11.5033, "Hauptstraße 12a, 80331 Alphastadt, Germany");
+        /* it is known where the stop has to be, so the page for that is behind another button */
+        const auto *suggestion = m_layout->findChild<StopSuggestion *>();
+        QTRY_VERIFY(!suggestion->detour().isEmpty());
         show("place-route");
         if (QTest::currentTestFailed()) return;
-        clickButton("Add stop");
+        QCOMPARE(m_gui.findButton("Add stop")->property("note").toString(), suggestion->detour());
+        clickButton("More");
+        show("place-route-more", sheet);
+        if (QTest::currentTestFailed()) return;
+        clickButton("Choose the order of the stops");
         QCOMPARE(sheet->property("stopPosition").toInt(), 1);
         show("place-stop", sheet);
         if (QTest::currentTestFailed()) return;
@@ -1440,6 +1448,128 @@ class TestScreens : public QObject {
         for (const QQuickItem *button : drawer->findChildren<QQuickItem *>("openOnly")) QVERIFY(!button->isVisible());
         show_as("driving-list", drawer);
         QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
+    }
+
+    void alongRoute_data() { openingHours_data(); }
+    /** The places along a route, with all that a row can tell */
+    void alongRoute() {
+        QFETCH(bool, german);
+        German translator({"PlaceSheet", "SearchDrawer", "SearchDrawerSearchResults", "SearchResults"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            QVERIFY(Translations::load("de", QStringLiteral(NAVIT_TEST_LOCALE_DIR)));
+            m_gui.engine->retranslate();
+        }
+        Clock::set(QDateTime(QDate(2026, 11, 18), QTime(17, 40), QTimeZone::UTC));
+        Clock::setLocale(QLocale(german ? "de_DE" : "en_GB"));
+        const MapCollection maps = m_gui.navit->getMaps();
+        SearchController *search = m_layout->findChild<SearchController *>();
+        NavitAlongModel *along = search->along();
+        const auto finished = qScopeGuard([&] {
+            m_gui.navit->set_destination(nullptr, nullptr, 0);
+            m_gui.navit->setMaps(maps);
+            Clock::set({});
+            Clock::setLocale(std::nullopt);
+            search->results()->reset();
+            search->results()->setFinder({});
+            along->setReduced(false);
+            m_gui.navit->setVehicle("Local GPS");
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            Translations::load(QStringLiteral("C"));
+            m_gui.engine->retranslate();
+        });
+
+        auto index = std::make_shared<MemoryPlaceIndex>();
+        const auto add = [&](const char *name, double lat, double lng, const char *hours) {
+            PlaceIndex::Row row;
+            row.type = PlaceIndex::Type::Poi;
+            row.tag = "amenity=fuel";
+            row.names = {name};
+            row.street = "Hafenweg";
+            row.town = "Alphastadt";
+            row.position = {.lat = lat, .lng = lng};
+            MemoryPlaceIndex::Entry &entry = index->add(std::move(row));
+            if (*hours) entry.details.push_back({.poi = entry.row.id, .key = "hours", .value = hours});
+        };
+        add("Harbour Fuels", 51.5002, 2.01, "0-10080");
+        add("Mountain Pass Service Station", 51.5078, 2.05, "");
+        add("Mill Garage", 51.4990, 2.07, "0-1065,1440-2505,2880-3945,4320-5385,5760-6825,7200-8265,8640-9705");
+        add("Island Fuels", 51.5150, 2.03, "0-10080");
+        add("Last Fuels", 51.4998, 2.097, "540-541");
+        std::vector<Map> all(maps.all().begin(), maps.all().end());
+        all.push_back(IndexedPackage::of(index, {{{.lat = 51, .lng = 1}, {.lat = 52, .lng = 3}}}, "Hills"));
+        m_gui.navit->setMaps(MapCollection(std::move(all)));
+
+        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
+        struct pcoord end = GuiFixture::place(51.5, 2.109);
+        m_gui.navit->set_destination(&end, "Harbour Market, Hafenweg, Alphastadt", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_VERIFY(along->isAvailable());
+        const auto show_as = [&](const char *name, QQuickItem *top) {
+            show(qPrintable(QString("along-") + name + (german ? "-german" : "")), top);
+        };
+        const auto are_all_known = [&] {
+            for (int row = 0; row < along->rowCount(); row++) {
+                /* one of them is too far away from any street */
+                const auto get = [&](int role) { return along->data(along->index(row), role); };
+                if (get(NavitAlongModel::SecondsRole).toInt() < 0 &&
+                    get(NavitAlongModel::DetourRole).toString() != Translations::translate("No way there"))
+                    return false;
+            }
+            return along->rowCount() == 5;
+        };
+
+        QQuickItem *drawer = item("SearchDrawer");
+        reset();
+        m_layout->setState("searchDrawerSearchActive");
+        QVERIFY(QMetaObject::invokeMethod(drawer, "openNearby", QVariant("fuel")));
+        QTRY_VERIFY(are_all_known());
+        show_as("list", drawer);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(drawer, "openNearby", QVariant("charging")));
+        QTRY_VERIFY(along->isComplete() && along->rowCount() == 0);
+        show_as("none", drawer);
+        if (QTest::currentTestFailed()) return;
+
+        /* the results for a name */
+        NavitResultsModel *results = search->results();
+        auto own_finder = std::make_unique<InventedFinder>();
+        InventedFinder *finder = own_finder.get();
+        results->setFinder(std::move(own_finder));
+        reset();
+        m_layout->setState("searchDrawerOpen");
+        finishAnimations();
+        click(GuiFixture::findItems(drawer, "TextField").value(0));
+        results->setText("harbour");
+        results->search();
+        finder->answer(
+            {.places =
+                 {{.kind = FoundPlace::Kind::Poi,
+                   .ref = {static_cast<MapId>(1), 1},
+                   .tag = "amenity=fuel",
+                   .name = "Harbour Fuels",
+                   .context = "Alphastadt",
+                   .position = {.lat = 51.5002, .lng = 2.01}}},
+             .searched = {"Hills"}});
+        QCOMPARE(results->rowCount(), 1);
+        QVERIFY(QMetaObject::invokeMethod(drawer, "showResults"));
+        QTRY_VERIFY(drawer->findChild<QQuickItem *>("searchAlong"));
+        QVERIFY(drawer->findChild<QQuickItem *>("searchAlong")->isVisible());
+        show_as("results", drawer);
+        if (QTest::currentTestFailed()) return;
+
+        /* the driver has the same list, a tap on a row is enough */
+        reset();
+        along->setReduced(true);
+        m_layout->setState("searchDrawerSearchActive");
+        QVERIFY(QMetaObject::invokeMethod(drawer, "openNearby", QVariant("fuel")));
+        QTRY_VERIFY(are_all_known());
+        replace("SearchDrawerSearchResults", "reduced", true);
+        show_as("driving", drawer);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(translator.missing(), QString());
     }
 
     /** The start page and everything that somebody does to set his home, also with a very long address */

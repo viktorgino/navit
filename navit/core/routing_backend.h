@@ -62,7 +62,8 @@ struct RouteRequest {
  *
  * The router calls covers() and hasProfile() on its own thread, also while another thread is in calculate(). It only
  * calculates one route at a time, with calculate() or MoreRoutes::next(): the next calculation waits until the last one
- * has ended because it was canceled.
+ * has ended because it was canceled. But the search along the route calculates the detours at the same time, see
+ * calculate_detour(). So several threads can be in calculate().
  *
  * A backend exists as long as somebody calculates with it or has its MoreRoutes, also if the router has got other maps
  * in the meantime. So it has to keep the maps open that it reads. The last one who has it destroys it, on any thread.
@@ -104,7 +105,8 @@ class RoutingBackend {
         int stay = 0; /**< Only for `chosen` */
         /** Without `chosen`: the route that was used until now for the same places and options. The new one should be
          * the rest of it, or come back to it, unless another one is clearly better. Otherwise it would change back and
-         * forth while the vehicle drives. A backend whose routes don't do that needn't look at it. */
+         * forth while the vehicle drives. A backend whose routes don't do that needn't look at it.
+         * It can also have other stops, then only the ways to and from the ones that are new should differ. */
         std::shared_ptr<const RouteResult> last;
         bool wantsMore = false; /**< See Answer::more */
     };

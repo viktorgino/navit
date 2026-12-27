@@ -29,6 +29,8 @@ class PackageIndex : public PlaceIndex {
     static constexpr int max_found = 100;
     /** The same for what is around a position */
     static constexpr int max_around = 1000;
+    /** The same for along(). All restaurants on the way through a country are less. */
+    static constexpr int max_along = 50'000;
 
     /** Only against files that were made to be slow. An old SD card can need some hundred milliseconds for the first
      * questions, how long that is worth waiting for is up to the caller and its SearchStop. */
@@ -47,6 +49,8 @@ class PackageIndex : public PlaceIndex {
 
     Rows find(const Query &query, const SearchStop &stop) const override;
     Rows nearest(const Nearest &query, const SearchStop &stop) const override;
+    Spots along(const Along &query, const SearchStop &stop) const override;
+    Rows rows(std::span<const qint64> ids, const SearchStop &stop) const override;
     Rows streetsAround(const GeoCoord &center, double distance, const SearchStop &stop) const override;
     std::vector<House> houses(std::span<const qint64> streets, const SearchStop &stop) const override;
     std::optional<Postcode> postcode(const QString &code, int length, const SearchStop &stop) const override;

@@ -32,6 +32,8 @@ navit_add_plugin(
     gui/navitfavouritesmodel.h
     gui/navithelper.cpp
     gui/minutetimer.h
+    gui/navitalongmodel.h
+    gui/navitalongmodel.cpp
     gui/navitalternativesmodel.h
     gui/navitalternativesmodel.cpp
     gui/navithousesmodel.h
@@ -65,12 +67,16 @@ navit_add_plugin(
     gui/returntimer.cpp
     gui/routecontroller.h
     gui/routecontroller.cpp
+    gui/routeplanreader.h
+    gui/routeplanreader.cpp
     gui/savedplaces.h
     gui/savedplaces.cpp
     gui/searchcontroller.h
     gui/searchservicefinder.h
     gui/speedstate.h
     gui/speedstate.cpp
+    gui/stopsuggestion.h
+    gui/stopsuggestion.cpp
     gui/windowinsets.h
     QNavitQuick_2.h
     QNavitQuick_2.cpp
@@ -217,6 +223,7 @@ set(NAVIT_GUI_QML_FILES
     RoadSign.qml
     RouteLabel.qml
     RoutePreview.qml
+    RouteStops.qml
     RouteTimes.qml
     SavePlace.qml
     SearchCategories.qml

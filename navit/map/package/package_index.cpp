@@ -148,9 +148,12 @@ std::string findNearest(const char *table, Type type, CellSearch cells, const st
            distance + " <= ?13" + condition + " order by " + distance + " limit ?14)" + read_hits;
 }
 const std::string find_nearest_places = findNearest("place", Type::Place, CellSearch::Ranges, " and 0 = ?15");
-const std::string not_private =
-    std::string(" and not exists (select 1 from detail d where d.poi = o.id and d.key = ?15 and d.value in ") +
-    private_access + ")";
+/** @param key The parameter with the key of `access` */
+std::string notPrivate(int key) {
+    return " and not exists (select 1 from detail d where d.poi = o.id and d.key = ?" + std::to_string(key) +
+           " and d.value in " + private_access + ")";
+}
+const std::string not_private = notPrivate(15);
 const std::string find_nearest_pois = findNearest("poi", Type::Poi, CellSearch::Ranges, not_private);
 const std::string find_nearest_kinds = findNearest("poi", Type::Poi, CellSearch::EachOne, not_private);
 /** For #find_nearest_kinds, with 2 kinds that is an area of about 100 km around the center */
@@ -169,6 +172,25 @@ std::string listOfIds() {
     for (std::size_t i = 2; i <= ids_per_question; i++) ret += ", ?" + std::to_string(i);
     return ret + ')';
 }
+/* the parameters behind the list */
+constexpr int tags_parameter = static_cast<int>(ids_per_question) + 1;
+constexpr int access_parameter = tags_parameter + 1, limit_parameter = access_parameter + 1;
+/** The points of interest in a list of cells */
+const std::string find_along = "select o.id, o.lat, o.lng, o.name is not null from poi o where o.cell in " +
+                               listOfIds() + " and o.kind in (select id from kind where instr(?" +
+                               std::to_string(tags_parameter) + ", char(31) || tag || char(31)))" +
+                               notPrivate(access_parameter) + " limit ?" + std::to_string(limit_parameter);
+/** The ones that have the words ?1 */
+const std::string find_words_along =
+    "select o.id, o.lat, o.lng, o.name is not null from (select rowid as hit from words where words match ?1 and "
+    "rowid & 3 = 2) cross join poi o on o.id = hit >> 2 where 1" +
+    notPrivate(2) + " limit ?3";
+const std::string find_rows = [] {
+    std::string list = "(?3)";
+    for (std::size_t i = 1; i < ids_per_question; i++) list += ", (?" + std::to_string(i + 3) + ")";
+    return "with recursive hit(id) as materialized (select column1 from (values " + list +
+           ") where column1 is not null)" + read_hits;
+}();
 const std::string find_houses =
     "select h.street, s.lat, s.lng, h.postcodes, h.list from house h cross join street s on s.id = h.street "
     "where h.street in " +
@@ -189,6 +211,13 @@ std::optional<QString> quoted(const QString &word, bool open) {
         if (is_sign || c.category() == QChar::Other_PrivateUse) return std::nullopt;
     }
     return u'"' + word + (open ? QStringLiteral("\"*") : QStringLiteral("\""));
+}
+
+/** @return The condition that a row is in one of the areas of 0.25 degrees */
+QString toCells(const std::vector<qint64> &cells) {
+    QStringList ret;
+    for (const qint64 cell : cells) ret << u'"' + QString(cell_mark) + QString::number(cell) + u'"';
+    return u'(' + ret.join(QStringLiteral(" OR ")) + u')';
 }
 
 /** @return A query for the full-text index, empty if there can't be any result */
@@ -221,16 +250,42 @@ QString toMatch(const PlaceIndex::Query &query) {
         const int beside = std::clamp(static_cast<int>(std::ceil(0.4 / std::max(width, 0.01))), 1, 20);
         const int y = static_cast<int>((query.around->lat + 90) * cells_per_degree);
         const int x = static_cast<int>((query.around->lng + 180) * cells_per_degree);
-        QStringList cells;
+        std::vector<qint64> cells;
         for (int row = std::max(y - 1, 0); row <= y + 1; row++) {
             for (int column = x - beside; column <= x + beside; column++) {
-                const int cell = row * columns + (column + columns) % columns;
-                cells << u'"' + QString(cell_mark) + QString::number(cell) + u'"';
+                cells.push_back(row * columns + (column + columns) % columns);
             }
         }
-        all << u'(' + cells.join(QStringLiteral(" OR ")) + u')';
+        all << toCells(cells);
     }
     return all.join(QStringLiteral(" AND "));
+}
+
+/** @return The numbers of all cells that some areas touch, each one only once */
+std::vector<qint64> cellsOf(const std::vector<std::pair<GeoCoord, GeoCoord>> &areas, int cells_per_degree) {
+    /* somebody else has to make the areas smaller, this is only so that it ends */
+    constexpr std::size_t max_cells = 200'000;
+    const qint64 columns = 360 * qint64(cells_per_degree);
+    std::vector<qint64> ret;
+    for (const auto &[low, high] : areas) {
+        if (!isOnEarth(low) || !isOnEarth(high)) continue;
+        const auto toRow = [&](double lat) { return static_cast<qint64>((lat + 90) * cells_per_degree); };
+        const auto toColumn = [&](double lng) {
+            return std::min(static_cast<qint64>((lng + 180) * cells_per_degree), columns - 1);
+        };
+        for (qint64 row = toRow(low.lat); row <= toRow(high.lat); row++) {
+            for (qint64 column = toColumn(low.lng); column <= toColumn(high.lng); column++) {
+                if (ret.size() >= max_cells) return ret;
+                /* the neighbours have most of them as well */
+                const qint64 cell = row * columns + column;
+                if (std::find(ret.end() - std::min<std::ptrdiff_t>(std::ssize(ret), 64), ret.end(), cell) == ret.end())
+                    ret.push_back(cell);
+            }
+        }
+    }
+    std::ranges::sort(ret);
+    ret.erase(std::ranges::unique(ret).begin(), ret.end());
+    return ret;
 }
 
 /** @brief The cells around a position, see rangesOfCells(). They may be a bit too many. */
@@ -653,6 +708,57 @@ PlaceIndex::Rows PackageIndex::nearest(const Nearest &query, const SearchStop &s
         if (!ret.complete || distance >= most) return ret;
         closer = std::move(ret);
     }
+}
+
+PlaceIndex::Spots PackageIndex::along(const Along &query, const SearchStop &stop) const {
+    const bool has_words = !query.words.empty();
+    if (!has_words && query.tags.isEmpty()) return {};
+    constexpr int cells_per_degree_of_words = 4;
+    const std::vector<qint64> cells = cellsOf(query.areas, has_words ? cells_per_degree_of_words : cells_per_degree);
+    const QString match = has_words ? toMatch({.words = query.words}) : QString();
+    if (cells.empty() || (has_words && match.isEmpty())) return {};
+    const Connection database(*this, stop);
+    if (!database) return {.spots = {}, .complete = false};
+    Spots ret;
+    /* the text would have too many parts otherwise */
+    constexpr std::size_t areas_per_question = 40;
+    const std::size_t step = has_words ? areas_per_question : ids_per_question;
+    const QString tags = toList(query.tags);
+    for (std::size_t first = 0; first < cells.size(); first += step) {
+        const std::span part = std::span(cells).subspan(first, std::min(cells.size() - first, step));
+        const int left = max_along - static_cast<int>(ret.spots.size());
+        auto rows = database->query((has_words ? find_words_along : find_along).c_str(), stop, m_limits);
+        if (has_words) {
+            rows.bind(1, match + QStringLiteral(" AND ") + toCells({part.begin(), part.end()}));
+            rows.bind(2, database.keys().access).bind(3, left);
+        }
+        else {
+            for (std::size_t i = 0; i < part.size(); i++) rows.bind(static_cast<int>(i) + 1, part[i]);
+            rows.bind(tags_parameter, tags).bind(access_parameter, database.keys().access).bind(limit_parameter, left);
+        }
+        while (rows.next()) {
+            const std::optional<GeoCoord> position = toPosition(rows.integer(1), rows.integer(2));
+            if (position) ret.spots.push_back({toId(rows.integer(0), Type::Poi), *position, rows.integer(3) != 0});
+        }
+        if (!rows.isComplete() || ret.spots.size() >= max_along) return {std::move(ret.spots), false};
+    }
+    return ret;
+}
+
+PlaceIndex::Rows PackageIndex::rows(std::span<const qint64> ids, const SearchStop &stop) const {
+    if (ids.empty()) return {};
+    const Connection database(*this, stop);
+    Rows ret;
+    for (std::size_t first = 0; database && first < ids.size(); first += ids_per_question) {
+        auto rows = database->query(find_rows.c_str(), stop, m_limits);
+        const std::span part = ids.subspan(first, std::min(ids.size() - first, ids_per_question));
+        for (std::size_t i = 0; i < part.size(); i++) rows.bind(static_cast<int>(i) + 3, part[i]);
+        Rows found = read(rows, database.keys());
+        std::ranges::move(found.rows, std::back_inserter(ret.rows));
+        ret.complete &= found.complete;
+    }
+    ret.complete &= static_cast<bool>(database);
+    return ret;
 }
 
 PlaceIndex::Rows PackageIndex::streetsAround(const GeoCoord &center, double distance, const SearchStop &stop) const {

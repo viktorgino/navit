@@ -136,4 +136,6 @@ class NavitAlternativesModel : public QAbstractListModel {
 
     void setCalculating(bool calculating);
     QStringList notices(const RouteChoice &choice) const;
+    /** The driver had chosen another way, see RouteResult::hasLeftChosenWay */
+    static bool isOtherWay(const RouteChoice &choice);
 };

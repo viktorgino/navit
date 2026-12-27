@@ -16,6 +16,8 @@ Item {
     //* A text can be typed for the next step only while the vehicle is parked
     readonly property bool canUseSteps: results.otherMaps && !driving.reduced
     readonly property bool isCut: results.cut || list.isCut
+    //* There is a route, and the same text can be searched along it
+    property bool canBeAlong: false
     //* There is no space for two buttons beside each other
     readonly property bool isNarrow: width < Theme.touchSize * 9
     //* There was not enough time, so somebody may miss something
@@ -34,6 +36,8 @@ Item {
 
     //* The user wants to go on with the search step by step
     signal stepsRequested()
+    //* The user only wants what is along the route
+    signal alongRequested(string text)
     //* The user wants to look for the place on the map
     signal mapRequested()
     //* Something else may be under a finger now
@@ -168,6 +172,20 @@ Item {
                 onClicked: __root.results.openCategory()
             }
 
+        }
+
+        // The list behind the title above has a switch for it
+        PlaceRow {
+            objectName: "searchAlong"
+            Layout.fillWidth: true
+            visible: __root.canBeAlong && __root.results.hasPois && !category.visible && !__root.hasMessage && !__root.driving.reduced
+            radius: __root.boxRadius
+            index: -1
+            name: qsTr("Along the route")
+            detail: ""
+            distance: ""
+            icon: "assets/ionicons/md-git-commit.svg"
+            onClicked: __root.alongRequested(__root.results.correctedText !== "" && !__root.results.exact ? __root.results.correctedText : __root.results.searchedText)
         }
 
         Item {

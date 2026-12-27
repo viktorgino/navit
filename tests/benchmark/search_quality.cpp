@@ -48,6 +48,10 @@ class ObservedIndex : public PlaceIndex {
     Rows nearest(const Nearest &query, const SearchStop &stop) const override {
         return keep(m_index.nearest(query, stop));
     }
+    Spots along(const Along &query, const SearchStop &stop) const override { return m_index.along(query, stop); }
+    Rows rows(std::span<const qint64> ids, const SearchStop &stop) const override {
+        return keep(m_index.rows(ids, stop));
+    }
     Rows streetsAround(const GeoCoord &center, double distance, const SearchStop &stop) const override {
         return keep(m_index.streetsAround(center, distance, stop));
     }

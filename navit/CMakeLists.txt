@@ -67,6 +67,8 @@ add_library(
     core/map_swapper.h
     core/map_swapper.cpp
     core/map_transform.cpp
+    core/along_route.h
+    core/along_route.cpp
     core/announce_times.h
     core/navigation.h
     core/navigation.cpp
@@ -119,8 +121,13 @@ add_library(
     core/route.cpp
     core/route_alternatives.h
     core/route_alternatives.cpp
+    core/route_plan.h
     core/route_details.h
     core/route_details.cpp
+    core/chosen_way.h
+    core/chosen_way.cpp
+    core/route_corridor.h
+    core/route_corridor.cpp
     core/route_follower.h
     core/route_follower.cpp
     core/route_graph.h
@@ -163,6 +170,8 @@ add_library(
     core/driving_monitor.cpp
     core/speed_monitor.h
     core/speed_monitor.cpp
+    core/stop_detour.h
+    core/stop_detour.cpp
     core/stop_position.h
     core/stop_position.cpp
     core/street_closure.cpp

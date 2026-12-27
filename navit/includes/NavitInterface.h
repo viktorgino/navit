@@ -108,8 +108,9 @@ class NavitInterface {
     /** @brief The driver doesn't want to go to a new destination: the trip that he had started before goes on, or there
      * is no destination any more. Nothing changes if the current one was started.
      *
-     * The stops that the vehicle has passed since then aren't part of it any more. If the driver had chosen another
-     * route than the usual one, that one is used again as soon as the router has found it. */
+     * The stops that the vehicle has passed since then aren't part of it any more. Its route is there at once, also if
+     * the driver had chosen another one than the usual one. Only if the vehicle has left it or if there are other maps
+     * since then, a route on the same way is calculated. */
     virtual void restoreTrip() = 0;
     /** @brief Whether somebody has called startTrip() for the current destinations. Only for the core thread. */
     virtual bool isTripStarted() const = 0;
@@ -136,8 +137,9 @@ class NavitInterface {
     /**
      * @brief Add a stop to the route, or a destination if there is none
      *
-     * @param position Index of the stop among the destinations, the first one is 0. The one with the shortest detour is
-     * used if there is none, see best_stop_position().
+     * @param position Index of the stop among the destinations, the first one is 0. If there is none, the stop comes
+     * where the detour is the shortest: on the streets of the route if it is near them, otherwise in straight lines.
+     * See best_stop_position().
      */
     virtual void add_stop(const MapCoord &place, const QString &name, std::optional<int> position) = 0;
     virtual void drag_map(struct point *origin, struct point *destination) = 0;

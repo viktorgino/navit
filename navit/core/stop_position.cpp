@@ -3,6 +3,7 @@
 #include <limits>
 
 #include "core/geometry.h"
+#include "core/route_corridor.h"
 
 int best_stop_position(
     const std::optional<GeoCoord> &start, std::span<const RouteWaypoint> destinations, const MapCoord &stop) {
@@ -23,4 +24,10 @@ int best_stop_position(
         previous = next;
     }
     return best;
+}
+
+std::optional<int> best_stop_position(const RoutePlan &plan, const MapCoord &stop) {
+    const RouteCorridor corridor(plan.route, plan.progress);
+    const auto spot = corridor.find(convert_projection(stop.point, stop.pro, plan.route->pro));
+    return spot ? std::optional(spot->leg) : std::nullopt;
 }

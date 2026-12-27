@@ -81,6 +81,55 @@ std::vector<GeoCoord> places_on(const RouteResult &route) {
     return ret;
 }
 
+/** How far before and after a stop the way may only be there because of it, in meters. In a short leg it is half of it.
+ */
+constexpr double kAroundStop = 5000;
+
+/**
+ * @brief The streets of a route, without the ones around some of its stops
+ *
+ * The way to a stop and back from it is no choice of the driver. If a route without the stop stayed on it, it would
+ * still lead through the town beside the main road.
+ *
+ * @param stops Indices of RouteResult::waypoints
+ */
+std::shared_ptr<const RouteResult> without_stops(const RouteResult &route, std::span<const std::size_t> stops) {
+    std::vector<double> ends(route.waypoints.size(), 0);
+    for (const RouteSegment &segment : route.segments) {
+        const auto leg = static_cast<std::size_t>(segment.legIndex);
+        if (leg < ends.size()) ends[leg] = segment.distanceTo + segment.length;
+    }
+    /* a leg that is shorter than a meter can be missing */
+    for (std::size_t i = 1; i < ends.size(); i++) ends[i] = std::max(ends[i], ends[i - 1]);
+    const auto isThere = [&](const RouteSegment &segment) {
+        return std::ranges::any_of(stops, [&](std::size_t stop) {
+            const double begin = stop > 0 ? ends[stop - 1] : 0, place = ends[stop];
+            const double end = stop + 1 < ends.size() ? ends[stop + 1] : place;
+            return segment.distanceTo + segment.length > place - std::min(kAroundStop, (place - begin) / 2) &&
+                   segment.distanceTo < place + std::min(kAroundStop, (end - place) / 2);
+        });
+    };
+    /* only what RoutingBackend::Task::chosen is used for */
+    auto ret = std::make_shared<RouteResult>();
+    ret->number = route.number;
+    ret->status = route.status;
+    ret->pro = route.pro;
+    ret->maps = route.maps;
+    ret->options = route.options;
+    for (std::size_t i = 0; i < route.waypoints.size(); i++) {
+        if (std::ranges::find(stops, i) == stops.end()) ret->waypoints.push_back(route.waypoints[i]);
+    }
+    auto closure = route.closures.begin();
+    for (std::size_t i = 0; i < route.segments.size(); i++) {
+        const bool isLeftOut = isThere(route.segments[i]);
+        for (; closure != route.closures.end() && closure->segment == i; ++closure) {
+            if (!isLeftOut) ret->closures.push_back({ret->segments.size(), closure->closure});
+        }
+        if (!isLeftOut) ret->segments.push_back(route.segments[i]);
+    }
+    return ret;
+}
+
 /** Whether nobody can calculate on a map at the moment */
 bool is_switched_off(const Map &map) { return !map.isActive(MapUse::Route) && !map.isActive(MapUse::Streets); }
 
@@ -89,6 +138,7 @@ bool is_switched_off(const Map &map) { return !map.isActive(MapUse::Route) && !m
 struct Router::Task {
     std::vector<std::shared_ptr<RoutingBackend>> backends; /**< See chooseBackends() */
     RoutingBackend::Task task;
+    std::shared_ptr<const ChosenWay> way;
     MapCollection maps;
     std::vector<GeoCoord> places; /**< The vehicle and the waypoints */
     /** How far away from each of the places a route of `own` can be, in meters. Without a limit it isn't in the region
@@ -138,6 +188,7 @@ void Router::setMaps(MapCollection maps, std::vector<std::shared_ptr<RoutingBack
     /* closing the data and the engine of one can take some ms, like the graph in dropKept() */
     if (!backends.empty()) m_pool.start([backends = std::move(backends)] {});
     dropKept();
+    forgetRemembered();
     if (m_position && m_position->street && !m_maps.contains(m_position->street->map)) {
         m_position->street.reset();
         m_position->streetDirection = 0;
@@ -149,11 +200,20 @@ void Router::setMaps(MapCollection maps, std::vector<std::shared_ptr<RoutingBack
             return m_maps.contains(segment.item.map);
         }))
         m_chosen.reset();
+    if (!m_chosen || (m_onChosen && isOnOldMaps(*m_onChosen))) m_onChosen.reset();
     if (m_last && isOnOldMaps(*m_last)) m_last.reset();
     m_wantsAlternatives = true;
     m_others.clear();
     if (updateRoutes()) emit routesChanged();
     if (!m_waypoints.empty() && m_position && m_profile) triggerUpdate(Reason::Maps, true, true);
+}
+
+void Router::forgetRemembered() {
+    for (const std::weak_ptr<RememberedRoute> &route : m_remembered) {
+        if (const std::shared_ptr<RememberedRoute> remembered = route.lock()) remembered->route.reset();
+    }
+    m_remembered.clear();
+    m_previous.reset();
 }
 
 void Router::dropKept() {
@@ -190,11 +250,14 @@ void Router::setProfile(const VehicleProfile *profile) {
     else
         m_profile.reset();
     dropKept();
+    forgetRemembered();
     startAgain();
 }
 
 void Router::forgetRoute() {
     m_chosen.reset();
+    m_onChosen.reset();
+    m_way.reset();
     m_last.reset();
     m_wantsAlternatives = true;
 }
@@ -398,9 +461,135 @@ void Router::setStatus(RouteStatus status) {
     emit statusChanged(status);
 }
 
-void Router::setDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
+std::shared_ptr<RememberedRoute> Router::remember() {
+    const RouteState current = state();
+    /* the vehicle has left it, or there is none on the new maps */
+    if (isPendingBecauseItLeft() || current.lost || current.outdated || current.status == RouteStatus::NotFound)
+        return nullptr;
+    if (m_pending == Reason::Request || current.route->segments.empty() || current.route->waypoints != m_waypoints ||
+        !m_position)
+        return nullptr;
+    auto ret = std::make_shared<RememberedRoute>();
+    ret->route = {
+        .destinations = m_waypoints,
+        .locator = m_locator,
+        .follower = m_follower,
+        .others = m_others,
+        .isComplete = !m_alternativesCanceled && !m_pending,
+        .chosen = m_chosen,
+        .onChosen = m_onChosen,
+        .position = *m_position,
+        .penalties = m_penalties};
+    std::erase_if(m_remembered, [](const std::weak_ptr<RememberedRoute> &route) { return route.expired(); });
+    m_remembered.push_back(ret);
+    return ret;
+}
+
+void Router::setDestinations(std::vector<RouteWaypoint> waypoints, bool async, std::shared_ptr<RememberedRoute> known) {
+    std::shared_ptr<RememberedRoute> previous;
+    /* the same ones once more are a new start, with all routes to choose from */
+    if (waypoints != m_waypoints) previous = std::exchange(m_previous, remember());
+    /* the user has nothing to go back to if he ends the trip */
+    if (waypoints.empty()) m_previous.reset();
+    for (const std::shared_ptr<RememberedRoute> &route : {known, previous}) {
+        if (route && route->route && useRemembered(*route->route, waypoints, route == known, async)) return;
+    }
+    std::shared_ptr<const RouteResult> chosen, onChosen, last;
+    std::shared_ptr<const ChosenWay> way;
+    if (known && known->route) {
+        /* he may have changed the options since then, and then he can choose again as always */
+        if (known->route->locator->route()->options == m_options) {
+            chosen = known->route->chosen;
+            onChosen = known->route->onChosen;
+        }
+    }
+    else if (waypoints != m_waypoints) {
+        chosen = useful(m_chosen, waypoints);
+        last = useful(m_last, waypoints);
+        const RouteState current = state();
+        if (chosen && !current.route->segments.empty() && !current.route->isUsual && current.route->pro == m_pro)
+            way = std::make_shared<const ChosenWay>(current.route, current.progress, waypoints);
+        /* the way to a stop that was removed is only in the later one */
+        if (way && way->hasOnlyNewStops()) onChosen = m_onChosen;
+    }
     forgetRoute();
+    m_chosen = std::move(chosen);
+    m_onChosen = std::move(onChosen);
+    m_way = std::move(way);
+    m_last = std::move(last);
     changeDestinations(std::move(waypoints), async);
+}
+
+std::shared_ptr<const RouteResult> Router::useful(
+    const std::shared_ptr<const RouteResult> &route, const std::vector<RouteWaypoint> &next) const {
+    const auto isIn = [](const std::vector<RouteWaypoint> &places) {
+        return [&places](const RouteWaypoint &place) { return std::ranges::find(places, place) != places.end(); };
+    };
+    if (!route || std::ranges::none_of(next, isIn(m_waypoints))) return nullptr;
+    /* a stop that was added after the driver has chosen it isn't in it */
+    std::vector<std::size_t> removed;
+    for (std::size_t i = 0; i < route->waypoints.size(); i++) {
+        if (isIn(m_waypoints)(route->waypoints[i]) && !isIn(next)(route->waypoints[i])) removed.push_back(i);
+    }
+    return removed.empty() ? route : without_stops(*route, removed);
+}
+
+bool Router::useRemembered(
+    const RememberedRoute::Route &remembered, const std::vector<RouteWaypoint> &waypoints, bool hasPassed, bool async) {
+    /* a signal can change it */
+    const RememberedRoute::Route known = remembered;
+    const std::shared_ptr<const RouteResult> route = known.locator->route();
+    if (waypoints.empty() || !m_position || !m_profile || route->pro != m_pro || route->options != m_options ||
+        isOnOldMaps(*route))
+        return false;
+    if (known.destinations.size() < waypoints.size() ||
+        !std::equal(waypoints.rbegin(), waypoints.rend(), known.destinations.rbegin()))
+        return false;
+    const std::size_t passed = known.destinations.size() - waypoints.size();
+    if (passed > 0 && !hasPassed) return false;
+
+    std::shared_ptr<const RouteLocator> locator = known.locator;
+    RouteFollower follower = known.follower;
+    if (passed > 0) {
+        RouteResult rest = *route;
+        for (std::size_t i = 0; i < passed; i++) rest = skip_waypoint(rest);
+        rest.number = ++m_lastNumber;
+        locator = std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(rest)));
+        follower.replaceRoute(locator);
+    }
+    const auto hasLeft = [&](RouteFollower &it) {
+        return *m_position != known.position && it.update(*m_position) == RouteFollower::State::Left;
+    };
+    if (hasLeft(follower)) return false;
+
+    cancel();
+    dropKept();
+    m_waypoints = waypoints;
+    m_pending.reset();
+    m_closing.reset();
+    m_keptOutdated = false;
+    m_isOnOldCosts = false;
+    m_unused = 0;
+    m_start = m_routeStart = *m_position;
+    m_chosen = known.chosen;
+    m_onChosen = known.onChosen;
+    m_way.reset();
+    m_others.clear();
+    if (passed == 0) {
+        for (AlternativeRoute other : known.others) {
+            if (!hasLeft(other.follower)) m_others.push_back(std::move(other));
+        }
+    }
+    m_wantsAlternatives = false;
+    if (!useRoute(std::move(locator), std::move(follower))) return true;
+    emit progressChanged(state().progress);
+    /* The traffic is another one now, or the other routes weren't there yet. Behind a stop that the vehicle has reached
+     * there can be other ones. */
+    if (m_waypoints == waypoints && !m_pending && (known.penalties != m_penalties || !known.isComplete || passed > 0)) {
+        m_wantsAlternatives = true;
+        triggerUpdate(Reason::Costs, true, async);
+    }
+    return true;
 }
 
 void Router::changeDestinations(std::vector<RouteWaypoint> waypoints, bool async) {
@@ -524,15 +713,15 @@ Router::Task Router::makeTask(bool startOver) {
              .penalties = m_penalties,
              .departure = Clock::now()},
         .kept = startOver ? nullptr : m_kept,
-        .chosen = m_chosen,
+        .chosen = chosenWay(),
         .stay = isPendingBecauseItLeft() ? kReturnToChosen : kStayOnChosen,
-        /* the driver can go on with a route while the one for his new options is calculated */
-        .last = !m_chosen && m_last && m_last->options == m_options ? m_last : nullptr,
+        .last = lastWay(),
         .wantsMore = wantsAlternatives(),
     };
     Task ret{
         .backends = {},
         .task = std::move(task),
+        .way = m_way,
         .maps = m_maps,
         .places = {},
         .limits = {},
@@ -561,12 +750,14 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
         return PackageRouting::whyNoRoute(task.maps, request.profile, task.places, others);
     };
     for (const std::shared_ptr<RoutingBackend> &backend : task.backends) {
-        RoutingBackend::Answer answer = backend->calculate(task.task, canceled);
+        WayAnswer found = calculate_on_way(backend, task.task, task.way.get(), canceled);
+        RoutingBackend::Answer &answer = found.answer;
         if (canceled && canceled->load(std::memory_order_relaxed)) return {};
         /* Also without a route, the next calculation may only need it for another start. A new graph of our own takes
          * much longer than what the others keep. */
         if (!ret.kept || (backend == task.own && answer.kept)) ret.kept = std::move(answer.kept);
-        answer.route.isUsual = !task.task.chosen;
+        answer.route.isUsual = !task.task.chosen || found.hasLeft;
+        answer.route.hasLeftChosenWay = found.hasLeft;
         /* it isn't told if the driver may use the street, because he has a destination there */
         if (task.closing && (answer.route.activeClosure() ||
                              std::ranges::count(answer.route.segments, task.closing->street, &RouteSegment::item) == 0))
@@ -689,6 +880,12 @@ void Router::applyRoute(Calculated calculated, bool async) {
         return;
     /* it shouldn't keep maps open that aren't used any more, and the new route is like it or better */
     if (m_chosen && isOnOldMaps(*m_chosen)) m_chosen = route->segments.empty() ? nullptr : route;
+    m_way.reset();
+    if (route->hasLeftChosenWay) m_chosen.reset();
+    if (!m_chosen || (m_onChosen && isOnOldMaps(*m_onChosen)))
+        m_onChosen.reset();
+    else if (reason == Reason::Request && !route->segments.empty())
+        m_onChosen = route;
     m_routeStart = m_start;
     m_isOnOldCosts = false;
     if (!useRoute(std::move(calculated.route), std::move(follower)) || route->segments.empty()) return;
@@ -791,8 +988,50 @@ void Router::addAlternative(std::shared_ptr<const RouteLocator> locator) {
     if (updateRoutes()) emit routesChanged();
 }
 
+std::shared_ptr<const RouteResult> Router::lastWay() const {
+    /* the driver can go on with a route while the one for his new options is calculated */
+    return !m_chosen && m_last && m_last->options == m_options ? m_last : nullptr;
+}
+
+bool Router::hasPlan() const {
+    const RouteState current = state();
+    return m_pending != Reason::Request && !current.route->segments.empty() &&
+           current.route->waypoints == m_waypoints && m_position && m_profile && !current.outdated;
+}
+
+std::optional<RoutePlan> Router::plan() const {
+    if (!hasPlan()) return std::nullopt;
+    const RouteState current = state();
+    RoutePlan ret{
+        .route = current.route,
+        .progress = current.progress,
+        .request =
+            {.pro = m_pro,
+             .start = *m_position,
+             .waypoints = m_waypoints,
+             .profile = *m_profile,
+             .options = m_options,
+             .penalties = m_penalties,
+             .departure = Clock::now()},
+        .backend = nullptr,
+        .chosen = chosenWay(),
+        .last = lastWay(),
+        .stay = kStayOnChosen};
+    const auto street = std::ranges::find_if(
+        ret.route->segments, [](const RouteSegment &segment) { return segment.item.map != MapId::None; });
+    if (street == ret.route->segments.end()) return std::nullopt;
+    const auto maker = std::ranges::find_if(m_backends, [&](const std::shared_ptr<RoutingBackend> &backend) {
+        return backend->hasProfile(*m_profile) && backend->hasStreet(street->item);
+    });
+    if (maker != m_backends.end())
+        ret.backend = *maker;
+    else
+        ret.backend = std::make_shared<GraphRouting>(ret.route->maps);
+    return ret;
+}
+
 void Router::followAlternatives(const RoutePosition &position) {
-    const std::size_t left = std::erase_if(m_others, [&](Alternative &alternative) {
+    const std::size_t left = std::erase_if(m_others, [&](AlternativeRoute &alternative) {
         return alternative.follower.update(position) == RouteFollower::State::Left;
     });
     if (left && updateRoutes()) emit routesChanged();
@@ -803,7 +1042,7 @@ bool Router::updateRoutes() {
     const std::shared_ptr<const RouteResult> current = result();
     if (m_pending != Reason::Request && !current->segments.empty()) {
         routes.push_back(current);
-        for (const Alternative &alternative : m_others) routes.push_back(alternative.locator->route());
+        for (const AlternativeRoute &alternative : m_others) routes.push_back(alternative.locator->route());
         /* a backend can have a reason to prefer one that doesn't have the lowest cost, see PackageRouting */
         std::ranges::stable_sort(routes, {}, [](const std::shared_ptr<const RouteResult> &route) {
             return std::tuple(route->activeClosure().has_value(), !route->isUsual, route->cost);
@@ -825,12 +1064,15 @@ bool Router::chooseRoute(uint64_t number, bool async) {
     const auto route = std::ranges::find(all, number, &RouteResult::number);
     if (route == all.end()) return false;
     const auto other =
-        std::ranges::find_if(m_others, [&](const Alternative &a) { return a.locator->route() == *route; });
+        std::ranges::find_if(m_others, [&](const AlternativeRoute &a) { return a.locator->route() == *route; });
     if (*route != result() && other == m_others.end()) return false;
     m_chosen = (*route)->isUsual ? nullptr : *route;
+    m_onChosen.reset();
+    /* there he had another choice */
+    m_previous.reset();
 
     if (*route != result()) {
-        Alternative next = *other;
+        AlternativeRoute next = *other;
         if (isPendingBecauseItLeft()) {
             /* the vehicle isn't on the current one any more */
             cancel();

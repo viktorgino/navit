@@ -709,6 +709,12 @@ Item {
         active: placeSheet.visible
     }
 
+    RouteStops {
+        anchors.fill: parent
+        map: __root.navit1
+        places: __root.overview ? routeController.places : []
+    }
+
     RouteTimes {
         id: routeTimes
 

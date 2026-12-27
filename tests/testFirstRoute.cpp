@@ -241,6 +241,26 @@ class TestFirstRoute : public QObject {
         QVERIFY(is_on_main(*router.result()) || router.result()->segments.front().names.name == "Lane 24");
     }
 
+    /** The way that nobody has chosen stays too. Without the last route it would change to the main road: from the
+     * crossing on the lanes save less than 45 seconds. */
+    void newStopKeepsTheRoute() {
+        Router router;
+        use(router, west(crossing), east(crossing));
+        const std::shared_ptr<const RouteResult> first = router.result();
+        QVERIFY(is_on_lanes(*first) && !is_on_main(*first));
+        /* in the middle of the lanes, somewhat behind the crossing */
+        const auto middle = std::ranges::find_if(first->segments, [&](const RouteSegment &s) {
+            return is_lane(s) && s.distanceTo > first->totalDistance / 2;
+        });
+        QVERIFY(middle != first->segments.end());
+        const RouteWaypoint here{middle->coords.back(), projection_mg, {}};
+        router.setDestinations({here, stop(east(crossing))}, false);
+        QCOMPARE(router.result()->status, RouteStatus::Done);
+        QCOMPARE(router.result()->waypoints.size(), 2);
+        QVERIFY(!is_on_main(*router.result()));
+        QVERIFY(std::abs(router.result()->totalTime - first->totalTime) < 100);
+    }
+
     /** The vehicle leaves the lanes, or the position is wrong for a moment. Where the ways meet it goes on there. */
     void comesBackToTheRoute() {
         Router router;

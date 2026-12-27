@@ -9,6 +9,7 @@
 #include "core/bookmarks_store.h"
 #include "core/map_set.h"
 #include "core/opening_texts.h"
+#include "core/stop_detour.h"
 #include "core/street_houses.h"
 #include "navit.h"
 #include "navitcontroller.h"
@@ -51,6 +52,15 @@ class NavitHelper {
         NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position = {});
     /** For Theme.openingColor(): "open", "soon", "closed", or empty if there is no text */
     static QString toneName(OpeningText::Tone tone);
+    /**
+     * @brief How much longer a trip takes with a stop, like "+4 min", or that the stop is on the way
+     *
+     * @param rough In seconds, see RouteCorridor::Spot::detour. The text says that it isn't sure.
+     * @param detour Is used if it is known
+     */
+    static QString detourText(double rough, const std::optional<StopDetour> &detour);
     /** A distance in the units of the user, like "3.4 km" */
     static QString distanceText(NavitInterface &navit, double meters);
+    /** How far ahead something is on the route, like "in 23 km" */
+    static QString aheadText(NavitInterface &navit, double meters);
 };

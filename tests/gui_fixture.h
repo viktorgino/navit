@@ -169,7 +169,12 @@ class GuiFixture {
         const auto is_ready = [&] {
             const QQuickItem *item = find();
             const QRectF now = item ? rect(item) : QRectF();
-            const bool is_moving = drawer->isVisible() && drawer->x() != 0;
+            /* a StackView ignores all taps while a page appears */
+            const bool is_moving =
+                (drawer->isVisible() && drawer->x() != 0) ||
+                std::ranges::any_of(findItems(layout, "QQuickStackView"), [](const QQuickItem *pages) {
+                    return pages->isVisible() && pages->property("busy").toBool();
+                });
             const bool is_settling = isSettling();
             if (!item || is_moving || is_settling || now != last || !rect(layout).intersects(now)) {
                 rests.start();
@@ -183,6 +188,22 @@ class GuiFixture {
         };
         QTRY_VERIFY2(is_ready(), qPrintable(waits));
         click(find(), button);
+    }
+
+    /**
+     * @brief Make a stop of the place whose card is open
+     *
+     * It needs a second tap if nobody knows between which stops it belongs, for example if there is no route.
+     *
+     * @param click Clicks the button with a text
+     */
+    template <class Click>
+    void addStop(Click click) const {
+        const int count = destinationCount();
+        const auto is_asked = [&] { return findItem("PlaceSheet")->property("choosingStop").toBool(); };
+        click("Add stop");
+        QTRY_VERIFY(destinationCount() > count || is_asked());
+        if (destinationCount() == count) click("Add stop");
     }
 
     /** Write a file with positions into the temporary folder */

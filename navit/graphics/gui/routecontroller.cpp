@@ -44,11 +44,19 @@ QStringList RouteController::destinations() const {
     return ret;
 }
 
-QPoint RouteController::lastDestination() const {
-    if (m_destinations.empty()) return {};
-    const RouteWaypoint &last = m_destinations.back();
-    const Point2i point = from_geo(projection_mg, to_geo(last.pro, last.point)).value_or(Point2i{});
+static QPoint place_of(const RouteWaypoint &destination) {
+    const Point2i point = from_geo(projection_mg, to_geo(destination.pro, destination.point)).value_or(Point2i{});
     return {point.x, point.y};
+}
+
+QVariantList RouteController::places() const {
+    QVariantList ret;
+    for (const RouteWaypoint &destination : m_destinations) ret << place_of(destination);
+    return ret;
+}
+
+QPoint RouteController::lastDestination() const {
+    return m_destinations.empty() ? QPoint() : place_of(m_destinations.back());
 }
 
 void RouteController::setDestinationSaved(bool saved) {
@@ -146,7 +154,9 @@ void RouteController::setPosition(QPoint coordinate) {
 }
 
 void RouteController::addStop(const QString &label, QPoint coordinate, int position) {
-    if (m_navit) NavitHelper::addStop(m_navit->getNavit(), label, coordinate, position);
+    if (m_navit)
+        NavitHelper::addStop(
+            m_navit->getNavit(), label, coordinate, position < 0 ? std::nullopt : std::optional(position));
 }
 
 int RouteController::bestStopPosition(QPoint coordinate) const {

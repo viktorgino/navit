@@ -8,6 +8,8 @@ Rectangle {
     property alias icon: image.source
     property alias text: label.text
     property alias textSize: label.font.pixelSize
+    //* A smaller text below the other one, which can come later: the button stays where it is
+    property string note: ""
     //* What most people want to do here
     property bool primary: false
     //* A long press and the right button of the mouse do something else than a tap
@@ -42,6 +44,7 @@ Rectangle {
 
         anchors.fill: parent
         anchors.margins: Theme.spacing / 2
+        anchors.bottomMargin: noteLabel.visible ? noteLabel.height + noteLabel.anchors.bottomMargin : anchors.margins
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -49,6 +52,26 @@ Rectangle {
         font.pixelSize: Theme.textSize
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: Theme.smallTextSize
+    }
+
+    PlainText {
+        id: noteLabel
+
+        objectName: "buttonNote"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Theme.spacing / 2
+        // the lower corners are round
+        anchors.leftMargin: root.radius / 2
+        anchors.rightMargin: root.radius / 2
+        anchors.bottomMargin: parent.height * 0.12
+        visible: text !== ""
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        text: root.note
+        color: label.color
+        font.pixelSize: Theme.smallTextSize
     }
 
     MouseArea {

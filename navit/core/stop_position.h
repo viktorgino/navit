@@ -4,6 +4,7 @@
 #include <span>
 
 #include "core/coordinates.h"
+#include "core/route_plan.h"
 #include "core/router.h"
 
 /**
@@ -22,3 +23,12 @@
  */
 int best_stop_position(
     const std::optional<GeoCoord> &start, std::span<const RouteWaypoint> destinations, const MapCoord &stop);
+
+/**
+ * @brief The same with the streets of the current route, for a stop that is close to it
+ *
+ * It is right where the straight lines aren't: on the way around a bay, or if the route passes a place twice.
+ *
+ * @return Nothing if the stop is too far away from the route, see RouteCorridor::kWidth
+ */
+std::optional<int> best_stop_position(const RoutePlan &plan, const MapCoord &stop);

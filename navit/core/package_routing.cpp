@@ -332,7 +332,9 @@ bool is_reverse(const RouteRequest &request, const DirectedStreet &start, const 
 /** What a new calculation has to know about the route that was used until now, see RoutingBackend::Task::last */
 class LastRoute {
    public:
-    explicit LastRoute(const RouteResult &route) {
+    /** @param stops The ones of the new route */
+    LastRoute(const RouteResult &route, const std::vector<RouteWaypoint> &stops)
+        : m_hasOtherStops(route.waypoints != stops) {
         for (const RouteSegment &segment : route.segments) m_streets[segment.item] |= bit(segment);
     }
 
@@ -353,11 +355,14 @@ class LastRoute {
          * tells whether it leads through a gate or something else that nobody wants. */
         int shared = 0;
         for (const RouteSegment &segment : back.segments) shared += has(segment) ? segment.length : 0;
-        return longer < 0 && shared >= back.totalDistance / 2 &&
-               back.cost <= found.cost + found.cost / 100 * KnownRoutes::max_longer;
+        if (shared < back.totalDistance / 2) return false;
+        /* the way to a new stop isn't on the last route, but the driver wants to keep the rest of it */
+        const int limit = m_hasOtherStops ? kClearlySaved : 0;
+        return longer < limit && back.cost <= found.cost + found.cost / 100 * KnownRoutes::max_longer;
     }
 
    private:
+    const bool m_hasOtherStops;
     std::unordered_map<ItemRef, int, ItemRefHash> m_streets; /**< In which directions it uses them */
 
     static int bit(const RouteSegment &segment) { return segment.direction < 0 ? 2 : 1; }
@@ -740,7 +745,7 @@ RoutingBackend::Answer PackageRouting::calculate(const Task &task, const std::at
     if (task.chosen) wishes = trip->stayOn(*task.chosen, task.stay);
     PackageTrip::Found found = trip->calculate(std::move(wishes), canceled);
     if (!task.chosen && task.last && found.route.status == RouteStatus::Done) {
-        const LastRoute last(*task.last);
+        const LastRoute last(*task.last, task.request.waypoints);
         PackageTrip::Wishes stay = trip->stayOn(*task.last, kStayOnLast);
         stay.accepted.clear(); /* the driver hasn't chosen it */
         if (!stay.extra.streets.empty() && !last.isRest(found.route)) {

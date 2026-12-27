@@ -194,7 +194,7 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
         case NoticesRole:
             return notices(choice);
         case UnwantedRole:
-            return choice.closure || choice.unavoidable != RoadKinds();
+            return choice.closure || choice.unavoidable != RoadKinds() || isOtherWay(choice);
         case CurrentRole:
             return choice.current;
         case PlacesRole:
@@ -204,9 +204,15 @@ QVariant NavitAlternativesModel::data(const QModelIndex &index, int role) const 
     }
 }
 
+/** As soon as the driver has chosen another one again he knows it */
+bool NavitAlternativesModel::isOtherWay(const RouteChoice &choice) {
+    return choice.current && choice.route && choice.route->hasLeftChosenWay;
+}
+
 /** Tolls and ferries are always told. The other ones are only of interest for somebody who wants to avoid them. */
 QStringList NavitAlternativesModel::notices(const RouteChoice &choice) const {
     QStringList ret;
+    if (isOtherWay(choice)) ret << tr("Not the way that you had chosen");
     if (choice.closure) ret << choice.closure->text();
     const RoadKinds kinds = choice.unavoidable | (choice.roads.kinds() & (RoadKind::Toll | RoadKind::Ferry));
     for (const RoadKind kind : all_road_kinds) {

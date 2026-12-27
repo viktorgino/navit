@@ -37,6 +37,8 @@ class RouteController : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** The descriptions of the destinations, the next one is the first */
     Q_PROPERTY(QStringList destinations READ destinations NOTIFY destinationsChanged)
+    /** Their map coordinates (QPoint) */
+    Q_PROPERTY(QVariantList places READ places NOTIFY destinationsChanged)
     /** The map coordinate of the last one */
     Q_PROPERTY(QPoint lastDestination READ lastDestination NOTIFY destinationsChanged)
     /** The driver has started the trip to the destinations, and doesn't only look at the route */
@@ -50,6 +52,7 @@ class RouteController : public QObject {
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     QStringList destinations() const;
+    QVariantList places() const;
     QPoint lastDestination() const;
     bool isStarted() const { return m_started; }
     bool isDestinationSaved() const { return m_saved; }
@@ -58,9 +61,11 @@ class RouteController : public QObject {
     Q_INVOKABLE void setDestination(const QString &label, QPoint coordinate);
     /** The same for a place that the driver may have touched by mistake, see NavitInterface::lookAtDestination() */
     Q_INVOKABLE void lookAtDestination(const QString &label, QPoint coordinate);
-    /** @param position Index of the stop among the destinations, see bestStopPosition() */
+    /** @param position Index of the stop among the destinations, see bestStopPosition(). If it is negative the stop
+     * is where the detour is the shortest on the way there, see NavitInterface::add_stop(). */
     Q_INVOKABLE void addStop(const QString &label, QPoint coordinate, int position);
-    /** The position for a stop with the shortest detour, see best_stop_position() */
+    /** The position for a stop with the shortest detour in straight lines, see best_stop_position(). It is there at
+     * once, also without a route. See StopSuggestion for a better one. */
     Q_INVOKABLE int bestStopPosition(QPoint coordinate) const;
     Q_INVOKABLE void setPosition(QPoint coordinate);
     Q_INVOKABLE void addBookmark(const QString &label, QPoint coordinate);

@@ -3,6 +3,7 @@
 #include <memory>
 #include <utility>
 
+#include "core/geometry.h"
 #include "core/map_set.h"
 #include "core/region_package.h"
 #include "place_index_fixture.h"
@@ -26,7 +27,11 @@ class IndexedPackage : public MapDriver {
         /* for the opening hours */
         package->timezone = QStringLiteral("Europe/London");
         package->build = 2026010101;
-        for (const auto &[a, b] : areas) package->area.push_back({{a, {a.lat, b.lng}, b, {b.lat, a.lng}, a}});
+        for (const auto &[a, b] : areas) {
+            package->area.push_back({{a, {a.lat, b.lng}, b, {b.lat, a.lng}, a}});
+            for (const GeoCoord &corner : {a, b})
+                package->bounds.extend(from_geo(projection_mg, corner).value_or(Point2i()));
+        }
         return {
             std::make_shared<IndexedPackage>(std::move(index)), {.type = "package", .path = name}, std::move(package)};
     }

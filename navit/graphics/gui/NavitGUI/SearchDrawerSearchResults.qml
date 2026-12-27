@@ -21,8 +21,13 @@ Item {
     property bool openOnly: false
     //* The switch is for the places that never close
     property bool alwaysOpen: false
+    //* There is a route, and the list can be the one of the places along it
+    property bool canBeAlong: false
+    //* It is that list. A tap on the button of a row makes a stop of the place then, and routeRequested() is for that.
+    property bool along: false
 
     signal openOnlyRequested(bool openOnly)
+    signal alongRequested(bool along)
     signal itemClicked(var index)
     signal routeRequested(var index)
     //* The user wants to see it on the map, with the right button of the mouse
@@ -30,16 +35,34 @@ Item {
 
     clip: true
 
+    // Also for a driver: it is one large button, and he needs nothing as often as this
     SwitchRow {
-        id: openSwitch
+        id: alongSwitch
 
-        objectName: "openOnly"
+        objectName: "alongRoute"
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         height: Theme.touchSize
+        visible: __root.canBeAlong
+        radius: __root.boxRadius
+        last: true
+        name: qsTr("Along the route")
+        active: __root.along
+        onClicked: __root.alongRequested(!__root.along)
+    }
+
+    SwitchRow {
+        id: openSwitch
+
+        objectName: "openOnly"
+        anchors.top: alongSwitch.visible ? alongSwitch.bottom : parent.top
+        anchors.topMargin: alongSwitch.visible ? Theme.spacing : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Theme.touchSize
         // a driver has no time for it, but he has to see why something is missing
-        visible: __root.hasOpenOnly && (!__root.reduced || __root.openOnly)
+        visible: __root.hasOpenOnly && !__root.along && (!__root.reduced || __root.openOnly)
         radius: __root.boxRadius
         last: true
         name: __root.alwaysOpen ? qsTr("Open 24 hours") : qsTr("Open now")
@@ -48,8 +71,8 @@ Item {
     }
 
     Item {
-        anchors.top: openSwitch.visible ? openSwitch.bottom : parent.top
-        anchors.topMargin: openSwitch.visible ? Theme.spacing : 0
+        anchors.top: openSwitch.visible ? openSwitch.bottom : alongSwitch.visible ? alongSwitch.bottom : parent.top
+        anchors.topMargin: openSwitch.visible || alongSwitch.visible ? Theme.spacing : 0
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: failedLine.visible ? failedLine.top : parent.bottom
@@ -76,8 +99,13 @@ Item {
                 // the parts of an address don't have it
                 opening: model.opening ?? ""
                 openingTone: model.openingTone ?? ""
+                isStop: __root.along
+                detour: model.detour ?? ""
+                hasButton: model.reachable ?? true
+                // a driver can only add it as a stop, and a tap that does nothing would make him look again
+                enabled: hasButton || !listView.reduced
                 hasMenu: __root.canView && !listView.reduced
-                buttonIcon: __root.hasRoutes && !listView.reduced ? "assets/ionicons/md-arrow-forward.svg" : ""
+                buttonIcon: __root.hasRoutes && !listView.reduced ? (__root.along ? "assets/ionicons/md-add.svg" : "assets/ionicons/md-arrow-forward.svg") : ""
                 // nothing tells the user about it, and a slow tap is still a tap
                 menuOnHold: false
                 onClicked: __root.itemClicked(index)

@@ -5,8 +5,11 @@ import QtQuick.Layouts
 /**
  * What can be done with the place that is selected
  *
- * There is always enough space for the address, so that the buttons don't move when it is found. A stop has a second
- * page with its position among the others.
+ * There is always enough space for the address, so that the buttons don't move when it is found.
+ *
+ * A place near the route becomes a stop with one tap: it is known between which others it has to be, and the button
+ * tells how much longer the trip takes. For the other ones there is a page with the position among the others. It is
+ * also behind "More", for somebody who wants to go somewhere else first.
  *
  * If the map has details like the opening hours, the most important ones are below the address: whether it is open now
  * comes first. Only for a charging station or a car park that never closes the plugs and the price are before that. All
@@ -89,7 +92,13 @@ Rectangle {
     function suggestStop() {
         // a copy: until Qt 6.8 the list of a property changes with it, also in a variable
         stops = route.destinations.slice();
-        stopPosition = route.bestStopPosition(place.coordinate);
+        stopPosition = suggestion.position >= 0 ? suggestion.position : route.bestStopPosition(place.coordinate);
+    }
+
+    function chooseStop() {
+        suggestStop();
+        showingMore = false;
+        choosingStop = true;
     }
 
     function start(name) {
@@ -115,6 +124,12 @@ Rectangle {
         case "addStop":
             aboutToNavigate();
             route.addStop(place.label, place.coordinate, stopPosition);
+            navigated();
+            break;
+        case "addBestStop":
+            aboutToNavigate();
+            // the vehicle may have reached another stop since the place was opened
+            route.addStop(place.label, place.coordinate, -1);
             navigated();
             break;
         case "save":
@@ -191,6 +206,14 @@ Rectangle {
         id: settling
 
         interval: 400
+    }
+
+    StopSuggestion {
+        id: suggestion
+
+        navit: NavitController
+        place: __root.place.coordinate
+        active: __root.visible && __root.destinations.length > 0 && __root.choosing === ""
     }
 
     // Nothing gets to the map behind it
@@ -287,7 +310,8 @@ Rectangle {
                     id: kindLine
 
                     // a point on the map is only its address
-                    readonly property string distance: __root.place.title || __root.driving.reduced ? __root.place.distance : ""
+                    // Near the route it is the way there, like in the list where the place was found
+                    readonly property string distance: __root.place.title || __root.driving.reduced ? suggestion.distance || __root.place.distance : ""
                     // there is no line for the address if the title or one of the texts below it needs two of them
                     readonly property bool hasWhere: (__root.compact && (titleLine.lineCount > 1 || __root.place.withoutNumbers) || details.wraps) && !__root.driving.reduced
 
@@ -520,10 +544,14 @@ Rectangle {
                 id: stopButton
 
                 visible: __root.destinations.length > 0 && __root.choosing === ""
+                enabled: __root.action === "" && suggestion.reachable
                 text: qsTr("Add stop")
+                note: suggestion.detour
                 onClicked: {
-                    __root.suggestStop();
-                    __root.choosingStop = true;
+                    if (suggestion.position >= 0)
+                        __root.start("addBestStop");
+                    else
+                        __root.chooseStop();
                 }
             }
 
@@ -545,7 +573,7 @@ Rectangle {
 
         }
 
-        // As high as the other ones, so that nothing moves
+        // The buttons that are always there are as high as the other ones, so that nothing moves
         GridLayout {
             id: moreActions
 
@@ -554,6 +582,15 @@ Rectangle {
             columns: 2
             columnSpacing: Theme.spacing
             rowSpacing: Theme.spacing
+
+            // The first page only asks for it if nobody knows where the stop has to be
+            SheetButton {
+                Layout.columnSpan: 2
+                visible: __root.destinations.length > 0 && suggestion.position >= 0
+                enabled: __root.action === "" && suggestion.reachable
+                text: qsTr("Choose the order of the stops")
+                onClicked: __root.chooseStop()
+            }
 
             SheetButton {
                 enabled: __root.action === "" && !__root.places.home.saving
