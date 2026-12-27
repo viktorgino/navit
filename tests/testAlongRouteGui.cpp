@@ -17,6 +17,7 @@
 #include "graphics/gui/stopsuggestion.h"
 #include "gui_fixture.h"
 #include "indexed_package.h"
+#include "sanitizers.h"
 
 /** The search along the route as somebody uses it: a route, petrol stations, a tap, and the stop is part of the route
  */
@@ -299,7 +300,8 @@ class TestAlongRouteGui : public QObject {
         };
         const auto number = route()->number;
         drive(2.01);
-        QTRY_COMPARE(value(0, NavitAlongModel::DistanceRole).toString(), "in 700 m");
+        /* the texts are only changed every five seconds */
+        QTRY_COMPARE_WITH_TIMEOUT(value(0, NavitAlongModel::DistanceRole).toString(), "in 700 m", 30000 * slower);
         QCOMPARE(names().size(), 4);
         /* the straight way to it is still longer than what the vehicle has driven behind it */
         drive(2.0202);
@@ -507,7 +509,8 @@ class TestAlongRouteGui : public QObject {
         m_index = places();
         CoreThread::run([] {}, true);
         std::vector<Map> maps;
-        for (const Map &map : m_navit->getMaps().all()) {
+        const MapCollection now = m_navit->getMaps();
+        for (const Map &map : now.all()) {
             if (!map.package()) maps.push_back(map);
         }
         maps.push_back(IndexedPackage::of(m_index, {{{.lat = 51.4, .lng = 1.9}, {.lat = 51.6, .lng = 2.2}}}));
