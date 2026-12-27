@@ -239,6 +239,17 @@ const OpeningHours::Period *OpeningHours::periodOf(qint64 day) const {
     return period == m_periods.rend() ? nullptr : &*period;
 }
 
+bool OpeningHours::hasOwnHours(const QDate &date) const {
+    /* longer than the holidays of a small company, but shorter than each month */
+    constexpr int max_days = 21;
+    const Period *period = date.isValid() ? periodOf(date.toJulianDay() - to_date(0).toJulianDay()) : nullptr;
+    if (!period) return false;
+    /* about, a month counts as 31 days */
+    const auto number = [](int day) { return day / 100 * 31 + day % 100; };
+    const int length = number(period->to) - number(period->from) + (period->from <= period->to ? 0 : 12 * 31);
+    return length < max_days;
+}
+
 std::span<const OpeningHours::Shift> OpeningHours::shiftsOf(qint64 day) const {
     const Period *period = periodOf(day);
     if (!period) return {};

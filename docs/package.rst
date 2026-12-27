@@ -273,7 +273,10 @@ The card of a place says in one line whether it is open, for example "Open until
 season, opens 1 March". A tap on it shows all hours: the next seven days beginning with today, then the other seasons and
 single days like Christmas, and the text of OpenStreetMap at the end. While driving there is only the line with the state.
 
-* **"(may differ)"** means that the hours leave something out, mostly public holidays: Navit doesn't know when they are.
+* **"(may differ)"** means that the hours leave something out, mostly public holidays: Navit doesn't know when they are. It is
+  also there on 25 and 26 December and on 1 January if the hours in the map don't say anything about these days. **On other
+  holidays a place can be closed although Navit says "Open" without this hint**: many hours in OpenStreetMap don't mention
+  holidays at all.
 * The time is written like in the settings of your system (18:00 or 6:00 PM). It is always the one at the place. The table says
   so if your device is in another time zone.
 * A car park or a charging station that is always open doesn't say so in that line, only in the table.

@@ -69,6 +69,10 @@ class OpeningTexts {
    public:
     explicit OpeningTexts(const QDateTime &now, HoursFormat format = HoursFormat::ofUser());
 
+    /** @brief With #soon_time
+     *
+     * If the hours don't tell anything about 25 or 26 December or 1 January, they may differ on these days.
+     */
     OpeningState state(const PlaceHours &place);
     OpeningText text(const PlaceHours &place) { return opening_text(state(place), m_format); }
     const PlaceClock &clockOf(const PlaceHours &place);

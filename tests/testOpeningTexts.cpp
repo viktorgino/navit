@@ -303,7 +303,8 @@ class TestOpeningTexts : public QObject {
         row("Christmas", daily(600, 1020) + "|1225-1225:", monday, "C", "en_GB",
             {"* Today, Monday: 10:00\u201317:00", "Tue \u2013 Sun: 10:00\u201317:00", "= 25 December: Closed"});
         row("on Christmas", daily(600, 1020) + "|1225-1225:", "2026-12-25T12:00:00Z", "C", "en_GB",
-            {"* Today, Friday: Closed", "Sat \u2013 Thu: 10:00\u201317:00", "= On all other days: 10:00\u201317:00"});
+            {"* Today, Friday: Closed", "Sat \u2013 Thu: 10:00\u201317:00", "= On all other days: 10:00\u201317:00",
+             "# The hours may differ, for example on public holidays"}); /* on 26 December */
         row("wrong clock", daily(600, 1020), "1970-01-01T00:00:00Z", "C", "en_GB",
             {"Every day: 10:00\u201317:00",
              "# The date of this device is wrong, so it isn't known whether the place is open now"});
@@ -361,6 +362,52 @@ class TestOpeningTexts : public QObject {
             }
             if (!count) QSKIP("The device is in a zone that isn't in the list");
         }
+    }
+
+    /** The map doesn't know when a public holiday is, but these ones are the same everywhere */
+    void holidays_data() {
+        QTest::addColumn<QString>("hours");
+        QTest::addColumn<QString>("time");
+        QTest::addColumn<QString>("expected");
+        const auto row = [](const char *name, const QString &hours, const char *time, const char *expected) {
+            QTest::newRow(name) << hours << QString(time) << QString(expected);
+        };
+        const QString museum = daily(600, 1020);
+        row("Christmas", museum, "2026-12-25T12:00:00Z", "Open until 17:00 (may differ)");
+        row("second day", museum, "2026-12-26T16:50:00Z", "Closes in 10 min (may differ)");
+        row("New Year", museum, "2027-01-01T12:00:00Z", "Open until 17:00 (may differ)");
+        row("the day before", museum, "2026-12-24T12:00:00Z", "Open until 17:00");
+        row("the evening before", museum, "2026-12-24T18:00:00Z", "Closed, opens tomorrow at 10:00 (may differ)");
+        row("the day after", museum, "2026-12-27T12:00:00Z", "Open until 17:00");
+        row("the hours have that day", museum + "|1225-1225:", "2026-12-25T12:00:00Z",
+            "Closed, opens tomorrow at 10:00 (may differ)");
+        row("they have both days", museum + "|1225-1226:", "2026-12-25T12:00:00Z", "Closed, opens Sun 10:00");
+        row("they have the whole week", museum + "|1224-0102:" + daily(720, 840), "2027-01-01T12:30:00Z",
+            "Open until 14:00");
+        row("a season isn't about it", "1101-0228:" + museum, "2026-12-25T12:00:00Z", "Open until 17:00 (may differ)");
+        row("until midnight", daily(960, 1440), "2026-12-24T20:00:00Z", "Open until midnight");
+        row("open over it", "420-8520", "2026-12-23T12:00:00Z", "Open until Sat 22:00 (may differ)");
+        row("always", "0-10080", "2026-12-25T12:00:00Z", "Open 24 hours");
+        row("always, but not in August", "0-10080|0801-0831:", "2026-12-25T12:00:00Z", "Open 24 hours (may differ)");
+        row("closed all winter", "0401-1031:" + museum, "2026-12-25T12:00:00Z", "Closed for the season, opens 1 April");
+        row("never", "0101-1231:", "2026-12-25T12:00:00Z", "Closed");
+        row("may differ anyway", museum + "!", "2026-12-25T12:00:00Z", "Open until 17:00 (may differ)");
+    }
+    void holidays() {
+        QFETCH(QString, hours);
+        QFETCH(QString, time);
+        QTEST(tell(hours, time), "expected");
+    }
+
+    void ownHours() {
+        const auto has = [](const char *hours, int month, int day) {
+            return OpeningHours::parse(QString(hours)).hasOwnHours(QDate(2026, month, day));
+        };
+        QVERIFY(has("540-1020|1225-1226:", 12, 25) && has("540-1020|1225-1226:", 12, 26));
+        QVERIFY(!has("540-1020|1225-1226:", 12, 27) && !has("540-1020", 12, 25) && !has("", 12, 25));
+        QVERIFY(has("540-1020|1220-0105:", 1, 1) && has("540-1020|1231-0101:", 12, 31));
+        QVERIFY(!has("540-1020|1201-1231:", 12, 25) && !has("1101-0229:540-1020", 1, 1));
+        QVERIFY(!OpeningHours::parse(u"540-1020|1225-1226:").hasOwnHours({}));
     }
 
     /** What the map compiler can't evaluate */

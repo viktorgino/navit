@@ -92,6 +92,31 @@ QString closed_text(const OpeningState &state, const HoursFormat &format) {
                                      : translate("Closed for the season, opens %1").arg(date);
 }
 
+/** @brief Whether the text tells that the place is open on a day that is a holiday nearly everywhere, and the hours
+ * don't have a word about that day
+ *
+ * Who writes `Mo-Fr 09:00-17:00` mostly doesn't think of Christmas. Holidays without a fixed date and the ones of a
+ * single country aren't known here.
+ */
+bool leaves_out_holiday(const OpeningHours &hours, const OpeningState &state, const QDate &today) {
+    /* what is always open is the "24/7" of the map, it means the holidays as well */
+    if (state.kind == OpeningState::Kind::Unknown || state.always) return false;
+    int first = 0, last = 0; /* the days on which it is open, from today on */
+    if (state.kind == OpeningState::Kind::Closed) {
+        if (!state.change) return false;
+        first = last = state.change->days;
+    }
+    else if (!is_always_open(state))
+        last = std::max(0, state.change->days - (state.change->local_time == QTime(0, 0) ? 1 : 0));
+    for (int day = first; day <= last; day++) {
+        const QDate date = today.addDays(day);
+        const bool is_holiday =
+            (date.month() == 12 && (date.day() == 25 || date.day() == 26)) || (date.month() == 1 && date.day() == 1);
+        if (is_holiday && !hours.hasOwnHours(date)) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 HoursFormat HoursFormat::ofUser() {
@@ -168,7 +193,10 @@ const PlaceClock &OpeningTexts::clockOf(const PlaceHours &place) {
 
 OpeningState OpeningTexts::state(const PlaceHours &place) {
     if (!place.hours.isKnown()) return {};
-    return place.hours.state(clockOf(place), soon_time);
+    const PlaceClock &clock = clockOf(place);
+    OpeningState ret = place.hours.state(clock, soon_time);
+    ret.may_differ = ret.may_differ || leaves_out_holiday(place.hours, ret, clock.today());
+    return ret;
 }
 
 #pragma endregion
@@ -213,7 +241,7 @@ std::vector<HoursRow> hours_table(const PlaceHours &place, const QString &origin
     const qint64 offset = there.toSecsSinceEpoch() - texts.now().toSecsSinceEpoch();
     if (there.isValid() && offset != texts.now().toLocalTime().offsetFromUtc())
         add_note(translate("The times are the ones at the place. It is %1 there.").arg(format.time(there.time())));
-    if (place.hours.mayDiffer()) add_note(translate("The hours may differ, for example on public holidays"));
+    if (texts.state(place).may_differ) add_note(translate("The hours may differ, for example on public holidays"));
     if (!original.isEmpty()) add_note(QStringLiteral("OpenStreetMap: ") + original);
     return ret;
 }

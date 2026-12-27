@@ -141,6 +141,9 @@ class OpeningHours {
     /** Whether they leave something out, like holidays */
     bool mayDiffer() const { return m_may_differ; }
 
+    /** Whether somebody has thought of this day: it belongs to a few days with hours of their own, like Christmas */
+    bool hasOwnHours(const QDate &date) const;
+
     /** @param soon How long before the next change it is "soon" */
     OpeningState state(const PlaceClock &clock, std::chrono::seconds soon) const;
     /**
