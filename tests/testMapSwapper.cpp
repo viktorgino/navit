@@ -247,7 +247,8 @@ class TestMapSwapper : public QObject {
         QVERIFY(program.current().all()[2] == stays);
         QVERIFY(!program.current().all()[0].isEnabled()); /* the user has switched it off */
         QVERIFY(program.current().all()[1].isEnabled());
-        QCOMPARE(program.storage_changes, 2);
+        /* once more if the disk came back while the files were looked at */
+        QVERIFY(program.storage_changes == 2 || program.storage_changes == 3);
         QTest::qWait(200);
         QCOMPARE(program.uses, 2);
 
@@ -279,24 +280,65 @@ class TestMapSwapper : public QObject {
         const QString disk = m_dir->filePath("disk"), card = m_dir->filePath("card");
         QVERIFY(write("xx-one", 2026110101, disk));
         QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("Can't open the map .*card"));
-        const MapSources sources{.maps = {{.type = "package", .path = card}}, .folder = m_maps};
-        Program program(sources, fast());
+        Program program({.maps = {{.type = "package", .path = card}}, .folder = m_maps}, fast());
         QCOMPARE(program.names(), QStringList());
-        QCOMPARE(sources.missing(), QStringList({card, m_maps}));
         QTest::qWait(100);
         QCOMPARE(program.uses, 0);
         QVERIFY(mount(disk, card));
         QTRY_COMPARE_WITH_TIMEOUT(program.names(), QStringList("xx-one"), long_time);
-        /* an empty place for the maps isn't what it waits for */
+        /* something can be installed on an empty disk, but it isn't what the swapper waits for */
+        const int changes = program.storage_changes;
         QVERIFY(QDir().mkpath(m_maps));
-        QTRY_VERIFY_WITH_TIMEOUT(program.isDone(), long_time);
-        QCOMPARE(sources.missing(), QStringList(m_maps + "/installed.json"));
-        QTest::qWait(100);
-        QTRY_VERIFY_WITH_TIMEOUT(program.isDone(), long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(program.storage_changes, changes + 1, long_time);
         QVERIFY(write("xx-two"));
-        QVERIFY(VectorMap::Archive::writeFile(m_maps + "/installed.json", "{}"));
         QTRY_COMPARE_WITH_TIMEOUT(program.names().size(), 2, long_time);
         QVERIFY(program.notices.isEmpty());
+    }
+
+    /** The place of a card is always there on many systems, with or without it */
+    void findsACardInItsEmptyPlace_data() {
+        QTest::addColumn<bool>("is_in_configuration");
+        QTest::newRow("configuration") << true;
+        QTest::newRow("installed maps") << false;
+    }
+    void findsACardInItsEmptyPlace() {
+        QFETCH(bool, is_in_configuration);
+        const QString disk = m_dir->filePath("disk"), card = m_dir->filePath("card");
+        QVERIFY(write("xx-one", 2026110101, disk) && QDir().mkpath(card));
+        MapSources sources{.folder = card};
+        if (is_in_configuration) {
+            QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("Can't open the map .*card"));
+            sources = {.maps = {{.type = "package", .path = card}}};
+        }
+        Program program(sources, fast());
+        QSignalSpy states(program.swapper.get(), &MapSwapper::stateChanged);
+        QTest::qWait(300);
+        QCOMPARE(states.size(), 0);
+        QCOMPARE(program.storage_changes, 0);
+        /* the maps can have been copied by hand, so there isn't always a list of them */
+        QVERIFY(QDir().rename(disk + "/xx-one", card + "/xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(program.names(), QStringList("xx-one"), long_time);
+        QCOMPARE(program.storage_changes, 1);
+        QVERIFY(program.notices.isEmpty());
+    }
+
+    /** The last map was removed, or the first one is still being loaded. That costs nothing until there is one. */
+    void isQuietWithoutMaps() {
+        QVERIFY(QDir().mkpath(m_maps));
+        QVERIFY(VectorMap::Archive::writeFile(m_maps + "/installed.json", R"({"version":1,"regions":{}})"));
+        const QString place = m_dir->filePath("place");
+        QVERIFY(QDir().mkpath(place + "/xx-one/2026110101-car.part"));
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("Can't open the map .*place"));
+        Program program({.maps = {{.type = "package", .path = place}}, .folder = m_maps}, fast());
+        QSignalSpy states(program.swapper.get(), &MapSwapper::stateChanged);
+        QTest::qWait(500);
+        QCOMPARE(program.storage_changes, 0);
+        QCOMPARE(states.size(), 0);
+        /* somebody who has installed one tells it */
+        QVERIFY(write("xx-one"));
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("Can't open the map .*place"));
+        program.swapper->request();
+        QTRY_COMPARE_WITH_TIMEOUT(program.names(), QStringList("xx-one"), long_time);
     }
 
     /** The files are there, but nobody can read them: the system doesn't know yet that the disk is gone */
@@ -397,7 +439,9 @@ class TestMapSwapper : public QObject {
         const MapCollection others = MapSources{.folder = m_dir->filePath("others")}.open();
         program.set(others);
         program.swapper->mapsChanged();
-        QCOMPARE(program.swapper->packagesInUse(), QStringList(others.all()[0].options().path));
+        /* the thread of the swapper may still look at the files of the last ones */
+        QTRY_COMPARE_WITH_TIMEOUT(
+            program.swapper->packagesInUse(), QStringList(others.all()[0].options().path), long_time);
         ReadFailures::report(others.all()[0].package()->tiles.path);
         QTest::qWait(100);
         QCOMPARE(program.uses, 0);

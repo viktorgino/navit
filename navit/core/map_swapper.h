@@ -37,8 +37,28 @@ struct MapSources {
     /** @brief Open everything that is there now, see MapCollection::open() */
     NAVIT_CORE_EXPORT MapCollection
     open(const MapCollection &current = {}, const std::atomic<bool> *canceled = nullptr) const;
-    /** @return What isn't there but could come later, like a folder on a card. One file or folder for each. */
-    NAVIT_CORE_EXPORT QStringList missing() const;
+
+    /** @brief A place where maps can be later, like a card. It can always be there as an empty folder. */
+    struct Place {
+        /** One with more of it comes later. The list is the one of InstalledMaps, it can also be empty. */
+        enum class Content { Nothing, Folder, List, Maps };
+        QString path;
+        bool is_package = false;
+        bool is_folder = false;             /**< It is MapSources::folder */
+        Content content = Content::Nothing; /**< See look() */
+
+        /**
+         * @brief Look what is there now
+         *
+         * It only asks for the names of files, so that a disk can sleep. If there is a list the MapManager tells about
+         * new maps, so nothing else is looked at then.
+         *
+         * @return Whether that is a reason to open the maps again: there is more than the last time
+         */
+        NAVIT_CORE_EXPORT bool look();
+    };
+    /** @return All places, nobody has looked at them yet */
+    NAVIT_CORE_EXPORT std::vector<Place> places() const;
 };
 
 /**
@@ -50,9 +70,9 @@ struct MapSources {
  * All requests that come together are one change. While the vehicle drives on a route it waits until there is enough
  * time before the next maneuver, but not forever. What is gone is left out at once, it can't be used anyway.
  *
- * Every 10 seconds it looks whether the files of all open maps are still there. This only asks the system for their
- * size, which it usually has in the memory, so a disk can sleep. A file is only read if somebody has failed to do so,
- * see ReadFailures.
+ * Every 10 seconds it looks whether the files of all open maps are still there, and whether there is something new
+ * where a map is missing. This only asks the system for the names, which it usually has in the memory, so a disk can
+ * sleep. A file is only read if somebody has failed to do so, see ReadFailures.
  *
  * It belongs to the thread that creates it, which needs an event loop. One thread of its own does everything that waits
  * for a disk. If the disk is broken in a way that a system call never returns, only this thread hangs, but the program
@@ -150,7 +170,7 @@ class NAVIT_CORE_EXPORT MapSwapper : public QObject {
     QStringList m_told_packages;
 
     std::vector<Watched> m_watched;
-    QStringList m_missing;
+    std::vector<MapSources::Place> m_places;
     std::vector<MapId> m_watched_maps;
 
     const std::shared_ptr<std::atomic<bool>> m_canceled = std::make_shared<std::atomic<bool>>(false);

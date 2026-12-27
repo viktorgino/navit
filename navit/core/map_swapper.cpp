@@ -32,19 +32,35 @@ MapCollection MapSources::open(const MapCollection &current, const std::atomic<b
     return MapCollection::open(all, current, canceled);
 }
 
-QStringList MapSources::missing() const {
-    QStringList ret;
+std::vector<MapSources::Place> MapSources::places() const {
+    std::vector<Place> ret;
     for (const MapOptions &map : maps) {
-        if (!map.is_off && !QFileInfo::exists(NavitPaths::expand(map.path).value(0))) ret << map.path;
+        if (!map.is_off) ret.push_back({.path = map.path, .is_package = map.type == QLatin1String("package")});
     }
-    if (!folder.isEmpty()) {
-        const QString path = NavitPaths::expand(folder).value(0);
-        if (!QFileInfo::exists(path))
-            ret << path;
-        else if (InstalledMaps::foldersToOpen(path).empty())
-            ret << path + QLatin1String(list_name); /* the empty place for a card, or nothing was installed yet */
-    }
+    if (!folder.isEmpty()) ret.push_back({.path = folder, .is_package = true, .is_folder = true});
     return ret;
+}
+
+static bool has_finished_map(const QString &folder) {
+    const QStringList regions = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    return std::ranges::any_of(
+        regions, [&](const QString &region) { return !InstalledMaps::finishedFolders(folder, region).empty(); });
+}
+
+bool MapSources::Place::look() {
+    Content now = Content::Nothing;
+    for (const QString &folder : NavitPaths::expand(path)) {
+        if (!QFileInfo::exists(folder)) continue;
+        if (!is_package || QFileInfo::exists(folder + QStringLiteral("/manifest.json")))
+            now = Content::Maps;
+        else if (QFileInfo::exists(folder + QLatin1String(list_name)))
+            now = std::max(now, Content::List);
+        else
+            now = std::max(now, has_finished_map(folder) ? Content::Maps : Content::Folder);
+    }
+    const bool is_more = now > std::exchange(content, now);
+    /* the MapManager has to know that it can write there again */
+    return is_more && (is_folder || now > Content::Folder);
 }
 
 #pragma endregion
@@ -61,13 +77,14 @@ MapSwapper::MapSwapper(MapSources sources, Program program, Times times, QObject
     m_look_timer.start(m_times.look);
     mapsChanged();
     m_is_looking = true;
-    m_worker.start([this] {
-        const MapCollection maps = m_program.maps();
+    /* somebody can use other ones before the thread starts, these aren't from the sources */
+    m_worker.start([this, maps = m_program.maps()] {
         for (const Map &map : maps.all()) {
             m_watched.push_back(watch(map));
             m_watched_maps.push_back(map.id());
         }
-        m_missing = m_sources.missing();
+        m_places = m_sources.places();
+        for (MapSources::Place &place : m_places) place.look();
         QMetaObject::invokeMethod(this, [this] { m_is_looking = false; }, Qt::QueuedConnection);
     });
 }
@@ -280,11 +297,7 @@ MapSwapper::Look MapSwapper::lookAtFiles() {
             }
         }
     }
-    if (std::ranges::any_of(
-            m_missing, [](const QString &path) { return QFileInfo::exists(NavitPaths::expand(path).value(0)); })) {
-        ret.is_back = true;
-        m_missing.clear(); /* openMaps() finds out what is still missing */
-    }
+    for (MapSources::Place &place : m_places) ret.is_back |= place.look();
     return ret;
 }
 
@@ -346,7 +359,6 @@ MapSwapper::Opened MapSwapper::openMaps() {
         watched.push_back(std::move(map));
     }
     m_watched = std::move(watched);
-    m_missing = m_sources.missing();
     ret.maps = MapCollection(std::move(maps), std::move(problems));
     return ret;
 }

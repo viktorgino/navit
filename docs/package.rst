@@ -425,7 +425,8 @@ one ends with ``-r2``.
   example because you have removed the region, Navit says so and still guides you on the last one. Your destination and your
   stops stay. The files of the last map stay on the disk until you don't need that route any more.
 * If a disk or a card with maps is taken out, Navit says once which maps are gone, and goes on with the others. It looks every
-  10 seconds whether all files are still there, without reading them. When the maps are there again they are used again.
+  10 seconds whether all files are still there, without reading them. When the maps are there again they are used again. That is
+  the same for a card that is only put in after the start, if its folder is in the configuration.
 
 Take out a card only while Navit doesn't run if you can. The system may refuse to eject it because its files are open. Navit
 goes on in nearly all cases: the parts of ``routing.tar`` that can't be read any more count as empty, and all other files are

@@ -433,6 +433,15 @@ class TestMapManager : public QObject {
         QVERIFY(manager.remove("xx-two"));
         QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList(), long_time);
         QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-two") && program->isReady(), long_time);
+        /* nothing is left to wait for, so nobody sees that the files are looked at */
+        QSignalSpy regions(&manager, &MapManager::regionsChanged),
+            looks(program->swapper.get(), &MapSwapper::storageChanged);
+        const auto isQuiet = [&] {
+            for (QSignalSpy *spy : {&swaps, &regions, &looks}) spy->clear();
+            QTest::qWait(500);
+            return swaps.isEmpty() && regions.isEmpty() && looks.isEmpty();
+        };
+        QVERIFY(isQuiet() || isQuiet()); /* the last change may still be told */
         QVERIFY(manager.install("xx-one"));
         QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList("xx-one 2026120101"), long_time);
         QTRY_VERIFY_WITH_TIMEOUT(program->isReady(), long_time);
@@ -478,6 +487,17 @@ class TestMapManager : public QObject {
         QVERIFY(!manager.showsInstalledMaps()); /* its files are still open */
         route.reset();
         QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
+    }
+
+    /** A map at another place has nothing to do with the folder, also if that isn't there (yet) */
+    void ignoresMapsAtOtherPlaces() {
+        const QString other = m_dir->filePath("other/xx-one/2026110101-car");
+        QVERIFY(package("xx-one", first_build).folder.write(other));
+        QVERIFY(!QDir().exists(m_maps));
+        MapManager manager(m_maps, options());
+        manager.setMapsInUse({other});
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isLoaded(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.showsInstalledMaps(), long_time);
     }
 
     void goesOnWithoutTheCard() {
