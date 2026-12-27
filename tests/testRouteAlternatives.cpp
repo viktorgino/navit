@@ -12,7 +12,9 @@
 #include "core/navigation.h"
 #include "core/route_alternatives.h"
 #include "core/route_solver.h"
+#include "core/route_corridor.h"
 #include "core/router.h"
+#include "core/stop_detour.h"
 #include "core/street_flags.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
@@ -540,15 +542,18 @@ class TestRouteAlternatives : public QObject {
         /* he has driven on since then, and the first stop is behind him */
         look();
         car.drive(lat, fork - 0.009, lat, fork - 0.0005);
-        read = car.map->itemsRead();
         car.router.setDestinations({end}, true, trip);
-        QVERIFY(!car.router.isRunning());
-        QCOMPARE(car.map->itemsRead(), read);
         QCOMPARE(car.router.destinations(), std::vector{end});
         QCOMPARE(car.router.result()->waypoints, std::vector{end});
         QCOMPARE(roadOf(*car.router.result()), Short);
         QCOMPARE(streetsOf(*car.router.result()), streetsOf(*routes[1]));
         QVERIFY(car.router.state().progress.remainingDistance < routes[1]->totalDistance - 500);
+        /* the other ways behind the stop have to be found again, and he can still use this one meanwhile */
+        QVERIFY(car.router.isRunning());
+        QCOMPARE(car.router.routes(), std::vector{car.router.result()});
+        car.wait();
+        QCOMPARE(roadOf(*car.router.result()), Short);
+        QCOMPARE(roads(car.router.routes()), std::vector({Direct, Short, Long}));
         /* it is followed like every other route */
         car.drive(lat, fork, lat + detours[0], fork + 0.01);
         QVERIFY(!car.router.isRunning());
@@ -572,6 +577,111 @@ class TestRouteAlternatives : public QObject {
         car.router.setDestinations({end}, true, trip);
         car.wait();
         QCOMPARE(car.router.state().status, RouteStatus::Done);
+    }
+
+    /**
+     * A petrol station between the road that the driver has chosen and the usual one, much closer to the usual one. The
+     * whole route would change to that if the other streets were only half as expensive again. What the list has told
+     * him before has to be what he gets.
+     */
+    void keepsTheChoiceWithAStopBetweenTwoRoads() {
+        auto map = std::make_shared<StreetNetwork>();
+        const auto road = [&](const std::vector<Point2i> &line) {
+            map->add({type_street_4_land, line});
+            return static_cast<int>(map->streets().size()) - 1;
+        };
+        constexpr double south = lat + detours[1], middle = (fork + join) / 2;
+        const auto cross = [&](double part) { return place(lat + (south - lat) * part, middle); };
+        road({place(lat, fork - 0.01), place(lat, fork)});
+        road({place(lat, join), place(lat, join + 0.01)});
+        const int usual = road({place(lat, fork), cross(0)});
+        road({cross(0), place(lat, join)});
+        const int first = road({place(lat, fork), place(south, fork + 0.01), cross(1)});
+        const int last = road({cross(1), place(south, join - 0.01), place(lat, join)});
+        road({cross(0), cross(0.1)});
+        road({cross(0.1), cross(1)});
+
+        Car car(m_car, 1);
+        car.router.setMaps(MapCollection({Map(map, {})}));
+        const RouteWaypoint end{place(lat, join + 0.009), projection_mg, "End"},
+            stop{cross(0.1), projection_mg, "Stop"};
+        const auto choose = [&] {
+            car.router.setDestinations({});
+            car.router.setDestination(end);
+            car.wait();
+            for (const Route &route : car.router.routes()) {
+                if (streetsOf(*route).contains(first)) QVERIFY(car.router.chooseRoute(route->number));
+            }
+            QVERIFY(streetsOf(*car.router.result()).contains(first));
+        };
+        choose();
+        if (QTest::currentTestFailed()) return;
+        const auto plan = car.router.plan();
+        QVERIFY(plan);
+        const RouteCorridor corridor(plan->route, plan->progress);
+        const auto spot = corridor.find(stop.point);
+        QVERIFY(spot);
+        const auto detour = calculate_detour(*plan, corridor, stop.point, *spot, nullptr);
+        QVERIFY(detour && detour->isReachable && detour->seconds > 60);
+        const int before = car.router.result()->totalTime / 10;
+        car.router.setDestinations({stop, end});
+        car.wait();
+        const std::set<int> streets = streetsOf(*car.router.result());
+        QVERIFY(streets.contains(first) && streets.contains(last) && !streets.contains(usual));
+        QVERIFY(!car.router.result()->isUsual && !car.router.result()->hasLeftChosenWay);
+        QVERIFY(std::abs(car.router.result()->totalTime / 10 - before - detour->seconds) <= 2);
+        /* the traffic somewhere else changes nothing, and neither does the next stop */
+        car.router.setTrafficPenalties({{.item = {type_street_4_land, 0, 12345, map->id()}, .delay = 100}});
+        car.wait();
+        QCOMPARE(streetsOf(*car.router.result()), streets);
+        car.router.setDestinations({stop, {place(lat, join + 0.005), projection_mg, "Second"}, end});
+        car.wait();
+        QCOMPARE(streetsOf(*car.router.result()), streets);
+        /* without the stop it is his way again */
+        car.router.setDestinations({end});
+        car.wait();
+        QCOMPARE(streetsOf(*car.router.result()), streetsOf(*plan->route));
+        QVERIFY(!car.router.result()->isUsual);
+    }
+
+    /** The stop is on another road, so the chosen one is of no use. The driver has to know that. */
+    void tellsThatTheChoiceHasEnded() {
+        Car car(m_car);
+        car.goTo();
+        QVERIFY(car.router.chooseRoute(car.router.routes()[2]->number));
+        QCOMPARE(roadOf(*car.router.result()), Long);
+        const RouteWaypoint onDirect{place(lat, fork + 0.05), projection_mg, "On the direct road"},
+            end{place(lat, join + 0.009), projection_mg, "End"};
+        car.router.setDestinations({onDirect, end});
+        car.wait();
+        const Route route = car.router.result();
+        QCOMPARE(route->status, RouteStatus::Done);
+        QCOMPARE(roadOf(*route), Direct);
+        QVERIFY(route->hasLeftChosenWay && route->isUsual);
+        QCOMPARE(car.router.routes().front(), route);
+        /* it has nothing to do with the next one */
+        car.router.setTrafficPenalties({{.item = {type_street_4_land, 0, Direct + 1, car.map->id()}, .delay = 6000}});
+        car.wait();
+        QVERIFY(!car.router.result()->hasLeftChosenWay && car.router.result()->isUsual);
+    }
+
+    /** The driver changes his options while he looks at another place */
+    void forgetsTheChoiceWithOtherOptions() {
+        Car car(m_car);
+        car.goTo();
+        const std::vector<RouteWaypoint> trip = car.router.destinations();
+        QVERIFY(car.router.chooseRoute(car.router.routes()[2]->number));
+        const std::shared_ptr<RememberedRoute> known = car.router.remember();
+        QVERIFY(known);
+        car.router.setDestination({place(lat, join + 0.005), projection_mg, "Other"});
+        car.wait();
+        car.router.setOptions({RoadKind::Toll});
+        car.wait();
+        car.router.setDestinations(trip, true, known);
+        car.wait();
+        QCOMPARE(roadOf(*car.router.result()), Direct);
+        QVERIFY(car.router.result()->isUsual);
+        QCOMPARE(roads(car.router.routes()), std::vector({Direct, Short, Long}));
     }
 
     /** A new stop, one that is removed, and somebody who changes his mind about both */

@@ -202,9 +202,10 @@ up to 6 mm away from the middle of the symbol on a 7-inch screen with 800x480 pi
 buttons of the map, and closes a card that is open.
 
 * **While driving a tap shows the route to the place at once.** "Start" goes there. "Cancel" goes back to your trip with all of
-  its stops, but without the ones that you have passed in the meantime. If you had chosen another route than the usual one,
-  Navit looks for that way again, which takes a moment: you see the usual route until then, and it stays if the way isn't one
-  of the routes any more.
+  its stops, but without the ones that you have passed in the meantime. The route that you had chosen is there again at once.
+  If you have left it in the meantime, there is a new one.
+* **If you add a stop, the route that you have chosen stays**, only the way around the stop is new. If that isn't possible, for
+  example because the stop is far away, you get the usual route, and it says "Not the way that you had chosen".
 * **Hold a finger on the symbol while driving** for its card, for example to add the place as a stop. If you hold it anywhere
   else, or while you are parked, the card has the address of that position.
 * On the page with the routes only a tap right on a symbol opens its card. Beside it, the tap chooses a route.

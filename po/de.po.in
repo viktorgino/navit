@@ -2291,6 +2291,10 @@ msgstr "NMEA Daten"
 msgid "car_shortest"
 msgstr "Auto kürzeste"
 
+#. Below a route: there is a new stop, and the route that the driver had chosen before doesn't fit any more
+msgid "Not the way that you had chosen"
+msgstr "Nicht der von Ihnen gewählte Weg"
+
 msgid "Includes a toll road (%1)"
 msgstr "Enthält eine Mautstraße (%1)"
 

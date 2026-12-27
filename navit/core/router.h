@@ -12,6 +12,7 @@
 #include <QString>
 #include <QThreadPool>
 
+#include "core/chosen_way.h"
 #include "core/coordinates.h"
 #include "core/geo_coord.h"
 #include "core/item_type.h"
@@ -62,7 +63,7 @@ struct RememberedRoute {
         RouteFollower follower;
         std::vector<AlternativeRoute> others;
         bool isComplete; /**< No calculation was running for a better one or for the others */
-        std::shared_ptr<const RouteResult> chosen;
+        std::shared_ptr<const RouteResult> chosen, onChosen;
         RoutePosition position; /**< Where the vehicle was then */
         std::vector<RouteTrafficPenalty> penalties;
     };
@@ -164,8 +165,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      * has left it since then.
      *
      * If the driver has chosen a route and only some destinations are other ones, for example because of a new stop,
-     * the next route stays on the chosen one unless that is much worse. Where it leads to a stop that was removed it
-     * doesn't.
+     * the next route stays on the chosen one. Where it leads to a stop that was removed it doesn't. If that isn't
+     * possible the choice ends, and the new route is the usual one with RouteResult::hasLeftChosenWay.
      *
      * @param known A route to these destinations, from remember(). It can also begin with stops that the vehicle has
      * reached since then.
@@ -298,6 +299,12 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     uint64_t m_closingRoute = 0;      /**< The last route that was calculated again because of that */
     /** What the driver has chosen instead of the usual one */
     std::shared_ptr<const RouteResult> m_chosen;
+    /** The first route on this way to the current destinations, if he has changed them since then. The next ones stay
+     * on it, because it has the way to his new stops. If one of them is removed again, #m_chosen still knows the way
+     * there was before. */
+    std::shared_ptr<const RouteResult> m_onChosen;
+    /** What the next route has to keep of the chosen one, only for new destinations */
+    std::shared_ptr<const ChosenWay> m_way;
     /** The current route as long as the next one shouldn't differ without a reason, see RoutingBackend::Task::last */
     std::shared_ptr<const RouteResult> m_last;
     /** The one to the destinations before these, unless the driver has chosen another one of routes() since then */
@@ -342,6 +349,10 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool useRemembered(
         const RememberedRoute::Route &remembered, const std::vector<RouteWaypoint> &waypoints, bool hasPassed,
         bool async);
+    /** What the driver has chosen, for a new route */
+    const std::shared_ptr<const RouteResult> &chosenWay() const { return m_onChosen ? m_onChosen : m_chosen; }
+    /** The current route for RoutingBackend::Task::last, if the driver hasn't chosen one */
+    std::shared_ptr<const RouteResult> lastWay() const;
     /** @return A route to the current destinations as far as it is still useful for other ones, `nullptr` if it isn't
      */
     std::shared_ptr<const RouteResult> useful(

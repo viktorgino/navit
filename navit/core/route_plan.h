@@ -18,4 +18,8 @@ struct RoutePlan {
     RouteRequest request;
     /** The one that has made the route: the times of another one are different */
     std::shared_ptr<RoutingBackend> backend;
+    /** What the next route stays on, like for the router itself. See RoutingBackend::Task, one of them is always
+     * `nullptr`. A detour that is calculated without them can be a quarter of an hour wrong. */
+    std::shared_ptr<const RouteResult> chosen, last;
+    int stay = 0;
 };

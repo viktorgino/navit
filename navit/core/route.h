@@ -171,6 +171,8 @@ struct NAVIT_CORE_EXPORT RouteResult {
      * cost: on routing data a route that is clearly faster is taken instead. And the search there may miss a better
      * way, which is found later as another route. */
     bool isUsual = false;
+    /** The driver had chosen another way, but it doesn't fit to his new stops. He has to know that this isn't his. */
+    bool hasLeftChosenWay = false;
     bool startReverse = false; /**< True if the route starts opposite the vehicle's street direction */
     Point2i startPos{};
     std::vector<RouteWaypoint> waypoints;

@@ -122,6 +122,8 @@ add_library(
     core/route_plan.h
     core/route_details.h
     core/route_details.cpp
+    core/chosen_way.h
+    core/chosen_way.cpp
     core/route_corridor.h
     core/route_corridor.cpp
     core/route_follower.h

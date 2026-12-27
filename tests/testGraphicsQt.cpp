@@ -1174,6 +1174,18 @@ class TestGraphicsQt : public QObject {
             QStringList({QStringLiteral("No through traffic 07:00\u201319:00"), "Includes a toll road (1.5 km)"}));
         QVERIFY(!model.data(model.index(0), Model::UnwantedRole).toBool());
         QVERIFY(model.data(model.index(1), Model::UnwantedRole).toBool());
+
+        /* the driver had another one, but it doesn't fit to his new stop. He knows it when he has chosen again. */
+        auto route = std::make_shared<RouteResult>();
+        route->hasLeftChosenWay = true;
+        usual.route = route;
+        model.show({usual, closed}, false);
+        QCOMPARE(notices(0), QStringList("Not the way that you had chosen"));
+        QVERIFY(model.data(model.index(0), Model::UnwantedRole).toBool());
+        usual.current = false;
+        closed.current = true;
+        model.show({usual, closed}, false);
+        QCOMPARE(notices(0), QStringList());
     }
 
     /** What the driver is about to touch stays where it is when more routes arrive */
