@@ -23,7 +23,7 @@ The path of the folder is enough, Navit finds the files in it:
       ]}
   ]
 
-The plugin ``map_pmtiles`` has to be in the list ``plugins``, and ``map_package`` for the search. The list of maps in the settings shows the name of the region.
+The plugin ``map_pmtiles`` has to be in the list ``plugins``, and ``map_package`` for the search. The page **Maps in use** in the settings shows the name of the region.
 
 **A package is drawn, shows on which street you are, has routes, and can be searched.** There is one field for everything:
 towns, streets with a house number, postcodes, names of places, kinds of places like "petrol station near Tenby", and
@@ -460,7 +460,18 @@ This is only about maps that Navit installs. A package that you have copied your
 
 The list of maps
 ~~~~~~~~~~~~~~~~
-Navit finds the maps that it can install in a JSON file, the catalog. Its address is ``catalog`` of ``map_manager``. It is
+**If you make maps**, tell your users the address of your list. They write it into their ``navit.json``, there is no setting
+for it in the program:
+
+.. code-block:: json
+
+  "map_manager": {"catalog": "https://maps.example.org/catalog.json", "folder": "$NAVIT_MAPS_DIR"}
+
+It has to begin with ``https``. A server that only offers files is enough, see below for the three that it needs beside each
+other. Publish your public key somewhere else too: the question about the maker shows it under **Details** in groups of four
+digits, so your users can compare them.
+
+Navit finds the maps that it can install in a JSON file, the catalog. It is
 in UTF-8 and has at most 2 MB, 8 levels and 5000 regions:
 
 .. code-block:: json

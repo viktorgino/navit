@@ -5,6 +5,10 @@ Maps
 
 Navit can use a variety of maps from a number of sources. This includes free and commercial material, that can be read using different map drivers which allow different sets of functionality. The visual design of maps can be adjusted with a layout.
 
+.. include:: get_maps.rst
+
+Kinds of maps
+-------------
 The following matrix shows at-a-glance the features that each supported map type has.
 
 ============================== ======== ===== ======= ====== == =============== ========
