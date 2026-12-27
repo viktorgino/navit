@@ -111,6 +111,8 @@ add_library(
     core/known_routes.cpp
     core/package_routing.h
     core/package_routing.cpp
+    core/road_signs.h
+    core/road_signs.cpp
     core/route.h
     core/route.cpp
     core/route_alternatives.h
