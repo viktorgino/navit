@@ -158,19 +158,18 @@ void Navit::startMapManager() {
 }
 
 void Navit::startMapSwapper() {
-    m_map_swapper = std::make_unique<MapSwapper>(
-        m_plugins.mapSources(), MapSwapper::Program{
-                                    .maps = [this] { return getMaps(); },
-                                    .use =
-                                        [this](const MapCollection &maps, std::function<void()> done) {
-                                            CoreThread::run([this, maps, done = std::move(done)] {
-                                                if (m_is_shut_down) return;
-                                                stopOpeningMaps();
-                                                replaceMaps(maps);
-                                                done();
-                                            });
-                                        },
-                                    .obstacle = [this] { return obstacleForOtherMaps(); }});
+    MapSwapper::Program program;
+    program.maps = [this] { return getMaps(); };
+    program.use = [this](const MapCollection &maps, std::function<void()> done) {
+        CoreThread::run([this, maps, done = std::move(done)] {
+            if (m_is_shut_down) return;
+            stopOpeningMaps();
+            replaceMaps(maps);
+            done();
+        });
+    };
+    program.obstacle = [this] { return obstacleForOtherMaps(); };
+    m_map_swapper = std::make_unique<MapSwapper>(m_plugins.mapSources(), std::move(program));
     connect(&m_signals, &NavitSignals::mapsChanged, m_map_swapper.get(), &MapSwapper::mapsChanged);
     /* the signals of the program come from the core thread */
     connect(m_map_swapper.get(), &MapSwapper::noticed, this, [this](const QString &text) {
