@@ -57,6 +57,8 @@ MapManager::MapManager(const QString &folder, MapManagerOptions options, QObject
             useMaps(result.second);
             m_is_loaded = true;
             emit regionsChanged();
+            /* so that the user hears at once if his card is there, but empty */
+            if (isStorageMissing()) lookForFiles(false);
             resumeMove();
             startNext();
             /* how much of them is there already */

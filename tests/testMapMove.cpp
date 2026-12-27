@@ -975,6 +975,17 @@ class TestMapMove : public QObject {
         QCOMPARE(namesIn(m_dir->filePath("first disk/navit-maps")), QStringList({"One", "Two"}));
     }
 
+    /** "The card is missing" would be wrong */
+    void tellsAtTheStartThatTheCardIsEmpty() {
+        QVERIFY(plugIn());
+        MapSettings settings;
+        settings.folder = settings.maps_folder = m_places.on_card;
+        settings.maps["xx-one"] = {.names = {{"en", "One"}}, .build = first_build, .size = 42};
+        QVERIFY(settings.write(m_places.settings));
+        const MapManager manager(m_places.used(), m_places.optionsNow());
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isStorageEmpty(), long_time);
+    }
+
     /** The same for a folder of the configuration, which can also be the empty place of a disk */
     void canUseAFolderThatIsEmptyNow() {
         MapManagerOptions options = m_places.options();
