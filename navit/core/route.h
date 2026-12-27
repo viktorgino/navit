@@ -13,9 +13,11 @@
 
 #include "core/coordinates.h"
 #include "core/item_type.h"
+#include "core/lane_guidance.h"
 #include "core/maneuver.h"
 #include "core/map_set.h"
 #include "core/route_options.h"
+#include "core/signpost.h"
 #include "core/street_closure.h"
 #include "navit_core_export.h"
 
@@ -73,6 +75,25 @@ struct RouteRoundabout {
     /** In the driving direction from the entry over the exit to the entry again. It ends earlier if the streets don't
      * lead back there. */
     PointList line;
+    /** Where the vehicle could leave it, in meters from the entry along the line. In the order of the line. Is only
+     * known on routing data, for the lanes. */
+    std::vector<int> exits{};
+};
+
+/**
+ * @brief What is on the signs for a street of the route
+ */
+struct RouteSign {
+    std::size_t segment = 0; /**< Index into RouteResult::segments */
+    Signpost sign;           /**< Everything that the map knows, see SignFinder for what the driver needs of it */
+};
+
+/**
+ * @brief The lanes at the end of a street of the route
+ */
+struct RouteLanes {
+    std::size_t segment = 0; /**< The last one before the junction, index into RouteResult::segments */
+    Lanes lanes;
 };
 
 /**
@@ -156,6 +177,10 @@ struct NAVIT_CORE_EXPORT RouteResult {
     RoadKindLengths roadLengths; /**< How long the special streets on it are, also the ones that needn't be avoided */
     /** Not the ones at the start, a stop or the destination that belong to the way there. In the order of the way. */
     std::vector<RouteClosure> closures;
+    std::vector<RouteSign> signs; /**< Of the streets that have some, in the order of the way */
+    /** In the order of the way. Who has calculated the route only knows the arrows, and the router leaves the ones
+     * where the driver has to know something. See find_route_lanes(). */
+    std::vector<RouteLanes> lanes;
     /** There is a new route because the last one would have come to this street in its hours. The driver has to know
      * it, see Navigation::routeNotice(). */
     std::optional<StreetClosure> closedAhead;

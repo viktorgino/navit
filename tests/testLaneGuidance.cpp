@@ -73,7 +73,8 @@ class TestLaneGuidance : public QObject {
         row("a lane without an arrow, left", "L||T", {{-90}, {{0}}}, "*L||T");
         row("a lane that ends", "T|T|ml", {{0}, {{50}}}, "*T|*T|?ml");
         row("a lane that ends, right", "R|T|ml", {{90}, {{0}}}, "");
-        row("ends beside a wrong lane", "T|R|ml", {{0}, {{90}}}, "*T|R|ml");
+        row("ends beside a wrong lane", "T|R|ml", {{0}, {{90}}}, "");
+        row("a lane without an arrow beside the exit", "|sl;T||", {exit, {{1}}}, "");
 
         /* what doesn't fit */
         row("one lane", "L", {{-90}, {{0}}}, "");
@@ -138,8 +139,10 @@ class TestLaneGuidance : public QObject {
         row("the lanes tell more than the side", "*L|*L|T", Right, "*L;R|*R", "*L|*L|T");
         row("the same number of lanes", "*R|*R", Left, "*L|T", "*R|?R");
         row("another number of lanes", "*R|*R", Any, "L|T|*R", "?R|*R");
+        row("two of three lanes", "*T|*T|*T", Any, "L|T|*R|*R", "?T|*T|*T");
+        row("there are more lanes at the next junction", "*T|*T", Any, "*T|*T|R", "*T|*T");
         row("another number of lanes, the ones in the middle", "*T|*T", Any, "L|*T|R", "*T|*T");
-        row("another number of lanes, on both sides", "*T|*T", Any, "*T|T|*T", "*T|*T");
+        row("another number of lanes, on both sides", "*T|*T|*T", Any, "*T|T|T|*T", "*T|*T|*T");
         row("the possible ones stay", "?|*T|*T|R", Right, "", "?|?T|*T|R");
     }
 

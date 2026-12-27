@@ -11,7 +11,9 @@
 
 #include "core/geo_coord.h"
 #include "core/map_driver.h"
+#include "core/lane_guidance.h"
 #include "core/route_options.h"
+#include "core/signpost.h"
 
 /** What is known about a file with routing data, from the manifest of its package */
 struct RoutingDataOptions {
@@ -113,6 +115,11 @@ struct RoutedStreet {
     QString destination; /**< What is on the signs, several places have a ';' between them */
     /** Not for streets that are only used because the start, a stop or the destination is there */
     std::optional<StreetHours> hours = std::nullopt;
+    /** Everything that is on the signs where the street begins, without the country and the classes of the roads.
+     * Several streets in a row can have the same one. */
+    Signpost sign = {};
+    /** From left to right, only if they belong to the junction at its end and if there are at least two */
+    std::vector<LaneArrows> lanes = {};
 };
 
 struct RoutingAnswer {
@@ -175,5 +182,5 @@ class NavitRoutingFactory {
      */
     virtual std::unique_ptr<NavitRoutingData> open(const RoutingDataOptions &options, QString *error) = 0;
 };
-#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/5"
+#define NavitRoutingFactory_iid "navit.NavitRoutingFactory/6"
 Q_DECLARE_INTERFACE(NavitRoutingFactory, NavitRoutingFactory_iid)

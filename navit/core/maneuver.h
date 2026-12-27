@@ -8,6 +8,7 @@
 
 #include "core/coordinates.h"
 #include "core/item_type.h"
+#include "core/signpost.h"
 #include "navit_core_export.h"
 
 struct RouteResult;
@@ -56,6 +57,7 @@ struct RouteManeuver {
     QString streetName = {};           /**< Target street name */
     QString streetNameSystematic = {}; /**< Target road ref/number (e.g. "B 1") */
     QString destination = {};          /**< Motorway/ramp signpost text */
+    Signpost sign = {};                /**< At the road after the maneuver, only what the driver needs of it */
     int exitNumber = 0;                /**< 1-based exit number for RoundaboutExit */
     bool roundaboutLeft = false;       /**< True for clockwise / left-hand traffic roundabouts */
     /** The angle between the roads before and after the roundabout in degrees, from -180 to 180: 0 is straight on, 90

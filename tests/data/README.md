@@ -42,6 +42,13 @@
 - **Content:** A roundabout with a one-way street that leads into it, a forbidden left turn, a loop, a street that isn't paved, a path that isn't for cars, and a motorway with another road beside it.
 - **Purpose:** `test_package_routing` calculates complete routes on it.
 
+## `routing/signs.tar`
+
+- **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
+- **Source:** `routing/signs.osm`, which has a drawing of them. `routing/make_town.py` makes this file too.
+- **Content:** A motorway with an exit and a place where it splits, both with signs and with arrows on the lanes. Behind the exit are two turns shortly after each other, and a junction whose arrows are wrong.
+- **Purpose:** `test_package_routing` checks which signs and lanes a route has.
+
 ## `routing/choices.tar`
 
 - **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town

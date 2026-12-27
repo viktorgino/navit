@@ -121,8 +121,12 @@ add_library(
     core/route_follower.cpp
     core/route_graph.h
     core/route_graph.cpp
+    core/route_lanes.h
+    core/route_lanes.cpp
     core/route_options.h
     core/route_options.cpp
+    core/route_signs.h
+    core/route_signs.cpp
     core/route_solver.h
     core/route_solver.cpp
     core/water_areas.h

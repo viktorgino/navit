@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/lane_guidance.h"
 #include "road_clock.h"
 #include "tile_index.h"
 
@@ -77,6 +78,12 @@ class RouteEngine {
         std::optional<std::int64_t> opened{};
     };
 
+    /** What is on the signs where a road begins, in UTF-8 */
+    struct Sign {
+        std::string exit; /**< Several numbers have a '/' between them */
+        std::vector<std::string> roads, places;
+    };
+
     /** A part of a road between two junctions, or a part of that */
     struct Edge {
         std::uint64_t id;
@@ -90,6 +97,8 @@ class RouteEngine {
         bool inTown;         /**< There are many streets around it */
         std::string towards; /**< What is on the signs in UTF-8, with a ';' between the places */
         std::optional<Closure> closure{};
+        Sign sign{};
+        std::vector<LaneArrows> lanes{}; /**< Of the junction at its end, empty if they aren't known or contradictory */
     };
 
     struct Result {

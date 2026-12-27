@@ -71,12 +71,13 @@ struct Matching {
     }
 };
 
-/** Whether no two lanes would have to cross each other */
+/** Whether no two lanes would have to cross each other. A lane without an arrow, or one that ends, goes ahead. */
 bool isInOrder(std::span<const LaneArrows> lanes) {
     int last = 0;
     for (const LaneArrows lane : lanes) {
-        const LaneArrows arrows = lane & LaneArrow::directions;
-        if (!arrows) continue;
+        LaneArrows arrows = lane & LaneArrow::directions;
+        if (!arrows && (lane & LaneArrow::Reverse)) continue;
+        if (!arrows) arrows = LaneArrow::Through;
         if (std::countr_zero(arrows) < last) return false;
         last = std::bit_width(arrows) - 1;
     }
@@ -187,16 +188,18 @@ void prefer_lanes(Lanes &lanes, const NextLanes &next) {
         for (std::size_t i = 0; i < right.size(); i++) keep[i] = isRight(next.lanes[i]);
     }
     else {
-        /* Lanes begin or end between the junctions and nobody knows on which side, but the first or the last one is
-         * always right */
+        /* Lanes begin or end between the junctions and nobody knows on which side, but the outer ones are always
+         * right */
         NextLanes::Side side = next.side;
+        std::size_t count = 1;
         if (!next.lanes.empty()) {
+            count = static_cast<std::size_t>(std::ranges::count_if(next.lanes, isRight));
             const bool first = isRight(next.lanes.front()), last = isRight(next.lanes.back());
             if (first != last) side = first ? NextLanes::Side::Left : NextLanes::Side::Right;
         }
-        if (side == NextLanes::Side::Any) return;
-        keep.assign(keep.size(), false);
-        (side == NextLanes::Side::Left ? keep.front() : keep.back()) = true;
+        if (side == NextLanes::Side::Any || count == 0 || count >= right.size()) return;
+        for (std::size_t i = 0; i < right.size(); i++)
+            keep[i] = side == NextLanes::Side::Left ? i < count : i >= right.size() - count;
     }
     for (std::size_t i = 0; i < right.size(); i++) {
         if (!keep[i]) right[i]->advice = LaneAdvice::Possible;

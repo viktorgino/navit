@@ -19,7 +19,7 @@ set_target_properties(
                AUTORCC OFF
                POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(routing_valhalla_engine PRIVATE navit_valhalla)
-target_include_directories(routing_valhalla_engine PRIVATE ${CMAKE_SOURCE_DIR}/navit)
+target_include_directories(routing_valhalla_engine PUBLIC ${CMAKE_SOURCE_DIR}/navit)
 if(NAVIT_ENABLE_SANITIZERS)
     # Valhalla itself is built without them. The linker takes any copy of an inline function, so these files must not
     # bring checked ones into the library.

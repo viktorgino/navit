@@ -27,6 +27,7 @@
 #include "core/street_flags.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
+#include "lane_text.h"
 #include "map_fixture.h"
 #include "package_folder.h"
 #include "street_network.h"
@@ -40,6 +41,10 @@ RouteWaypoint stop(const GeoCoord &place) { return {at(place), projection_mg, {}
 constexpr GeoCoord south{45.2970, -29.9000}, east{45.3000, -29.8950}, north{45.3035, -29.9000}, west{45.3000, -29.9050},
     hill{45.3080, -29.9000}, back{45.3100, -29.9050}, high{45.3050, -29.9080}, market{45.3050, -29.8980},
     ring{45.3050, -29.8870}, long_road{45.2950, -29.9050}, far_road{45.3000, -29.8810}, west_of_town{45.3000, -29.9065};
+
+/* Places in data/routing/signs.osm */
+constexpr GeoCoord on_motorway{45.5000, -29.9340}, fish_lane{45.4960, -29.9050}, hill_motorway{45.4994, -29.8940},
+    mill_street{45.4985, -29.9100};
 
 bool is_same(const RouteResult &a, const RouteResult &b) {
     return std::ranges::equal(a.segments, b.segments, [](const RouteSegment &x, const RouteSegment &y) {
@@ -68,6 +73,16 @@ class TestPackageRouting : public QObject {
             PackageFolder::area({{-29.92, 45.29}, {-29.88, 45.29}, {-29.88, 45.32}, {-29.92, 45.32}, {-29.92, 45.29}}));
         ret.describeFiles();
         return ret;
+    }
+    Map openSigns() {
+        const QString folder = m_dir.filePath("signs");
+        PackageFolder signs("xx-three", "Signs");
+        signs.routing = PackageFolder::dataOf("signs.tar");
+        signs.set(
+            "area",
+            PackageFolder::area({{-29.95, 45.48}, {-29.88, 45.48}, {-29.88, 45.51}, {-29.95, 45.51}, {-29.95, 45.48}}));
+        signs.describeFiles();
+        return QDir(folder).exists() || signs.write(folder) ? openPackage(folder) : Map();
     }
     static Map openPackage(const QString &path) { return Map::open({.type = "package", .path = path}); }
 
@@ -332,6 +347,53 @@ class TestPackageRouting : public QObject {
             QCOMPARE(line.front(), line.back());
             QCOMPARE_LE(std::abs(length_of(line) - 183), 3.);
         }
+    }
+
+    void knowsTheSigns() {
+        const Map map = openSigns();
+        QVERIFY(map);
+        const auto calculate = [&](const GeoCoord &to) {
+            return PackageRouting(map).calculate({.request = request(on_motorway, {to})}, nullptr).route;
+        };
+        /* the first three places and all numbers, the route uses the first one */
+        const std::vector<RouteManeuver> exit = maneuvers(calculate(fish_lane));
+        QCOMPARE(exit.size(), std::size_t(5));
+        QCOMPARE(exit[0].action, ManeuverAction::ExitRight);
+        const Signpost &sign = exit[0].sign;
+        QCOMPARE(sign.exit, "12");
+        QCOMPARE(sign.places, QStringList({"Harbour", "Old Town", "Airport"}));
+        QCOMPARE(sign.roads, QList<RoadNumber>({{"A7", RoadClass::Primary}, {"B12", RoadClass::Unknown}}));
+        QCOMPARE(sign.road, RoadClass::Motorway);
+        for (std::size_t i = 1; i < exit.size(); i++) QVERIFY(exit[i].sign.isEmpty());
+
+        const std::vector<RouteManeuver> split = maneuvers(calculate(hill_motorway));
+        QCOMPARE(split.size(), std::size_t(2));
+        QCOMPARE(split[0].sign.exit, QString());
+        QCOMPARE(split[0].sign.places, QStringList({"Southport", "Lighthouse"}));
+        QCOMPARE(split[0].sign.roads, QList<RoadNumber>({{"M2", RoadClass::Motorway}}));
+    }
+
+    void knowsTheLanes_data() {
+        QTest::addColumn<GeoCoord>("from");
+        QTest::addColumn<GeoCoord>("to");
+        QTest::addColumn<QByteArrayList>("lanes");
+        QTest::newRow("an exit, then to the left and to the right at once")
+            << on_motorway << fish_lane << QByteArrayList{"T|*T;sr|*sr", "?L|*L|R", "L;T|*R"};
+        QTest::newRow("a motorway that splits")
+            << on_motorway << hill_motorway << QByteArrayList{"*T|*T;sr|sr", "sl|sl|*sr|*sr"};
+        QTest::newRow("no arrow leads to the right") << mill_street << fish_lane << QByteArrayList();
+    }
+    void knowsTheLanes() {
+        QFETCH(GeoCoord, from);
+        QFETCH(GeoCoord, to);
+        QFETCH(QByteArrayList, lanes);
+        const Map map = openSigns();
+        QVERIFY(map);
+        Car car(MapCollection({map}), m_car);
+        car.start(from, 90, {to});
+        QByteArrayList found;
+        for (const RouteLanes &junction : car.router.result()->lanes) found << LaneText::of(junction.lanes);
+        QCOMPARE(found, lanes);
     }
 
     /** They decide whether there is an instruction */

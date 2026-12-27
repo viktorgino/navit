@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Junctions with signs and with arrows on the lanes, for tests/testPackageRouting.cpp. In the Atlantic like the town,
+     0.01 degrees are 1113 m to the north and 780 m to the east. The traffic drives on the right.
+
+                                                                            ___ Sea Motorway (M1)
+     45.500         +==== Sea Motorway (M1) ====+===========+==============+___
+                    |                            \__ exit 12                    Hill Motorway (M2)
+     45.4985        |                 Mill Street _\_+=== Mill Street ===+ Fish Lane
+                    |                               \| Harbour Road (A7) |
+     45.497         |                                +                    |
+                    |                                |                    |
+     45.493         +========= Ring Road (A1) =======+====================+======= to the end of the motorways
+                 29.94                      29.92  29.913               29.905   29.90 W
+
+     Both motorways only lead to the east. The arrows at the end of Mill Street are wrong, there is none to the right. -->
+<osm version="0.6" generator="navit-test">
+  <node id="1" lat="45.5000" lon="-29.9400"/>
+  <node id="2" lat="45.5000" lon="-29.9300"/>
+  <node id="3" lat="45.5000" lon="-29.9200">
+    <tag k="highway" v="motorway_junction"/>
+    <tag k="ref" v="12"/>
+  </node>
+  <node id="4" lat="45.5000" lon="-29.9000"/>
+  <node id="5" lat="45.5010" lon="-29.8900"/>
+  <node id="6" lat="45.4990" lon="-29.8900"/>
+  <node id="7" lat="45.4985" lon="-29.9160"/>
+  <node id="8" lat="45.4970" lon="-29.9130"/>
+  <node id="9" lat="45.4930" lon="-29.9130"/>
+  <node id="10" lat="45.4985" lon="-29.9130"/>
+  <node id="11" lat="45.4985" lon="-29.9140"/>
+  <node id="12" lat="45.4985" lon="-29.9050"/>
+  <node id="13" lat="45.4995" lon="-29.9050"/>
+  <node id="14" lat="45.4930" lon="-29.9050"/>
+  <node id="15" lat="45.4930" lon="-29.9400"/>
+  <node id="16" lat="45.4930" lon="-29.8900"/>
+  <way id="1">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="name" v="Sea Motorway"/>
+    <tag k="ref" v="M1"/>
+    <tag k="lanes" v="3"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="2">
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="name" v="Sea Motorway"/>
+    <tag k="ref" v="M1"/>
+    <tag k="lanes" v="3"/>
+    <tag k="turn:lanes" v="through|through;slight_right|slight_right"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="3">
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="name" v="Sea Motorway"/>
+    <tag k="ref" v="M1"/>
+    <tag k="lanes" v="4"/>
+    <tag k="turn:lanes" v="slight_left|slight_left|slight_right|slight_right"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="4">
+    <nd ref="4"/>
+    <nd ref="5"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="name" v="Sea Motorway"/>
+    <tag k="ref" v="M1"/>
+    <tag k="lanes" v="2"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="destination" v="Northport"/>
+    <tag k="destination:ref" v="M1"/>
+  </way>
+  <way id="5">
+    <nd ref="4"/>
+    <nd ref="6"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="name" v="Hill Motorway"/>
+    <tag k="ref" v="M2"/>
+    <tag k="lanes" v="2"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="destination" v="Southport;Lighthouse"/>
+    <tag k="destination:ref" v="M2"/>
+  </way>
+  <way id="6">
+    <nd ref="3"/>
+    <nd ref="7"/>
+    <nd ref="8"/>
+    <tag k="highway" v="motorway_link"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="destination" v="Harbour;Old Town;Airport;Fair"/>
+    <tag k="destination:ref" v="A7;B12"/>
+    <tag k="turn:lanes" v="left|left|right"/>
+  </way>
+  <way id="7">
+    <nd ref="9"/>
+    <nd ref="8"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Harbour Road"/>
+    <tag k="ref" v="A7"/>
+  </way>
+  <way id="8">
+    <nd ref="8"/>
+    <nd ref="10"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Harbour Road"/>
+    <tag k="ref" v="A7"/>
+    <tag k="lanes" v="3"/>
+    <tag k="lanes:forward" v="2"/>
+    <tag k="lanes:backward" v="1"/>
+    <tag k="turn:lanes:forward" v="left;through|right"/>
+  </way>
+  <way id="9">
+    <nd ref="10"/>
+    <nd ref="11"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Mill Street"/>
+  </way>
+  <way id="10">
+    <nd ref="10"/>
+    <nd ref="12"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Mill Street"/>
+    <tag k="lanes" v="4"/>
+    <tag k="lanes:forward" v="3"/>
+    <tag k="lanes:backward" v="1"/>
+    <tag k="turn:lanes:forward" v="left|through|through"/>
+  </way>
+  <way id="11">
+    <nd ref="14"/>
+    <nd ref="12"/>
+    <nd ref="13"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="Fish Lane"/>
+  </way>
+  <way id="12">
+    <nd ref="1"/>
+    <nd ref="15"/>
+    <nd ref="9"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Ring Road"/>
+    <tag k="ref" v="A1"/>
+  </way>
+  <way id="13">
+    <nd ref="9"/>
+    <nd ref="14"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Ring Road"/>
+    <tag k="ref" v="A1"/>
+  </way>
+  <way id="14">
+    <nd ref="14"/>
+    <nd ref="16"/>
+    <nd ref="6"/>
+    <nd ref="5"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Ring Road"/>
+    <tag k="ref" v="A1"/>
+  </way>
+</osm>

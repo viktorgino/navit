@@ -82,6 +82,13 @@ def to_pbf(osm):
     dense = packed(1, differences([int(node.get("id")) for node in nodes]))
     dense += packed(8, differences([round(float(node.get("lat")) * 1e7) for node in nodes]))
     dense += packed(9, differences([round(float(node.get("lon")) * 1e7) for node in nodes]))
+    if osm.find("node/tag") is not None:
+        tags = []  # of all nodes, with a 0 after each one
+        for node in nodes:
+            for tag in node.findall("tag"):
+                tags += [text(tag.get("k")), text(tag.get("v"))]
+            tags.append(0)
+        dense += packed(10, tags)
     ways = b""
     for way in osm.findall("way"):
         tags = [(text(tag.get("k")), text(tag.get("v"))) for tag in way.findall("tag")]
@@ -286,7 +293,7 @@ def make_tar(tiles, out):
     print(out, len(files), "tiles", out.stat().st_size, "bytes")
 
 
-for name in sys.argv[1:] or ("town", "streets", "junctions", "choices", "hours", "detour", "faster"):
+for name in sys.argv[1:] or ("town", "streets", "junctions", "choices", "hours", "signs", "detour", "faster"):
     with tempfile.TemporaryDirectory() as temporary:
         build_tiles(name, pathlib.Path(temporary))
         make_tar(pathlib.Path(temporary) / "tiles", HERE / f"{name}.tar")

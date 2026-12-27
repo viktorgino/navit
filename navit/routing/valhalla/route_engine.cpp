@@ -16,6 +16,7 @@
 #include <boost/property_tree/json_parser.hpp>
 #include <boost/property_tree/ptree.hpp>
 #include <valhalla/baldr/graphreader.h>
+#include <valhalla/baldr/turnlanes.h>
 #include <valhalla/exceptions.h>
 #include <valhalla/loki/worker.h>
 #include <valhalla/midgard/pointll.h>
@@ -736,8 +737,97 @@ std::string towards(const valhalla::TripLeg::Edge &edge) {
     return ret;
 }
 
+RouteEngine::Sign read_sign(const valhalla::TripLeg::Edge &edge) {
+    RouteEngine::Sign ret;
+    if (!edge.has_sign()) return ret;
+    const valhalla::TripSign &sign = edge.sign();
+    const auto add = [](std::vector<std::string> &list, const std::string &text) {
+        if (!text.empty() && std::ranges::find(list, text) == list.end()) list.push_back(text);
+    };
+    std::vector<std::string> numbers, streets;
+    for (const valhalla::TripSignElement &number : sign.exit_numbers()) add(numbers, number.text());
+    for (const std::string &number : numbers) ret.exit += (ret.exit.empty() ? "" : "/") + number;
+    /* first the road that begins there, then the ones farther away */
+    for (const auto *streets_on_it : {&sign.exit_onto_streets(), &sign.guide_onto_streets()}) {
+        for (const valhalla::TripSignElement &street : *streets_on_it)
+            add(street.is_route_number() ? ret.roads : streets, street.text());
+    }
+    for (const auto *places : {&sign.exit_toward_locations(), &sign.guide_toward_locations()}) {
+        for (const valhalla::TripSignElement &place : *places)
+            add(place.is_route_number() ? ret.roads : ret.places, place.text());
+    }
+    if (ret.places.empty()) ret.places = std::move(streets);
+    return ret;
+}
+
+LaneArrows arrows_of(std::uint16_t lane) {
+    using namespace valhalla::baldr;
+    static constexpr std::pair<std::uint16_t, LaneArrows> arrows[] = {
+        {kTurnLaneSharpLeft, LaneArrow::SharpLeft},     {kTurnLaneLeft, LaneArrow::Left},
+        {kTurnLaneSlightLeft, LaneArrow::SlightLeft},   {kTurnLaneThrough, LaneArrow::Through},
+        {kTurnLaneSlightRight, LaneArrow::SlightRight}, {kTurnLaneRight, LaneArrow::Right},
+        {kTurnLaneSharpRight, LaneArrow::SharpRight},   {kTurnLaneReverse, LaneArrow::Reverse},
+        {kTurnLaneMergeToLeft, LaneArrow::MergeLeft},   {kTurnLaneMergeToRight, LaneArrow::MergeRight}};
+    LaneArrows ret = 0;
+    for (const auto &[bit, arrow] : arrows) {
+        if (lane & bit) ret |= arrow;
+    }
+    return ret;
+}
+
+/**
+ * @brief Read the arrows on the lanes before the junction at the end of a road
+ *
+ * The description of a street has them for all of its length, also at the side streets in front of the junction that is
+ * meant. So they are left out if the same street goes on with the same lanes.
+ *
+ * @return Empty if there is only one lane, or if the number of lanes on the same road is another one
+ */
+std::vector<LaneArrows> read_lanes(valhalla::baldr::GraphReader &reader, valhalla::baldr::GraphId id) {
+    using namespace valhalla::baldr;
+    graph_tile_ptr tile;
+    const DirectedEdge *road = reader.directededge(id, tile);
+    if (!road || !road->turnlanes()) return {};
+    const std::vector<std::uint16_t> lanes = tile->turnlanes(id.id());
+    if (lanes.size() < 2) return {};
+    const std::size_t count = road->lanecount(); /* 1 if nobody has written it down */
+    if (road->reverseaccess() & kVehicularAccess) {
+        /* it is half of all lanes if there is only one number for both directions */
+        if (lanes.size() < count || lanes.size() > 2 * count) return {};
+    }
+    else if (count > 1 && count != lanes.size())
+        return {};
+
+    const auto way = tile->edgeinfo(road).wayid();
+    const auto goes_on = [&](GraphId place) {
+        const graph_tile_ptr there = reader.GetGraphTile(place);
+        if (!there) return false;
+        const NodeInfo *node = there->node(place);
+        for (std::uint32_t i = 0; i < node->edge_count(); i++) {
+            GraphId next = place;
+            next.set_id(node->edge_index() + i);
+            const DirectedEdge *edge = there->directededge(next);
+            if (!edge->is_shortcut() && edge->turnlanes() && there->edgeinfo(edge).wayid() == way &&
+                there->turnlanes(next.id()) == lanes)
+                return true;
+        }
+        return false;
+    };
+    const GraphId end = road->endnode();
+    if (goes_on(end)) return {};
+    if (const graph_tile_ptr there = reader.GetGraphTile(end)) {
+        const NodeInfo *node = there->node(end);
+        for (std::uint32_t i = 0; i < node->transition_count(); i++) {
+            if (goes_on(there->transition(node->transition_index() + i)->endnode())) return {};
+        }
+    }
+    std::vector<LaneArrows> ret;
+    for (const std::uint16_t lane : lanes) ret.push_back(arrows_of(lane));
+    return ret;
+}
+
 void read_trip(
-    const valhalla::Trip &trip, const RouteWishes &wishes, valhalla::baldr::GraphReader &reader,
+    const valhalla::Trip &trip, const RouteWishes &wishes, valhalla::baldr::GraphReader &reader, bool has_lanes,
     RouteEngine::Result &result) {
     const valhalla::LatLng *last = nullptr;
     int number = 0;
@@ -768,6 +858,10 @@ void read_trip(
                 .avoided = road && wishes.factorOf(*road) > 1,
                 .inTown = road && road->density() > kRuralDensity,
                 .towards = towards(edge),
+                .sign = read_sign(edge),
+                .lanes = has_lanes && edge.target_along_edge() >= 1
+                             ? read_lanes(reader, valhalla::baldr::GraphId(edge.id()))
+                             : std::vector<LaneArrows>(),
             });
             result.length += length;
         }
@@ -867,7 +961,9 @@ void RouteEngine::findOpenRoute(const Request &request, valhalla::Api &api, Foun
             if (error.code == no_route && !result.route.edges.empty()) return;
             throw;
         }
-        read_trip(api.trip(), thor.wishes, *m_workers->reader, next.route);
+        /* the arrows on the road aren't for those who don't drive on its lanes */
+        const bool has_lanes = request.costing != "bicycle" && request.costing != "pedestrian";
+        read_trip(api.trip(), thor.wishes, *m_workers->reader, has_lanes, next.route);
         next.placesCost = cost_of_places(api, next.route.edges);
         next.isSecondTry = std::ranges::any_of(
             api.info().warnings(), [](const auto &warning) { return warning.code() == second_try; });
