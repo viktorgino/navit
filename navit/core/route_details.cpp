@@ -66,6 +66,41 @@ void addNames(RouteResult &route, const std::atomic<bool> *canceled) {
     }
 }
 
+/** The number that the map has for an exit, nothing if there is none exactly at this place */
+QString exitNumber(const Map &map, enum projection pro, Point2i place) {
+    MapCursor cursor({map}, {.area = CoordRect::at(place), .pro = pro});
+    while (MapItem *item = cursor.next()) {
+        if (item->type() == type_highway_exit && item->coords().front() == place) return item->text(attr_ref);
+    }
+    return {};
+}
+
+/**
+ * @brief Add what is on the signs, as far as these maps have it
+ *
+ * That are the towns and the numbers of the exits. The numbers of the roads that a slip road leads to are in the maps
+ * too, but it can't be told whether they are these or the ones of the slip road itself, so they are left out.
+ */
+void addSigns(RouteResult &route, const std::atomic<bool> *canceled) {
+    route.signs.clear();
+    const std::vector<RouteSegment> &segments = route.segments;
+    for (std::size_t i = 1; i < segments.size(); ++i) {
+        if (canceled && canceled->load(std::memory_order_relaxed)) return;
+        const RouteSegment &before = segments[i - 1], &segment = segments[i];
+        const bool isExit = segment.item.type == type_ramp && before.item.type != type_ramp;
+        const QString &places = segment.names.destination;
+        if (!isExit && (places.isEmpty() || places == before.names.destination)) continue;
+        Signpost sign;
+        for (const QString &place : places.split(u';', Qt::SkipEmptyParts)) sign.places << place.trimmed();
+        if (isExit && !segment.coords.empty()) {
+            /* only here the map is read again, a long route has perhaps ten of these places */
+            if (const Map map = find_map(route.maps, segment.item.map))
+                sign.exit = exitNumber(map, route.pro, segment.coords.front());
+        }
+        if (!sign.isEmpty()) route.signs.push_back({i, std::move(sign)});
+    }
+}
+
 /** The streets at a place, none if it isn't the end of a street */
 std::span<const RouteGraph::HalfEdge> streetsAt(const RouteGraph &graph, Point2i place) {
     const auto node = graph.coordToNode.find(RouteGraph::packCoord(place));
@@ -155,6 +190,7 @@ PointList wholeRoundabout(const RouteGraph &graph, std::span<const RouteSegment>
 
 void add_route_details(RouteResult &route, const RouteGraph &graph, const std::atomic<bool> *canceled) {
     addNames(route, canceled);
+    addSigns(route, canceled);
     std::vector<RouteSegment> &segments = route.segments;
     for (std::size_t i = 0; i + 1 < segments.size(); ++i)
         segments[i].branches = branchesBetween(graph, segments[i], segments[i + 1]);
