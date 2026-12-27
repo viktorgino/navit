@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -12,11 +13,16 @@
 struct RouteState;
 struct TrackingUpdate;
 
+/** @return A copy that doesn't keep the maps open, for a route that is only remembered. Their files can be deleted then
+ * after other ones are used. */
+NAVIT_CORE_EXPORT std::shared_ptr<const RouteResult> without_maps(const RouteResult &route);
+
 /**
  * @brief The trip that the driver has started, while he looks at the route to another destination
  *
  * The Router only knows the other destination then. The vehicle doesn't stop for that, so this follows it on the last
- * route of the trip: a stop that it passes is done, the driver mustn't be led back to it.
+ * route of the trip: a stop that it passes is done, the driver mustn't be led back to it. That also works on other
+ * maps, and the ones of the route don't stay open for it.
  */
 class NAVIT_CORE_EXPORT PausedTrip {
    public:
@@ -42,6 +48,7 @@ class NAVIT_CORE_EXPORT PausedTrip {
    private:
     std::vector<RouteWaypoint> m_destinations;
     std::shared_ptr<const RouteLocator> m_route; /**< `nullptr` if none is known */
+    std::set<MapId> m_maps;                      /**< The ones that the streets of #m_route are from */
     RouteProgress m_progress;
     int m_leg = 0; /**< The one to the next destination, see RouteSegment::legIndex */
     double m_reached_distance;

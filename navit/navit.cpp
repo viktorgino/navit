@@ -647,12 +647,8 @@ void Navit::keepChosenWay() {
     const std::shared_ptr<const RouteResult> route = router ? router->result() : nullptr;
     if (m_chosen_way && m_chosen_way->end >= std::chrono::steady_clock::now())
         m_chosen_way->end = end;
-    else if (route && !route->segments.empty() && !route->isUsual) {
-        /* it isn't followed, so it needn't keep the last maps open */
-        auto way = std::make_shared<RouteResult>(*route);
-        way->maps.clear();
-        m_chosen_way = {.route = std::move(way), .end = end};
-    }
+    else if (route && !route->segments.empty() && !route->isUsual)
+        m_chosen_way = {.route = without_maps(*route), .end = end};
 }
 
 /** Use the way that the driver had chosen before, if it is one of the routes. They come one after the other. */

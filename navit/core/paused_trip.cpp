@@ -18,6 +18,12 @@ static constexpr double max_step = 500;
 /** In meters, how far the vehicle can be beside the route if its street isn't known */
 static constexpr double max_beside = 30;
 
+std::shared_ptr<const RouteResult> without_maps(const RouteResult &route) {
+    auto ret = std::make_shared<RouteResult>(route);
+    ret->maps.clear();
+    return ret;
+}
+
 PausedTrip::PausedTrip(
     std::vector<RouteWaypoint> destinations, const RouteState &last, double reached_distance,
     std::shared_ptr<const RouteResult> chosen)
@@ -27,8 +33,10 @@ PausedTrip::PausedTrip(
       m_chosen(std::move(chosen)) {
     /* the router may not have calculated the one to the last stop yet */
     if (last.route->segments.empty() || last.route->waypoints != m_destinations) return;
-    m_route = std::make_shared<const RouteLocator>(last.route);
-    if (!last.route->isUsual) m_chosen = last.route;
+    const std::shared_ptr<const RouteResult> route = without_maps(*last.route);
+    m_route = std::make_shared<const RouteLocator>(route);
+    for (const RouteSegment &segment : route->segments) m_maps.insert(segment.item.map);
+    if (!route->isUsual) m_chosen = route;
 }
 
 bool PausedTrip::update(const TrackingUpdate &position) {
@@ -50,8 +58,11 @@ bool PausedTrip::isNextReached(const TrackingUpdate &position) {
     }
     const RouteResult &route = *m_route->route();
     const Point2i point = convert_projection(position.snappedMapCoord, position.pro, route.pro);
+    /* the streets of other maps have other numbers, then only the place is known */
+    const bool has_other_maps = position.matchedItem && !m_maps.contains(position.matchedItem->map);
+    const std::optional<ItemRef> street = has_other_maps ? std::nullopt : position.matchedItem;
     const auto found =
-        m_route->find(m_progress, point, position.matchedItem, max_beside, position.streetDirection, max_step);
+        m_route->find(m_progress, point, street, max_beside, has_other_maps ? 0 : position.streetDirection, max_step);
     if (found) m_progress = *found;
 
     const auto next_leg =
@@ -64,9 +75,33 @@ bool PausedTrip::isNextReached(const TrackingUpdate &position) {
         return last.distanceTo + last.length - driven <= m_reached_distance;
     }
     /* he may have taken another way there, but a street next to it is something else */
-    const bool is_in_street = !position.matchedItem || *position.matchedItem == last.item;
-    return is_in_street && !last.coords.empty() &&
-           map_distance(route.pro, point, last.coords.back()) <= m_reached_distance;
+    const bool is_in_street = !street || *street == last.item;
+    const double reached = has_other_maps ? std::min(m_reached_distance, max_beside) : m_reached_distance;
+    return is_in_street && !last.coords.empty() && map_distance(route.pro, point, last.coords.back()) <= reached;
+}
+
+/**
+ * @brief Whether a line that begins at the vehicle is the rest of another one, both have to end at the same place
+ *
+ * @param is_cut The other one begins where the vehicle was before, so that can also be the shorter one
+ */
+static bool is_rest_of(std::span<const Point2i> line, std::span<const Point2i> other, bool is_cut) {
+    /* in units of the map, a place on a line is rounded */
+    constexpr int max_distance_squared = 8;
+    const auto is_between = [](Point2i point, Point2i a, Point2i b) {
+        const auto closest = closest_point(std::array{a, b}, point);
+        return closest && closest->distance_squared <= max_distance_squared;
+    };
+    while (!line.empty() && !other.empty() && line.back() == other.back()) {
+        const Point2i last = line.back();
+        line = line.first(line.size() - 1);
+        other = other.first(other.size() - 1);
+        if (line.empty()) return true;
+        if (other.empty()) return is_cut;
+        if (line.size() == 1 && is_between(line.back(), last, other.back())) return true;
+        if (is_cut && other.size() == 1 && is_between(other.back(), last, line.back())) return true;
+    }
+    return false;
 }
 
 std::optional<uint64_t> find_same_way(
@@ -94,14 +129,25 @@ std::optional<uint64_t> find_same_way(
         maps.insert(segment.item.map);
         lines.insert(line_of(segment));
     }
-    const auto is_on_the_way = [&](const RouteSegment &segment, projection pro) {
+    /* the first street of a route is cut off where the vehicle was */
+    const auto is_on_a_part = [&](const RouteSegment &first) {
+        return std::ranges::any_of(chosen.segments, [&](const RouteSegment &segment) {
+            if (segment.coords.empty() || first.coords.empty()) return false;
+            if (is_rest_of(first.coords, segment.coords, &segment == &chosen.segments.front())) return true;
+            /* or in the other direction */
+            return segment.coords.front() == first.coords.back() &&
+                   is_rest_of(first.coords, PointList(segment.coords.rbegin(), segment.coords.rend()), false);
+        });
+    };
+    const auto is_on_the_way = [&](const RouteResult &route, const RouteSegment &segment) {
         if (maps.contains(segment.item.map)) return streets.contains(segment.item);
-        return pro == chosen.pro && lines.contains(line_of(segment));
+        if (route.pro != chosen.pro) return false;
+        return lines.contains(line_of(segment)) || (&segment == &route.segments.front() && is_on_a_part(segment));
     };
     const auto get_other_streets = [&](const RouteResult &route) {
         int ret = 0;
         for (const RouteSegment &segment : route.segments) {
-            if (!is_on_the_way(segment, route.pro)) ret += segment.length;
+            if (!is_on_the_way(route, segment)) ret += segment.length;
         }
         return ret;
     };
