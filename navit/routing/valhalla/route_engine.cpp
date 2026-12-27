@@ -741,8 +741,12 @@ RouteEngine::Sign read_sign(const valhalla::TripLeg::Edge &edge) {
     RouteEngine::Sign ret;
     if (!edge.has_sign()) return ret;
     const valhalla::TripSign &sign = edge.sign();
-    const auto add = [](std::vector<std::string> &list, const std::string &text) {
-        if (!text.empty() && std::ranges::find(list, text) == list.end()) list.push_back(text);
+    /* some have what is above each lane, separated by "|" */
+    const auto add = [](std::vector<std::string> &list, const std::string &texts) {
+        std::istringstream lanes(texts);
+        for (std::string text; std::getline(lanes, text, '|');) {
+            if (!text.empty() && std::ranges::find(list, text) == list.end()) list.push_back(text);
+        }
     };
     std::vector<std::string> numbers, streets;
     for (const valhalla::TripSignElement &number : sign.exit_numbers()) add(numbers, number.text());

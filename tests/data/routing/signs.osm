@@ -92,7 +92,7 @@
     <tag k="oneway" v="yes"/>
     <tag k="lanes" v="3"/>
     <tag k="destination" v="Harbour;Old Town;Airport;Fair"/>
-    <tag k="destination:ref" v="A7;B12"/>
+    <tag k="destination:ref" v="A7|A7;B12"/>
     <tag k="turn:lanes" v="left|left|right"/>
   </way>
   <way id="7">
