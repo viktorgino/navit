@@ -20,7 +20,16 @@ MapSettings MapSettings::read(const QString &file) {
     constexpr qint64 max_size = 10'000'000;
     MapSettings ret;
     QFile source(file);
-    if (file.isEmpty() || !source.open(QIODevice::ReadOnly)) return ret;
+    if (file.isEmpty()) return ret;
+    /* On Windows it can't be opened for a moment if it is replaced or a virus scanner looks at it. Without the settings
+     * the maps on a card would be forgotten. */
+    const auto is_missing = [&] {
+        return !QFileInfo::exists(file) && !QFileInfo::exists(file + QStringLiteral(".new"));
+    };
+    if (!DiskFiles::tryOften([&] { return source.open(QIODevice::ReadOnly) || is_missing(); }) || !source.isOpen()) {
+        if (!is_missing()) qCWarning(lcCore) << "Can't read the settings for maps" << file << source.errorString();
+        return ret;
+    }
     const QJsonObject json = QJsonDocument::fromJson(source.read(max_size)).object();
     ret.checks_updates = choice(json["check_updates"]);
     ret.needs_wifi = choice(json["wifi_only"]);

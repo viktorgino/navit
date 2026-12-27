@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <thread>
 #include <vector>
 
 #include <QCoreApplication>
@@ -970,7 +971,8 @@ class TestMapMove : public QObject {
         QVERIFY(VectorMap::Archive::writeFile(path, tar(waypack(package("xx-three", first_build, "Three"), &navit))));
         QVERIFY(look(manager) && manager.installFile(path));
         QTRY_COMPARE_WITH_TIMEOUT(int(program->state("xx-three")), int(MapState::Installed), long_time);
-        QCOMPARE(names(), QStringList("Three"));
+        /* the program knows it a moment before it is in the list on the disk */
+        QTRY_COMPARE_WITH_TIMEOUT(names(), QStringList("Three"), long_time);
         QCOMPARE(m_places.used(), m_places.on_card);
         QCOMPARE(namesIn(m_dir->filePath("first disk/navit-maps")), QStringList({"One", "Two"}));
     }
@@ -1119,6 +1121,24 @@ class TestMapMove : public QObject {
         QVERIFY(look(manager) && manager.installFile(path));
         QTRY_COMPARE_WITH_TIMEOUT(int(program->state("xx-three")), int(MapState::Installed), long_time);
         QCOMPARE(names(), QStringList({"One", "Three", "Two"}));
+    }
+
+    /** Otherwise a start at the wrong moment would forget where the maps are */
+    void settingsCanBeReadWhileTheyAreWritten() {
+        MapSettings settings;
+        settings.folder = m_places.on_card;
+        QVERIFY(settings.write(m_places.settings));
+        std::atomic<bool> stop = false;
+        std::atomic<int> failures = 0;
+        std::thread writer([&] {
+            while (!stop) failures += !settings.write(m_places.settings);
+        });
+        QStringList folders;
+        for (int i = 0; i < 500; i++) folders << MapSettings::read(m_places.settings).folder;
+        stop = true;
+        writer.join();
+        QCOMPARE(failures, 0);
+        QCOMPARE(folders.count(m_places.on_card), 500);
     }
 
     void settingsSurviveARestart() {
