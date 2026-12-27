@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFontDatabase>
@@ -160,16 +161,23 @@ class GuiFixture {
         const QQuickItem *drawer = findItem("SearchDrawer");
         QRectF last;
         QElapsedTimer rests;
+        QString waits; /* for the message if it never comes to rest */
         const auto is_ready = [&] {
             const QQuickItem *item = find();
             const QRectF now = item ? rect(item) : QRectF();
             const bool is_moving = drawer->isVisible() && drawer->x() != 0;
-            if (!item || is_moving || isSettling() || now != last || !rect(layout).intersects(now)) rests.start();
+            const bool is_settling = isSettling();
+            if (!item || is_moving || is_settling || now != last || !rect(layout).intersects(now)) {
+                rests.start();
+                waits.clear();
+                QDebug(&waits).nospace() << name << ": found " << bool(item) << ", drawer moves " << is_moving
+                                         << ", taps ignored " << is_settling << ", from " << last << " to " << now;
+            }
             last = now;
             window->update();
             return rests.elapsed() > 100;
         };
-        QTRY_VERIFY2(is_ready(), name);
+        QTRY_VERIFY2(is_ready(), qPrintable(waits));
         click(find(), button);
     }
 
