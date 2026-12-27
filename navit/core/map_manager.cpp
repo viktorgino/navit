@@ -118,6 +118,16 @@ QStringList MapManager::useMaps(MapStore::Maps maps) {
             ret << region;
         if (!found.damaged.isEmpty()) m_damaged[region] = found.damaged;
     }
+    if (maps.knows_use) {
+        std::map<QString, QString> folders;
+        m_shows_installed = !maps.uses_others;
+        for (const auto &[region, found] : maps.found) {
+            folders[region] = found.folder;
+            m_shows_installed &= found.is_used;
+        }
+        /* only once for each change: the program can have a reason not to open something */
+        if (std::exchange(m_told_folders, folders) != folders && !m_shows_installed) emit othersInstalled();
+    }
     m_found = std::move(maps.found);
     m_broken = std::move(maps.broken);
     return ret;
@@ -175,6 +185,28 @@ void MapManager::setMapsInUse(const QStringList &folders) {
     refresh();
 }
 
+void MapManager::setSwap(MapSwapState state) {
+    if (std::exchange(m_swap, state) != state) emit swapChanged();
+}
+
+void MapManager::storageChanged() {
+    work(
+        [this] {
+            /* this also notices if it isn't the same disk any more */
+            const bool is_used = m_store.isOpen() || m_store.isUsed();
+            const MapFailure failure = is_used ? m_store.open() : MapFailure::Stopped;
+            return std::pair(failure, m_store.findAll());
+        },
+        [this](const std::pair<MapFailure, MapStore::Maps> &result) {
+            if (result.first != MapFailure::Stopped) {
+                m_is_open = result.first == MapFailure::None;
+                m_problem = result.first;
+            }
+            announce(useMaps(result.second));
+            startNext();
+        });
+}
+
 #pragma endregion
 #pragma region Regions
 
@@ -226,6 +258,7 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         ret.installed_kind = kind_of(found->second);
         ret.installed_size = found->second.size;
         ret.is_by_hand = !found->second.is_own;
+        ret.is_used = found->second.is_used;
         ret.is_foreign = found->second.is_foreign;
         if (ret.is_foreign) ret.maker = package.maker;
         ret.state =

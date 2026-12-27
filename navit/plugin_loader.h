@@ -9,6 +9,7 @@
 #include "config_loader.h"
 #include "core/logging.h"
 #include "core/map_set.h"
+#include "core/map_swapper.h"
 #include "core/navigation.h"
 #include "core/router.h"
 #include "core/speech.h"
@@ -41,6 +42,8 @@ class PluginLoader : public QObject {
     MapCollection getMaps() const;
     /** Has to be called from the core thread as soon as it is running */
     void setMaps(MapCollection maps);
+    /** What the configuration has for the maps */
+    MapSources mapSources() const;
 
     /** Get the vehicles that are enabled, only one of them exists. They belong to the configuration. */
     QList<const NavitVehicleConfig *> vehicleConfigs() const;
@@ -75,5 +78,4 @@ class PluginLoader : public QObject {
     void loadNavigation(NavitNavigationConfig &navigation);
     void loadSpeech(NavitSpeechConfig &speech);
     void loadTraffic(const std::vector<NavitTrafficConfig> &configs);
-    void loadMaps(const std::vector<NavitMapset> &mapsets);
 };

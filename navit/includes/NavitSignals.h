@@ -29,6 +29,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     /** There are other maps, or one of them is used or not used any more, see NavitInterface::getMaps(). Who keeps one
      * of the last maps should let it go now, its file can't be deleted on some systems as long as it is open. */
     void mapsChanged();
+    /** Something has happened that the driver should know, it is only shown for some seconds */
+    void noticed(const QString &text);
     /** See NavitInterface::getVehicleProfile() */
     void vehicleProfileChanged();
     /** See NavitInterface::getRouteOptions() */

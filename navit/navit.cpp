@@ -40,6 +40,7 @@
 #include "core/map_manager.h"
 #endif
 #include "core/map_set.h"
+#include "core/map_swapper.h"
 #include "core/package_routing.h"
 #include "core/plugin_registry.h"
 #include "core/stop_position.h"
@@ -130,6 +131,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     if (TrafficService *traffic = m_plugins.getTraffic()) CoreThread::adopt(traffic);
 #endif
     startMapManager();
+    startMapSwapper();
 }
 
 void Navit::startMapManager() {
@@ -149,16 +151,55 @@ void Navit::startMapManager() {
     /* Anywhere else it could be a card that isn't there now. A new folder would be on the wrong disk then. */
     options.store.may_create_folder = folder.startsWith(QDir::homePath() + u'/');
     m_map_manager = std::make_unique<MapManager>(folder, std::move(options));
-    QStringList used;
-    const MapCollection maps = m_plugins.getMaps();
-    for (const Map &map : maps.all()) {
-        if (map.package()) used << map.options().path;
-    }
-    m_map_manager->setMapsInUse(used);
 #else
     if (!config.catalog.isEmpty())
         qCWarning(lcConfig) << "Maps can't be loaded, Navit was built without NAVIT_ENABLE_DOWNLOADS or libzstd";
 #endif
+}
+
+void Navit::startMapSwapper() {
+    MapSwapper::Program program;
+    program.maps = [this] { return getMaps(); };
+    program.use = [this](const MapCollection &maps, std::function<void()> done) {
+        CoreThread::run([this, maps, done = std::move(done)] {
+            if (m_is_shut_down) return;
+            stopOpeningMaps();
+            replaceMaps(maps);
+            done();
+        });
+    };
+    program.obstacle = [this] { return obstacleForOtherMaps(); };
+    m_map_swapper = std::make_unique<MapSwapper>(m_plugins.mapSources(), std::move(program));
+    connect(&m_signals, &NavitSignals::mapsChanged, m_map_swapper.get(), &MapSwapper::mapsChanged);
+    /* the signals of the program come from the core thread */
+    connect(m_map_swapper.get(), &MapSwapper::noticed, this, [this](const QString &text) {
+        CoreThread::run([this, text] { emit m_signals.noticed(text); });
+    });
+#ifdef NAVIT_USE_MAP_MANAGER
+    MapManager *const manager = m_map_manager.get();
+    if (!manager) return;
+    MapSwapper *const swapper = m_map_swapper.get();
+    connect(manager, &MapManager::othersInstalled, swapper, &MapSwapper::request);
+    connect(swapper, &MapSwapper::packagesChanged, manager, &MapManager::setMapsInUse);
+    connect(swapper, &MapSwapper::storageChanged, manager, &MapManager::storageChanged);
+    connect(swapper, &MapSwapper::stateChanged, manager, [manager, swapper] { manager->setSwap(swapper->state()); });
+    manager->setMapsInUse(swapper->packagesInUse());
+#endif
+}
+
+MapSwapState Navit::obstacleForOtherMaps() {
+    const Router *router = m_plugins.getRoute();
+    if (!router) return MapSwapState::Done;
+    const RouteStatus status = router->state().status;
+    if (status == RouteStatus::BuildingGraph || status == RouteStatus::BuildingPath) return MapSwapState::Calculation;
+    /* A vehicle that stands has time. For the others the new route has to be there before the next prompt is due. */
+    constexpr double min_speed = 5, min_distance = 300, min_seconds = 20;
+    const Navigation *navigation = m_plugins.getNavigation();
+    const double speed = getVehicleState().speed;
+    if (!navigation || speed < min_speed) return MapSwapState::Done;
+    const std::optional<Maneuver> next = navigation->nextManeuver();
+    const bool is_soon = next && next->distance < std::max(min_distance, speed / 3.6 * min_seconds);
+    return is_soon ? MapSwapState::Maneuver : MapSwapState::Done;
 }
 
 Tracking *Navit::get_tracking() { return m_plugins.getTracking(); }
@@ -598,6 +639,18 @@ void Navit::endTrip() {
     m_bookmarks.setDestination(std::nullopt);
 }
 
+/** The streets of other maps have other numbers, so the router only knows the usual route then */
+void Navit::keepChosenWay() {
+    constexpr std::chrono::minutes max_time(1);
+    const auto end = std::chrono::steady_clock::now() + max_time;
+    const Router *router = m_plugins.getRoute();
+    const std::shared_ptr<const RouteResult> route = router ? router->result() : nullptr;
+    if (m_chosen_way && m_chosen_way->end >= std::chrono::steady_clock::now())
+        m_chosen_way->end = end;
+    else if (route && !route->segments.empty() && !route->isUsual)
+        m_chosen_way = {.route = without_maps(*route), .end = end};
+}
+
 /** Use the way that the driver had chosen before, if it is one of the routes. They come one after the other. */
 void Navit::chooseSameWay() {
     Router *router = m_plugins.getRoute();
@@ -829,6 +882,11 @@ void Navit::replaceMaps(const MapCollection &maps) {
     const bool has_other_maps = m_plugins.getMaps() != maps;
     if (!has_other_maps && m_plugins.getMaps().problems() == maps.problems()) return;
     qCInfo(lcCore) << "Using" << maps.all().size() << "maps";
+    if (has_other_maps) {
+        /* a region that the user has switched off stays like that with its new build */
+        MapCollection(maps).keepEnabled(m_plugins.getMaps());
+        keepChosenWay();
+    }
     m_plugins.setMaps(maps);
     if (has_other_maps) {
         /* it would continue with the old ones */
@@ -1699,6 +1757,8 @@ void Navit::shutdown() {
             m_plugins.destroyVehicle();
         },
         true);
+    /* the core doesn't call it any more */
+    m_map_swapper.reset();
     m_opening.waitForDone();
 #ifdef NAVIT_ENABLE_TRAFFIC
     if (TrafficService *traffic = m_plugins.getTraffic()) {

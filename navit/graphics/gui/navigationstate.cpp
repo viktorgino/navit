@@ -65,8 +65,10 @@ void NavigationReader::read() {
 void NavigationState::setNavit(NavitController *navit) {
     if (m_navit == navit) return;
     m_reader.reset();
+    if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navit;
     if (navit) {
+        connect(&navit->getNavit().getSignals(), &NavitSignals::noticed, this, &NavigationState::noticed);
         m_reader.reset(new NavigationReader(navit->getNavit()));
         connect(m_reader.get(), &NavigationReader::snapshotRead, this, &NavigationState::show);
         CoreThread::adopt(m_reader.get());

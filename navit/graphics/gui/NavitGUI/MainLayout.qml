@@ -890,19 +890,27 @@ Item {
         }
 
         // The driver can go on with the last route after the maps were replaced. If he has left it and there is no other
-        // one, he only needs to know why. It also tells for some seconds why there is another route.
+        // one, he only needs to know why. It also tells for some seconds why there is another route, and that a map is gone.
         Rectangle {
             id: noRoute
 
             property bool lost: navigationState.routeLost
             property string notice: navigationState.routeNotice
+            //* Something that has nothing to do with the route, like a card with maps that was taken out
+            property string news: ""
 
             objectName: "noRoute"
-            width: Math.min(Math.ceil(noRouteText.implicitWidth) + 2 * radius, instructions.maximumWidth)
+            // the overview has its panel and its buttons beside it
+            width: Math.min(Math.ceil(noRouteText.implicitWidth) + 2 * radius, __root.overview ? controls.freeArea.width - 2 * Theme.spacing : instructions.maximumWidth)
             height: noRouteText.implicitHeight + Theme.spacing * 2
-            x: instructions.x + (instructions.atLeft ? 0 : instructions.width - width)
-            y: instructions.y + (lost ? 0 : instructions.height + Theme.spacing)
-            visible: instructions.driving && (lost || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
+            x: {
+                if (__root.overview)
+                    return controls.freeArea.x - controls.x + controls.freeArea.width - Theme.spacing - width;
+
+                return instructions.x + (instructions.atLeft ? 0 : instructions.width - width);
+            }
+            y: instructions.y + (lost || !instructions.driving ? 0 : instructions.height + Theme.spacing)
+            visible: newsTimer.running || instructions.driving && (lost || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
             color: Theme.surface
             radius: noRouteMetrics.height / 2 + Theme.spacing
             border.color: Theme.warning
@@ -918,6 +926,9 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: {
+                    if (newsTimer.running)
+                        return parent.news;
+
                     if (parent.lost)
                         return navigationState.routeError || qsTr("No route found");
 
@@ -934,6 +945,21 @@ Item {
                 id: noticeTimer
 
                 interval: 20000
+            }
+
+            Timer {
+                id: newsTimer
+
+                interval: 20000
+            }
+
+            Connections {
+                function onNoticed(text) {
+                    noRoute.news = text;
+                    newsTimer.restart();
+                }
+
+                target: navigationState
             }
 
             FontMetrics {

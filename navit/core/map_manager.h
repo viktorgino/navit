@@ -17,6 +17,7 @@
 #include "core/downloader.h"
 #include "core/map_catalog.h"
 #include "core/map_store.h"
+#include "core/map_swapper.h"
 #include "core/small_download.h"
 #include "navit_core_export.h"
 
@@ -53,6 +54,8 @@ struct MapRegion {
     qint64 installed_size = 0;
     bool is_by_hand = false; /**< The user has put it there. It is used, but can't be removed here. */
     bool is_foreign = false; /**< Not from Navit, the user has accepted that */
+    /** The program shows the installed build, and not the one before it. See MapManager::swap(). */
+    bool is_used = false;
     /** The installed build can't be opened any more. If there is another one it is used instead, otherwise this is
      * MapState::Failed. install() loads it again. */
     bool is_broken = false;
@@ -118,8 +121,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /**
      * @brief Delete the map of a region
      *
-     * If the program uses it now, that happens at the next start. If the folder can't be changed the map stays, and
-     * problem() tells why.
+     * If the program uses it now, that happens as soon as it has closed it, see MapSwapper. If the folder can't be
+     * changed the map stays, and problem() tells why.
      *
      * @return `false` for a map that the user has put there
      */
@@ -152,13 +155,26 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::optional<MakerQuestion> catalogQuestion() const;
     void answerCatalog(bool is_accepted);
 
+#pragma region Used maps
+
+    /** @brief Whether the program uses exactly the maps that are installed. If not, swap() tells what it waits for. If
+     * that is `Done` it can't, or the user has switched one off in the configuration. `false` until that is known. */
+    bool showsInstalledMaps() const { return m_shows_installed; }
+    /** @brief Whether the program will use other maps soon, and what it waits for */
+    MapSwapState swap() const { return m_swap; }
+
     /**
      * @brief Tell which packages the program has opened, with their paths
      *
      * An old build is only deleted after the new one was opened by the program, and nothing is deleted before the first
-     * call.
+     * call. So each time that the program has opened or closed one it has to tell it.
      */
     void setMapsInUse(const QStringList &folders);
+    void setSwap(MapSwapState state);
+    /** @brief The disk is gone or there again, so look what there is now */
+    void storageChanged();
+
+#pragma endregion
 
    signals:
     /** At most a few times per second for each region */
@@ -166,8 +182,12 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /** Another list of regions(), or several have changed */
     void regionsChanged();
     void questionAsked(const QString &region);
-    /** A new build is ready, it is opened at the next start */
+    /** A new build is ready, and othersInstalled() tells the program to open it */
     void installed(const QString &region, const QString &folder);
+    /** The program should open what is installed now, and close the rest */
+    void othersInstalled();
+    /** See swap() */
+    void swapChanged();
     /** The checkMaps() has finished or was stopped */
     void checked();
     /** Also catalogProblem(), catalogQuestion() and isLoadingCatalog() */
@@ -224,6 +244,9 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::map<QString, MapProblem> m_problems; /**< With the details, which aren't in installed.json */
     std::map<QString, MakerQuestion> m_questions;
     std::map<QString, QStringList> m_damaged;
+    std::map<QString, QString> m_told_folders; /**< Of othersInstalled(), by region */
+    bool m_shows_installed = false;
+    MapSwapState m_swap = MapSwapState::Done;
 
     std::optional<Job> m_job;
     int m_last_job = 0;

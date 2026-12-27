@@ -1,10 +1,8 @@
 #include "plugin_loader.h"
 
 #include "core/cached_file.h"
-#include "core/installed_maps.h"
 #include "core/logging.h"
 #include "core/plugin_registry.h"
-#include "runtime_paths.h"
 #include <QStandardPaths>
 #include <algorithm>
 #include <utility>
@@ -23,7 +21,7 @@ void PluginLoader::loadModules() {
     loadSpeech(m_navitConfig.speech);
     loadTraffic(m_navitConfig.traffic);
     FileCache::instance()->setCapacity(static_cast<std::size_t>(m_navitConfig.getPerformance().map_cache_mb) << 20);
-    loadMaps(m_navitConfig.mapsets);
+    setMaps(mapSources().open());
 }
 
 QList<NavitLogging::Level> PluginLoader::debugLevels(const std::vector<NavitDebugConfig> &debugConfigs) {
@@ -142,8 +140,9 @@ void PluginLoader::loadTraffic(const std::vector<NavitTrafficConfig> &configs) {
 #endif
 }
 
-void PluginLoader::loadMaps(const std::vector<NavitMapset> &mapsets) {
-    std::vector<MapOptions> maps;
+MapSources PluginLoader::mapSources() const {
+    MapSources ret;
+    const std::vector<NavitMapset> &mapsets = m_navitConfig.mapsets;
     for (const NavitMap &map : mapsets.empty() ? std::vector<NavitMap>() : mapsets.back().maps) {
         MapOptions options{.type = map.type, .path = map.data, .is_off = !map.enabled};
         if (options.path.contains("$NAVIT_USER_DATADIR")) {
@@ -155,16 +154,10 @@ void PluginLoader::loadMaps(const std::vector<NavitMapset> &mapsets) {
             if (map.enabled) qCWarning(lcConfig) << "Skipping map with empty type or data path";
             continue;
         }
-        maps.push_back(std::move(options));
+        ret.maps.push_back(std::move(options));
     }
-    /* What was installed is used without an entry for it. MapCollection knows if both are the same, and leaves out what
-     * is switched off. */
-    if (const QString &folder = m_navitConfig.map_manager.folder; !folder.isEmpty()) {
-        const QString path = NavitPaths::expand(folder).value(0);
-        if (!InstalledMaps::foldersToOpen(path).empty())
-            maps.push_back({.type = QStringLiteral("package"), .path = path});
-    }
-    setMaps(MapCollection::open(maps));
+    ret.folder = m_navitConfig.map_manager.folder;
+    return ret;
 }
 
 MapCollection PluginLoader::getMaps() const {

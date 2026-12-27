@@ -10,6 +10,7 @@
 
 #include "config.h"
 #include "core/logging.h"
+#include "core/read_failures.h"
 
 #ifdef HAVE_LZMA
 #include <lzma.h>
@@ -126,19 +127,31 @@ std::unique_ptr<CachedFile> CachedFile::open(const QString &path) {
 }
 
 bool CachedFile::map() {
-    if (!m_mapped) m_mapped = m_file.map(0, m_size);
-    if (!m_mapped) qCWarning(lcMap) << "Can't map" << m_file.fileName() << m_file.errorString();
-    return m_mapped != nullptr;
+    if (m_mapped) return true;
+    QString error;
+    std::unique_ptr<MappedFile> mapped = MappedFile::open(m_file.fileName(), &error);
+    if (!mapped) qCWarning(lcMap) << "Can't map" << m_file.fileName() << error;
+    /* somebody can have replaced it since it was opened */
+    if (!mapped || mapped->data().size() != static_cast<std::size_t>(m_size)) return false;
+    m_mapped = std::move(mapped);
+    return true;
 }
 
 bool CachedFile::readAt(qint64 offset, unsigned char *data, int size) const {
     std::lock_guard lock(m_mutex);
-    return m_file.seek(offset) && m_file.read(reinterpret_cast<char *>(data), size) == size;
+    if (m_file.seek(offset) && m_file.read(reinterpret_cast<char *>(data), size) == size) return true;
+    /* it had this part when it was opened */
+    ReadFailures::report(m_file.fileName());
+    return false;
 }
 
 CachedFile::Data CachedFile::read(qint64 offset, int size) const {
     if (!contains(offset, size)) return {};
-    if (m_mapped) return {m_mapped + offset, static_cast<std::size_t>(size)};
+    if (m_mapped) {
+        if (m_mapped->hasFailed()) return {};
+        const std::byte *data = m_mapped->data().data() + offset;
+        return {reinterpret_cast<const unsigned char *>(data), static_cast<std::size_t>(size)};
+    }
     const FileCache::Key key{offset, size, m_id, -1};
     if (FileCache::Cache::Entry *entry = m_cache->find(key)) return {*m_cache, entry};
     FileCache::Buffer data = make_buffer(size);

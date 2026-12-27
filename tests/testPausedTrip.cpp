@@ -9,6 +9,7 @@
 #include "core/paused_trip.h"
 #include "core/router.h"
 #include "core/tracking.h"
+#include "memory_map.h"
 
 class TestPausedTrip : public QObject {
     Q_OBJECT
@@ -132,9 +133,40 @@ class TestPausedTrip : public QObject {
         auto other = std::make_shared<RouteResult>(*usual);
         other->isUsual = false;
         QVERIFY(!PausedTrip(m_stops, state(usual), reached).chosenRoute());
-        QCOMPARE(PausedTrip(m_stops, state(other), reached).chosenRoute(), other);
+        other->number = 7;
+        const PausedTrip trip(m_stops, state(other), reached);
+        QVERIFY(trip.chosenRoute());
+        QCOMPARE(trip.chosenRoute()->number, other->number);
+        QCOMPARE(trip.chosenRoute()->segments.size(), other->segments.size());
         /* the router is still looking for it */
         QCOMPARE(PausedTrip(m_stops, state(usual), reached, other).chosenRoute(), other);
+    }
+
+    /** Then other maps can be used, and the files of the last ones are deleted */
+    void needsNoOpenMaps() {
+        const auto map = std::make_shared<const MemoryMap>();
+        auto chosen = std::make_shared<RouteResult>(*route(m_streets, m_stops));
+        chosen->isUsual = false;
+        chosen->maps = {Map(map, {})};
+        QCOMPARE(map.use_count(), 2);
+        PausedTrip trip(m_stops, state(chosen), reached);
+        chosen.reset();
+        QCOMPARE(map.use_count(), 1);
+        QVERIFY(trip.chosenRoute());
+
+        /* the same streets have other numbers there, and can have the other direction */
+        const auto now = [](Point2i point) {
+            TrackingUpdate ret = at(point, -7);
+            ret.matchedItem->map = MapId{2};
+            return ret;
+        };
+        for (int x = 0; x <= 1900; x += 30) QVERIFY(!trip.update(now({x, 3})));
+        QVERIFY(trip.update(now({1970, 3})));
+        QCOMPARE(names(trip), (QStringList{"Bridge", "Zoo"}));
+        /* a motorway beside the next stop isn't the way to it */
+        for (int x = 2030; x <= 4000; x += 30) QVERIFY(!trip.update(now({x, 40})));
+        QVERIFY(trip.update(now({4000, 10})));
+        QCOMPARE(names(trip), QStringList{"Zoo"});
     }
 
     void findsTheSameWay() {
@@ -159,6 +191,42 @@ class TestPausedTrip : public QObject {
         QCOMPARE(find({usual, other}, 11), std::nullopt);
         QCOMPARE(find({usual}, 11), std::nullopt);
         QCOMPARE(find({}, 0), std::nullopt);
+        /* the maps were replaced, so all streets have other numbers but are at the same places */
+        const auto line = [](uint64_t number, int first, std::vector<Point2i> points) {
+            std::vector<Street> ret;
+            for (std::size_t i = 1; i < points.size(); i++)
+                ret.push_back({first + static_cast<int>(i), points[i - 1], points[i]});
+            auto changed = std::make_shared<RouteResult>(*route(ret, {}, number));
+            for (RouteSegment &segment : changed->segments)
+                segment.item.map = MapId{static_cast<std::uint32_t>(first / 10)};
+            return std::shared_ptr<const RouteResult>(changed);
+        };
+        const auto hill = line(31, 30, {{0, 0}, {1000, 0}, {1500, 900}, {2000, 0}, {3000, 0}});
+        const auto new_hill = line(32, 40, {{800, 0}, {1000, 0}, {1500, 900}, {2000, 0}, {3000, 0}});
+        const auto new_usual = line(33, 40, {{800, 0}, {1000, 0}, {1500, 100}, {2000, 0}, {3000, 0}});
+        const std::vector<std::shared_ptr<const RouteResult>> new_routes{new_usual, new_hill};
+        QCOMPARE(find_same_way(new_routes, 33, *hill), std::optional<uint64_t>(32));
+        QCOMPARE(find_same_way(new_routes, 32, *hill), std::nullopt);
+        QCOMPARE(find_same_way(std::span(new_routes).first(1), 33, *hill), std::nullopt);
+        /* The vehicle is in the middle of a long street, so the first line of the new routes begins somewhere on it.
+         * The place is rounded. */
+        const auto motorway = line(31, 30, {{0, 0}, {5000, 1000}, {5500, 1900}, {9000, 5000}, {12000, 1000}});
+        for (const Point2i start : {Point2i{0, 0}, {1001, 200}, {3500, 701}, {4990, 998}}) {
+            const auto new_way = line(42, 40, {start, {5000, 1000}, {5500, 1900}, {9000, 5000}, {12000, 1000}});
+            const auto new_usual = line(43, 40, {start, {5000, 1000}, {12000, 1000}});
+            const std::vector<std::shared_ptr<const RouteResult>> routes{new_usual, new_way};
+            QCOMPARE(find_same_way(routes, 43, *motorway), std::optional<uint64_t>(42));
+            /* He has chosen it on the way, and a vehicle that stands can also jump back a bit */
+            const auto later = line(32, 30, {{3000, 600}, {5000, 1000}, {5500, 1900}, {9000, 5000}, {12000, 1000}});
+            QCOMPARE(find_same_way(routes, 43, *later), std::optional<uint64_t>(42));
+        }
+        /* another street that leads to the same junction */
+        const auto beside = line(42, 40, {{1000, 900}, {5000, 1000}, {5500, 1900}, {9000, 5000}, {12000, 1000}});
+        const auto direct = line(43, 40, {{1000, 900}, {12000, 1000}});
+        QCOMPARE(find_same_way(std::vector{direct, beside}, 43, *motorway), std::nullopt);
+        /* only its last part is the same */
+        const auto longer = line(42, 40, {{-3000, 0}, {5000, 1000}, {5500, 1900}, {9000, 5000}, {12000, 1000}});
+        QCOMPARE(find_same_way(std::vector{direct, longer}, 43, *motorway), std::nullopt);
         /* two are as good, for example because only the end is left */
         QCOMPARE(find({way(21, {5}, 4000), way(22, {5}, 4000)}, 22), std::nullopt);
     }

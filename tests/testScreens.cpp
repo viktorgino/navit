@@ -1889,6 +1889,61 @@ class TestScreens : public QObject {
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }
 
+    /** It is told only once, so nothing may cover it: not the buttons of the overview and not its panel */
+    void aMapIsGone() {
+        const German german({});
+        QQuickItem *notice = m_layout->findChild<QQuickItem *>("noRoute"), *preview = item("RoutePreview");
+        QVERIFY(notice);
+        const auto *text = GuiFixture::findItems(notice, "QQuickText").value(0);
+        QVERIFY(text);
+        const QString words = "The map '%1' isn't there any more.",
+                      translated = german.translate("", qPrintable(words), "", 0);
+        QVERIFY(!translated.isEmpty());
+        const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+        const auto isFree = [&] {
+            QList<QQuickItem *> others = GuiFixture::findItems(m_layout, "ThemeButton");
+            others << preview << item("SpeedGauge") << item("Instructions");
+            for (const QQuickItem *other : std::as_const(others)) {
+                if (!other->isVisible() || !rect(other).intersects(rect(notice))) continue;
+                qInfo() << describe(notice) << "and" << describe(other);
+                return false;
+            }
+            return rect(m_layout).contains(rect(notice));
+        };
+
+        const auto *model = m_layout->findChild<NavitAlternativesModel *>();
+        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
+        for (const bool is_overview : {false, true}) {
+            if (is_overview) {
+                struct pcoord end = GuiFixture::place(51.5, 2.109);
+                m_gui.navit->set_destination(&end, "End", 1);
+                QTRY_VERIFY(model->count() > 1 && !model->isCalculating());
+                QTRY_COMPARE(m_layout->state(), "routeOverview");
+            }
+            for (const Display &display : displays) {
+                setSize(display);
+                for (const QString &message : {words, translated}) {
+                    const QString all = QString(message).replace("%1", "Mecklenburg-Vorpommern");
+                    CoreThread::run([&] { emit m_gui.navit->getSignals().noticed(all); }, true);
+                    finishAnimations();
+                    QTRY_VERIFY(notice->isVisible() && (preview->opacity() == 1) == is_overview);
+                    QCOMPARE(text->property("text").toString(), all);
+                    QVERIFY2(!text->property("truncated").toBool(), describe(text));
+                    QVERIFY(isFree());
+                }
+                if (!m_pictures.isEmpty()) savePicture(is_overview ? "map-gone-overview" : "map-gone");
+            }
+        }
+        setSize(displays[0]);
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(model->count(), 0);
+        QTRY_COMPARE(m_layout->state(), "");
+        /* it disappears after some seconds */
+        for (int i = 0; i < 30 && notice->isVisible(); i++) finishAnimations();
+        QVERIFY(!notice->isVisible());
+    }
+
     /** The driver has to know why there is no route, and what he can do. There is enough space for all of it. */
     void noRoute() {
         const German german({});

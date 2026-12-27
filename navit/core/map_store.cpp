@@ -409,6 +409,15 @@ MapStore::Maps MapStore::findAll() const {
             }
         }
     }
+    ret.knows_use = m_knows_use;
+    if (m_in_use.isEmpty()) return ret;
+    QStringList others = m_in_use;
+    for (auto &[region, found] : ret.found)
+        found.is_used = others.removeAll(QFileInfo(found.folder).canonicalFilePath()) > 0;
+    /* empty if the folder isn't there, then none of them is in it */
+    const QString all = QFileInfo(m_folder).canonicalFilePath();
+    ret.uses_others = !all.isEmpty() &&
+                      std::ranges::any_of(others, [&](const QString &folder) { return folder.startsWith(all + u'/'); });
     return ret;
 }
 

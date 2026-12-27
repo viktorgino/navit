@@ -1,6 +1,7 @@
 #include "testMapPlugin.h"
 
 #include <QAbstractItemModelTester>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QThreadPool>
@@ -15,6 +16,7 @@
 #ifdef NAVIT_USE_MAP_MANAGER
 #include "core/map_manager.h"
 #endif
+#include "core/map_swapper.h"
 #include "core/navigation.h"
 #include "core/router.h"
 #include "core/track_file.h"
@@ -59,6 +61,12 @@ class TestMapSwap : public QObject {
 
     /** Windows can't delete a file that is still open. Linux can, so there it has to be closed first. */
     static bool isDeleted(const MapOptions &map) {
+        /* the copies of all other tests are made from these */
+        const QString name = QFileInfo(map.path).fileName();
+        if (name == QLatin1String("map.bin") || name == QLatin1String("roads.txt")) {
+            qCritical() << "This isn't a copy:" << map.path;
+            return false;
+        }
 #ifdef Q_OS_LINUX
         const QFileInfoList files = QDir("/proc/self/fd").entryInfoList(QDir::Files | QDir::System | QDir::Hidden);
         if (std::ranges::any_of(files, [&](const QFileInfo &file) { return file.symLinkTarget() == map.path; }))
@@ -67,6 +75,24 @@ class TestMapSwap : public QObject {
         if (!mapped.open(QFile::ReadOnly) || mapped.readAll().contains(QFile::encodeName(map.path))) return false;
 #endif
         return QFile::remove(map.path) || !QFile::exists(map.path);
+    }
+
+    /** A place where a disk can be mounted. A junction on Windows, everybody can make these. */
+    static bool mount(const QString &disk, const QString &place) {
+#ifdef Q_OS_WIN
+        QProcess process;
+        process.start("cmd", {"/c", "mklink", "/J", QDir::toNativeSeparators(place), QDir::toNativeSeparators(disk)});
+        return process.waitForFinished(timeout) && process.exitCode() == 0;
+#else
+        return QFile::link(disk, place);
+#endif
+    }
+    static bool unmount(const QString &place) {
+#ifdef Q_OS_WIN
+        return QDir().rmdir(place);
+#else
+        return QFile::remove(place);
+#endif
     }
 
     /** Another thread opens the maps like in the program, but this waits for it */
@@ -131,6 +157,9 @@ class TestMapSwap : public QObject {
             records.push_back(record);
         }
         m_gui.writeTrack("driving.nmea", records);
+        records.front().fix.coord = {51.5, 1.9985};
+        records.front().fix.speed = 30;
+        m_gui.writeTrack("close.nmea", {records.front()});
         QVERIFY(PackageFolder("xx-installed").write(installedMap()));
         const QString off = m_gui.dir.filePath("maps/xx-off/2026110101-car");
         QVERIFY(PackageFolder("xx-off").write(off));
@@ -142,6 +171,15 @@ class TestMapSwap : public QObject {
                 {"profilename", "car"},
                 {"source", "file:" + m_gui.dir.filePath("driving.nmea")}, /* again and again */
                 {"interval", 50},
+                {"follow", 1},
+            });
+            /* it is always as close to the end of West Village */
+            vehicles.append(QJsonObject{
+                {"name", "Close"},
+                {"enabled", true},
+                {"profilename", "car"},
+                {"source", "file:" + m_gui.dir.filePath("close.nmea")},
+                {"interval", 200},
                 {"follow", 1},
             });
             config["vehicle"] = vehicles;
@@ -171,7 +209,118 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(manager->isLoaded());
         QCOMPARE(int(manager->region("xx-installed")->state), int(MapState::Installed));
         QVERIFY(!manager->catalog());
+        /* the next tests use other maps, and these ones shouldn't come back then */
+        QTRY_VERIFY(manager->region("xx-installed")->is_used);
+        QVERIFY(!manager->region("xx-off")->is_used);
+        QVERIFY(!manager->showsInstalledMaps());
 #endif
+    }
+
+#ifdef NAVIT_USE_MAP_MANAGER
+    /** Without another start. The rest of the maps isn't opened again, and nobody is disturbed shortly before he has to
+     * do something. */
+    void usesTheNewBuild() {
+        MapManager *const manager = m_navit->getMapManager();
+        const MapCollection before = m_navit->getMaps();
+        QVERIFY(m_navit->setVehicle("Close"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 20);
+        struct pcoord end = place(51.5, 2.0);
+        m_navit->set_destination(&end, "End", 1);
+        QTRY_VERIFY_WITH_TIMEOUT(m_navit->get_route()->state().status == RouteStatus::Done, timeout);
+        QTRY_VERIFY(m_navit->get_navigation()->nextManeuver().has_value());
+
+        SignalCounter changes(&m_navit->getSignals(), &NavitSignals::mapsChanged);
+        const QString next = m_gui.dir.filePath("maps/xx-installed/2026120101-car");
+        QVERIFY(PackageFolder("xx-installed", "Testland", 2026120101).write(next));
+        manager->storageChanged(); /* it looks what is there */
+        QTRY_COMPARE_WITH_TIMEOUT(int(manager->swap()), int(MapSwapState::Maneuver), timeout);
+        QVERIFY(!manager->region("xx-installed")->is_used);
+        QCOMPARE(manager->region("xx-installed")->installed_build, 2026120101);
+        QVERIFY(m_navit->getMaps() == before);
+
+        QVERIFY(m_navit->setVehicle("Village"));
+        QTRY_COMPARE_WITH_TIMEOUT(paths().last(), next, timeout);
+        QTRY_VERIFY_WITH_TIMEOUT(manager->region("xx-installed")->is_used, timeout);
+        QTRY_COMPARE(int(manager->swap()), int(MapSwapState::Done));
+        const MapCollection now = m_navit->getMaps();
+        QCOMPARE(now.all().size(), before.all().size());
+        for (std::size_t i = 0; i + 1 < now.all().size(); i++) QVERIFY(now.all()[i] == before.all()[i]);
+        QCOMPARE(changes.count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(m_navit->get_route()->state().status == RouteStatus::Done, timeout);
+        QCOMPARE(m_gui.destinationCount(), 1);
+        m_navit->set_destination(nullptr, nullptr, 0);
+    }
+
+    /** Navit goes on with the other maps and tells it once, also to somebody who has no route */
+    void tellsThatACardIsGone() {
+        const QString disk = m_gui.dir.filePath("disk"), card = m_gui.dir.filePath("maps/xx-card");
+        QVERIFY(PackageFolder("xx-card", "Cardland").write(disk + "/2026110101-car"));
+        const QStringList before = paths();
+        QVERIFY(mount(disk, card));
+        m_navit->getMapManager()->storageChanged();
+        QTRY_COMPARE_WITH_TIMEOUT(paths().size(), before.size() + 1, timeout);
+        const auto *notice = m_gui.layout->findChild<QQuickItem *>("noRoute");
+        QVERIFY(notice && !notice->isVisible());
+        const auto *state = m_gui.layout->findChild<NavigationState *>();
+        QSignalSpy notices(state, SIGNAL(noticed(QString)));
+        QVERIFY(notices.isValid());
+
+        QVERIFY(unmount(card));
+        QTRY_COMPARE_WITH_TIMEOUT(paths(), before, timeout);
+        QTRY_COMPARE(notices.size(), 1);
+        QTRY_VERIFY(notice->isVisible());
+        QCOMPARE(notices[0][0].toString(), "The map 'Cardland' isn't there any more.");
+        QVERIFY(m_navit->getMaps().problems().contains("The map 'Cardland' isn't there any more."));
+        QVERIFY(!m_gui.window->grabWindow().isNull());
+
+        QVERIFY(mount(disk, card));
+        QTRY_COMPARE_WITH_TIMEOUT(paths().size(), before.size() + 1, timeout);
+        QVERIFY(!m_navit->getMaps().problems().contains("The map 'Cardland' isn't there any more."));
+        QVERIFY(unmount(card));
+        QTRY_COMPARE_WITH_TIMEOUT(paths(), before, timeout);
+        QTRY_VERIFY_WITH_TIMEOUT(!notice->isVisible(), timeout);
+        QCOMPARE(notices.size(), 1);
+        /* The manager sees it a bit later, and asks for other maps then. These would replace the ones of the next test.
+         */
+        const MapManager *const manager = m_navit->getMapManager();
+        QTRY_VERIFY_WITH_TIMEOUT(!manager->region("xx-card"), timeout);
+        QTRY_COMPARE_WITH_TIMEOUT(int(manager->swap()), int(MapSwapState::Done), timeout);
+    }
+#endif
+
+    /** The streets of the new map have other numbers, but the driver still wants to go the same way */
+    void keepsTheChosenWay() {
+        use({copyOf("map.bin", "binfile"), copyOf("roads.txt", "textfile")});
+        QVERIFY(m_navit->setVehicle("Village"));
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
+        NavitAlternativesModel alternatives;
+        alternatives.setNavit(m_controller);
+        struct pcoord end = place(51.5, 2.105);
+        m_navit->set_destination(&end, "End", 1);
+        const Router *router = m_navit->get_route();
+        const auto way = [&] {
+            const std::shared_ptr<const RouteResult> route = router->result();
+            std::vector<PointList> ret;
+            for (const RouteSegment &segment : route->segments) ret.push_back(segment.coords);
+            return ret;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(alternatives.rowCount(), 3, timeout);
+        const std::vector<PointList> usual = way();
+        alternatives.select(2);
+        QTRY_VERIFY(way() != usual);
+        const std::vector<PointList> chosen = way();
+        /* the second one comes before all other routes on the first one are known */
+        for (int i = 0; i < 3; i++) {
+            const MapId last = m_navit->getMaps().all()[1].id();
+            use({m_navit->getMaps().all()[0].options(), copyOf("roads.txt", "textfile")});
+            if (i == 1) use({m_navit->getMaps().all()[0].options(), copyOf("roads.txt", "textfile")});
+            QTRY_VERIFY_WITH_TIMEOUT(
+                router->state().status == RouteStatus::Done && router->result()->segments[0].item.map != last &&
+                    way() == chosen,
+                timeout);
+            QVERIFY(!router->result()->isUsual);
+        }
+        stopToDrive();
     }
 
     /** The user interface doesn't have to wait, and only the last maps count */

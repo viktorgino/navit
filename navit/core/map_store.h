@@ -139,6 +139,7 @@ class NAVIT_CORE_EXPORT MapStore {
         qint64 size = 0;         /**< Of all its files */
         /** Files that are missing or have the wrong size, but it can be opened without them. Only if it #is_own. */
         QStringList damaged;
+        bool is_used = false; /**< The program has opened it, see setInUse() */
         std::shared_ptr<const RegionPackage> package;
     };
     /** @brief The active build of a region if it can't be opened any more, or isn't there */
@@ -150,6 +151,9 @@ class NAVIT_CORE_EXPORT MapStore {
     struct Maps {
         std::map<QString, Found> found;
         std::map<QString, Broken> broken;
+        /** The program has opened a map in this folder that isn't one of #found, for example one that was removed */
+        bool uses_others = false;
+        bool knows_use = false; /**< setInUse() was called, otherwise nothing is known about that */
     };
     /** @return Also what the user has put there. This only reads, and only the beginning of each file. */
     Maps findAll() const;

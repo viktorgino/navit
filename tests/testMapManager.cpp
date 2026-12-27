@@ -9,6 +9,8 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <utility>
 
 #include <QCoreApplication>
@@ -33,6 +35,7 @@
 #include "core/installed_maps.h"
 #include "core/map_manager.h"
 #include "core/map_set.h"
+#include "core/map_swapper.h"
 #include "map_fixture.h"
 #include "published_package.h"
 #include "sanitizers.h"
@@ -94,6 +97,52 @@ struct Program {
     }
     MapState state(const QString &id = "xx-one") const { return region(id).state; }
     MapFailure failure(const QString &id = "xx-one") const { return region(id).problem.failure; }
+};
+
+/** @brief A program that also uses what changes while it runs, with the same connections as in Navit */
+struct LiveProgram : Program {
+    MapSwapState obstacle = MapSwapState::Done;
+    QStringList notices;
+    std::mutex mutex; /**< For the maps, the thread of the swapper also asks for them */
+    std::unique_ptr<MapSwapper> swapper;
+
+    LiveProgram(const QString &folder, const MapManagerOptions &options) : Program(folder, options) {
+        const auto use = [this](const MapCollection &next, const std::function<void()> &done) {
+            {
+                const std::lock_guard lock(mutex);
+                maps = next;
+            }
+            done();
+        };
+        swapper = std::make_unique<MapSwapper>(
+            MapSources{.folder = folder},
+            MapSwapper::Program{
+                .maps = [this] { return current(); }, .use = use, .obstacle = [this] { return obstacle; }},
+            MapSwapper::Times{
+                .settle = std::chrono::milliseconds(50),
+                .interval = std::chrono::milliseconds(20),
+                .longest = std::chrono::hours(1),
+                .look = std::chrono::milliseconds(50)});
+        QObject::connect(manager.get(), &MapManager::othersInstalled, swapper.get(), &MapSwapper::request);
+        QObject::connect(swapper.get(), &MapSwapper::packagesChanged, manager.get(), &MapManager::setMapsInUse);
+        QObject::connect(swapper.get(), &MapSwapper::storageChanged, manager.get(), &MapManager::storageChanged);
+        QObject::connect(
+            swapper.get(), &MapSwapper::stateChanged, manager.get(), [this] { manager->setSwap(swapper->state()); });
+        QObject::connect(
+            swapper.get(), &MapSwapper::noticed, manager.get(), [this](const QString &text) { notices << text; });
+    }
+
+    /** The builds of the maps that are open */
+    QStringList builds() const {
+        QStringList ret;
+        for (const Map &map : maps.all()) ret << map.package()->region + ' ' + QString::number(map.package()->build);
+        return ret;
+    }
+    bool isReady() const { return manager->showsInstalledMaps() && manager->swap() == MapSwapState::Done; }
+    MapCollection current() {
+        const std::lock_guard lock(mutex);
+        return maps;
+    }
 };
 
 #pragma region Another process
@@ -176,6 +225,14 @@ class TestMapManager : public QObject {
     std::unique_ptr<Program> start() const { return start(options()); }
     std::unique_ptr<Program> start(const MapManagerOptions &options) const {
         auto ret = std::make_unique<Program>(m_maps, options);
+        ret->manager->loadCatalog();
+        const bool is_ready =
+            QTest::qWaitFor([&] { return ret->manager->isLoaded() && !ret->manager->isLoadingCatalog(); }, long_time);
+        return is_ready ? std::move(ret) : nullptr;
+    }
+
+    std::unique_ptr<LiveProgram> startLive() const {
+        auto ret = std::make_unique<LiveProgram>(m_maps, options());
         ret->manager->loadCatalog();
         const bool is_ready =
             QTest::qWaitFor([&] { return ret->manager->isLoaded() && !ret->manager->isLoadingCatalog(); }, long_time);
@@ -352,6 +409,134 @@ class TestMapManager : public QObject {
     }
     void cleanup() { m_server.reset(); }
 
+#pragma region Used maps
+
+    /** Without another start of the program, and what isn't used any more is deleted at once */
+    void usesEverythingAtOnce() {
+        m_server->publish(package("xx-one", first_build));
+        const std::unique_ptr<LiveProgram> program = startLive();
+        QVERIFY(program);
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady(), long_time);
+        MapManager &manager = *program->manager;
+        QSignalSpy others(&manager, &MapManager::othersInstalled), swaps(&manager, &MapManager::swapChanged);
+        QVERIFY(manager.install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList("xx-one 2026110101"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady() && program->region().is_used, long_time);
+        QCOMPARE(others.size(), 1);
+        QCOMPARE_GE(swaps.size(), 3);
+
+        m_server->publish(package("xx-one", second_build));
+        m_server->publish(package("xx-two", first_build));
+        QVERIFY(load(manager));
+        QVERIFY(manager.install("xx-one") && manager.install("xx-two"));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            program->builds(), QStringList({"xx-one 2026120101", "xx-two 2026110101"}), long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(all("xx-one"), installedFiles("2026120101-car"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(entry().previous.isEmpty() && entry().garbage.isEmpty(), long_time);
+
+        QVERIFY(manager.remove("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList("xx-two 2026110101"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
+        QVERIFY(manager.remove("xx-two"));
+        QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-two") && program->isReady(), long_time);
+        /* nothing is left to wait for, so nobody sees that the files are looked at */
+        QSignalSpy regions(&manager, &MapManager::regionsChanged),
+            looks(program->swapper.get(), &MapSwapper::storageChanged);
+        const auto isQuiet = [&] {
+            for (QSignalSpy *spy : {&swaps, &regions, &looks}) spy->clear();
+            QTest::qWait(500);
+            return swaps.isEmpty() && regions.isEmpty() && looks.isEmpty();
+        };
+        QVERIFY(isQuiet() || isQuiet()); /* the last change may still be told */
+        QVERIFY(manager.install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList("xx-one 2026120101"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady(), long_time);
+        QVERIFY(program->notices.isEmpty());
+    }
+
+    /** The driver needs his route, and after the change he still follows the last one for a while */
+    void waitsUntilNobodyUsesTheLastBuild() {
+        m_server->publish(package("xx-one", first_build));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        const std::unique_ptr<LiveProgram> program = startLive();
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        std::optional<Map> route = program->maps.all()[0];
+        program->obstacle = MapSwapState::Maneuver;
+        m_server->publish(package("xx-one", second_build));
+        QVERIFY(load(manager) && manager.install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Installed), long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(int(manager.swap()), int(MapSwapState::Maneuver), long_time);
+        QVERIFY(!manager.showsInstalledMaps());
+        QVERIFY(!program->region().is_used);
+        QTest::qWait(100);
+        QCOMPARE(program->builds(), QStringList("xx-one 2026110101"));
+        QCOMPARE(entry().previous, QStringList("2026110101-car"));
+
+        program->obstacle = MapSwapState::Done;
+        QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList("xx-one 2026120101"), long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(entry().garbage, QStringList("2026110101-car"), long_time);
+        QTest::qWait(100);
+        QVERIFY(QFile::exists(m_maps + "/xx-one/2026110101-car/tiles.pmtiles"));
+        route.reset();
+        QTRY_COMPARE_WITH_TIMEOUT(all("xx-one"), installedFiles("2026120101-car"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady(), long_time);
+
+        /* the same for a region that isn't wanted any more */
+        route = program->maps.all()[0];
+        QVERIFY(manager.remove("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList(), long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(int(manager.swap()), int(MapSwapState::Done), long_time);
+        QTest::qWait(100);
+        QVERIFY(QFile::exists(m_maps + "/xx-one/2026120101-car/tiles.pmtiles"));
+        QVERIFY(!manager.showsInstalledMaps()); /* its files are still open */
+        route.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
+    }
+
+    /** A map at another place has nothing to do with the folder, also if that isn't there (yet) */
+    void ignoresMapsAtOtherPlaces() {
+        const QString other = m_dir->filePath("other/xx-one/2026110101-car");
+        QVERIFY(package("xx-one", first_build).folder.write(other));
+        QVERIFY(!QDir().exists(m_maps));
+        MapManager manager(m_maps, options());
+        manager.setMapsInUse({other});
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isLoaded(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.showsInstalledMaps(), long_time);
+    }
+
+    void goesOnWithoutTheCard() {
+        const QString card = m_dir->filePath("card");
+        QVERIFY(QDir().mkpath(card) && makeLink(card, m_maps));
+        m_server->publish(package("xx-one", first_build));
+        installNow();
+        if (QTest::currentTestFailed()) return;
+        const std::unique_ptr<LiveProgram> program = startLive();
+        QVERIFY(program);
+        QCOMPARE(program->builds().size(), 1);
+        for (int i = 0; i < 2; i++) {
+            removeLink(m_maps);
+            QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList(), long_time);
+            QTRY_COMPARE_WITH_TIMEOUT(int(program->manager->problem().failure), int(MapFailure::NoStorage), long_time);
+            QTRY_COMPARE_WITH_TIMEOUT(int(program->manager->swap()), int(MapSwapState::Done), long_time);
+            QCOMPARE(program->notices.size(), 1);
+            QVERIFY(!program->maps.problems().isEmpty());
+            QVERIFY(makeLink(card, m_maps));
+            QTRY_COMPARE_WITH_TIMEOUT(program->builds(), QStringList("xx-one 2026110101"), long_time);
+            QTRY_VERIFY_WITH_TIMEOUT(program->isReady() && !program->manager->problem(), long_time);
+            QCOMPARE(int(program->state()), int(MapState::Installed));
+            QCOMPARE(program->maps.problems(), QStringList());
+        }
+        /* it can be changed again, without another start */
+        QVERIFY(program->manager->remove("xx-one"));
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir().exists(m_maps + "/xx-one"), long_time);
+        removeLink(m_maps);
+    }
+
+#pragma endregion
 #pragma region Installing
 
     void installsAMap() {

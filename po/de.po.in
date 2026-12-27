@@ -2651,6 +2651,18 @@ msgstr "Keine Route auf den neuen Karten"
 msgid "No route from here"
 msgstr "Keine Route von hier"
 
+msgid "The routing data can't be read any more."
+msgstr "Die Routing-Daten können nicht mehr gelesen werden."
+
+msgid "The file can't be read."
+msgstr "Die Datei kann nicht gelesen werden."
+
+msgid "The map '%1' isn't there any more."
+msgstr "Die Karte „%1“ ist nicht mehr da."
+
+msgid "These maps aren't there any more: %1"
+msgstr "Diese Karten sind nicht mehr da: %1"
+
 msgid "The map '%1' is switched off. Switch it on in the settings."
 msgstr "Die Karte „%1“ ist ausgeschaltet. Bitte in den Einstellungen einschalten."
 
