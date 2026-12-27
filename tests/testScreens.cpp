@@ -447,8 +447,8 @@ class TestScreens : public QObject {
         setSize(displays[0]);
         if (QTest::currentTestFailed()) return;
         QTRY_VERIFY(m_gui.navit->getVehicleState().valid);
-        replace("MapNavigationBar", "arrivalTime", "10:42");
-        replace("RoutePreview", "arrivalTime", "10:42");
+        replace("MapNavigationBar", "arrivalTime", "10:42 PM");
+        replace("RoutePreview", "arrivalTime", "10:42 PM");
         replace("SpeedGauge", "speed", 47);
 
         BookmarksStore &places = m_gui.navit->getBookmarks();
@@ -1964,7 +1964,7 @@ class TestScreens : public QObject {
         struct pcoord stop = GuiFixture::place(51.5080, 2.05), second = GuiFixture::place(51.4860, 2.05);
         m_gui.navit->add_stop({{stop.x, stop.y}, stop.pro}, "Hill", 0);
         m_gui.navit->add_stop({{second.x, second.y}, second.pro}, "Forest", 1);
-        QTRY_VERIFY(!model->isCalculating() && model->count() > 0 && findText("2 stops · Arrival at 10:42"));
+        QTRY_VERIFY(!model->isCalculating() && model->count() > 0 && findText("2 stops · Arrival at 10:42 PM"));
         QVERIFY(model->data(model->index(0), NavitAlternativesModel::UnwantedRole).toBool());
         show("route-stops");
         if (QTest::currentTestFailed()) return;
@@ -2192,7 +2192,7 @@ class TestScreens : public QObject {
             }
         }
         notice->setProperty("lost", false);
-        replace("MapNavigationBar", "arrivalTime", "10:42");
+        replace("MapNavigationBar", "arrivalTime", "10:42 PM");
         QVERIFY(!notice->isVisible() && instructions->isVisible() && arriving->isVisible());
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }

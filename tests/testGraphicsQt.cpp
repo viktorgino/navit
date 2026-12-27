@@ -1493,7 +1493,7 @@ class TestGraphicsQt : public QObject {
         QTRY_COMPARE(state.status(), NavigationState::Navigating);
         QTRY_COMPARE(state.distance(), "900 m");
         QVERIFY(!state.timeLeft().isEmpty());
-        QCOMPARE(state.arrivalTime().size(), 5);
+        QVERIFY(!state.arrivalTime().isEmpty()); /* "18:00" or "6:00 PM", see test_opening_texts */
         QVERIFY(!state.directions().isEmpty());
         QVERIFY(!state.nextTurn().isEmpty());
         QVERIFY(progress.size() > 0);
