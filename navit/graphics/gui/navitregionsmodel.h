@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QAbstractListModel>
@@ -45,6 +46,9 @@ class MapPlacesReader : public QObject {
  * loaded. So a view stays where it is, and a finger that is on its way finds the button that it was meant for.
  *
  * What can be done with a row are the `actions`, for MapsController::run().
+ *
+ * There can be thousands of regions. They are only sorted when there is another list of them, and while something is
+ * loaded only the rows of that region are looked at.
  */
 class NavitRegionsModel : public QAbstractListModel {
     Q_OBJECT
@@ -114,6 +118,7 @@ class NavitRegionsModel : public QAbstractListModel {
         Kind kind = Kind::Message;
         QString key = {}, region = {};
         int depth = 0;
+        QString note = {}; /**< Goes before the rest of the #detail */
         QString name = {}, detail = {}, problem = {}, advice = {}, more = {};
         double progress = -1;
         bool is_open = false, can_open = false;
@@ -125,13 +130,19 @@ class NavitRegionsModel : public QAbstractListModel {
         const MapRegion *region;
         QString reason;
     };
-    /** The regions() by their group, sorted by name. Its content is only valid until the next change. */
-    using Tree = std::map<QString, std::vector<const MapRegion *>>;
+    using Regions = std::vector<const MapRegion *>;
 
     QPointer<MapsController> m_maps;
     QString m_search;
     QStringList m_words; /**< Of the #m_search */
     int m_search_row = -1;
+    /* The MapsController::regions(), as long as they have the #m_revision. All of them are sorted by name. */
+    int m_revision = -1;
+    Regions m_sorted;
+    std::map<QString, Regions> m_groups; /**< Without the ones that the server doesn't have */
+    /** All names of a region in the form for the search. Empty until somebody searches. */
+    std::map<QString, QStringList> m_names;
+    std::optional<qint64> m_space; /**< MapManager::availableSpace() */
     std::vector<Row> m_rows;
     QSet<QString> m_open; /**< The keys of rows, also of ones that aren't there now */
     QList<GeoCoord> m_positions, m_destinations;
@@ -139,13 +150,16 @@ class NavitRegionsModel : public QAbstractListModel {
     QTimer m_space_timer;
 
     void update(bool is_toggled = false);
+    void updateRegion(const QString &region);
+    void sortRegions();
+    void readNames();
     std::vector<Row> makeRows() const;
-    void addStorage(std::vector<Row> &rows, const std::vector<const MapRegion *> &own) const;
+    void addStorage(std::vector<Row> &rows, const Regions &own) const;
     void addServer(std::vector<Row> &rows) const;
-    void addTree(std::vector<Row> &rows, const Tree &tree, const QString &group, int depth) const;
+    void addTree(std::vector<Row> &rows, const QString &group, int depth) const;
     void addMatches(std::vector<Row> &rows) const;
     Row regionRow(const MapRegion &region, const QString &section, int depth = 0, const QString &note = {}) const;
-    void describe(Row &row, const MapRegion &region, const QString &note) const;
+    void describe(Row &row, const MapRegion &region) const;
     std::vector<Suggestion> suggestions() const;
     bool matches(const MapRegion &region) const;
 };

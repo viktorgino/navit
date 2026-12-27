@@ -1,6 +1,7 @@
 #include "navitregionsmodel.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include <QCollator>
@@ -124,10 +125,12 @@ void NavitRegionsModel::setMaps(MapsController *maps) {
     if (m_maps) disconnect(m_maps, nullptr, this, nullptr);
     m_reader.reset();
     m_maps = maps;
+    m_revision = -1;
     m_positions.clear();
     m_destinations.clear();
     if (maps) {
         connect(maps, &MapsController::changed, this, [this] { update(); });
+        connect(maps, &MapsController::progressChanged, this, &NavitRegionsModel::updateRegion);
         connect(maps, &MapsController::availableChanged, this, [this] { update(); });
         if (maps->navit()) {
             m_reader.reset(new MapPlacesReader(maps->navit()->getNavit()));
@@ -171,8 +174,56 @@ int NavitRegionsModel::rowOf(const QString &key) const {
     return found == m_rows.end() ? -1 : static_cast<int>(found - m_rows.begin());
 }
 
+/** By their name, with small differences of the language of the user */
+void NavitRegionsModel::sortRegions() {
+    if (m_maps && std::exchange(m_revision, m_maps->revision()) == m_maps->revision()) return;
+    m_sorted.clear();
+    m_groups.clear();
+    m_names.clear();
+    if (!m_maps) return;
+    std::vector<std::pair<QString, const MapRegion *>> regions;
+    for (const auto &[id, region] : m_maps->regions()) regions.emplace_back(m_maps->nameOf(id), &region);
+    const QLocale locale(Translations::languages().value(0));
+    QCollator collator(locale.language() == QLocale::C ? QLocale(QLocale::English) : locale);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::ranges::stable_sort(
+        regions, [&](const auto &a, const auto &b) { return collator.compare(a.first, b.first) < 0; });
+    for (const auto &[name, region] : regions) {
+        m_sorted.push_back(region);
+        /* the others are only here, and not on the server */
+        if (region->is_group || region->new_size) m_groups[region->parent].push_back(region);
+    }
+}
+
+void NavitRegionsModel::readNames() {
+    if (m_words.isEmpty() || !m_names.empty() || !m_maps) return;
+    for (const auto &[id, region] : m_maps->regions()) {
+        QStringList &words = m_names[id];
+        for (const auto &[language, name] : region.names) words << normalised_words(name);
+    }
+}
+
+/** Only for what doesn't change any other row */
+void NavitRegionsModel::updateRegion(const QString &region) {
+    const auto found = m_maps->regions().find(region);
+    if (found == m_maps->regions().end()) return;
+    for (int i = 0; i < count(); i++) {
+        const Row &last = m_rows[i];
+        if (last.kind != Kind::Region || last.region != region) continue;
+        Row row = regionRow(found->second, last.key.section(u'/', 0, 0), last.depth, last.note);
+        if (row == last) continue;
+        m_rows[i] = std::move(row);
+        emit dataChanged(index(i), index(i));
+    }
+}
+
 /** Changes the rows into the new ones, and leaves alone what stays the same */
 void NavitRegionsModel::update(bool is_toggled) {
+    sortRegions();
+    readNames();
+#ifdef NAVIT_USE_MAP_MANAGER
+    m_space = m_maps && m_maps->manager() ? m_maps->manager()->availableSpace() : std::nullopt;
+#endif
     std::vector<Row> rows = makeRows();
     const int last_count = count();
     bool has_moved = false;
@@ -262,8 +313,12 @@ static bool is_own(const MapRegion &region) {
            (region.installed_build || region.is_wanted || region.is_broken || region.state == MapState::Failed);
 }
 
-/** @param note Goes before everything else */
-void NavitRegionsModel::describe(Row &row, const MapRegion &region, const QString &note) const {
+/** Whether there is something that MapManager::cancel() can end */
+static bool is_changing(const MapRegion &region) {
+    return region.is_wanted || (region.state == MapState::Failed && !region.is_broken);
+}
+
+void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
     const auto installed = [&] {
         return joined({MapsController::sizeText(region.installed_size), date_text(region.installed_build)});
     };
@@ -272,6 +327,16 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region, const QStrin
             {region.new_download ? MapsController::sizeText(region.new_download) : QString(),
              region.build ? date_text(region.build) : QString()});
     };
+    /* what has begun, with the part that doesn't have to be downloaded again */
+    const auto begun = [&] {
+        if (region.loaded <= 0 || !region.new_download) return offered();
+        const QString loaded = MapsController::sizeText(std::min(region.loaded, region.new_download)),
+                      size = MapsController::sizeText(region.new_download);
+        return joined(
+            {/* nobody knows how much of an update is the same as before */
+             region.installed_build ? tr("%1 of up to %2").arg(loaded, size) : tr("%1 of %2").arg(loaded, size),
+             date_text(region.build)});
+    };
     QStringList more;
     const Action pause{u"pause"_s, tr("Pause")};
     const MapsController::Problem problem = MapsController::describe(region.problem);
@@ -279,10 +344,10 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region, const QStrin
     row.advice = problem.advice;
     switch (region.state) {
         case MapState::Available:
-            row.detail = joined({note, offered()});
-            if (region.can_install) row.action = {u"install"_s, tr("Load")};
+            row.detail = joined({row.note, offered()});
+            if (region.can_install) row.action = {u"install"_s, tr("Download")};
 #ifdef NAVIT_USE_MAP_MANAGER
-            if (const qint64 missing = region.can_install ? m_maps->manager()->missingSpace(region.id) : 0) {
+            if (const qint64 missing = region.can_install ? MapManager::missingSpace(region, m_space) : 0) {
                 row.problem = tr("It doesn't fit, %1 more are needed.").arg(MapsController::sizeText(missing));
                 row.advice = MapsController::describe(MapFailure::NoSpace).advice;
             }
@@ -291,7 +356,7 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region, const QStrin
                 more << tr("It needs %1 on this device.").arg(MapsController::sizeText(region.new_size));
             break;
         case MapState::Queued:
-            row.detail = joined({tr("Waits for its turn"), offered()});
+            row.detail = joined({tr("Waits for its turn"), begun()});
             row.action = pause;
             break;
         case MapState::Downloading:
@@ -320,21 +385,33 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region, const QStrin
             row.detail = tr("Is being installed") + percent(region);
             break;
         case MapState::Paused:
-            row.detail = joined({tr("Paused"), offered()});
+            row.detail = joined({tr("Paused"), begun()});
             row.action = {u"resume"_s, tr("Continue")};
+            if (!region.installed_build && region.new_download && region.loaded > 0)
+                row.progress =
+                    std::min(static_cast<double>(region.loaded) / static_cast<double>(region.new_download), 1.);
             break;
         case MapState::Asking:
             row.detail = tr("Waits for your answer");
             break;
         case MapState::Failed:
+            row.detail = begun();
             if (region.is_wanted)
                 row.action = {u"resume"_s, tr("Try again")};
             else if (region.can_install)
-                row.action = {u"install"_s, tr("Load again")};
+                row.action = {u"install"_s, tr("Download again")};
+            /* nothing was installed just now, it is the map from before */
+            if (region.is_broken && !region.is_wanted && region.problem.failure == MapFailure::NotUsable) {
+                row.problem = tr("This map can't be opened any more.");
+                row.advice = region.can_install
+                                 ? tr("Download it again. If that doesn't help, you may need a newer version of Navit.")
+                                 : tr("Refresh the list of maps, then it can be downloaded again.");
+                if (!region.problem.detail.isEmpty()) more << region.problem.detail;
+            }
             break;
         case MapState::Installed:
         case MapState::UpdateAvailable:
-            row.detail = joined({note, installed()});
+            row.detail = joined({row.note, installed()});
             if (region.is_checking) {
                 row.detail = tr("Is being checked") + percent(region);
                 row.progress = progress(region);
@@ -352,20 +429,22 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region, const QStrin
                 if (!region.is_checking)
                     row.detail =
                         joined({row.detail, tr("Update: up to %1").arg(MapsController::sizeText(region.new_download))});
-                more << tr("The update is from %1. What hasn't changed isn't loaded again.")
+                more << tr("The update is from %1. What hasn't changed isn't downloaded again.")
                             .arg(date_text(region.build));
             }
-            else if (region.can_install && !row.problem.isEmpty())
+            else if (region.can_install && !row.problem.isEmpty()) {
                 row.action = {u"install"_s, tr("Repair")};
+                row.advice = tr("Repair downloads what is damaged again, up to %1.")
+                                 .arg(MapsController::sizeText(region.new_download));
+            }
             else if (!row.problem.isEmpty())
-                row.advice = tr("Refresh the list of maps, then it can be loaded again.");
+                row.advice = tr("Refresh the list of maps, then it can be downloaded again.");
             break;
     }
-    const bool is_changing = region.is_wanted || region.state == MapState::Failed;
-    if (region.installed_build && is_changing)
+    if (region.installed_build && is_changing(region))
         more << tr("The map from %1 is used until then.").arg(date_text(region.installed_build));
 #ifdef NAVIT_USE_MAP_MANAGER
-    if (region.installed_build && !region.is_used && !is_changing)
+    if (region.installed_build && !region.is_used && !is_changing(region))
         more
             << (m_maps->manager()->swap() == MapSwapState::Done ? tr("It isn't used at the moment.")
                                                                 : tr("It is opened in a moment."));
@@ -377,7 +456,7 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region, const QStrin
                                        : tr("It is from \"%1\", and not from Navit.").arg(region.maker));
     row.more = more.join(u'\n');
     if (!row.is_open) return;
-    if (is_changing) row.more_actions.push_back({u"cancel"_s, tr("Cancel")});
+    if (is_changing(region)) row.more_actions.push_back({u"cancel"_s, tr("Cancel")});
     if ((region.installed_build && !region.is_by_hand) || region.is_broken)
         row.more_actions.push_back({u"remove"_s, tr("Delete")});
 }
@@ -389,10 +468,11 @@ NavitRegionsModel::Row NavitRegionsModel::regionRow(
         .key = section + u'/' + region.id,
         .region = region.id,
         .depth = depth,
-        .name = MapsController::nameOf(region)};
+        .note = note,
+        .name = m_maps->nameOf(region.id)};
     ret.is_open = m_open.contains(ret.key);
-    describe(ret, region, note);
-    ret.can_open = !ret.more.isEmpty() || region.is_wanted || region.state == MapState::Failed ||
+    describe(ret, region);
+    ret.can_open = !ret.more.isEmpty() || is_changing(region) || region.is_broken ||
                    (region.installed_build && !region.is_by_hand);
     return ret;
 }
@@ -415,8 +495,12 @@ std::vector<NavitRegionsModel::Suggestion> NavitRegionsModel::suggestions() cons
                 if (const auto region = m_maps->regions().find(id); region != m_maps->regions().end())
                     found.push_back(&region->second);
             }
-            /* the right one is on its way already, or the user has decided */
-            if (std::ranges::any_of(found, [](const MapRegion *region) { return region->is_wanted; })) continue;
+            /* The right one can be on its way already. If the program hasn't opened it yet, nobody knows whether it has
+             * the place. */
+            if (std::ranges::any_of(found, [](const MapRegion *region) {
+                    return region->is_wanted || (region->installed_build && !region->is_used);
+                }))
+                continue;
             qsizetype count = 0;
             for (const MapRegion *region : found) {
                 const bool is_known =
@@ -436,7 +520,7 @@ std::vector<NavitRegionsModel::Suggestion> NavitRegionsModel::suggestions() cons
 #ifdef NAVIT_USE_MAP_MANAGER
 
 /** The updates of all maps together, and the space on the disk */
-void NavitRegionsModel::addStorage(std::vector<Row> &rows, const std::vector<const MapRegion *> &own) const {
+void NavitRegionsModel::addStorage(std::vector<Row> &rows, const Regions &own) const {
     const MapManager &manager = *m_maps->manager();
     int updates = 0;
     qint64 download = 0, used = 0;
@@ -473,7 +557,7 @@ void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
     const QString server = manager.catalogAddress().host();
     if (server.isEmpty()) {
         row.detail =
-            tr("No server for maps is set, so none can be loaded here. Maps that are on this device can be used.");
+            tr("No server for maps is set, so none can be downloaded here. Maps that are on this device can be used.");
         rows.push_back(row);
         return;
     }
@@ -486,7 +570,7 @@ void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
             tr("The list of all maps is on the server %1. Navit only connects to it if you want that.").arg(server);
     row.action = {u"loadList"_s, catalog ? tr("Refresh") : tr("Show maps")};
     if (manager.isLoadingCatalog()) {
-        row.detail = tr("The list of maps is being loaded");
+        row.detail = tr("The list of maps is being downloaded");
         row.action = {};
     }
     else if (const MapProblem problem = manager.catalogProblem()) {
@@ -504,16 +588,16 @@ void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
 #endif
 
 /** The regions of a group, and the ones of the open groups in it */
-void NavitRegionsModel::addTree(std::vector<Row> &rows, const Tree &tree, const QString &group, int depth) const {
-    const auto found = tree.find(group);
-    if (found == tree.end()) return;
+void NavitRegionsModel::addTree(std::vector<Row> &rows, const QString &group, int depth) const {
+    const auto found = m_groups.find(group);
+    if (found == m_groups.end()) return;
     struct Count {
         int maps = 0, installed = 0;
     };
     const auto count = [&](const auto &self, const QString &id) -> Count {
         Count ret;
-        const auto regions = tree.find(id);
-        if (regions == tree.end()) return ret;
+        const auto regions = m_groups.find(id);
+        if (regions == m_groups.end()) return ret;
         for (const MapRegion *region : regions->second) {
             if (region->is_group) {
                 const Count below = self(self, region->id);
@@ -539,7 +623,7 @@ void NavitRegionsModel::addTree(std::vector<Row> &rows, const Tree &tree, const 
             .key = u"all/"_s + region->id,
             .region = region->id,
             .depth = depth,
-            .name = MapsController::nameOf(*region),
+            .name = m_maps->nameOf(region->id),
             .detail = joined(
                 {tr("Maps: %1").arg(maps.maps), maps.installed ? tr("Installed: %1").arg(maps.installed) : QString()}),
             .can_open = true};
@@ -547,49 +631,34 @@ void NavitRegionsModel::addTree(std::vector<Row> &rows, const Tree &tree, const 
         const bool is_only = depth == 0 && found->second.size() == 1;
         row.is_open = m_open.contains(row.key) != is_only;
         rows.push_back(row);
-        if (row.is_open) addTree(rows, tree, region->id, depth + 1);
+        if (row.is_open) addTree(rows, region->id, depth + 1);
     }
 }
 
 /** Each word of the search has to be the beginning of one in the names of the region or of its groups */
 bool NavitRegionsModel::matches(const MapRegion &region) const {
-    QStringList words;
     const auto &regions = m_maps->regions();
-    for (const MapRegion *next = &region; next;) {
-        for (const auto &[language, name] : next->names) words << normalised_words(name);
-        const auto parent = regions.find(next->parent);
-        next = next->parent.isEmpty() || parent == regions.end() ? nullptr : &parent->second;
-    }
     return std::ranges::all_of(m_words, [&](const QString &typed) {
-        return std::ranges::any_of(words, [&](const QString &word) { return word.startsWith(typed); });
+        for (const MapRegion *next = &region; next;) {
+            if (const auto words = m_names.find(next->id);
+                words != m_names.end() &&
+                std::ranges::any_of(words->second, [&](const QString &word) { return word.startsWith(typed); }))
+                return true;
+            const auto parent = regions.find(next->parent);
+            next = next->parent.isEmpty() || parent == regions.end() ? nullptr : &parent->second;
+        }
+        return false;
     });
 }
 
-/** By their name, with small differences of the language of the user */
-static void sort_by_name(std::vector<const MapRegion *> &regions) {
-    const QLocale locale(Translations::languages().value(0));
-    QCollator collator(locale.language() == QLocale::C ? QLocale(QLocale::English) : locale);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
-    std::map<const MapRegion *, QString> names;
-    for (const MapRegion *region : regions) names[region] = MapsController::nameOf(*region);
-    std::ranges::stable_sort(
-        regions, [&](const MapRegion *a, const MapRegion *b) { return collator.compare(names[a], names[b]) < 0; });
-}
-
 void NavitRegionsModel::addMatches(std::vector<Row> &rows) const {
-    std::vector<const MapRegion *> found;
-    const auto &regions = m_maps->regions();
-    for (const auto &[id, region] : regions) {
-        if (!region.is_group && matches(region)) found.push_back(&region);
-    }
-    sort_by_name(found);
-    for (const MapRegion *region : found) {
-        const auto group = regions.find(region->parent);
-        const QString above = group == regions.end() ? QString() : MapsController::nameOf(group->second);
+    for (const MapRegion *region : m_sorted) {
+        if (region->is_group || !matches(*region)) continue;
+        const QString above = m_maps->regions().contains(region->parent) ? m_maps->nameOf(region->parent) : QString();
         rows.push_back(
             regionRow(*region, u"all"_s, 0, joined({above, region->installed_build ? tr("Installed") : QString()})));
     }
-    if (found.empty()) rows.push_back({.key = u"nothing"_s, .detail = tr("There is no map with this name.")});
+    if (rows.empty()) rows.push_back({.key = u"nothing"_s, .detail = tr("There is no map with this name.")});
 }
 
 std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
@@ -607,20 +676,17 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
         const MapsController::Problem known = MapsController::describe(problem);
         ret.push_back({.key = u"problem"_s, .problem = known.text, .advice = known.advice});
     }
-    std::vector<const MapRegion *> own;
-    Tree tree;
-    const bool has_catalog = m_maps->manager()->catalog() != nullptr;
-    for (const auto &[id, region] : m_maps->regions()) {
-        if (is_own(region)) own.push_back(&region);
-        /* the others are only here, and not on the server */
-        if (has_catalog && (region.is_group || region.new_size)) tree[region.parent].push_back(&region);
-    }
-    sort_by_name(own);
-    for (auto &[group, regions] : tree) sort_by_name(regions);
+    Regions own;
+    std::ranges::copy_if(m_sorted, std::back_inserter(own), [](const MapRegion *region) { return is_own(*region); });
 
     add_heading("own", tr("On this device"));
     for (const MapRegion *region : own) ret.push_back(regionRow(*region, u"own"_s));
-    if (own.empty()) ret.push_back({.key = u"none"_s, .detail = tr("There is no map yet.")});
+    if (own.empty())
+        ret.push_back(
+            {.key = u"none"_s,
+             .detail = m_maps->hasOtherMaps()
+                           ? tr("Navit uses maps from its configuration. None was downloaded here yet.")
+                           : tr("There is no map yet.")});
     addStorage(ret, own);
 
     const std::vector<Suggestion> suggested = suggestions();
@@ -629,7 +695,7 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
 
     add_heading("all", tr("All maps"));
     addServer(ret);
-    addTree(ret, tree, QString(), 0);
+    addTree(ret, QString(), 0);
 #endif
     return ret;
 }

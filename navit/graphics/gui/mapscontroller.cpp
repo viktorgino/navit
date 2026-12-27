@@ -4,6 +4,7 @@
 #include <tuple>
 #include <utility>
 
+#include <QDir>
 #include <QLocale>
 
 #include "core/json_fields.h"
@@ -29,16 +30,6 @@ void MapsController::setNavit(NavitController *navit) {
     emit navitChanged();
 }
 
-QString MapsController::nameOf(const MapRegion &region) {
-    const QString ret = name_for(region.names, Translations::languages());
-    return ret.isEmpty() ? region.id : ret;
-}
-
-QString MapsController::nameOf(const QString &region) const {
-    const auto found = m_regions.find(region);
-    return found == m_regions.end() ? region : nameOf(found->second);
-}
-
 QString MapsController::sizeText(qint64 bytes) {
     /* there is no language as long as the texts are English */
     QLocale locale(Translations::language());
@@ -62,18 +53,18 @@ void MapsController::update() {
     QString running;
     int updates = 0;
     for (const auto &[id, region] : m_regions) {
-        const QString name = nameOf(region);
         switch (region.state) {
             case MapState::Downloading:
             case MapState::Verifying:
             case MapState::Installing: {
+                const QString name = nameOf(id);
                 const auto percent = region.total > 0 ? region.done * 100 / region.total : 0;
                 if (region.problem)
                     running = tr("%1: no connection").arg(name);
                 else if (region.state == MapState::Installing)
                     running = tr("Installing %1, %2 %").arg(name, QString::number(percent));
                 else
-                    running = tr("Loading %1, %2 %")
+                    running = tr("Downloading %1, %2 %")
                                   .arg(name, QString::number(region.state == MapState::Downloading ? percent : 0));
                 m_is_status_problem = static_cast<bool>(region.problem);
                 m_is_busy = true;
@@ -83,10 +74,10 @@ void MapsController::update() {
                 m_is_busy = true;
                 break;
             case MapState::Failed:
-                failed << name;
+                failed << nameOf(id);
                 break;
             case MapState::Paused:
-                paused << name;
+                paused << nameOf(id);
                 break;
             case MapState::UpdateAvailable:
                 updates++;
@@ -100,7 +91,7 @@ void MapsController::update() {
     QStringList ready;
     for (const QString &id : m_ready) {
         const auto found = m_regions.find(id);
-        if (found != m_regions.end() && found->second.installed_build) ready << nameOf(found->second);
+        if (found != m_regions.end() && found->second.installed_build) ready << nameOf(id);
     }
     if (const QVariantMap question = findQuestion(); question != m_question) {
         m_question = question;
@@ -147,6 +138,7 @@ void MapsController::setManager(MapManager *manager) {
             if (!m_ready.contains(region)) m_ready << region;
             m_was_checked_well = false; /* this one wasn't there then */
             readRegion(region);
+            emit changed(); /* that isn't only about this region */
         });
         connect(manager, &MapManager::checked, this, [this] {
             m_was_checked_well = !std::exchange(m_was_check_stopped, false) &&
@@ -160,11 +152,20 @@ void MapsController::setManager(MapManager *manager) {
     if (was_available != isAvailable()) emit availableChanged();
 }
 
+static QString name_of(const MapRegion &region, const QStringList &languages) {
+    const QString ret = name_for(region.names, languages);
+    return ret.isEmpty() ? region.id : ret;
+}
+
 void MapsController::readAll() {
+    m_revision++;
     m_regions.clear();
+    m_names.clear();
     if (m_manager) {
+        const QStringList languages = Translations::languages();
         for (MapRegion &region : m_manager->regions()) {
             const QString id = region.id;
+            m_names[id] = name_of(region, languages);
             m_regions.emplace(id, std::move(region));
         }
     }
@@ -173,13 +174,38 @@ void MapsController::readAll() {
     emit changed();
 }
 
+/** Whether only something is different that nobody shows anywhere else than at the region itself */
+static bool is_same_but_progress(const MapRegion &a, const MapRegion &b) {
+    const auto rest = [](const MapRegion &region) {
+        return std::tie(
+            region.state, region.build, region.can_install, region.new_download, region.new_size, region.is_wanted,
+            region.installed_build, region.installed_size, region.is_by_hand, region.is_used, region.is_broken,
+            region.damaged, region.is_checking);
+    };
+    return rest(a) == rest(b);
+}
+
 void MapsController::readRegion(const QString &region) {
-    if (const std::optional<MapRegion> known = m_manager ? m_manager->region(region) : std::nullopt)
-        m_regions[region] = *known;
-    else
-        m_regions.erase(region);
+    std::optional<MapRegion> known = m_manager ? m_manager->region(region) : std::nullopt;
+    const auto last = m_regions.find(region);
+    const bool is_progress = known && last != m_regions.end() && is_same_but_progress(last->second, *known);
+    if (known && last != m_regions.end())
+        last->second = std::move(*known);
+    else if (known) {
+        m_revision++;
+        m_names[region] = name_of(*known, Translations::languages());
+        m_regions.emplace(region, std::move(*known));
+    }
+    else if (last != m_regions.end()) {
+        m_revision++;
+        m_regions.erase(last);
+        m_names.remove(region);
+    }
     update();
-    emit changed();
+    if (is_progress)
+        emit progressChanged(region);
+    else
+        emit changed();
 }
 
 void MapsController::updateMaps() {
@@ -187,6 +213,11 @@ void MapsController::updateMaps() {
     const bool is_installed =
         std::ranges::any_of(m_regions, [](const auto &entry) { return entry.second.installed_build != 0; });
     const MapCollection maps = m_navit ? m_navit->getNavit().getMaps() : MapCollection();
+    const bool has_other_maps = std::ranges::any_of(maps.all(), [this](const Map &map) {
+        /* one of its own can still be open for a moment after it was deleted */
+        return !m_manager || !QDir::cleanPath(map.options().path).startsWith(m_manager->folder() + u'/');
+    });
+    if (std::exchange(m_has_other_maps, has_other_maps) != has_other_maps) emit changed();
     const bool is_empty = m_navit && maps.all().empty() && !is_installed;
     QString reason;
     if (is_empty && m_manager && m_manager->problem()) reason = describe(m_manager->problem()).text;
@@ -305,19 +336,38 @@ void MapsController::answer(const QString &key, bool is_accepted) {
         m_manager->answer(region, is_accepted);
 }
 
-QVariantMap MapsController::removalQuestion(const QString &region) const {
+QVariantMap MapsController::confirmation(const QString &action, const QString &region) const {
     const auto found = m_regions.find(region);
     if (!m_manager || found == m_regions.end()) return {};
     const MapRegion &map = found->second;
     QStringList text;
+    if (action == "cancel"_L1) {
+        /* less than that is there again soon */
+        constexpr qint64 much = 5'000'000;
+        if (map.loaded < much) return {};
+        text << tr("%1 are on this device already. They are deleted then.").arg(sizeText(map.loaded));
+        if (map.state == MapState::Queued || map.state == MapState::Downloading || map.state == MapState::Verifying)
+            text << tr("If you only want to go on later, use Pause.");
+        if (map.installed_build) text << tr("The map that you use now stays.");
+        return {
+            {u"key"_s, region},
+            {u"title"_s, tr("Cancel the download of %1?").arg(nameOf(region))},
+            {u"text"_s, text.join(u"\n\n"_s)},
+            {u"details"_s, QString()},
+            {u"accept"_s, tr("Stop and delete")},
+            {u"reject"_s, tr("Keep")},
+            {u"warning"_s, false},
+        };
+    }
+    if (action != "remove"_L1) return {};
     if (map.installed_size > 0) text << tr("%1 are free again then.").arg(sizeText(map.installed_size));
     text << tr("There is no map of this region afterwards, and no search and no routes in it.");
     text
-        << (map.new_size ? tr("You can load it again at any time.")
-                         : tr("It isn't in the list of the server, so it can't be loaded again here."));
+        << (map.new_size ? tr("You can download it again at any time.")
+                         : tr("It isn't in the list of the server, so it can't be downloaded again here."));
     return {
         {u"key"_s, region},
-        {u"title"_s, tr("Delete the map of %1?").arg(nameOf(map))},
+        {u"title"_s, tr("Delete the map of %1?").arg(nameOf(region))},
         {u"text"_s, text.join(u"\n\n"_s)},
         {u"details"_s, QString()},
         {u"accept"_s, tr("Delete")},
@@ -412,7 +462,7 @@ void MapsController::readRegion(const QString &) {}
 void MapsController::run(const QString &, const QString &) {}
 void MapsController::answer(const QString &, bool) {}
 QVariantMap MapsController::findQuestion() const { return {}; }
-QVariantMap MapsController::removalQuestion(const QString &) const { return {}; }
+QVariantMap MapsController::confirmation(const QString &, const QString &) const { return {}; }
 MapsController::Problem MapsController::describe(const MapProblem &) { return {}; }
 MapsController::Problem MapsController::describeList(const MapProblem &) { return {}; }
 

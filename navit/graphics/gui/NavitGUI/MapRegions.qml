@@ -14,13 +14,14 @@ Item {
     required property MapsController maps
     required property DrivingState driving
     property bool searching: false
-    //* The map that the user wants to delete, he is asked before
-    property var removal: ({
+    //* What the user wants to do with a map, if something is lost then. He is asked before.
+    property string pendingAction: ""
+    property var confirmation: ({
     })
 
     signal backRequested()
     signal closeRequested()
-    //* Something else may be at the place where a finger is about to touch the page
+    //* Something else may be at the place where a finger is about to touch the page, also after its first tap
     signal entriesMoved()
 
     function startSearch() {
@@ -35,10 +36,13 @@ Item {
     }
 
     function run(action, region) {
-        if (action === "remove")
-            removal = maps.removalQuestion(region);
-        else
+        // "Update" becomes "Pause" at the same place
+        entriesMoved();
+        pendingAction = action;
+        confirmation = maps.confirmation(action, region);
+        if (confirmation.title === undefined)
             maps.run(action, region);
+
     }
 
     onSearchingChanged: list.positionViewAtBeginning()
@@ -56,7 +60,7 @@ Item {
         function onReducedChanged() {
             // the driver has something else to do
             __root.endSearch();
-            __root.removal = {
+            __root.confirmation = {
             };
         }
 
@@ -96,6 +100,8 @@ Item {
     ListView {
         id: list
 
+        //* The buttons don't touch the mark at the edge
+        readonly property real rowWidth: width - Theme.spacing
         //* The user is at the beginning. What is new there should be seen, and not be above it.
         property bool atTop: true
 
@@ -127,6 +133,7 @@ Item {
         onCountChanged: Qt.callLater(stayAtTop)
 
         PlaceDetails.ScrollMark {
+            objectName: "scrollMark"
             view: list
         }
 
@@ -149,7 +156,7 @@ Item {
             required property var moreActions
             readonly property bool isHeading: kind === "heading"
 
-            width: list.width
+            width: list.rowWidth
             height: isHeading ? heading.height : entry.height
 
             Item {
@@ -221,11 +228,12 @@ Item {
                         Layout.fillWidth: true
                         spacing: Theme.spacing
 
+                        // as large as on the card of a place
                         Icon {
-                            Layout.preferredWidth: Theme.textSize
-                            Layout.preferredHeight: Theme.textSize
+                            Layout.preferredWidth: Math.round(Theme.smallTextSize * 2.2)
+                            Layout.preferredHeight: Layout.preferredWidth
                             visible: row.canOpen
-                            source: row.open ? "assets/ionicons/md-arrow-dropdown.svg" : "assets/ionicons/md-arrow-dropright.svg"
+                            source: row.open ? "assets/ionicons/md-arrow-dropdown-circle.svg" : "assets/ionicons/md-arrow-dropright-circle.svg"
                             color: Theme.foreground
                         }
 
@@ -335,20 +343,23 @@ Item {
         visible: active && !__root.driving.reduced
         question: __root.maps.question
         onAnswered: (key, accepted) => {
+            // the list is there again
+            __root.entriesMoved();
             __root.maps.answer(key, accepted);
         }
     }
 
     MapsQuestion {
-        objectName: "removalQuestion"
+        objectName: "confirmation"
         anchors.fill: list
         visible: active && !__root.driving.reduced
-        question: __root.removal
+        question: __root.confirmation
         onAnswered: (key, accepted) => {
-            __root.removal = {
+            __root.entriesMoved();
+            __root.confirmation = {
             };
             if (accepted)
-                __root.maps.run("remove", key);
+                __root.maps.run(__root.pendingAction, key);
 
         }
     }

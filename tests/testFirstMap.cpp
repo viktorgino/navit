@@ -155,12 +155,12 @@ class TestFirstMap : public QObject {
         for (const char letter : {'c', 'y', 'm'}) QTest::keyClick(m_gui.window, letter);
         QTRY_VERIFY(findText("Wales") && !findText("Scotland"));
         m_offer.server.http.answers = {{}, {.silent_after = 100}};
-        clickButton("Load");
+        clickButton("Download");
         QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Downloading), long_time);
         clickButton("md-arrow-back.svg");
 
         /* everything else can be used while it is loaded */
-        QTRY_VERIFY_WITH_TIMEOUT(m_maps->status().startsWith("Loading Wales"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(m_maps->status().startsWith("Downloading Wales"), long_time);
         clickButton("md-arrow-back.svg");
         QTRY_VERIFY(m_menu->property("visible").toBool() && !page());
         QTRY_VERIFY(findText(m_maps->status()));
@@ -169,6 +169,7 @@ class TestFirstMap : public QObject {
         QTRY_VERIFY(findIn(m_hint, "QQuickText", m_maps->status()));
         clickButton("Show maps");
         clickButton("Pause");
+        QVERIFY2(m_gui.isSettling(), "The second tap of a double tap would be for the button that is there now");
         clickButton("Continue");
         QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Installed), long_time);
         QVERIFY(findText("Wales"));
@@ -194,7 +195,8 @@ class TestFirstMap : public QObject {
         clickButton("Delete");
         QTRY_VERIFY(findText("Delete the map of Wales?"));
         clickButton("Keep");
-        QTRY_VERIFY(!findText("Delete the map of Wales?"));
+        QVERIFY(!findText("Delete the map of Wales?"));
+        QVERIFY2(m_gui.isSettling(), "A second tap isn't for the list that was behind the question");
         QCOMPARE(int(state("gb-wls")), int(MapState::Installed));
         clickButton("Delete");
         QTRY_VERIFY(findText("Delete the map of Wales?"));

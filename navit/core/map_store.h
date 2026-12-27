@@ -157,6 +157,9 @@ class NAVIT_CORE_EXPORT MapStore {
     };
     /** @return How many bytes can be written before the disk is full, -1 if it isn't known */
     qint64 freeSpace() const;
+    /** @return How many bytes an installation that isn't finished has on the disk already. Without the files that it
+     * has taken over from the map before. */
+    qint64 loadedSize(const QString &region) const;
     /** @return Bytes that stay free for the rest of the system */
     qint64 reserve() const { return m_options.reserve; }
 

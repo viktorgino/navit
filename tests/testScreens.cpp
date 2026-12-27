@@ -198,6 +198,13 @@ class TestScreens : public QObject {
         return false;
     }
 
+    static bool isIn(const QQuickItem *item, const char *type) {
+        for (; item; item = item->parentItem()) {
+            if (QByteArray(item->metaObject()->className()).startsWith(type)) return true;
+        }
+        return false;
+    }
+
     static QByteArray describe(const QQuickItem *item) {
         QString ret = item->metaObject()->className();
         for (const QQuickItem *i = item; i; i = i->parentItem()) {
@@ -238,6 +245,15 @@ class TestScreens : public QObject {
             const double outside = std::max(clipped.width() - shown.width(), clipped.height() - shown.height());
             QVERIFY2(outside < 0.5, qPrintable(QString("%1: %2 pixels are outside").arg(describe(item)).arg(outside)));
         }
+
+        /* rows can end exactly where the list ends, then nothing else tells that there are more */
+        if (item->inherits("QQuickListView") && isIn(item, "MenuDrawer") && item->property("interactive").toBool() &&
+            item->property("contentHeight").toReal() > item->height() + 1)
+            QVERIFY2(
+                std::ranges::any_of(
+                    item->childItems(),
+                    [](const QQuickItem *child) { return child->objectName() == "scrollMark" && child->isVisible(); }),
+                "There are more rows, and no mark that tells it");
 
         const bool is_text = item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
         const bool is_icon = item->inherits("Icon") && !item->property("source").toUrl().isEmpty();
@@ -2067,6 +2083,10 @@ class TestScreens : public QObject {
         SHOW("maps-no-server");
         start(options);
         if (QTest::currentTestFailed()) return;
+        QCOMPARE(
+            model()->data(model()->index(model()->rowOf("none")), NavitRegionsModel::DetailRole).toString(),
+            is_german ? QString("Navit verwendet Karten aus seiner Konfiguration. Hier wurde noch keine geladen.")
+                      : QString("Navit uses maps from its configuration. None was downloaded here yet."));
         SHOW("maps-first");
         controller->run("loadList");
         QTRY_VERIFY_WITH_TIMEOUT(!controller->question().isEmpty(), long_time);
@@ -2098,12 +2118,33 @@ class TestScreens : public QObject {
         SHOW("maps-list");
         QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
 
-        offer.server.http.answers = {{}, {.silent_after = 200}};
+        constexpr qint64 much = 62'000'000;
+        offer.add(MapOffer::examples()[1], 2026120101, true, 80'000'000);
+        offer.publish();
+        controller->run("loadList");
+        QTRY_VERIFY_WITH_TIMEOUT(!manager->isLoadingCatalog(), long_time);
+        offer.server.http.answers = {{}, {.silent_after = much}};
         controller->run("install", "gb-sct");
         QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-sct")), int(MapState::Downloading), long_time);
-        QTRY_VERIFY_WITH_TIMEOUT(manager->region("gb-sct")->done > 0, long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(manager->region("gb-sct")->done, much, long_time);
         controller->run("install", "gb-wls");
         SHOW("maps-loading");
+        const auto ask = [&](const char *action, const char *region) {
+            QVERIFY(
+                QMetaObject::invokeMethod(item("MapRegions"), "run", Q_ARG(QVariant, action), Q_ARG(QVariant, region)));
+        };
+        ask("cancel", "gb-sct");
+        SHOW("maps-cancel");
+        QVERIFY(item("MapRegions")->setProperty("confirmation", QVariantMap()));
+        QCOMPARE(int(state("gb-sct")), int(MapState::Downloading));
+        controller->run("pause", "gb-sct");
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-sct")), int(MapState::Paused), long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(manager->region("gb-sct")->loaded, much, long_time);
+        toggle("own/gb-sct");
+        SHOW("maps-paused");
+        toggle("own/gb-sct");
+        offer.server.http.answers = {{.silent_after = 100}, {.silent_after = 100}, {.silent_after = 100}};
+        controller->run("resume", "gb-sct");
         m_layout->setState("menuDrawerOpen");
         QVERIFY(QMetaObject::invokeMethod(item("MenuDrawer"), "close"));
         SHOW("maps-loading-menu");
@@ -2112,12 +2153,14 @@ class TestScreens : public QObject {
         /* what can go wrong */
         const quint16 port = offer.server.http.port();
         offer.server.http.stop();
+        offer.server.http.answers.clear();
         controller->run("cancel", "gb-wls");
         controller->run("cancel", "gb-sct");
         free_space = 100'000'000;
         manager->measureSpace();
         QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-sct")), int(MapState::Available), long_time);
-        QTRY_VERIFY_WITH_TIMEOUT(manager->missingSpace("gb-sct") > 0, long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            MapManager::missingSpace(*manager->region("gb-sct"), manager->availableSpace()) > 0, long_time);
         controller->run("loadList");
         QTRY_VERIFY_WITH_TIMEOUT(manager->catalogProblem(), long_time);
         model()->setPlaces({GeoCoord{.lat = 57, .lng = -4}}, {});
@@ -2127,10 +2170,9 @@ class TestScreens : public QObject {
         SHOW("maps-problems");
         QVERIFY(offer.server.http.start(port));
 
-        QVERIFY(
-            QMetaObject::invokeMethod(item("MapRegions"), "run", Q_ARG(QVariant, "remove"), Q_ARG(QVariant, "gb-ang")));
+        ask("remove", "gb-ang");
         SHOW("maps-delete");
-        QVERIFY(item("MapRegions")->setProperty("removal", QVariantMap()));
+        QVERIFY(item("MapRegions")->setProperty("confirmation", QVariantMap()));
 
         offer.server.key = Publishing::Key::example(2);
         offer.addExamples(2026120201);

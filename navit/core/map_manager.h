@@ -54,6 +54,9 @@ struct MapRegion {
      * update usually loads less, that is only known when it has begun. */
     qint64 new_download = 0, new_size = 0;
     bool is_wanted = false; /**< It is being installed, or that was paused or has failed */
+    /** Bytes that are on the disk already if it #is_wanted. MapManager::cancel() deletes them. Without what was taken
+     * over from the installed build. It can be a few seconds old. */
+    qint64 loaded = 0;
 
     qint64 installed_build = 0; /**< 0 if there is no map */
     QString installed_kind;     /**< Of its routes, like CatalogKind::name */
@@ -114,18 +117,20 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
 
     /** @return How many bytes are free for maps, -1 if it isn't known. See measureSpace(). */
     qint64 freeSpace() const { return m_free_space; }
-    /** @brief Ask the disk for the free space. It isn't done by itself, spaceChanged() tells when there is an answer.
-     */
+    /** @brief Ask the disk for the free space and for MapRegion::loaded. By itself that is only done after something
+     * was installed or deleted. spaceChanged() tells when there is another answer. */
     void measureSpace();
+    /** @return How much of the free space is left for other maps than the ones that are being installed: these get
+     * theirs first. Negative if it isn't even enough for them, and nothing if it isn't known. */
+    std::optional<qint64> availableSpace() const;
     /**
      * @brief Find out early whether a map surely doesn't fit
      *
-     * The maps that are being installed get their space first.
-     *
+     * @param available See availableSpace(), it is the same for all regions
      * @return How many bytes have to be freed for a region without a map, 0 if it can fit or if that isn't known. How
      * much it really needs is only known after it was started, see MapFailure::NoSpace.
      */
-    qint64 missingSpace(const QString &region) const;
+    static qint64 missingSpace(const MapRegion &region, const std::optional<qint64> &available);
 
     /**
      * @brief Install a region or its update, after the ones that wait already
@@ -180,6 +185,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
 
 #pragma region Used maps
 
+    /** @return The one of all maps */
+    const QString &folder() const { return m_store.folder(); }
     /** @brief Whether the program uses exactly the maps that are installed. If not, swap() tells what it waits for. If
      * that is `Done` it can't, or the user has switched one off in the configuration. `false` until that is known. */
     bool showsInstalledMaps() const { return m_shows_installed; }
@@ -229,6 +236,7 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     struct Job {
         int number = 0;
         QString region;
+        std::map<QString, QString> names; /**< The list of installed maps doesn't have them any more at the end */
         Step step = Step::Begin;
         std::shared_ptr<Progress> progress = std::make_shared<Progress>();
         std::vector<DownloadRequest> files;
@@ -273,7 +281,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     bool m_shows_installed = false;
     MapSwapState m_swap = MapSwapState::Done;
     qint64 m_free_space = -1;
-    bool m_is_measuring = false;
+    std::map<QString, qint64> m_loaded; /**< MapRegion::loaded, from the same time as the #m_free_space or later */
+    bool m_is_measuring = false, m_measures_again = false;
 
     std::optional<Job> m_job;
     int m_last_job = 0;

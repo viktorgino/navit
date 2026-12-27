@@ -3219,8 +3219,8 @@ msgstr "Die Liste der Karten hat keine Signatur."
 msgid "The server has an older list of maps than the last one."
 msgstr "Der Server hat eine ältere Liste der Karten als die letzte."
 
-msgid "The map couldn't be loaded."
-msgstr "Die Karte konnte nicht geladen werden."
+msgid "The map couldn't be downloaded."
+msgstr "Die Karte konnte nicht heruntergeladen werden."
 
 msgid "The map couldn't be installed."
 msgstr "Die Karte konnte nicht installiert werden."
@@ -4756,7 +4756,7 @@ msgstr "%1: keine Verbindung"
 msgid "Installing %1, %2 %"
 msgstr "%1 wird installiert, %2 %"
 
-msgid "Loading %1, %2 %"
+msgid "Downloading %1, %2 %"
 msgstr "%1 wird geladen, %2 %"
 
 msgid "Waits for your answer"
@@ -4834,11 +4834,27 @@ msgstr "Dann sind %1 wieder frei."
 msgid "There is no map of this region afterwards, and no search and no routes in it."
 msgstr "Danach gibt es für diese Region keine Karte mehr, und dort keine Suche und keine Routen."
 
-msgid "You can load it again at any time."
+msgid "You can download it again at any time."
 msgstr "Sie können sie jederzeit wieder laden."
 
-msgid "It isn't in the list of the server, so it can't be loaded again here."
+msgid "It isn't in the list of the server, so it can't be downloaded again here."
 msgstr "Sie ist nicht in der Liste des Servers und kann hier nicht wieder geladen werden."
+
+msgid "%1 are on this device already. They are deleted then."
+msgstr "%1 sind schon auf diesem Gerät. Sie werden dann gelöscht."
+
+msgid "If you only want to go on later, use Pause."
+msgstr "Wenn Sie nur später weitermachen wollen, verwenden Sie Pause."
+
+msgid "The map that you use now stays."
+msgstr "Die Karte, die Sie jetzt verwenden, bleibt."
+
+msgid "Cancel the download of %1?"
+msgstr "Download von %1 abbrechen?"
+
+#. The download of a map. The text of a button, it has to be short.
+msgid "Stop and delete"
+msgstr "Abbrechen"
 
 msgid "Delete the map of %1?"
 msgstr "Karte von %1 löschen?"
@@ -4914,7 +4930,7 @@ msgid "Pause"
 msgstr "Pause"
 
 #. Of a map, the text of a button
-msgid "Load"
+msgid "Download"
 msgstr "Laden"
 
 msgid "It doesn't fit, %1 more are needed."
@@ -4929,9 +4945,12 @@ msgstr "Wartet, bis sie an der Reihe ist"
 msgid "Is being prepared"
 msgstr "Wird vorbereitet"
 
-#. Loaded so far, like "23 MB of 161 MB"
+#. Downloaded so far, like "23 MB of 161 MB"
 msgid "%1 of %2"
 msgstr "%1 von %2"
+
+msgid "%1 of up to %2"
+msgstr "%1 von bis zu %2"
 
 msgid "%1/s"
 msgstr "%1/s"
@@ -4951,7 +4970,7 @@ msgstr "Angehalten"
 msgid "Continue"
 msgstr "Fortsetzen"
 
-msgid "Load again"
+msgid "Download again"
 msgstr "Neu laden"
 
 msgid "There is a newer map, but it needs a newer version of Navit."
@@ -4959,6 +4978,15 @@ msgstr "Es gibt eine neuere Karte, aber sie braucht eine neuere Version von Navi
 
 msgid "The newest map can't be opened any more. An older one is used."
 msgstr "Die neueste Karte kann nicht mehr geöffnet werden. Eine ältere wird verwendet."
+
+msgid "This map can't be opened any more."
+msgstr "Diese Karte kann nicht mehr geöffnet werden."
+
+msgid "Download it again. If that doesn't help, you may need a newer version of Navit."
+msgstr "Laden Sie sie neu. Wenn das nicht hilft, brauchen Sie vielleicht eine neuere Version von Navit."
+
+msgid "Repair downloads what is damaged again, up to %1."
+msgstr "Reparieren lädt neu, was beschädigt ist, bis zu %1."
 
 msgid "Some files of this map are damaged."
 msgstr "Einige Dateien dieser Karte sind beschädigt."
@@ -4969,13 +4997,13 @@ msgstr "Aktualisieren"
 msgid "Update: up to %1"
 msgstr "Aktualisierung: bis zu %1"
 
-msgid "The update is from %1. What hasn't changed isn't loaded again."
+msgid "The update is from %1. What hasn't changed isn't downloaded again."
 msgstr "Die Aktualisierung ist vom %1. Was sich nicht geändert hat, wird nicht noch einmal geladen."
 
 msgid "Repair"
 msgstr "Reparieren"
 
-msgid "Refresh the list of maps, then it can be loaded again."
+msgid "Refresh the list of maps, then it can be downloaded again."
 msgstr "Laden Sie die Liste der Karten neu, dann kann sie wieder geladen werden."
 
 msgid "The map from %1 is used until then."
@@ -5024,7 +5052,7 @@ msgstr "Prüfen"
 msgid "All files were checked, nothing is damaged."
 msgstr "Alle Dateien wurden geprüft, nichts ist beschädigt."
 
-msgid "No server for maps is set, so none can be loaded here. Maps that are on this device can be used."
+msgid "No server for maps is set, so none can be downloaded here. Maps that are on this device can be used."
 msgstr "Es ist kein Server für Karten eingestellt, deshalb können hier keine geladen werden. Karten auf diesem Gerät können verwendet werden."
 
 msgid "The list of maps is from %1."
@@ -5039,7 +5067,7 @@ msgstr "Neu laden"
 msgid "Show maps"
 msgstr "Karten zeigen"
 
-msgid "The list of maps is being loaded"
+msgid "The list of maps is being downloaded"
 msgstr "Die Liste der Karten wird geladen"
 
 msgid "Use the older list"
@@ -5059,6 +5087,9 @@ msgstr "Es gibt keine Karte mit diesem Namen."
 
 msgid "On this device"
 msgstr "Auf diesem Gerät"
+
+msgid "Navit uses maps from its configuration. None was downloaded here yet."
+msgstr "Navit verwendet Karten aus seiner Konfiguration. Hier wurde noch keine geladen."
 
 msgid "There is no map yet."
 msgstr "Es gibt noch keine Karte."

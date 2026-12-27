@@ -40,13 +40,24 @@ struct MapOffer {
         replace(group);
     }
 
-    /** @param has_files Otherwise it is only in the list, and can't be loaded */
-    void add(const Region &region, qint64 build, bool has_files = true) {
+    /**
+     * @param has_files Otherwise it is only in the list, and can't be loaded
+     * @param extra So many bytes are behind the tiles, for a download that really is large
+     */
+    void add(const Region &region, qint64 build, bool has_files = true, qsizetype extra = 0) {
         Publishing::Package package(PackageFolder(region.id, "Testland", build));
         PackageFolder &folder = package.folder;
         folder.manifest["name"] = toJson(region.names);
         folder.manifest["parts"] = QJsonArray{folder.get("parts.0")};
         package.files.resize(1);
+        if (extra) {
+            QByteArray &tiles = package.files.front().second;
+            tiles.append(extra, 'x');
+            for (const char *part : {"parts.0.installed.", "parts.0.download."}) {
+                folder.set(QString(part) + "size", tiles.size());
+                folder.set(QString(part) + "sha256", QString::fromLatin1(Publishing::sha256(tiles)));
+            }
+        }
         QJsonObject entry = package.entry(&server.key, false);
         entry["name"] = toJson(region.names);
         if (*region.parent) entry["parent"] = region.parent;

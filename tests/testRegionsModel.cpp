@@ -1,10 +1,13 @@
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <optional>
 
 #include <QAbstractItemModelTester>
 #include <QGuiApplication>
 #include <QPersistentModelIndex>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -150,7 +153,7 @@ class TestRegionsModel : public QObject {
         QVERIFY(!maps.isAvailable());
         maps.run("install", "gb-wls");
         maps.answer("x", true);
-        QVERIFY(maps.removalQuestion("gb-wls").isEmpty());
+        QVERIFY(maps.confirmation("remove", "gb-wls").isEmpty());
         model.setMaps(nullptr);
     }
 
@@ -236,7 +239,7 @@ class TestRegionsModel : public QObject {
         QCOMPARE(action("own/gb-wls"), "pause");
         QVERIFY(get("own/gb-wls", NavitRegionsModel::ProgressRole).toDouble() >= 0);
         QVERIFY(m_maps->isBusy());
-        QVERIFY2(m_maps->status().startsWith("Loading Wales, "), qPrintable(m_maps->status()));
+        QVERIFY2(m_maps->status().startsWith("Downloading Wales, "), qPrintable(m_maps->status()));
         QCOMPARE(moreActions("own/gb-wls"), QStringList());
         toggle("own/gb-wls");
         QCOMPARE(moreActions("own/gb-wls"), QStringList("cancel"));
@@ -264,6 +267,121 @@ class TestRegionsModel : public QObject {
         QCOMPARE(moreActions("own/gb-wls"), QStringList("remove"));
     }
 
+    /** Whether the new map was found already or not. With a slow card that takes a while. */
+    void rowStaysWhenItIsInstalled() {
+        std::atomic<bool> is_last = false, is_waiting = false;
+        QSemaphore goes_on;
+        MapManagerOptions options = m_offer->options();
+        options.store.at_step = [&](const char *step) {
+            if (step == QByteArray("open the new map")) is_last = true;
+            if (is_last && step == QByteArray("after the list") && !is_waiting.exchange(true)) goes_on.acquire();
+        };
+        const auto end = qScopeGuard([&] {
+            goes_on.release();
+            stop();
+        });
+        startWithList(options);
+        m_model->setPlaces({GeoCoord{.lat = 51.48, .lng = -3.18}}, {});
+        tap("suggested/gb-wls");
+        QTRY_VERIFY_WITH_TIMEOUT(is_waiting, long_time);
+        const QStringList before = keys();
+        QVERIFY(before.contains("own/gb-wls") && !before.contains("suggestions"));
+        QSignalSpy inserted(m_model.get(), &QAbstractItemModel::rowsInserted);
+        QSignalSpy removed(m_model.get(), &QAbstractItemModel::rowsRemoved);
+        /* that is what a timer does */
+        emit m_manager->regionChanged("gb-wls");
+        emit m_manager->spaceChanged();
+        QCOMPARE(keys(), before);
+        goes_on.release();
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Installed), long_time);
+        QCOMPARE(keys(), before);
+        QVERIFY(inserted.isEmpty() && removed.isEmpty());
+    }
+
+    /** There can be thousands of regions, and a map is drawn at the same time */
+    void onlyLooksAtTheRowsOfADownload() {
+        startWithList();
+        toggle("all/gb");
+        m_offer->server.http.answers = {{}, {.silent_after = 100}};
+        tap("all/gb-wls");
+        QTRY_VERIFY_WITH_TIMEOUT(text("own/gb-wls").contains(" of "), long_time);
+        QSignalSpy all(m_maps.get(), SIGNAL(changed()));
+        QSignalSpy progress(m_maps.get(), SIGNAL(progressChanged(QString)));
+        QVERIFY(all.isValid() && progress.isValid());
+        const int revision = m_maps->revision();
+        emit m_manager->regionChanged("gb-wls");
+        QCOMPARE(all.size(), 0);
+        QCOMPARE(progress.size(), 1);
+        QCOMPARE(m_maps->revision(), revision);
+    }
+
+    /** Nobody throws away a long download by mistake */
+    void asksBeforeItDeletesADownload() {
+        MapManagerOptions options = m_offer->options();
+        options.store.free_space = [] { return qint64(1'000'000'000); };
+        startWithList(options);
+        FileServer &http = m_offer->server.http;
+        toggle("all/gb");
+        http.answers = {{}, {.silent_after = 100}};
+        tap("all/gb-wls");
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->region("gb-wls")->loaded == 100, long_time);
+        QVERIFY(m_maps->confirmation("cancel", "gb-wls").isEmpty());
+        QVERIFY(m_maps->confirmation("install", "gb-wls").isEmpty());
+        QVERIFY(m_maps->confirmation("pause", "gb-wls").isEmpty());
+        m_maps->run("cancel", "gb-wls");
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Available), long_time);
+
+        constexpr qint64 much = 6'000'000;
+        m_offer->add(MapOffer::wales(), second_build, true, 8'000'000);
+        m_offer->publish();
+        tap("server");
+        QTRY_VERIFY_WITH_TIMEOUT(!m_manager->isLoadingCatalog(), long_time);
+        http.answers = {{}, {.silent_after = much}};
+        tap("all/gb-wls");
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->region("gb-wls")->loaded == much, long_time);
+        QVariantMap question = m_maps->confirmation("cancel", "gb-wls");
+        const auto text_of = [&] { return question["text"].toString().replace(QChar::Nbsp, ' '); };
+        QCOMPARE(question["title"].toString(), "Cancel the download of Wales?");
+        QVERIFY2(text_of().startsWith("6 MB ") && text_of().contains("Pause"), qPrintable(text_of()));
+
+        tap("own/gb-wls");
+        QTRY_COMPARE_WITH_TIMEOUT(action("own/gb-wls"), "resume", long_time);
+        const QString paused = QString::fromUtf8("Paused · 6 MB of 161 MB · 1 Dec 2026");
+        QCOMPARE(text("own/gb-wls"), paused);
+        QVERIFY(get("own/gb-wls", NavitRegionsModel::ProgressRole).toDouble() > 0);
+        question = m_maps->confirmation("cancel", "gb-wls");
+        QVERIFY2(text_of().startsWith("6 MB ") && !text_of().contains("Pause"), qPrintable(text_of()));
+
+        /* it is still known after a restart */
+        startWithList(options);
+        QTRY_COMPARE_WITH_TIMEOUT(text("own/gb-wls"), paused, long_time);
+        m_maps->run("cancel", "gb-wls");
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Available), long_time);
+        QCOMPARE(m_manager->region("gb-wls")->loaded, 0);
+    }
+
+    void saysThatAMapCantBeOpened() {
+        startWithList();
+        install("gb-wls");
+        stop();
+        const QStringList folders = QDir(m_dir->filePath("maps/gb-wls")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QVERIFY(QFile::resize(m_dir->filePath("maps/gb-wls/" + folders.value(0) + "/tiles.pmtiles"), 2));
+        start();
+        QCOMPARE(text("own/gb-wls", NavitRegionsModel::ProblemRole), "This map can't be opened any more.");
+        QVERIFY(text("own/gb-wls", NavitRegionsModel::AdviceRole).startsWith("Refresh the list"));
+        QVERIFY(action("own/gb-wls").isEmpty());
+        toggle("own/gb-wls");
+        /* nothing is being installed that could be cancelled */
+        QCOMPARE(moreActions("own/gb-wls"), QStringList("remove"));
+
+        startWithList();
+        QVERIFY(text("own/gb-wls", NavitRegionsModel::AdviceRole).startsWith("Download it again."));
+        QVERIFY(text("own/gb-wls").startsWith("161 MB"));
+        tap("own/gb-wls");
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Installed), long_time);
+        QVERIFY(text("own/gb-wls", NavitRegionsModel::ProblemRole).isEmpty());
+    }
+
     void updatesAndDeletes() {
         startWithList();
         install("gb-wls");
@@ -283,9 +401,9 @@ class TestRegionsModel : public QObject {
         QCOMPARE(m_model->rowOf("updates"), -1);
         QVERIFY(text("own/gb-wls").endsWith("1 Dec 2026"));
 
-        const QVariantMap question = m_maps->removalQuestion("gb-wls");
+        const QVariantMap question = m_maps->confirmation("remove", "gb-wls");
         QCOMPARE(question["title"].toString(), "Delete the map of Wales?");
-        QVERIFY(question["text"].toString().contains("load it again"));
+        QVERIFY(question["text"].toString().contains("download it again"));
         m_maps->run("remove", question["key"].toString());
         QTRY_COMPARE_WITH_TIMEOUT(m_model->rowOf("own/gb-wls"), -1, long_time);
         toggle("all/gb");
@@ -293,13 +411,17 @@ class TestRegionsModel : public QObject {
     }
 
     void checksTheFiles() {
-        startWithList();
+        /* otherwise the space of the disk can change, and then everything is looked at anyway */
+        MapManagerOptions options = m_offer->options();
+        options.store.free_space = [] { return qint64(4'000'000'000); };
+        startWithList(options);
         install("gb-wls");
         QCOMPARE(action("space"), "check");
         tap("space");
         QTRY_VERIFY_WITH_TIMEOUT(text("space").contains("nothing is damaged"), long_time);
         install("gb-ang");
-        QVERIFY2(!text("space").contains("nothing is damaged"), "Nobody has checked the new one");
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            !text("space").contains("nothing is damaged"), "Nobody has checked the new one", long_time);
 
         const QStringList folders = QDir(m_dir->filePath("maps/gb-wls")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QCOMPARE(folders.size(), 1);
@@ -419,6 +541,11 @@ class TestRegionsModel : public QObject {
         tap("suggested/gb-wls");
         QTRY_COMPARE_WITH_TIMEOUT(keys("suggested/"), QStringList("suggested/de-by"), long_time);
         QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Installed), long_time);
+        /* it can have the place, that is known when the program has opened it */
+        QCOMPARE(keys("suggested/"), QStringList("suggested/de-by"));
+        const QStringList folders = QDir(m_dir->filePath("maps/gb-wls")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        m_manager->setMapsInUse({m_dir->filePath("maps/gb-wls/" + folders.value(0))});
+        QTRY_COMPARE_WITH_TIMEOUT(keys("suggested/"), (QStringList{"suggested/gb-eng", "suggested/de-by"}), long_time);
         m_model->setPlaces({}, {});
         QCOMPARE(m_model->rowOf("suggestions"), -1);
         m_model->setPlaces({GeoCoord{.lat = 0, .lng = -30}}, {});

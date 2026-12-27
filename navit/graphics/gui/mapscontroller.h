@@ -2,6 +2,7 @@
 
 #include <map>
 
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
@@ -62,9 +63,12 @@ class MapsController : public QObject {
 
     /** @brief All regions, by their id */
     const std::map<QString, MapRegion> &regions() const { return m_regions; }
+    /** @brief Another number each time that there are other regions(), or that they could have other names or groups */
+    int revision() const { return m_revision; }
     /** @return The name of a region in the language of the user */
-    QString nameOf(const QString &region) const;
-    static QString nameOf(const MapRegion &region);
+    QString nameOf(const QString &region) const { return m_names.value(region, region); }
+    /** The program has maps that the MapManager doesn't know, for example from the configuration */
+    bool hasOtherMaps() const { return m_has_other_maps; }
 
     /**
      * @brief Do what an entry of the NavitRegionsModel offers
@@ -75,8 +79,8 @@ class MapsController : public QObject {
     Q_INVOKABLE void run(const QString &action, const QString &region = QString());
     /** @param key The one of the question(). Nothing happens if there is another question now. */
     Q_INVOKABLE void answer(const QString &key, bool is_accepted);
-    /** @return A question like question(), to ask it before run("remove"). It tells what happens then. */
-    Q_INVOKABLE QVariantMap removalQuestion(const QString &region) const;
+    /** @return A question like question(), to ask it before run(). It tells what is lost then. Empty if nothing is. */
+    Q_INVOKABLE QVariantMap confirmation(const QString &action, const QString &region) const;
     /** The user has looked at the maps, so the #status doesn't have to tell any more what is ready */
     Q_INVOKABLE void seen();
 
@@ -102,13 +106,19 @@ class MapsController : public QObject {
     void statusChanged();
     void noMapsChanged();
     void questionChanged();
-    /** Anything about the regions(), the list of them or the storage. At most a few times per second. */
+    /** Anything about the regions(), the list of them or the storage */
     void changed();
+    /** Only how far something is with a region, so nothing about any other one. A few times per second. */
+    void progressChanged(const QString &region);
 
    private:
     QPointer<NavitController> m_navit;
     QPointer<MapManager> m_manager;
     std::map<QString, MapRegion> m_regions;
+    /** To find a name asks the system for the languages, that is too slow to do it for each step of a download */
+    QHash<QString, QString> m_names;
+    int m_revision = 0;
+    bool m_has_other_maps = false;
     QStringList m_ready; /**< Regions that were installed since seen() */
     QString m_status;
     bool m_is_status_problem = false, m_is_busy = false;

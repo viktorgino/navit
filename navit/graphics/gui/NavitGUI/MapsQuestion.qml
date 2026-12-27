@@ -53,7 +53,8 @@ Rectangle {
         Column {
             id: texts
 
-            width: content.width
+            // beside the mark at the edge
+            width: content.width - Theme.spacing
             spacing: Theme.spacing * 1.5
 
             PlainText {
