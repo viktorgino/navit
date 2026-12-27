@@ -5386,8 +5386,8 @@ msgstr "Karten verschieben nach: %1?"
 msgid "%1 are copied, that can take a while. You can use the maps and drive meanwhile."
 msgstr "%1 werden kopiert, das kann eine Weile dauern. Sie können die Karten währenddessen benutzen und fahren."
 
-msgid "The maps are only deleted here when all of them are there."
-msgstr "Hier werden die Karten erst gelöscht, wenn alle dort sind."
+msgid "Your maps stay here until all of them have been copied."
+msgstr "Ihre Karten bleiben hier, bis alle kopiert sind."
 
 msgid "Leave the card or the disk in from then on: without it there are no maps."
 msgstr "Lassen Sie die Speicherkarte oder den Datenträger ab dann eingesteckt: Ohne gibt es keine Karten."

@@ -152,6 +152,7 @@ class TestRegionsModel : public QObject {
         install("gb-wls");
         QVERIFY(text("offer").contains("127.0.0.1"));
         QCOMPARE(moreActions("offer"), (QStringList{"checkUpdates", "ignoreUpdates"}));
+        QCOMPARE(m_model->rowOf("switch/updates"), -1); /* the same question twice */
         m_maps->run("ignoreUpdates");
         QCOMPARE(m_model->rowOf("offer"), -1);
         QCOMPARE(get("switch/updates", NavitRegionsModel::ActiveRole), false);

@@ -441,7 +441,7 @@ static QVariantMap confirm_move(const MapManager &manager, const QString &folder
         title = MapsController::tr("Move the maps to %1?").arg(name);
         text << MapsController::tr("%1 are copied, that can take a while. You can use the maps and drive meanwhile.")
                     .arg(MapsController::sizeText(size));
-        text << MapsController::tr("The maps are only deleted here when all of them are there.");
+        text << MapsController::tr("Your maps stay here until all of them have been copied.");
     }
     if (!place->is_inside)
         text << MapsController::tr("Leave the card or the disk in from then on: without it there are no maps.");

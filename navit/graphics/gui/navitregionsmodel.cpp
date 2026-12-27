@@ -720,7 +720,10 @@ void NavitRegionsModel::addUpdateSettings(std::vector<Row> &rows) const {
         rows.push_back(
             {.kind = Kind::Switch, .key = key, .name = name, .is_active = is_active, .action = {action, name}});
     };
-    add(u"switch/updates"_s, tr("Look for updates every day"), checks, checks ? u"ignoreUpdates"_s : u"checkUpdates"_s);
+    /* as long as the page asks for it, there is only that one place for the answer */
+    if (!manager.offersUpdateCheck())
+        add(u"switch/updates"_s, tr("Look for updates every day"), checks,
+            checks ? u"ignoreUpdates"_s : u"checkUpdates"_s);
     if (manager.knowsNetwork())
         add(u"switch/wifi"_s, tr("Download only with Wi-Fi"), needs_wifi, needs_wifi ? u"ignoreWifi"_s : u"needWifi"_s);
 }
