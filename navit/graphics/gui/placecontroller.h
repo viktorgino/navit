@@ -10,7 +10,9 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include "core/opening_texts.h"
 #include "core/search_service.h"
+#include "minutetimer.h"
 #include "navitcontroller.h"
 
 /**
@@ -47,9 +49,23 @@ class PlaceController : public QObject {
     Q_PROPERTY(bool describedLater READ isDescribedLater NOTIFY describedLaterChanged)
     /** From the vehicle in a straight line, like "3.4 km". Empty if nobody knows where it is. */
     Q_PROPERTY(QString distance READ distance NOTIFY distanceChanged)
+    /** Whether it is open now, see opening_text(). Empty if that isn't known, or if nobody has to know it. */
+    Q_PROPERTY(QString opening READ opening NOTIFY openingChanged)
+    /** The same without the time, for where there is no space for it */
+    Q_PROPERTY(QString openingBrief READ openingBrief NOTIFY openingChanged)
+    /** The meaning of the #opening, for Theme.openingColor() */
+    Q_PROPERTY(QString openingTone READ openingTone NOTIFY openingChanged)
+    /** All of its hours, see HoursRow. Each one has the properties `kind` (like "today"), `label` and `hours`. Empty if
+     * the hours are only known as a text, which is one of the #details then. */
+    Q_PROPERTY(QVariantList hoursTable READ hoursTable NOTIFY openingChanged)
+    /** Set this to the seconds that the vehicle needs to the place, negative if that isn't known */
+    Q_PROPERTY(int secondsLeft READ secondsLeft WRITE setSecondsLeft NOTIFY secondsLeftChanged)
+    /** What the driver has to know about the #opening when he arrives, see arrival_text(). Usually empty. */
+    Q_PROPERTY(QString arrivalNotice READ arrivalNotice NOTIFY openingChanged)
     /** The most important details in one line, see detail_summary(). Empty if there are none, or not yet. */
     Q_PROPERTY(QString summary READ summary NOTIFY detailsChanged)
-    /** All of them, see DetailLine. Each one has the properties `kind` (like "phone"), `text` and `target`. */
+    /** All of them, see DetailLine. Each one has the properties `kind` (like "phone"), `text` and `target`. The place
+     * of the #hoursTable is the one with the kind "hours", there is always one if there is a table. */
     Q_PROPERTY(QVariantList details READ details NOTIFY detailsChanged)
     /** Whether there is a program for the phone numbers and the websites */
     Q_PROPERTY(bool canCall READ canCall NOTIFY programsChanged)
@@ -76,6 +92,13 @@ class PlaceController : public QObject {
     QString distance() const { return m_distance; }
     QString summary() const { return m_summary; }
     QVariantList details() const { return m_details; }
+    QString opening() const { return m_opening.text; }
+    QString openingBrief() const { return m_opening.brief; }
+    QString openingTone() const;
+    QVariantList hoursTable() const { return m_hours_table; }
+    int secondsLeft() const { return m_seconds_left; }
+    void setSecondsLeft(int seconds);
+    QString arrivalNotice() const { return m_arrival_notice; }
     bool canCall() const { return m_can_call; }
     bool canBrowse() const { return m_can_browse; }
     /** Use this instead of asking the system */
@@ -121,6 +144,8 @@ class PlaceController : public QObject {
     void describedLaterChanged();
     void distanceChanged();
     void detailsChanged();
+    void openingChanged();
+    void secondsLeftChanged();
     void programsChanged();
     void labelReady(); /**< See requestLabel(). Never comes for a place that isn't selected any more. */
 
@@ -143,6 +168,13 @@ class PlaceController : public QObject {
     bool m_has_no_houses = false;
     QString m_summary;
     QVariantList m_details;
+    PlaceHours m_hours;
+    QString m_original_hours; /**< As in OpenStreetMap */
+    OpeningText m_opening;
+    QVariantList m_hours_table;
+    int m_seconds_left = -1;
+    QString m_arrival_notice;
+    MinuteTimer m_minutes{this}; /**< Runs while the #m_hours are known */
     QString m_distance;
     QTimer m_distance_timer{this}; /**< The vehicle moves */
     bool m_can_call = false, m_can_browse = false;
@@ -155,6 +187,7 @@ class PlaceController : public QObject {
     void showHouses(const StreetHouses &houses);
     void setDescribedLater(bool is_later);
     void showDetails(const PlaceDetails &details);
+    void updateOpening();
     void findPrograms();
     void search();
     void showAddress(const Address &address);

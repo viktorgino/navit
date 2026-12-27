@@ -62,6 +62,8 @@ class NavigationState : public QObject {
     Q_PROPERTY(QString distance READ distance NOTIFY progressChanged)
     Q_PROPERTY(QString timeLeft READ timeLeft NOTIFY progressChanged)
     Q_PROPERTY(QString arrivalTime READ arrivalTime NOTIFY progressChanged)
+    /** The same as #timeLeft, negative if there is no route */
+    Q_PROPERTY(int secondsLeft READ secondsLeft NOTIFY progressChanged)
     /** The maps were replaced and the new ones have no route, so the last one is still used. The driver should know. */
     Q_PROPERTY(bool routeOutdated READ isRouteOutdated NOTIFY routeOutdatedChanged)
     /** There is no route from where the vehicle is, the last one can only be used again if the driver goes back to it.
@@ -99,6 +101,7 @@ class NavigationState : public QObject {
     QString distance() const;
     QString timeLeft() const { return m_state.seconds < 0 ? QString() : formatDuration(m_state.seconds); }
     QString arrivalTime() const;
+    int secondsLeft() const { return m_state.seconds; }
     bool isRouteOutdated() const { return m_state.routeOutdated; }
     bool isRouteLost() const { return m_state.routeLost; }
     QString routeError() const { return m_state.routeError; }

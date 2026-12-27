@@ -9,9 +9,11 @@
 #include <QSignalSpy>
 #include <algorithm>
 
+#include "core/clock.h"
 #include "core/core_thread.h"
 #include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
+#include "graphics/gui/minutetimer.h"
 #include "graphics/gui/navitpoimodel.h"
 #include "graphics/gui/placecategories.h"
 #include "graphics/gui/placecontroller.h"
@@ -163,6 +165,28 @@ class TestPlaceCard : public QObject {
         QTRY_VERIFY(!isShown("placeSettling"));
         m_gui.click(item);
     }
+    /** The map also has what the map compiler has made of the opening hours */
+    void addHours(const std::map<Row, const char *> &hours) {
+        m_index = places();
+        m_index->may_go_on = true;
+        for (const auto &[row, value] : hours)
+            m_index->entries[row - 1].details.push_back({.poi = row, .key = "hours", .value = value});
+        setMaps({package()});
+    }
+    /** It is another time, and the card notices it with the next minute */
+    void setClock(const char *time) const {
+        Clock::set(QDateTime::fromString(time, Qt::ISODate));
+        for (MinuteTimer *timer : m_place->findChildren<MinuteTimer *>()) {
+            if (timer->isActive()) timer->setInterval(0);
+        }
+        QCoreApplication::processEvents();
+    }
+    QStringList table() const {
+        QStringList ret;
+        for (const QVariant &line : m_place->hoursTable())
+            ret << line.toMap()["label"].toString() + ": " + line.toMap()["hours"].toString();
+        return ret;
+    }
     /** Open the card of the shop with all of its details */
     void openShop() {
         open(Shop, "Alpha Market");
@@ -215,6 +239,7 @@ class TestPlaceCard : public QObject {
 
     void init() {
         Translations::load(QStringLiteral("C"));
+        Clock::set({});
         QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
         QVERIFY(m_navit->setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && !m_state->isReduced());
@@ -267,6 +292,149 @@ class TestPlaceCard : public QObject {
         QTRY_VERIFY(isShown("detailsArea"));
         QVERIFY(!isShown("placeDetails"));
         QVERIFY(findText("Fee"));
+    }
+
+    /** The time at the place, 2026-11-18 is a Wednesday */
+    void openingHours() {
+        Clock::setLocale(QLocale("en_GB"));
+        const auto finished = qScopeGuard([] { Clock::setLocale(std::nullopt); });
+        addHours({{Shop, "420-1320,1860-2760,3300-4200,4740-5640,6180-7080,7620-8520,9240-9600"}});
+        setClock("2026-11-18T12:00:00Z");
+        m_index->may_go_on = false;
+        open(Shop, "Alpha Market");
+        QTRY_VERIFY(m_index->waiting > 0);
+        const auto before = buttons();
+        const double height = m_sheet->height();
+        QVERIFY(!isShown("openingLine"));
+        m_index->may_go_on = true;
+        QTRY_VERIFY(isShown("openingLine"));
+        const QString kind = "Supermarket \u00b7 " + m_place->distance(), where = "Near Hafenweg, Alphastadt";
+        QCOMPARE(texts().mid(0, 5), (QStringList{"Alpha Market", kind, where, "Open until 22:00", "Navigate"}));
+        QCOMPARE(buttons(), before);
+        QCOMPARE(m_sheet->height(), height);
+        const auto color = [&] { return child("openingLine")->property("color").value<QColor>(); };
+        const QColor open_color = color();
+        QCOMPARE(open_color, m_theme->property("positive").value<QColor>());
+
+        /* the card is still there when it closes */
+        setClock("2026-11-18T21:40:00Z");
+        QTRY_VERIFY(findText("Closes in 20 min"));
+        QCOMPARE(color(), m_theme->property("warning").value<QColor>());
+        setClock("2026-11-18T21:59:59Z");
+        QTRY_VERIFY(findText("Closes in 1 min"));
+        setClock("2026-11-18T22:00:00Z");
+        QTRY_VERIFY(findText("Closed, opens tomorrow at 07:00"));
+        QVERIFY(color() != open_color);
+        QCOMPARE(table().value(0), QString::fromUtf8("Today, Wednesday: 07:00\u201322:00"));
+        setClock("2026-11-19T00:00:00Z");
+        QTRY_VERIFY(findText("Closed, opens at 07:00"));
+        QCOMPARE(table().value(0), QString::fromUtf8("Today, Thursday: 07:00\u201322:00"));
+        QCOMPARE(buttons(), before);
+
+        /* all of them */
+        tap(child("detailsArea"));
+        QTRY_VERIFY(isShown("placeDetails"));
+        QStringList shown = texts();
+        QCOMPARE(
+            shown.mid(shown.indexOf("Today, Thursday"), 11),
+            (QStringList{
+                "Today, Thursday", "07:00\u201322:00", "Fri \u2013 Sat", "07:00\u201322:00", "Sunday",
+                "10:00\u201316:00", "Mon \u2013 Wed", "07:00\u201322:00",
+                "OpenStreetMap: Mo-Sa 07:00-22:00; Su 10:00-16:00", "+49 89 1234", "alpha.example"}));
+
+        /* the clock was wrong until now, or it is wrong now */
+        setClock("1970-01-01T00:00:00Z");
+        QTRY_VERIFY(!isShown("openingLine"));
+        shown = texts();
+        QVERIFY(shown.contains("The date of this device is wrong, so it isn't known whether the place is open now"));
+        QVERIFY(!shown.contains("Today, Thursday"));
+        setClock("2026-11-18T12:00:00Z");
+        QTRY_VERIFY(findText("Open until 22:00"));
+
+        /* no timer is left for a place that doesn't need one */
+        open(Empty, "Alpha Clothes");
+        QVERIFY(!isShown("openingLine"));
+        for (const MinuteTimer *timer : m_place->findChildren<MinuteTimer *>()) QVERIFY(!timer->isActive());
+    }
+
+    /** Some of the places have hours that can't be evaluated. The text is easier to read than the one of the map. */
+    void onlyTheText() {
+        addHours({{Charger, "0-10080"}, {CarPark, "540-541"}});
+        setClock("2026-11-18T12:00:00Z");
+        open(Shop, "Alpha Market");
+        QTRY_VERIFY(findText("Mon-Sat 07:00-22:00; Sun 10:00-16:00"));
+        QVERIFY(!isShown("openingLine"));
+        QCOMPARE(m_place->hoursTable().size(), 0);
+
+        /* everybody expects that of a charger, so there is more space for its plugs */
+        open(Charger, "Alpha Charge");
+        QTRY_VERIFY(findText("2 \u00d7 CCS 50 kW \u00b7 Fee"));
+        QVERIFY(!isShown("openingLine"));
+        tap(child("detailsArea"));
+        QTRY_VERIFY(findText("Open 24 hours"));
+        /* but not that it is closed */
+        open(CarPark, "Harbour Car Park");
+        QTRY_VERIFY(isShown("openingLine"));
+        QVERIFY(m_place->opening().startsWith("Closed, opens"));
+        QCOMPARE(m_place->summary(), "Fee");
+    }
+
+    /** In a long language on a small screen the state is there, and the rest only if there is space for it */
+    void longOpeningHours() {
+        QVERIFY(Translations::load("de", QStringLiteral(NAVIT_TEST_LOCALE_DIR)));
+        const auto finished = qScopeGuard([&] { m_gui.window->resize(800, 480); });
+        m_gui.window->resize(480, 800);
+        addHours({{CarPark, "0401-1031:540-1080,1980-2520,3420-3960,4860-5400,6300-6840!"}});
+        setClock("2026-11-18T12:00:00Z");
+        open(CarPark, "Harbour Car Park");
+        QTRY_VERIFY(isShown("openingLine"));
+        m_gui.window->grabWindow();
+        QCOMPARE(m_place->opening(), "Saisonpause bis 1. April (evtl. anders)");
+        const QRectF state = rect(child("openingLine")), rest = rect(child("summaryLine")),
+                     arrow = rect(child("detailsArrow"));
+        QVERIFY(state.right() <= arrow.left() + 1);
+        if (isShown("summaryLine")) QVERIFY(rest.left() >= state.right() - 1 && rest.right() <= arrow.left() + 1);
+        tap(child("detailsArea"));
+        QTRY_VERIFY(isShown("placeDetails"));
+        m_gui.window->grabWindow();
+        const QRectF area = rect(child("placeDetails"));
+        for (const QQuickItem *text : GuiFixture::findItems(child("placeDetails"), "QQuickText")) {
+            if (!text->isVisible()) continue;
+            QVERIFY2(!text->property("truncated").toBool(), qPrintable(text->property("text").toString()));
+            QVERIFY(rect(text).left() >= area.left() && rect(text).right() <= area.right());
+        }
+    }
+
+    void openingHoursWhenArriving() {
+        Clock::setLocale(QLocale("en_GB"));
+        const auto finished = qScopeGuard([&] {
+            Clock::setLocale(std::nullopt);
+            m_place->setSecondsLeft(-1);
+        });
+        addHours({{Shop, "420-1320,1860-2760,3300-4200,4740-5640,6180-7080,7620-8520,9240-9600"}});
+        const auto shown = [](const char *time) {
+            return QDateTime::fromString(time, Qt::ISODate).toLocalTime().toString("HH:mm");
+        };
+        setClock("2026-11-18T20:00:00Z");
+        open(Shop, "Alpha Market");
+        QTRY_VERIFY(!m_place->opening().isEmpty());
+        QCOMPARE(m_place->arrivalNotice(), "");
+        m_place->setSecondsLeft(3600);
+        QCOMPARE(m_place->arrivalNotice(), "");
+        m_place->setSecondsLeft(110 * 60);
+        QCOMPARE(
+            m_place->arrivalNotice(),
+            QString("Closes 10 min after you arrive (%1)").arg(shown("2026-11-18T21:50:00Z")));
+        m_place->setSecondsLeft(125 * 60);
+        QCOMPARE(m_place->arrivalNotice(), QString("Closed when you arrive (%1)").arg(shown("2026-11-18T22:05:00Z")));
+        /* a traffic jam, the minutes that are left stay the same */
+        m_place->setSecondsLeft(3600);
+        QCOMPARE(m_place->arrivalNotice(), "");
+        setClock("2026-11-18T21:15:00Z");
+        QTRY_COMPARE(
+            m_place->arrivalNotice(), QString("Closed when you arrive (%1)").arg(shown("2026-11-18T22:15:00Z")));
+        setClock("1970-01-01T00:00:00Z");
+        QTRY_COMPARE(m_place->arrivalNotice(), "");
     }
 
     void nothingMoves_data() {
@@ -539,6 +707,16 @@ class TestPlaceCard : public QObject {
         QVERIFY(m_navit->setVehicle("Moving"));
         QTRY_VERIFY(!isShown("websitePage"));
         QVERIFY(!m_gui.findButton("Open website") && m_gui.findButton("Navigate"));
+        /* the driver only gets whether it is open */
+        addHours({{Shop, "0-10080!"}});
+        setClock("2026-11-18T12:00:00Z");
+        open(Shop, "Alpha Market");
+        QTRY_VERIFY(isShown("openingLine"));
+        QVERIFY(!isShown("detailsArea") && !isShown("detailsArrow") && !isShown("summaryLine"));
+        QCOMPARE(
+            texts(), (QStringList{
+                         "Alpha Market", "Supermarket \u00b7 " + m_place->distance(), "Open 24 hours (may differ)",
+                         "Navigate", "Save"}));
         /* a point on the map tells how far it is */
         open(Empty, "Somewhere");
         m_gui.window->grabWindow();

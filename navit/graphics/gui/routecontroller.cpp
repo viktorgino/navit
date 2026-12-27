@@ -44,6 +44,13 @@ QStringList RouteController::destinations() const {
     return ret;
 }
 
+QPoint RouteController::lastDestination() const {
+    if (m_destinations.empty()) return {};
+    const RouteWaypoint &last = m_destinations.back();
+    const Point2i point = from_geo(projection_mg, to_geo(last.pro, last.point)).value_or(Point2i{});
+    return {point.x, point.y};
+}
+
 void RouteController::setDestinationSaved(bool saved) {
     if (std::exchange(m_saved, saved) != saved) emit destinationSavedChanged();
 }

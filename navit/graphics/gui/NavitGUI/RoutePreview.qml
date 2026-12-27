@@ -19,6 +19,8 @@ Rectangle {
     property string timeLeft: ""
     property string distanceLeft: ""
     property string arrivalTime: ""
+    //* The same as a number, negative if it isn't known
+    property int secondsLeft: -1
     //* The route is the one of the last maps, see NavigationState
     property bool outdated: false
     //* The vehicle has left the route, and there is no other one, see NavigationState
@@ -83,6 +85,33 @@ Rectangle {
     radius: Theme.radius
     border.color: Theme.border
     border.width: 1
+
+    // Whether the destination is still open then. It looks for the place again, because a route only has its name.
+    PlaceController {
+        id: place
+
+        readonly property string wanted: __root.visible && __root.destinations.length > 0 ? __root.destination : ""
+
+        function look() {
+            clear();
+            if (wanted !== "")
+                select(__root.route.lastDestination, wanted);
+
+        }
+
+        navit: NavitController
+        secondsLeft: __root.secondsLeft
+        onWantedChanged: look()
+    }
+
+    Connections {
+        // another one can have the same name
+        function onDestinationsChanged() {
+            Qt.callLater(place.look);
+        }
+
+        target: __root.route
+    }
 
     NavitRouteOptionsModel {
         id: options
@@ -154,10 +183,11 @@ Rectangle {
 
             SmallText {
                 readonly property int stops: __root.destinations.length - 1
+                readonly property bool isNotice: place.arrivalNotice !== "" && __root.arrivalTime !== "" && !__root.message && !__root.calculating
 
                 width: parent.width
                 height: smallMetrics.height
-                color: __root.hint ? Theme.warning : Theme.secondary
+                color: __root.hint || isNotice ? Theme.warning : Theme.secondary
                 text: {
                     const parts = [];
                     if (stops > 0)
@@ -167,6 +197,8 @@ Rectangle {
                         parts.push(qsTr("Calculating Route..."));
                     else if (__root.hint)
                         parts.push(__root.hint);
+                    else if (isNotice)
+                        parts.push(place.arrivalNotice);
                     else if (__root.arrivalTime !== "" && !__root.message)
                         parts.push(qsTr("Arrival at %1").arg(__root.arrivalTime));
                     return parts.join(" · ");

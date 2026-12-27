@@ -965,6 +965,7 @@ Item {
             timeLeft: navigationState.timeLeft
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
+            secondsLeft: navigationState.secondsLeft
             outdated: navigationState.routeOutdated
             lost: navigationState.routeLost && routes.count > 0
             error: navigationState.routeError

@@ -29,6 +29,7 @@ navit_add_plugin(
     gui/navigationstate.cpp
     gui/navitfavouritesmodel.h
     gui/navithelper.cpp
+    gui/minutetimer.h
     gui/navitalternativesmodel.h
     gui/navitalternativesmodel.cpp
     gui/navithousesmodel.h

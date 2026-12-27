@@ -8,10 +8,10 @@ import QtQuick.Layouts
  * There is always enough space for the address, so that the buttons don't move when it is found. A stop has a second
  * page with its position among the others.
  *
- * If the map has details like the opening hours, the most important ones are below the address. All of them are shown
- * after a tap on the text. They are often found after the sheet has opened, and then they get a line that was already
- * there. If also the address comes later, it is shortened until the user opens the sheet, so that it never grows by
- * itself. It grows to the top, so the buttons below stay where they are.
+ * If the map has details like the opening hours, the most important ones are below the address: whether it is open now
+ * comes first. All of them are shown after a tap on the text. They are often found after the sheet has opened, and then
+ * they get a line that was already there. If also the address comes later, it is shortened until the user opens the
+ * sheet, so that it never grows by itself. It grows to the top, so the buttons below stay where they are.
  *
  * While driving there is only what can be used at a glance. What is needed less often is on a page of its own.
  */
@@ -287,9 +287,10 @@ Rectangle {
 
                     // a point on the map is only its address
                     readonly property string distance: __root.place.title || __root.driving.reduced ? __root.place.distance : ""
-                    // there is no line for the address if the title or the text about the house numbers needs two of them
-                    readonly property bool hasWhere: __root.compact && (titleLine.lineCount > 1 || __root.place.withoutNumbers) && !__root.driving.reduced
+                    // there is no line for the address if the title or one of the texts below it needs two of them
+                    readonly property bool hasWhere: (__root.compact && (titleLine.lineCount > 1 || __root.place.withoutNumbers) || details.wraps) && !__root.driving.reduced
 
+                    objectName: "kindLine"
                     visible: !__root.choosingStop && text !== ""
                     text: [__root.place.kind, distance, hasWhere ? __root.place.where : ""].filter((part) => {
                         return part !== "";
@@ -307,18 +308,53 @@ Rectangle {
                 }
 
                 Item {
+                    id: details
+
+                    readonly property bool hasOpening: __root.place.opening !== "" && !__root.hasNumbers && !__root.place.withoutNumbers
+                    readonly property bool isLong: hasOpening && openingMetrics.advanceWidth > openingLine.space
+                    //* The state has two lines, the one of the address is left out for it
+                    readonly property bool wraps: isLong && titleLine.lineCount === 1 && !__root.showsDetails
+
                     width: parent.width
-                    height: positionLine.implicitHeight
-                    visible: !__root.choosingStop && !__root.driving.reduced
+                    height: Math.max(positionLine.implicitHeight, openingLine.implicitHeight)
+                    // a driver only sees whether it is open
+                    visible: !__root.choosingStop && (!__root.driving.reduced || hasOpening)
+
+                    TextMetrics {
+                        id: openingMetrics
+
+                        font: openingLine.font
+                        text: __root.place.opening
+                    }
+
+                    Line {
+                        id: openingLine
+
+                        readonly property real space: parent.width - (arrow.visible ? arrow.width : 0)
+
+                        objectName: "openingLine"
+                        width: details.isLong ? space : Math.min(implicitWidth, space)
+                        visible: details.hasOpening
+                        wrapMode: details.isLong ? Text.Wrap : Text.NoWrap
+                        maximumLineCount: details.wraps || __root.showsDetails ? 2 : 1
+                        text: details.isLong && maximumLineCount === 1 ? __root.place.openingBrief : __root.place.opening
+                        color: Theme.openingColor(__root.place.openingTone)
+                        font.bold: true
+                    }
 
                     Line {
                         id: positionLine
 
                         // the details are more useful, and the position is there if they are open
                         readonly property bool isSummary: __root.hasDetails && !__root.opened
+                        // it is already the label as long as there is no better one
+                        readonly property string rest: isSummary ? __root.place.summary : (__root.place.label === __root.place.position ? "" : __root.place.position)
 
                         objectName: "summaryLine"
-                        width: parent.width - (arrow.visible ? arrow.width : 0)
+                        x: openingLine.visible ? openingLine.width : 0
+                        width: openingLine.space - x
+                        // A few letters behind the state are of no use, half of a position even less. A driver has no time for them.
+                        visible: !openingLine.visible || (!__root.driving.reduced && rest !== "" && width >= (isSummary ? Theme.smallTextSize * 4 : implicitWidth))
                         wrapMode: Text.Wrap
                         maximumLineCount: __root.place.withoutNumbers && titleLine.lineCount === 1 ? 2 : 1
                         text: {
@@ -329,11 +365,7 @@ Rectangle {
                             if (__root.place.withoutNumbers)
                                 return qsTr("No house numbers in the map");
 
-                            if (isSummary)
-                                return __root.place.summary;
-
-                            // it is already the label as long as there is no better one
-                            return __root.place.label === __root.place.position ? "" : __root.place.position;
+                            return openingLine.visible && rest !== "" ? " \u00b7 " + rest : rest;
                         }
                         color: __root.hasNumbers ? Theme.accent : isSummary ? Theme.foreground : Theme.secondary
                     }
@@ -373,6 +405,7 @@ Rectangle {
             Layout.preferredHeight: __root.middleHeight(implicitHeight)
             visible: __root.showsDetails && __root.website === ""
             lines: __root.place.details
+            hours: __root.place.hoursTable
             canCall: __root.place.canCall
             canBrowse: __root.place.canBrowse
             onCallRequested: (target) => {

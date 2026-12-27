@@ -8,6 +8,7 @@
 
 #include "core/bookmarks_store.h"
 #include "core/map_set.h"
+#include "core/opening_texts.h"
 #include "core/street_houses.h"
 #include "navit.h"
 #include "navitcontroller.h"
@@ -48,6 +49,8 @@ class NavitHelper {
     /** @param position See NavitInterface::add_stop() */
     static void addStop(
         NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position = {});
+    /** For Theme.openingColor(): "open", "soon", "closed", or empty if there is no text */
+    static QString toneName(OpeningText::Tone tone);
     /** A distance in the units of the user, like "3.4 km" */
     static QString distanceText(NavitInterface &navit, double meters);
 };

@@ -6,6 +6,7 @@
 
 #include "core/clock.h"
 #include "core/logging.h"
+#include "core/opening_texts.h"
 #include "core/router.h"
 #include "core/tracking.h"
 #include "graphics.h"
@@ -129,7 +130,7 @@ QString NavigationState::distance() const {
 
 QString NavigationState::arrivalTime() const {
     if (m_state.seconds < 0) return {};
-    return Clock::now().toLocalTime().addSecs(m_state.seconds).toString("hh:mm");
+    return HoursFormat::ofUser().time(Clock::now().toLocalTime().addSecs(m_state.seconds).time());
 }
 
 QString NavigationState::formatDuration(int seconds) {
