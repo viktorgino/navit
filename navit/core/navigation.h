@@ -19,6 +19,7 @@
 #include "core/announce_times.h"
 #include "core/coordinates.h"
 #include "core/item_type.h"
+#include "core/lane_guidance.h"
 #include "core/maneuver.h"
 #include "core/prompt_builder.h"
 #include "core/route.h"
@@ -151,6 +152,15 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      * @return In the order of the way, only a few of them
      */
     std::vector<ManeuverPlace> placesAhead(const RouteResult &route, const RouteProgress &progress) const;
+    /**
+     * @brief Get the lanes of the next junction, as soon as the driver has to choose one
+     *
+     * It doesn't have to be the one of the next maneuver, see find_route_lanes(). They come at the time of the prompt
+     * that is near (level 1), and stay until the vehicle is behind the junction.
+     *
+     * @return Empty if there is nothing to choose now, if the lanes aren't known or if the vehicle isn't on the route
+     */
+    Lanes lanes() const;
 
     /** Human-readable name for a NavigationStatus */
     static QString statusName(NavigationStatus status);
@@ -191,6 +201,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
         /** The kind of ways that are made for a slow vehicle, `type_none` for others */
         ItemType slowWays = type_none;
         std::optional<AnnounceThreshold> announceAt = {}; /**< Of the next one, if it doesn't only depend on the road */
+        const RouteLanes *lanes = nullptr;                /**< What lanes() shows, a part of the route */
     };
 
     /** The next maneuver, and what is known about its prompts */
@@ -225,6 +236,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Next m_next;
     std::optional<Told> m_told;       /**< The last one */
     std::optional<Told> m_toldSecond; /**< The one that was told together with it */
+    /** The junction of the lanes that are shown. A vehicle that gets slower would have come too early for them. */
+    std::optional<Point2i> m_lanesAt;
 
     mutable std::mutex m_mutex;
     NavigationStatus m_status = NavigationStatus::NoDestination;
@@ -242,6 +255,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Next findNext(const Place &place) const;
     int lastPromptAt(const RouteManeuver &maneuver, const AnnounceThreshold &distances) const;
     AnnounceThreshold announceAt(const Next &next, const Place &place) const;
+    const RouteLanes *findLanes(const Place &place);
     void keepPrompts(const RouteResult &last, const RouteProgress &progress, const RouteResult &route);
     bool isLeavingRoundabout(const Next &next, const RouteProgress &progress) const;
     bool isTurning(const Next &next, int driven) const;

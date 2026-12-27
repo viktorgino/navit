@@ -44,7 +44,7 @@ constexpr GeoCoord south{45.2970, -29.9000}, east{45.3000, -29.8950}, north{45.3
 
 /* Places in data/routing/signs.osm */
 constexpr GeoCoord on_motorway{45.5000, -29.9340}, fish_lane{45.4960, -29.9050}, hill_motorway{45.4994, -29.8940},
-    mill_street{45.4985, -29.9100};
+    mill_street{45.4985, -29.9100}, on_link{45.4980, -29.9150};
 
 bool is_same(const RouteResult &a, const RouteResult &b) {
     return std::ranges::equal(a.segments, b.segments, [](const RouteSegment &x, const RouteSegment &y) {
@@ -394,6 +394,54 @@ class TestPackageRouting : public QObject {
         QByteArrayList found;
         for (const RouteLanes &junction : car.router.result()->lanes) found << LaneText::of(junction.lanes);
         QCOMPARE(found, lanes);
+    }
+
+    /** They come in time and are gone behind the junction, also if the maps are replaced on the way */
+    void showsTheLanesOnTheWay() {
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        Car car(maps, m_car);
+        Navigation navigation;
+        navigation.setRouter(&car.router);
+        car.start(on_motorway, 90, {fish_lane});
+        QVERIFY(navigation.lanes().empty()); /* 1100 m before the exit */
+        const RouteResult way = *car.router.result();
+        QByteArrayList shown;
+        const int metersToExit = way.segments[0].length + way.segments[1].length;
+        int driven = 0, first = 0;
+        for (const RouteSegment &segment : way.segments) {
+            for (std::size_t i = 1; i < segment.coords.size(); i++) {
+                const Point2i a = segment.coords[i - 1], b = segment.coords[i];
+                const double length = map_distance(projection_mg, a, b);
+                for (double done = 0; done < length; done += 10) {
+                    const double part = done / length;
+                    car.router.setPosition(
+                        {a.x + static_cast<int>((b.x - a.x) * part), a.y + static_cast<int>((b.y - a.y) * part)},
+                        projection_mg, false);
+                    const QByteArray now = LaneText::of(navigation.lanes());
+                    if (!shown.isEmpty() && shown.back() == now) continue;
+                    shown << now;
+                    if (shown.size() == 2) first = metersToExit - driven - static_cast<int>(done);
+                    /* they are the same after a new calculation and with a new edition of the map */
+                    car.router.computeSync();
+                    QCOMPARE(LaneText::of(navigation.lanes()), now);
+                    car.use(maps);
+                    car.router.computeSync();
+                    QCOMPARE(LaneText::of(navigation.lanes()), now);
+                }
+            }
+            driven += segment.length;
+        }
+        QCOMPARE(shown, QByteArrayList({"", "T|*T;sr|*sr", "", "?L|*L|R", "L;T|*R", ""}));
+        QCOMPARE_GE(first, 500);
+
+        /* nobody drives on the road any more that they belong to */
+        car.router.setPosition(at(on_link), projection_mg, false);
+        QVERIFY(!navigation.lanes().empty());
+        car.router.setPosition(at({45.4960, -29.9400}), projection_mg, false);
+        QVERIFY(navigation.lanes().empty());
+        navigation.setRouter(nullptr);
+        QVERIFY(navigation.lanes().empty());
     }
 
     /** They decide whether there is an instruction */
