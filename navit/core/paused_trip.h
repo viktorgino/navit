@@ -10,6 +10,7 @@
 #include "core/route.h"
 #include "navit_core_export.h"
 
+struct RememberedRoute;
 struct RouteState;
 struct TrackingUpdate;
 
@@ -31,10 +32,11 @@ class NAVIT_CORE_EXPORT PausedTrip {
      * @param last The route of the router and the progress on it. It is only used if it leads to these destinations.
      * @param reached_distance In meters, see Router::destinationDistance()
      * @param chosen The route that the driver had chosen, if the router is still looking for that way
+     * @param remembered See Router::remember()
      */
     PausedTrip(
         std::vector<RouteWaypoint> destinations, const RouteState &last, double reached_distance,
-        std::shared_ptr<const RouteResult> chosen = nullptr);
+        std::shared_ptr<const RouteResult> chosen = nullptr, std::shared_ptr<RememberedRoute> remembered = nullptr);
 
     /** @brief Use the next position of the vehicle
      * @return Whether it has reached a stop or the destination, #destinations has only the ones after it then */
@@ -44,6 +46,8 @@ class NAVIT_CORE_EXPORT PausedTrip {
     const std::vector<RouteWaypoint> &destinations() const { return m_destinations; }
     /** What the driver has chosen instead of the usual route, otherwise `nullptr` */
     const std::shared_ptr<const RouteResult> &chosenRoute() const { return m_chosen; }
+    /** For Router::setDestinations() with the #destinations. It doesn't keep old maps open either. */
+    const std::shared_ptr<RememberedRoute> &rememberedRoute() const { return m_remembered; }
 
    private:
     std::vector<RouteWaypoint> m_destinations;
@@ -53,6 +57,7 @@ class NAVIT_CORE_EXPORT PausedTrip {
     int m_leg = 0; /**< The one to the next destination, see RouteSegment::legIndex */
     double m_reached_distance;
     std::shared_ptr<const RouteResult> m_chosen;
+    std::shared_ptr<RememberedRoute> m_remembered;
 
     bool isNextReached(const TrackingUpdate &position);
 };

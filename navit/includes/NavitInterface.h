@@ -108,8 +108,9 @@ class NavitInterface {
     /** @brief The driver doesn't want to go to a new destination: the trip that he had started before goes on, or there
      * is no destination any more. Nothing changes if the current one was started.
      *
-     * The stops that the vehicle has passed since then aren't part of it any more. If the driver had chosen another
-     * route than the usual one, that one is used again as soon as the router has found it. */
+     * The stops that the vehicle has passed since then aren't part of it any more. Its route is there at once, also if
+     * the driver had chosen another one than the usual one. Only if the vehicle has left it or if there are other maps
+     * since then, a route on the same way is calculated. */
     virtual void restoreTrip() = 0;
     /** @brief Whether somebody has called startTrip() for the current destinations. Only for the core thread. */
     virtual bool isTripStarted() const = 0;

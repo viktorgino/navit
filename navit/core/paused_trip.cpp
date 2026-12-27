@@ -26,11 +26,12 @@ std::shared_ptr<const RouteResult> without_maps(const RouteResult &route) {
 
 PausedTrip::PausedTrip(
     std::vector<RouteWaypoint> destinations, const RouteState &last, double reached_distance,
-    std::shared_ptr<const RouteResult> chosen)
+    std::shared_ptr<const RouteResult> chosen, std::shared_ptr<RememberedRoute> remembered)
     : m_destinations(std::move(destinations)),
       m_progress(last.progress),
       m_reached_distance(reached_distance),
-      m_chosen(std::move(chosen)) {
+      m_chosen(std::move(chosen)),
+      m_remembered(std::move(remembered)) {
     /* the router may not have calculated the one to the last stop yet */
     if (last.route->segments.empty() || last.route->waypoints != m_destinations) return;
     const std::shared_ptr<const RouteResult> route = without_maps(*last.route);

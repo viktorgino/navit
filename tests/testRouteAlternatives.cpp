@@ -498,13 +498,135 @@ class TestRouteAlternatives : public QObject {
         QCOMPARE(roadOf(*car.router.result()), Short);
         QCOMPARE(car.router.routes(), std::vector{car.router.result()});
 
-        /* this isn't because the vehicle has got there */
+        /* this isn't because the vehicle has got there, the driver doesn't want the new stop any more */
+        const Route before = car.router.result();
         car.router.setDestinations({{place(lat, join - 0.03), projection_mg, "Stop"}, end});
         car.wait();
         QCOMPARE(car.router.destinationReached(), 0);
         car.router.removeWaypoint();
+        QCOMPARE(car.router.result(), before);
+    }
+
+    /** The driver looks at another place and goes back to his trip */
+    void goesBackWithoutCalculation() {
+        Car car(m_car);
+        const RouteWaypoint stop{place(lat, fork - 0.003), projection_mg, "Stop"},
+            end{place(lat, join + 0.009), projection_mg, "End"},
+            other{place(lat + detours[2], fork + 0.03), projection_mg, "Other"};
+        const auto look = [&] {
+            car.router.setDestination(other);
+            car.wait();
+            QVERIFY(streetsOf(*car.router.result()).contains(TooLong + 1));
+            car.clear();
+        };
+        QVERIFY(!car.router.remember());
+        car.router.setDestinations({stop, end});
         car.wait();
-        QCOMPARE(roads(car.router.routes()), std::vector({Direct, Short, Long}));
+        const std::vector<Route> routes = car.router.routes();
+        QCOMPARE(roads(routes), std::vector({Direct, Short, Long}));
+        QVERIFY(car.router.chooseRoute(routes[1]->number));
+        std::shared_ptr<RememberedRoute> trip = car.router.remember();
+        QVERIFY(trip);
+        look();
+        int read = car.map->itemsRead();
+        car.router.setDestinations({stop, end}, true, trip);
+        QVERIFY(!car.router.isRunning());
+        QCOMPARE(car.router.state().status, RouteStatus::Done);
+        QCOMPARE(car.router.result(), routes[1]);
+        QCOMPARE(car.router.routes(), routes);
+        QCOMPARE(car.current, std::vector{routes[1]});
+        QCOMPARE(car.map->itemsRead(), read);
+
+        /* he has driven on since then, and the first stop is behind him */
+        look();
+        car.drive(lat, fork - 0.009, lat, fork - 0.0005);
+        read = car.map->itemsRead();
+        car.router.setDestinations({end}, true, trip);
+        QVERIFY(!car.router.isRunning());
+        QCOMPARE(car.map->itemsRead(), read);
+        QCOMPARE(car.router.destinations(), std::vector{end});
+        QCOMPARE(car.router.result()->waypoints, std::vector{end});
+        QCOMPARE(roadOf(*car.router.result()), Short);
+        QCOMPARE(streetsOf(*car.router.result()), streetsOf(*routes[1]));
+        QVERIFY(car.router.state().progress.remainingDistance < routes[1]->totalDistance - 500);
+        /* it is followed like every other route */
+        car.drive(lat, fork, lat + detours[0], fork + 0.01);
+        QVERIFY(!car.router.isRunning());
+        QCOMPARE(roadOf(*car.router.result()), Short);
+
+        /* he has left it: a new route, but still with his choice as far as it goes */
+        look();
+        car.drive(lat, fork, lat + detours[2], fork + 0.01);
+        car.drive(lat + detours[2], fork + 0.01, lat + detours[2], fork + 0.02);
+        car.router.setDestinations({end}, true, trip);
+        QVERIFY(car.router.isRunning());
+        car.wait();
+        QCOMPARE(car.router.state().status, RouteStatus::Done);
+        QCOMPARE(car.router.result()->waypoints, std::vector{end});
+
+        /* it doesn't keep the old map open, and is of no use any more */
+        trip = car.router.remember();
+        QVERIFY(trip && trip->route);
+        car.router.setMaps(MapCollection({Map(valley(), {})}));
+        QVERIFY(!trip->route);
+        car.router.setDestinations({end}, true, trip);
+        car.wait();
+        QCOMPARE(car.router.state().status, RouteStatus::Done);
+    }
+
+    /** A new stop, one that is removed, and somebody who changes his mind about both */
+    void keepsTheChoiceWithOtherStops() {
+        Car car(m_car);
+        const RouteWaypoint first{place(lat, fork - 0.003), projection_mg, "First"},
+            last{place(lat, join + 0.005), projection_mg, "Last"}, end{place(lat, join + 0.009), projection_mg, "End"},
+            onShort{place(lat + detours[0], fork + 0.05), projection_mg, "On the short road"};
+        car.goTo();
+        car.router.setDestination(end);
+        car.wait();
+        const std::vector<Route> routes = car.router.routes();
+        QVERIFY(car.router.chooseRoute(routes[2]->number));
+        for (const std::vector<RouteWaypoint> &stops :
+             {std::vector{last, end}, std::vector{first, last, end}, std::vector{first, end}}) {
+            car.router.setDestinations(stops);
+            car.wait();
+            QCOMPARE(car.router.state().status, RouteStatus::Done);
+            QCOMPARE(car.router.result()->waypoints, stops);
+            QCOMPARE(roadOf(*car.router.result()), Long);
+            QVERIFY(!car.router.result()->isUsual);
+        }
+        /* the last change is undone without a calculation */
+        const Route before = car.router.result();
+        car.router.setDestinations({first, last, end});
+        QVERIFY(!car.router.isRunning());
+        QCOMPARE(roadOf(*car.router.result()), Long);
+        car.router.setDestinations({first, end});
+        QVERIFY(!car.router.isRunning());
+        QCOMPARE(car.router.result(), before);
+
+        /* he has chosen the usual way again */
+        car.router.setDestination(end);
+        car.wait();
+        QCOMPARE(roadOf(*car.router.result()), Long);
+        QVERIFY(car.router.chooseRoute(car.router.routes()[0]->number));
+        car.router.setDestinations({first, end});
+        car.wait();
+        QCOMPARE(roadOf(*car.router.result()), Direct);
+
+        /* a stop beside the chosen road needs another one, and the way to it is no choice when it is removed */
+        car.router.setDestinations({onShort, end});
+        car.wait();
+        QCOMPARE(roadOf(*car.router.result()), Short);
+        QVERIFY(car.router.result()->isUsual);
+        car.router.setDestinations({last, end});
+        car.wait();
+        QCOMPARE(roadOf(*car.router.result()), Direct);
+
+        /* somewhere else */
+        QVERIFY(car.router.chooseRoute(car.router.routes()[1]->number));
+        QCOMPARE(roadOf(*car.router.result()), Short);
+        car.router.setDestination({place(lat, join + 0.007), projection_mg, "Somewhere else"});
+        car.wait();
+        QCOMPARE(roadOf(*car.router.result()), Direct);
     }
 
     /**

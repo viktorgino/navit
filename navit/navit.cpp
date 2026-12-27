@@ -608,9 +608,11 @@ void Navit::restoreTrip() {
         const std::optional<PausedTrip> trip = std::exchange(m_paused_trip, std::nullopt);
         m_new_recent.reset();
         m_trip_started = trip && !trip->destinations().empty();
-        router->setDestinations(m_trip_started ? trip->destinations() : std::vector<RouteWaypoint>());
-        /* The router only knows the usual route after that. The other ones follow, the calculation takes some seconds
-         * on a slow board. */
+        router->setDestinations(
+            m_trip_started ? trip->destinations() : std::vector<RouteWaypoint>(), true,
+            m_trip_started ? trip->rememberedRoute() : nullptr);
+        /* If the maps were replaced since then, the router only knows the usual route after that. The other ones
+         * follow, the calculation takes some seconds on a slow board. */
         constexpr std::chrono::minutes max_time(1);
         const std::shared_ptr<const RouteResult> chosen = m_trip_started ? trip->chosenRoute() : nullptr;
         m_chosen_way.reset();
@@ -624,11 +626,11 @@ void Navit::restoreTrip() {
 /** Has to be called before other destinations replace the ones of the trip */
 void Navit::pauseTrip() {
     if (!std::exchange(m_trip_started, false)) return;
-    const Router *router = m_plugins.getRoute();
+    Router *router = m_plugins.getRoute();
     const bool is_looking = m_chosen_way && std::chrono::steady_clock::now() <= m_chosen_way->end;
     m_paused_trip.emplace(
         router->destinations(), router->state(), router->destinationDistance(),
-        is_looking ? m_chosen_way->route : nullptr);
+        is_looking ? m_chosen_way->route : nullptr, router->remember());
 }
 
 /** The driver looks at the route to another place, but he still drives */

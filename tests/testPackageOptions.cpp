@@ -391,6 +391,46 @@ class TestPackageOptions : public QObject {
         QVERIFY(isOnTrunkRoad(*router.result()));
         router.setMaps({});
     }
+
+    /** The driver has chosen a way, then he adds a stop, removes it, and looks at another place */
+    void routerKeepsTheChoiceWithOtherStops() {
+        Router router;
+        use(router, MapCollection({m_choices}));
+        router.setDestination(stop(east));
+        QTRY_COMPARE(router.routes().size(), 3);
+        const auto isOnTrunkRoad = [&] { return names(*router.result()).contains("Trunk Road"); };
+        const std::vector<std::shared_ptr<const RouteResult>> routes = router.routes();
+        for (const auto &route : routes) {
+            if (names(*route).contains("Trunk Road")) QVERIFY(router.chooseRoute(route->number, false));
+        }
+        QVERIFY(isOnTrunkRoad());
+        const std::shared_ptr<const RouteResult> chosen = router.result();
+        const std::shared_ptr<RememberedRoute> trip = router.remember();
+
+        /* a stop behind the place where the ways meet, and then one before them */
+        router.setDestinations({stop({45.6, -29.838}), stop(east)}, false);
+        QCOMPARE(router.result()->waypoints.size(), 2);
+        QVERIFY(isOnTrunkRoad());
+        router.setDestinations({stop({45.6, -30.103}), stop({45.6, -29.838}), stop(east)}, false);
+        QCOMPARE(router.result()->waypoints.size(), 3);
+        QVERIFY(isOnTrunkRoad());
+        router.removeNthWaypoint(1, false);
+        QCOMPARE(router.result()->waypoints.size(), 2);
+        QVERIFY(isOnTrunkRoad());
+
+        /* the mill is somewhere else, and the way to it is a new one */
+        router.setDestination(stop(mill), false);
+        QVERIFY(router.result()->isUsual);
+        const QSignalSpy statuses(&router, &Router::statusChanged);
+        router.setDestinations({stop(east)}, true, trip);
+        /* nothing was calculated, and the other ways are there as well */
+        QVERIFY(!router.isRunning());
+        QCOMPARE(router.result(), chosen);
+        QCOMPARE(router.routes(), routes);
+        for (const auto &status : statuses) QCOMPARE(status[0].value<RouteStatus>(), RouteStatus::Done);
+        router.setMaps({});
+        QVERIFY(!trip->route);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestPackageOptions)

@@ -43,6 +43,32 @@ struct RouteState {
     QString error; /**< Why there is no route, or no new one. For the user, empty if there is nothing special to tell */
 };
 
+/** A route that the driver can choose */
+struct AlternativeRoute {
+    std::shared_ptr<const RouteLocator> locator;
+    RouteFollower follower;
+};
+
+/**
+ * @brief A route that a Router had, to go back to it without a calculation. See Router::remember().
+ *
+ * Only the thread of the router uses it.
+ */
+struct RememberedRoute {
+    struct Route {
+        std::vector<RouteWaypoint> destinations;
+        std::shared_ptr<const RouteLocator> locator;
+        RouteFollower follower;
+        std::vector<AlternativeRoute> others;
+        bool isComplete; /**< No calculation was running for a better one or for the others */
+        std::shared_ptr<const RouteResult> chosen;
+        RoutePosition position; /**< Where the vehicle was then */
+        std::vector<RouteTrafficPenalty> penalties;
+    };
+    /** Nothing after the router has got other maps or another vehicle, so that this never keeps old maps open */
+    std::optional<Route> route;
+};
+
 /**
  * @brief Has the destinations and the current route to them, and calculates another one when it is needed
  *
@@ -129,8 +155,24 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      * it gets there */
     void setStanding(bool async = true);
 
-    /** Set destinations (empty clears the route) */
-    void setDestinations(std::vector<RouteWaypoint> waypoints, bool async = true);
+    /**
+     * @brief Set destinations (empty clears the route)
+     *
+     * If the ones before the current ones are set again, for example without a new stop, their route is there at once,
+     * together with the others of routes() and with what the driver had chosen. It is only calculated if the vehicle
+     * has left it since then.
+     *
+     * If the driver has chosen a route and only some destinations are other ones, for example because of a new stop,
+     * the next route stays on the chosen one unless that is much worse. Where it leads to a stop that was removed it
+     * doesn't.
+     *
+     * @param known A route to these destinations, from remember(). It can also begin with stops that the vehicle has
+     * reached since then.
+     */
+    void setDestinations(
+        std::vector<RouteWaypoint> waypoints, bool async = true, std::shared_ptr<RememberedRoute> known = nullptr);
+    /** @return The current route, for setDestinations(). `nullptr` if there is none to the current destinations. */
+    std::shared_ptr<RememberedRoute> remember();
     void setDestination(const RouteWaypoint &waypoint, bool async = true);
     void appendDestination(const RouteWaypoint &waypoint, bool async = true);
     void removeWaypoint(bool async = true);
@@ -161,12 +203,11 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      * called from any thread, see routesChanged().
      */
     std::vector<std::shared_ptr<const RouteResult>> routes() const;
-
     /**
      * @brief Use another one of routes(), without a new calculation
      *
-     * If the costs change later, the new route stays on this one unless it has become much worse. This ends with other
-     * destinations, or if the usual route is chosen (RouteResult::isUsual).
+     * If the costs change later, the new route stays on this one unless it has become much worse. This ends if all
+     * destinations are other ones, or if the usual route is chosen (RouteResult::isUsual).
      *
      * @param number The RouteResult::number
      * @return `false` if it isn't available any more
@@ -210,12 +251,6 @@ class NAVIT_CORE_EXPORT Router : public QObject {
         Request,   /**< The current route is for something else */
     };
 
-    /** A route that the driver can choose */
-    struct Alternative {
-        std::shared_ptr<const RouteLocator> locator;
-        RouteFollower follower;
-    };
-
     QThreadPool m_pool;
     std::shared_ptr<std::atomic<bool>> m_canceled;
     std::shared_ptr<std::atomic<bool>> m_alternativesCanceled; /**< `nullptr` if none are being calculated */
@@ -239,9 +274,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     bool m_keptOutdated = false; /**< It mustn't be used any more, but the new calculation hasn't finished yet */
     /** For the next route. It is calculated even if the vehicle comes back to the current one then. */
     bool m_wantsAlternatives = false;
-    bool m_isOnOldCosts = false;       /**< There was no route for the last change of the costs */
-    int m_unused = 0;                  /**< How many new routes in a row the vehicle hasn't followed at all */
-    std::vector<Alternative> m_others; /**< Without the current route */
+    bool m_isOnOldCosts = false;            /**< There was no route for the last change of the costs */
+    int m_unused = 0;                       /**< How many new routes in a row the vehicle hasn't followed at all */
+    std::vector<AlternativeRoute> m_others; /**< Without the current route */
     /** A street of the current route, the vehicle would get there while it is closed */
     struct Closing {
         ItemRef street;
@@ -253,6 +288,9 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     std::shared_ptr<const RouteResult> m_chosen;
     /** The current route as long as the next one shouldn't differ without a reason, see RoutingBackend::Task::last */
     std::shared_ptr<const RouteResult> m_last;
+    /** The one to the destinations before these, unless the driver has chosen another one of routes() since then */
+    std::shared_ptr<RememberedRoute> m_previous;
+    std::vector<std::weak_ptr<RememberedRoute>> m_remembered; /**< All that somebody still has */
 
     mutable std::mutex m_mutex;
     std::shared_ptr<const RouteLocator> m_locator; /**< Has the current route, is never `nullptr` */
@@ -286,6 +324,16 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     /** The current route is of no use any more, but the destinations are still the same */
     void startAgain();
     void changeDestinations(std::vector<RouteWaypoint> waypoints, bool async);
+    /** @brief Go back to a route without a calculation
+     * @param hasPassed The vehicle may have reached the first destinations of it
+     * @return `false` if it leads somewhere else, or if the vehicle has left it */
+    bool useRemembered(
+        const RememberedRoute::Route &remembered, const std::vector<RouteWaypoint> &waypoints, bool hasPassed,
+        bool async);
+    /** @return A route to the current destinations as far as it is still useful for other ones, `nullptr` if it isn't
+     */
+    std::shared_ptr<const RouteResult> useful(
+        const std::shared_ptr<const RouteResult> &route, const std::vector<RouteWaypoint> &next) const;
     /** Everything that a calculation needs, it doesn't depend on the router any more then */
     struct Task;
     Task makeTask(bool startOver);
@@ -316,6 +364,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void applyEmptyRoute(RouteStatus status);
     /** Destroy what was kept on the other thread, the next calculation starts over */
     void dropKept();
+    /** Nobody can go back to an older route any more */
+    void forgetRemembered();
     /** Whether a route is on maps that were replaced. One that is only switched off doesn't matter. */
     bool isOnOldMaps(const RouteResult &route) const;
     /** Whether the vehicle leaves the current route, and there is no more important reason for a new one */
