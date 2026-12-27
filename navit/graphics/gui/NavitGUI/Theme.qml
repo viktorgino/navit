@@ -4,8 +4,8 @@ pragma Singleton
 /**
  * Colours and sizes of the user interface
  *
- * The colours follow the layout of the map. Text and icons in "foreground", "secondary", "disabled", "accent", "warning"
- * and "danger" can be read on "surface" and "panel", the first two also on "highlight".
+ * The colours follow the layout of the map. Text and icons in "foreground", "secondary", "disabled", "accent", "positive",
+ * "warning" and "danger" can be read on "surface" and "panel", the first two also on "highlight".
  */
 QtObject {
     //* 1 for the colours of the night and 0 for the ones of the day. A map that fades from one to the other sets it to
@@ -35,6 +35,8 @@ QtObject {
     readonly property color warning: mix("#8a4b00", "#ffb74d", night)
     //* The driver has to change something, for example the speed
     readonly property color danger: mix("#b70d0d", "#ff8a80", night)
+    //* Something is as the user wants it, for example a shop is open
+    readonly property color positive: mix("#126828", "#81c995", night)
     //* Frame around the item that gets the keys
     readonly property color focus: mix("#0b57d0", "#ffd166", night)
     //* Buttons to begin and to stop something, with their text
@@ -66,6 +68,19 @@ QtObject {
             return a + (b - a) * part;
         };
         return Qt.rgba(channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b), 1);
+    }
+
+    //* Whether a place is open, for the "openingTone" of the lists and of PlaceController. The text says it, too.
+    function openingColor(tone: string) : color {
+        switch (tone) {
+        case "open":
+            return positive;
+        case "soon":
+            return warning;
+        case "closed":
+            return danger;
+        }
+        return secondary;
     }
 
     function bounded(millimetres, minimum, maximum) {

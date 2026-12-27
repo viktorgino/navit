@@ -3518,6 +3518,199 @@ msgstr "Eingeschränkt rollstuhlgerecht"
 msgid "Not wheelchair accessible"
 msgstr "Nicht rollstuhlgerecht"
 
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgid "Open"
+msgstr "Geöffnet"
+
+msgid "Open 24 hours"
+msgstr "Rund um die Uhr geöffnet"
+
+msgid "d MMMM"
+msgstr "d. MMMM"
+
+msgid "Every day"
+msgstr "Täglich"
+
+msgid "Closes in %1 min"
+msgstr "Schließt in %1 min"
+
+msgid "Open until midnight"
+msgstr "Geöffnet bis Mitternacht"
+
+msgid "Open until %1"
+msgstr "Geöffnet bis %1"
+
+msgid "Open 24 hours, closed from %1"
+msgstr "Rund um die Uhr geöffnet, ab %1 geschlossen"
+
+msgid "Open until tomorrow at %1"
+msgstr "Geöffnet bis morgen %1"
+
+msgid "Open until %1 %2"
+msgstr "Geöffnet bis %1 %2"
+
+msgid "Opens in %1 min"
+msgstr "Öffnet in %1 min"
+
+msgid "Closed, opens at %1"
+msgstr "Geschlossen bis %1"
+
+msgid "Closed, opens tomorrow at %1"
+msgstr "Geschlossen bis morgen %1"
+
+msgid "Closed, opens %1 %2"
+msgstr "Geschlossen bis %1 %2"
+
+msgid "Closed, opens on %1"
+msgstr "Geschlossen bis %1"
+
+msgid "Closed for the season, opens %1"
+msgstr "Saisonpause bis %1"
+
+msgid "%1 (may differ)"
+msgstr "%1 (evtl. anders)"
+
+msgid "Closes %1 min after you arrive (%2)"
+msgstr "Schließt %1 min nach Ihrer Ankunft (%2)"
+
+msgid "May close %1 min after you arrive (%2)"
+msgstr "Schließt evtl. %1 min nach Ihrer Ankunft (%2)"
+
+msgid "Opens %1 min after you arrive (%2)"
+msgstr "Öffnet %1 min nach Ihrer Ankunft (%2)"
+
+msgid "May open %1 min after you arrive (%2)"
+msgstr "Öffnet evtl. %1 min nach Ihrer Ankunft (%2)"
+
+msgid "Closed when you arrive (%1)"
+msgstr "Bei Ihrer Ankunft geschlossen (%1)"
+
+msgid "May be closed when you arrive (%1)"
+msgstr "Bei Ihrer Ankunft evtl. geschlossen (%1)"
+
+msgid "Today, %1"
+msgstr "Heute, %1"
+
+msgid "On all other days"
+msgstr "An allen anderen Tagen"
+
+msgid ""
+"The date of this device is wrong, so it isn't known whether the place is "
+"open now"
+msgstr ""
+"Das Datum dieses Geräts ist falsch. Darum ist nicht bekannt, ob jetzt "
+"geöffnet ist."
+
+msgid "The times are the ones at the place. It is %1 there."
+msgstr "Die Zeiten gelten am Ort. Dort ist es jetzt %1."
+
+msgid "The hours may differ, for example on public holidays"
+msgstr "Die Zeiten können abweichen, zum Beispiel an Feiertagen"
+
+msgid "public holidays"
+msgstr "Feiertage"
+
+msgid "school holidays"
+msgstr "Schulferien"
+
+msgid "open 24 hours"
+msgstr "rund um die Uhr geöffnet"
+
+msgid "closed"
+msgstr "geschlossen"
+
+msgid "sunrise"
+msgstr "Sonnenaufgang"
+
+msgid "sunset"
+msgstr "Sonnenuntergang"
+
+msgid "Hours unknown"
+msgstr "Zeiten unbekannt"
+
+msgid "Open now"
+msgstr "Jetzt geöffnet"
+
+msgid "Nothing is open nearby"
+msgstr "In der Nähe ist nichts geöffnet"
+
+msgid "Diesel"
+msgstr "Diesel"
+
+msgid "Truck diesel"
+msgstr "Lkw-Diesel"
+
+msgid "GTL diesel"
+msgstr "GTL-Diesel"
+
+msgid "Biodiesel"
+msgstr "Biodiesel"
+
+msgid "Petrol 91"
+msgstr "Benzin 91"
+
+msgid "Petrol 95"
+msgstr "Super 95"
+
+msgid "Petrol 97"
+msgstr "Super 97"
+
+msgid "Petrol 98"
+msgstr "Super Plus 98"
+
+msgid "Petrol 99"
+msgstr "Super Plus 99"
+
+msgid "Petrol 100"
+msgstr "Super 100"
+
+msgid "LPG"
+msgstr "Autogas (LPG)"
+
+msgid "CNG"
+msgstr "Erdgas (CNG)"
+
+msgid "LNG"
+msgstr "Flüssigerdgas (LNG)"
+
+msgid "Hydrogen 350 bar"
+msgstr "Wasserstoff 350 bar"
+
+msgid "Hydrogen 700 bar"
+msgstr "Wasserstoff 700 bar"
+
+msgid "For cars"
+msgstr "Für Autos"
+
+msgid "Not for cars"
+msgstr "Nicht für Autos"
+
+msgid "Contactless payment"
+msgstr "Kontaktloses Bezahlen"
+
+msgid "No contactless payment"
+msgstr "Kein kontaktloses Bezahlen"
+
+msgid "Network: %1"
+msgstr "Ladenetz: %1"
+
+msgid "At most %1 minute"
+msgid_plural "At most %1 minutes"
+msgstr[0] "Höchstens %1 Minute"
+msgstr[1] "Höchstens %1 Minuten"
+
+msgid "At most %1 hour"
+msgid_plural "At most %1 hours"
+msgstr[0] "Höchstens %1 Stunde"
+msgstr[1] "Höchstens %1 Stunden"
+
+msgid "At most %1 day"
+msgid_plural "At most %1 days"
+msgstr[0] "Höchstens %1 Tag"
+msgstr[1] "Höchstens %1 Tage"
+
 msgid "CCS Type 1"
 msgstr "CCS Typ 1"
 

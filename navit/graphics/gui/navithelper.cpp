@@ -29,6 +29,20 @@ NavitHelper::Surroundings NavitHelper::surroundings(NavitController &navit, bool
     return {.center = map, .is_map = map.has_value()};
 }
 
+QString NavitHelper::toneName(OpeningText::Tone tone) {
+    switch (tone) {
+        case OpeningText::Tone::None:
+            break;
+        case OpeningText::Tone::Open:
+            return QStringLiteral("open");
+        case OpeningText::Tone::Soon:
+            return QStringLiteral("soon");
+        case OpeningText::Tone::Closed:
+            return QStringLiteral("closed");
+    }
+    return {};
+}
+
 QString NavitHelper::distanceText(NavitInterface &navit, double meters) {
     const Navigation *navigation = navit.get_navigation();
     return Navigation::formatDistance(static_cast<int>(meters), navigation && navigation->isImperial());

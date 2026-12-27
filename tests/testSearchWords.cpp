@@ -66,7 +66,7 @@ class TestSearchWords : public QObject {
     void init() { QTest::failOnWarning(); }
 
     void allFilesAreValid() {
-        const QStringList countries = {"AT", "CH", "DE", "FR", "GB", "IE", "NL"};
+        const QStringList countries = {"AT", "CH", "DE", "FR", "GB", "IE", "IM", "NL"};
         QCOMPARE(QDir(shipped).entryList(QDir::Files), (QStringList{"common.json", "cy.json", "de.json", "en.json"}));
         for (const QString &language : {QStringLiteral("en"), QStringLiteral("cy"), QStringLiteral("de")}) {
             /* nothing is logged, see init() */
@@ -229,6 +229,14 @@ class TestSearchWords : public QObject {
         QCOMPARE(find("NL", "1012 AB Amsterdam"), "1012AB");
         QCOMPARE(find("IE", "D02 X285"), "D02X285");
         QCOMPARE(find("IE", "d6w xy00"), "D6WXY00");
+        for (const char *text : {"IM1 1AF", "im11af", "12 Strand Street, IM1 1AF Douglas"})
+            QCOMPARE(find("IM", text), "IM11AF");
+        QCOMPARE(find("IM", "IM99 1AA"), "IM991AA");
+        for (const char *text : {"CF10 1EP", "IM1", "IM1 1", "TIM1 1AF"}) QCOMPARE(find("IM", text), QString());
+        const PostcodePattern island = SearchWords::load({}, {"IM"}, shipped).postcodes.front();
+        QCOMPARE(island.rest, 3);
+        for (const char *text : {"IM1", "im9", "IM1 1", "IM11A"}) QVERIFY2(island.part.match(text).hasMatch(), text);
+        QVERIFY(!island.part.match("IM").hasMatch());
         QVERIFY(!SearchWords::load({}, {"DE"}, shipped).postcodes.front().part.match("80").hasMatch());
         QVERIFY(SearchWords::load({}, {"XX", ""}, shipped).postcodes.empty());
     }

@@ -242,7 +242,7 @@ class TestGraphicsQt : public QObject {
 
     void iconsRender_data() {
         QTest::addColumn<QString>("name");
-        for (const char *name : {"charging_station", "tram", "dimension_2D", "dimension_3D"})
+        for (const char *name : {"nav_destination_bk", "gui_vehicle", "dimension_2D", "dimension_3D"})
             QTest::newRow(name) << name;
     }
 

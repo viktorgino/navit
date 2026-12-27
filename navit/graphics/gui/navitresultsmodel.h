@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+#include "core/opening_texts.h"
 #include "navitcontroller.h"
 #include "placechoice.h"
 #include "resultsfinder.h"
@@ -58,6 +59,8 @@ class NavitResultsModel : public QAbstractListModel {
     /** The names of the maps that were searched, and of the ones that can't be read */
     Q_PROPERTY(QStringList searchedRegions READ searchedRegions NOTIFY resultsChanged)
     Q_PROPERTY(QStringList failedRegions READ failedRegions NOTIFY resultsChanged)
+    /** An OpenFilter, for NavitPOIModel::searchCategories(): the text asks only for what is open */
+    Q_PROPERTY(int openFilter READ openFilter NOTIFY resultsChanged)
     /** See DrivingState::reduced. There are only a few rows then, nothing can be typed and a tap shows the route. */
     Q_PROPERTY(bool reduced READ isReduced WRITE setReduced NOTIFY reducedChanged)
     /** Some rows are missing because of #reduced */
@@ -75,6 +78,8 @@ class NavitResultsModel : public QAbstractListModel {
         IconRole,
         NameRole,
         DetailRole,     /**< The second line, see place_detail() */
+        OpeningRole,    /**< Whether it is open now, see opening_text(). Empty if that isn't known. */
+        ToneRole,       /**< For Theme.openingColor() */
         DistanceRole,   /**< Like "3.4 km", empty if it isn't known */
         CanNavigateRole /**< Whether there should be a button for navigate() beside the row */
     };
@@ -110,6 +115,7 @@ class NavitResultsModel : public QAbstractListModel {
     void setCategoryRow(bool row);
     QStringList searchedRegions() const { return m_results.searched; }
     QStringList failedRegions() const { return m_results.failed; }
+    int openFilter() const { return static_cast<int>(m_results.open); }
     bool isReduced() const { return m_reduced; }
     void setReduced(bool reduced);
     bool isCut() const { return m_rows.size() < m_results.rows.size(); }
@@ -128,8 +134,9 @@ class NavitResultsModel : public QAbstractListModel {
     void release();
     /** Forget the text and the results */
     void reset();
-    /** The vehicle moves, so somebody has to ask for this again, like for NavitPlacesModel::updateDistances(). It also
-     * uses another language and other units. What is nearby is searched again if the vehicle is somewhere else now. */
+    /** The vehicle and the clock move, so somebody has to ask for this again, like for
+     * NavitPlacesModel::updateDistances(). It also uses another language and other units. What is nearby is searched
+     * again if the vehicle is somewhere else now. */
     void updateTexts();
     /** Search for the #text without waiting, for example once more if there was not enough time */
     void search();
@@ -204,6 +211,7 @@ class NavitResultsModel : public QAbstractListModel {
         QUrl icon;
         QString name;
         QString detail;
+        OpeningText opening;
         QString distance;
         bool can_navigate = false;
 
@@ -217,7 +225,8 @@ class NavitResultsModel : public QAbstractListModel {
         QString corrected_text;
         bool is_corrected = false;
         bool leaves_words_out = false;
-        bool is_exact = false;      /**< The three above are the ones of the search before, for the way back to it */
+        OpenFilter open = OpenFilter::None;
+        bool is_exact = false;      /**< The texts above are the ones of the search before, for the way back to it */
         bool is_around_map = false; /**< See Here */
         bool is_complete = true;
         QStringList searched;
@@ -278,7 +287,8 @@ class NavitResultsModel : public QAbstractListModel {
     void setSearching(bool searching);
     void setResults(Results results);
 
-    void describe(Row &row) const;
+    void describeRows();
+    void describe(Row &row, OpeningTexts &texts) const;
     QUrl iconOf(const Row &row) const;
     static bool isSamePlace(const Row &a, const Row &b);
     void updateRows();

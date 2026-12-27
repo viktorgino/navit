@@ -10,6 +10,7 @@
 
 #include "core/found_place.h"
 #include "core/map_set.h"
+#include "core/opening_hours.h"
 #include "core/place_index.h"
 
 /**
@@ -21,14 +22,21 @@
  * direction, but they can have letters that mean something in HTML.
  */
 
+struct RegionPackage;
+
 /** @brief One line of the card of a place, in the language of the user */
 struct DetailLine {
     enum class Kind {
         Private,   /**< Who may go there, if it isn't everybody */
+        Vehicles,  /**< Which ones can be charged */
         Connector, /**< Of a charging station, there is one line for each kind of plug and power */
+        Fuel,      /**< What a petrol station has */
         Hours,     /**< As in OpenStreetMap. It says nothing about now. */
         Fee,
+        Payment,
         Customers, /**< Only they may park here */
+        Stay,      /**< How long somebody may park */
+        Network,
         Phone,
         Website,
         Wheelchair,
@@ -49,10 +57,24 @@ struct DetailLine {
  * @brief Make the lines for the user, the most important ones first
  *
  * @param tag What the place is, see PlaceIndex::Row::tag. At a car park the price is more important than the hours.
+ * @param has_words Write the opening hours with words instead of the codes of OpenStreetMap, see readable_hours()
  */
-std::vector<DetailLine> detail_lines(const QString &tag, std::span<const PlaceIndex::Detail> details);
-/** @brief The lines in short, for a single one: `CCS 50 kW · Type 2 22 kW · Fee`. Empty if there are none. */
-QString detail_summary(const QString &tag, std::span<const PlaceIndex::Detail> details);
+std::vector<DetailLine> detail_lines(
+    const QString &tag, std::span<const PlaceIndex::Detail> details, bool has_words = false);
+/**
+ * @brief The lines in short, for a single one: `2 × CCS 50 kW, 4 × Type 2 22 kW · Fee`. Empty if there are none.
+ *
+ * @param has_state Something else tells whether the place is open now, so this doesn't have the hours
+ */
+QString detail_summary(
+    const QString &tag, std::span<const PlaceIndex::Detail> details, bool has_words = false, bool has_state = false);
+/** @brief Whether everybody expects that such a place is always open. Then its other details are more important, but
+ * somebody may still want to be sure. */
+bool is_usually_open(const QString &tag);
+
+/** @brief Read the detail `hours`
+ * @param package Where it is from. Without one nobody knows the time at the place. */
+PlaceHours place_hours(const QString &value, const RegionPackage *package);
 
 #pragma region Values
 
@@ -95,7 +117,8 @@ struct Connector {
 
     bool operator==(const Connector &) const = default;
 };
-/** @return The most powerful ones first. Kinds that aren't known are left out. */
+/** @return The most powerful ones first. Kinds that aren't known are left out, and so is a power that the plug can't
+ * have. */
 std::vector<Connector> read_connectors(std::span<const PlaceIndex::Detail> details);
 /** @brief Read `22 kW`, `22kw`, `22` or `22000`
  * @return Kilowatts, nothing if it isn't the power of a charger */
@@ -138,6 +161,9 @@ struct PlaceDetails {
     /** What it is and where, to be shown. The #details say if it isn't for everybody. */
     std::optional<FoundPlace> place;
     std::vector<PlaceIndex::Detail> details;
+    PlaceHours hours; /**< Unknown if the map doesn't have them in the form of OpeningHours */
+    /** See PlaceIndex::hasHours() */
+    bool map_has_hours = false;
 };
 
 /** @return Whether find_place_details() can find something in these maps, without reading them */

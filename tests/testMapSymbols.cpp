@@ -187,7 +187,7 @@ class TestMapSymbols : public QObject {
         add(Right, "poi_fuel", "");
         add(Known, "poi_charging_station", "");
         add(Unknown, "poi_charging_station", "");
-        add(Own, "poi_custom0 icon_src=\"restaurant.svg\"", "My place");
+        add(Own, "poi_custom0 icon_src=\"nav_destination_bk.svg\"", "My place");
 
         std::vector<PositionRecord> parked, moving;
         for (int i = 0; i < 20; i++) {
@@ -315,7 +315,9 @@ class TestMapSymbols : public QObject {
     /** The map itself says which picture its own places have. The card shows it, too, from the map and from the list.
      */
     void ownSymbols() {
-        const auto is_own = [](const QUrl &icon) { return icon.toLocalFile().endsWith("/icons/restaurant.svg"); };
+        const auto is_own = [](const QUrl &icon) {
+            return icon.toLocalFile().endsWith("/icons/nav_destination_bk.svg");
+        };
         show(Own);
         if (QTest::currentTestFailed()) return;
         tap(middle);

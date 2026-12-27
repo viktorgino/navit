@@ -393,7 +393,7 @@ class TestPlaceDetails : public QObject {
             << "amenity=charging_station" << all
             << "2 \u00d7 Type 2 22 kW | Fee | Customers only | 20 places | 24/7 | 112 | 113 | 114 | "
                "tesco.com | Wheelchair accessible"
-            << "Type 2 22 kW \u00b7 Fee \u00b7 Customers only";
+            << "2 \u00d7 Type 2 22 kW \u00b7 Fee \u00b7 Customers only";
         QTest::newRow("car park") << "amenity=parking" << QStringList{"capacity=20", "access=customers", "fee=no"}
                                   << "Free | Customers only | 20 places" << "Free \u00b7 Customers only";
         /* the price is of no use for anybody else */
@@ -404,7 +404,7 @@ class TestPlaceDetails : public QObject {
             << "Permit holders only | Free | Mo-Fr 08:00-18:00" << "Permit holders only \u00b7 Free";
         QTest::newRow("private charger") << "amenity=charging_station"
                                          << QStringList{"access=private", "socket:type2=40", "socket:type2:output=7"}
-                                         << "Private | 40 \u00d7 Type 2 7 kW" << "Private \u00b7 Type 2 7 kW";
+                                         << "Private | 40 \u00d7 Type 2 7 kW" << "Private \u00b7 40 \u00d7 Type 2 7 kW";
         QTest::newRow("private pool") << "leisure=swimming_pool" << QStringList{"access=private", "opening_hours=24/7"}
                                       << "Private | 24/7" << "Private \u00b7 24/7";
         QTest::newRow("only private") << "amenity=parking" << QStringList{"access=private"} << "Private" << "Private";
@@ -422,6 +422,106 @@ class TestPlaceDetails : public QObject {
         QFETCH(QStringList, values);
         QTEST(lines(qPrintable(tag), values), "expected");
         QTEST(detail_summary(tag, detailsOf(values)), "summary");
+    }
+
+    /** What a driver has to know before he goes there */
+    void chargers_data() {
+        QTest::addColumn<QStringList>("values");
+        QTest::addColumn<QString>("expected");
+        QTest::addColumn<QString>("summary");
+        QTest::addColumn<QString>("german");
+        QTest::newRow("everything")
+            << QStringList{"plugs=ccs:150,type2:22", "socket:type2_combo=2", "socket:type2_combo:output=150 kW",
+                           "socket:type2=2", "socket:type2:output=22 kW", "motorcar=yes", "fee=yes",
+                           "charge=0.30 GBP/kWh", "payment:contactless=yes", "maxstay=2 hours", "capacity=4",
+                           "network=Dragon Charging", "operator=Dragon", "opening_hours=24/7"}
+            << "For cars | 2 \u00d7 CCS 150 kW | 2 \u00d7 Type 2 22 kW | Fee: \u00a30.30/kWh | Contactless payment | "
+               "At most 2 hours | 4 places | Network: Dragon Charging | 24/7"
+            << "2 \u00d7 CCS 150 kW, 2 \u00d7 Type 2 22 kW \u00b7 Fee: \u00a30.30/kWh"
+            << "F\u00fcr Autos | 2 \u00d7 CCS 150 kW | 2 \u00d7 Typ 2 22 kW | Geb\u00fchr: 0,30\u00a0\u00a3/kWh | "
+               "Kontaktloses Bezahlen | H\u00f6chstens 2 Stunden | 4 Pl\u00e4tze | Ladenetz: Dragon Charging | 24/7";
+        QTest::newRow("free") << QStringList{"socket:type2=1", "fee=no", "maxstay=1 hour"}
+                              << "Type 2 | Free | At most 1 hour" << "Type 2 \u00b7 Free"
+                              << "Typ 2 | Kostenlos | H\u00f6chstens 1 Stunde";
+        /* there are many of them for bicycles */
+        QTest::newRow("not for cars") << QStringList{"motorcar=no", "socket:schuko=4"}
+                                      << "Not for cars | 4 \u00d7 Schuko" << "Not for cars \u00b7 4 \u00d7 Schuko"
+                                      << "Nicht f\u00fcr Autos | 4 \u00d7 Schuko";
+        /* 7 is the number of plugs, and 100 the power of all of them */
+        QTest::newRow("impossible power")
+            << QStringList{"socket:type2_combo=2", "socket:type2_combo:output=7", "socket:type2=1",
+                           "socket:type2:output=100"}
+            << "2 \u00d7 CCS | Type 2" << "2 \u00d7 CCS, Type 2" << "2 \u00d7 CCS | Typ 2";
+        QTest::newRow("strange values") << QStringList{"motorcar=maybe",
+                                                       "payment:contactless=sometimes",
+                                                       "maxstay=as long as you like",
+                                                       "charge=?",
+                                                       "network=unknown",
+                                                       "socket:type2=0"}
+                                        << "" << "" << "";
+        /* "charge" can also tell that there is no price */
+        const auto fee = [](const char *name, const QStringList &values, const char *english, const char *german) {
+            QTest::newRow(name) << values << QString::fromUtf8(english) << QString::fromUtf8(english)
+                                << QString::fromUtf8(german);
+        };
+        const char *free = "Kostenlos", *costs = "Kostenpflichtig";
+        fee("no charge", {"fee=no", "charge=no"}, "Free", free);
+        fee("free charge", {"fee=no", "charge=free"}, "Free", free);
+        fee("charge of nothing", {"fee=no", "charge=0 GBP"}, "Free", free);
+        fee("charge of 0.00", {"charge=0.00 GBP/hour"}, "Free", free);
+        fee("only free charge", {"charge=Free"}, "Free", free);
+        fee("free for an hour", {"fee=no", "charge=Free 1 Hour"}, "Free", free);
+        fee("charge is yes", {"fee=yes", "charge=yes"}, "Fee", costs);
+        fee("only charge is yes", {"charge=yes"}, "Fee", costs);
+        fee("they don't agree", {"fee=yes", "charge=no"}, "Fee", costs);
+        fee("a price is safer than free", {"fee=no", "charge=2 GBP/hour"}, "Fee: \u00a32.00/hour",
+            "Geb\u00fchr: 2,00\u00a0\u00a3/hour");
+        fee("price in words", {"fee=yes", "charge=2 hours free, then 3"}, "Fee: 2 hours free, then 3",
+            "Geb\u00fchr: 2 hours free, then 3");
+        QTest::newRow("long stay") << QStringList{"maxstay=0 hours"} << "" << "" << "";
+    }
+    void chargers() {
+        QFETCH(QStringList, values);
+        QTEST(lines("amenity=charging_station", values), "expected");
+        QTEST(detail_summary("amenity=charging_station", detailsOf(values)), "summary");
+        QVERIFY(load("de"));
+        QTEST(lines("amenity=charging_station", values), "german");
+    }
+
+    void fuels() {
+        const QStringList values{"fuel:lpg=yes", "fuel:diesel=yes", "fuel:octane_95=yes",
+                                 "fuel:e10=yes", "fuel:adblue=no",  "fuel:magic=yes",
+                                 "fuel:cng=",    "phone=112",       "opening_hours=24/7"};
+        QCOMPARE(lines("amenity=fuel", values), "24/7 | Diesel, Petrol 95, E10, LPG | 112");
+        QCOMPARE(detail_summary("amenity=fuel", detailsOf(values)), "24/7");
+        /* the state of the opening hours is before it */
+        QCOMPARE(detail_summary("amenity=fuel", detailsOf(values), true, true), "Diesel, Petrol 95, E10, LPG");
+        QCOMPARE(detail_summary("amenity=cafe", detailsOf({"opening_hours=24/7", "phone=112"}), true, true), "");
+        QVERIFY(load("de"));
+        QCOMPARE(lines("amenity=fuel", values), "24/7 | Diesel, Super 95, E10, Autogas (LPG) | 112");
+    }
+
+    /** They stay as they are if no place of the map has more than the text */
+    void readableHours() {
+        const Details hours = detailsOf({"opening_hours=Mo-Fr 09:00-17:00;PH off"});
+        QCOMPARE(textsOf(detail_lines("shop=books", hours)), QStringList{"Mo-Fr 09:00-17:00; PH off"});
+        QCOMPARE(
+            textsOf(detail_lines("shop=books", hours, true)),
+            QStringList{"Mon-Fri 09:00-17:00; public holidays closed"});
+    }
+
+    void hoursOfAPlace() {
+        const auto index = shops();
+        index->entries[5].details.push_back({.poi = 6, .key = "hours", .value = "0-10080!"});
+        const Map map = IndexedPackage::of(index, square), other = IndexedPackage::of(shops(), square);
+        const PlaceDetailsRequest request{.position = {50.7, 10.7}, .name = "Shell"};
+        PlaceDetails found = find_place_details(std::vector{map}, request);
+        QVERIFY(found.map_has_hours && found.hours.hours.isKnown() && found.hours.hours.mayDiffer());
+        QCOMPARE(found.hours.timezone, "Europe/London");
+        found = find_place_details(std::vector{map}, {.position = {50.5, 10.5}, .name = "Tesco Extra"});
+        QVERIFY(found.ref && found.map_has_hours && !found.hours.hours.isKnown());
+        found = find_place_details(std::vector{other}, request);
+        QVERIFY(found.ref && !found.map_has_hours && !found.hours.hours.isKnown());
     }
 
     /** Only these two can be opened, and only as the addresses for them */

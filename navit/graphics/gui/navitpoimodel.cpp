@@ -5,6 +5,7 @@
 
 #include <QUrl>
 
+#include "core/clock.h"
 #include "core/place_texts.h"
 #include "core/translations.h"
 #include "placeicons.h"
@@ -20,6 +21,8 @@ static constexpr double max_distance_of_category = 60'000;
 NavitPOIModel::NavitPOIModel(QObject *parent) : QAbstractListModel(parent) {
     connect(&m_service, &SearchService::poisFound, this, &NavitPOIModel::addResults);
     connect(&m_service, &SearchService::poisComplete, this, &NavitPOIModel::finish);
+    connect(&m_service, &SearchService::finished, this, &NavitPOIModel::fetchOpen);
+    connect(&m_minutes, &MinuteTimer::minuteBegun, this, &NavitPOIModel::updateOpening);
 }
 
 void NavitPOIModel::setNavit(NavitController *navit) {
@@ -31,20 +34,22 @@ void NavitPOIModel::setNavit(NavitController *navit) {
         const NavitSignals *signals_of_navit = &m_navit->getNavit().getSignals();
         connect(signals_of_navit, &NavitSignals::mapsChanged, this, &NavitPOIModel::updateMaps);
         connect(signals_of_navit, &NavitSignals::layoutChanged, this, [this] {
-            if (!m_pois.isEmpty()) emit dataChanged(index(0), index(rowCount() - 1), {IconRole});
+            if (!m_rows.isEmpty()) emit dataChanged(index(0), index(rowCount() - 1), {IconRole});
         });
     }
     emit navitChanged();
 }
 
 QHash<int, QByteArray> NavitPOIModel::roleNames() const {
-    return {{NameRole, "name"}, {TypeRole, "type"},          {DistanceRole, "distance"}, {MetersRole, "meters"},
-            {IconRole, "icon"}, {CoordinatesRole, "coords"}, {DetailRole, "detail"},     {LabelRole, "label"}};
+    return {{NameRole, "name"},       {TypeRole, "type"},          {DistanceRole, "distance"}, {MetersRole, "meters"},
+            {IconRole, "icon"},       {CoordinatesRole, "coords"}, {DetailRole, "detail"},     {LabelRole, "label"},
+            {OpeningRole, "opening"}, {ToneRole, "openingTone"}};
 }
 
 QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
     if (!isValid(index.row())) return {};
-    const PoiResult &poi = m_pois[index.row()];
+    const Entry &entry = m_pois[m_rows[index.row()]];
+    const PoiResult &poi = entry.poi;
     switch (role) {
         case NameRole:
             return name(poi);
@@ -66,12 +71,21 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
         }
         case LabelRole:
             return label(poi);
+        case OpeningRole:
+            /* nobody should think that it is open because it is in this list */
+            if (m_open_only && entry.state == OpeningState::Kind::Unknown)
+                return Translations::translate("Hours unknown");
+            return entry.opening.text;
+        case ToneRole:
+            return NavitHelper::toneName(entry.opening.tone);
         default:
             return {};
     }
 }
 
-int NavitPOIModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_pois.size(); }
+int NavitPOIModel::rowCount(const QModelIndex &parent) const {
+    return parent.isValid() ? 0 : static_cast<int>(m_rows.size());
+}
 
 QString NavitPOIModel::name(const PoiResult &poi) const {
     if (!poi.name.isEmpty()) return poi.name;
@@ -123,10 +137,15 @@ void NavitPOIModel::search(const QString &filter, const QString &title, int dist
     start();
 }
 
-void NavitPOIModel::searchCategories(const QStringList &ids, QPoint center) {
+void NavitPOIModel::searchCategories(const QStringList &ids, QPoint center, int filter) {
     reset();
     m_title.clear();
     if (!m_navit || ids.isEmpty()) return;
+    m_starts_open_only = filter != static_cast<int>(OpenFilter::None);
+    if (filter == static_cast<int>(OpenFilter::Always)) {
+        m_filter = OpenFilter::Always;
+        emit openOnlyChanged();
+    }
     m_request = {
         .center = {{center.x(), center.y()}, projection_mg},
         .distance = default_distance,
@@ -158,7 +177,8 @@ void NavitPOIModel::start() {
 }
 
 bool NavitPOIModel::canFetchMore(const QModelIndex &parent) const {
-    return !parent.isValid() && isValid(0) && m_summary.has_more && m_pause.hasExpired() && !m_service.isRunning();
+    return !parent.isValid() && m_navit && !m_pois.isEmpty() && m_summary.has_more && m_pause.hasExpired() &&
+           !m_service.isRunning();
 }
 
 /** The view asks for this at the end of the list. The packages find the first ones once more, that takes some ms. */
@@ -166,8 +186,8 @@ void NavitPOIModel::fetchMore(const QModelIndex &parent) {
     if (!canFetchMore(parent)) return;
     m_request.more_of = m_summary.maps;
     m_request.known.clear();
-    for (const PoiResult &poi : m_pois) {
-        if (!poi.ref) m_request.known.push_back(poi.position.point);
+    for (const Entry &entry : m_pois) {
+        if (!entry.poi.ref) m_request.known.push_back(entry.poi.position.point);
     }
     m_request.index_limit = m_pois.size() + PoiRequest().index_limit;
     start();
@@ -177,22 +197,124 @@ void NavitPOIModel::fetchMore(const QModelIndex &parent) {
 void NavitPOIModel::updateMaps() {
     if (!m_service.isRunning()) return;
     /* somebody is reading the first ones */
-    if (!m_request.more_of.empty()) return m_service.cancel();
-    reset();
+    if (!m_request.more_of.empty()) {
+        m_service.cancel();
+        emit completeChanged();
+        return;
+    }
+    clear();
     start();
 }
 
 void NavitPOIModel::addResults(QList<PoiResult> results) {
     if (!m_request.more_of.empty()) {
         results.removeIf([this](const PoiResult &poi) {
-            return poi.ref && std::ranges::find(m_pois, poi.ref, &PoiResult::ref) != m_pois.end();
+            return poi.ref && std::ranges::any_of(m_pois, [&](const Entry &entry) { return entry.poi.ref == poi.ref; });
         });
     }
     if (results.isEmpty()) return;
-    beginInsertRows(QModelIndex(), m_pois.size(), m_pois.size() + results.size() - 1);
-    m_pois << results;
+    const qsizetype first = m_pois.size();
+    OpeningTexts texts(Clock::now());
+    for (PoiResult &poi : results) {
+        Entry &entry = m_pois.emplace_back();
+        entry.poi = std::move(poi);
+        describe(entry, texts);
+    }
+    const bool had_rows = !m_rows.isEmpty(), had_hours = m_has_hours;
+    updateHasHours();
+    /* without any hours it would only be the same list with other words */
+    if (std::exchange(m_starts_open_only, false) && m_has_hours && !had_rows) {
+        m_open_only = true;
+        emit openOnlyChanged();
+    }
+    const bool is_between = had_rows && m_open_only && m_open_rows < m_rows.size();
+    const qsizetype open_rows = m_open_rows;
+    showPois(first);
+    /* the switch above the list is there now, or some places came before the ones without hours */
+    if ((had_rows && had_hours != m_has_hours) || (is_between && open_rows != m_open_rows)) emit rowsMoved();
+}
+
+#pragma region Opening hours
+
+void NavitPOIModel::insertRows(qsizetype place, const QList<qsizetype> &pois) {
+    if (pois.isEmpty()) return;
+    beginInsertRows(QModelIndex(), static_cast<int>(place), static_cast<int>(place + pois.size() - 1));
+    for (qsizetype i = 0; i < pois.size(); i++) m_rows.insert(place + i, pois[i]);
     endInsertRows();
 }
+
+/** Add the rows for the last places */
+void NavitPOIModel::showPois(qsizetype first) {
+    QList<qsizetype> shown, unknown;
+    for (qsizetype i = first; i < m_pois.size(); i++) {
+        if (!m_open_only || m_pois[i].is_wanted)
+            shown << i;
+        else if (m_pois[i].state == OpeningState::Kind::Unknown)
+            unknown << i;
+    }
+    insertRows(m_open_only ? m_open_rows : m_rows.size(), shown);
+    if (m_open_only) m_open_rows += shown.size();
+    insertRows(m_rows.size(), unknown);
+}
+
+void NavitPOIModel::setOpenOnly(bool open_only) {
+    if (m_open_only == open_only) return;
+    beginResetModel();
+    m_rows.clear();
+    m_open_rows = 0;
+    m_open_only = open_only;
+    endResetModel();
+    updateOpening();
+    showPois(0);
+    emit openOnlyChanged();
+    emit completeChanged();
+    fetchOpen();
+}
+
+/** At night the closest places can all be closed, so look further until there are some. It ends somewhere: only what is
+ * nearby is of any use. */
+void NavitPOIModel::fetchOpen() {
+    constexpr qsizetype enough = 10, most = 300;
+    if (m_open_only && m_open_rows < enough && m_pois.size() < most && canFetchMore({})) fetchMore({});
+    /* it has depended on whether something is searched */
+    if (m_open_only) emit completeChanged();
+}
+
+void NavitPOIModel::describe(Entry &entry, OpeningTexts &texts) const {
+    const OpeningState state = texts.state(entry.poi.hours);
+    entry.opening = opening_text(state, texts.format());
+    entry.state = state.kind;
+    entry.is_wanted = ::is_wanted(m_filter, state);
+}
+
+/** The rows stay where they are, also if a place closes now: there can be a finger on one of them */
+void NavitPOIModel::updateOpening() {
+    OpeningTexts texts(Clock::now());
+    QList<bool> is_changed(m_pois.size());
+    for (qsizetype i = 0; i < m_pois.size(); i++) {
+        Entry &entry = m_pois[i];
+        const OpeningText before = entry.opening;
+        describe(entry, texts);
+        is_changed[i] = before != entry.opening;
+    }
+    for (qsizetype row = 0; row < m_rows.size(); row++) {
+        const QModelIndex changed = index(static_cast<int>(row));
+        if (is_changed[m_rows[row]]) emit dataChanged(changed, changed, {OpeningRole, ToneRole});
+    }
+    updateHasHours();
+}
+
+void NavitPOIModel::updateHasHours() {
+    if (!std::ranges::any_of(m_pois, [](const Entry &entry) { return entry.poi.hours.hours.isKnown(); }))
+        m_minutes.stop();
+    else if (!m_minutes.isActive())
+        m_minutes.begin();
+    const bool has_hours =
+        std::ranges::any_of(m_pois, [](const Entry &entry) { return entry.state != OpeningState::Kind::Unknown; });
+    if (std::exchange(m_has_hours, has_hours) != has_hours) emit hasHoursChanged();
+}
+
+#pragma endregion
 
 void NavitPOIModel::finish(const PoiSummary &summary) {
     m_summary = summary;
@@ -208,7 +330,7 @@ bool NavitPOIModel::isChosen(const PoiResult &poi) const {
 
 void NavitPOIModel::setAsDestination(int index) {
     if (!isValid(index)) return;
-    const PoiResult poi = m_pois[index];
+    const PoiResult poi = poiAt(index);
     if (isChosen(poi)) return;
     emit aboutToNavigate();
     NavitHelper::setDestination(m_navit->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
@@ -216,21 +338,21 @@ void NavitPOIModel::setAsDestination(int index) {
 
 void NavitPOIModel::setAsPosition(int index) {
     if (!isValid(index)) return;
-    const Point2i position = m_pois[index].position.point;
+    const Point2i position = poiAt(index).position.point;
     NavitHelper::setPosition(m_navit->getNavit(), position.x, position.y);
     reset();
 }
 
 void NavitPOIModel::addAsBookmark(int index) {
     if (!isValid(index)) return;
-    const PoiResult &poi = m_pois[index];
+    const PoiResult poi = poiAt(index);
     NavitHelper::addBookmark(m_navit->getNavit(), label(poi), poi.position.point.x, poi.position.point.y);
     reset();
 }
 
 void NavitPOIModel::addStop(int index) {
     if (!isValid(index)) return;
-    const PoiResult poi = m_pois[index];
+    const PoiResult poi = poiAt(index);
     if (isChosen(poi)) return;
     emit aboutToNavigate();
     NavitHelper::addStop(m_navit->getNavit(), label(poi), {poi.position.point.x, poi.position.point.y});
@@ -239,7 +361,7 @@ void NavitPOIModel::addStop(int index) {
 
 void NavitPOIModel::viewOnMap(int index) {
     if (!isValid(index)) return;
-    const PoiResult poi = m_pois[index];
+    const PoiResult poi = poiAt(index);
     if (isChosen(poi)) return;
     /* the one of a binfile has no reference, but a name and an address */
     FoundPlace place{
@@ -257,6 +379,13 @@ void NavitPOIModel::viewOnMap(int index) {
 }
 
 void NavitPOIModel::reset() {
+    clear();
+    m_starts_open_only = false;
+    const bool was_always = std::exchange(m_filter, OpenFilter::Now) != OpenFilter::Now;
+    if (std::exchange(m_open_only, false) || was_always) emit openOnlyChanged();
+}
+
+void NavitPOIModel::clear() {
     m_service.cancel();
     m_summary = {};
     m_pause = {};
@@ -264,5 +393,8 @@ void NavitPOIModel::reset() {
     if (m_pois.isEmpty()) return;
     beginResetModel();
     m_pois.clear();
+    m_rows.clear();
+    m_open_rows = 0;
     endResetModel();
+    updateHasHours();
 }

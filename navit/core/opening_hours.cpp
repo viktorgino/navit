@@ -140,12 +140,17 @@ PlaceClock::PlaceClock(const QString &timezone, qint64 build, const QDateTime &n
     }
 
     const auto current = std::ranges::upper_bound(m_offsets, m_now, {}, &Offset::from) - 1;
-    m_local = m_now + current->seconds;
+    m_offset = current->seconds;
+    m_local = m_now + m_offset;
     /* in the hour that comes for the second time, everything of the first one is over */
     if (current != m_offsets.begin()) m_local = std::max(m_local, current->from + (current - 1)->seconds - 1);
 }
 
 QDate PlaceClock::today() const { return isKnown() ? to_date(day_of(m_local)) : QDate(); }
+
+QDateTime PlaceClock::local() const {
+    return isKnown() ? QDateTime::fromSecsSinceEpoch(m_now + m_offset, QTimeZone::UTC) : QDateTime();
+}
 
 /** @brief The first moment at which a clock at the places shows this time or a later one */
 PlaceClock::Moment PlaceClock::moment(qint64 local) const {
@@ -223,14 +228,31 @@ bool OpeningHours::readPeriod(QStringView text) {
     return true;
 }
 
-/** @param day Since 1970 */
-std::span<const OpeningHours::Shift> OpeningHours::shiftsOf(qint64 day) const {
+/** @param day Since 1970
+ * @return `nullptr` if it is in none, then it is closed */
+const OpeningHours::Period *OpeningHours::periodOf(qint64 day) const {
     const auto has = [date = date_of(day)](const Period &period) {
         return period.from <= period.to ? date >= period.from && date <= period.to
                                         : date >= period.from || date <= period.to;
     };
     const auto period = std::find_if(m_periods.rbegin(), m_periods.rend(), has);
-    if (period == m_periods.rend()) return {};
+    return period == m_periods.rend() ? nullptr : &*period;
+}
+
+bool OpeningHours::hasOwnHours(const QDate &date) const {
+    /* longer than the holidays of a small company, but shorter than each month */
+    constexpr int max_days = 21;
+    const Period *period = date.isValid() ? periodOf(date.toJulianDay() - to_date(0).toJulianDay()) : nullptr;
+    if (!period) return false;
+    /* about, a month counts as 31 days */
+    const auto number = [](int day) { return day / 100 * 31 + day % 100; };
+    const int length = number(period->to) - number(period->from) + (period->from <= period->to ? 0 : 12 * 31);
+    return length < max_days;
+}
+
+std::span<const OpeningHours::Shift> OpeningHours::shiftsOf(qint64 day) const {
+    const Period *period = periodOf(day);
+    if (!period) return {};
     const int first = period->first_shift[weekday(day)], end = period->first_shift[weekday(day) + 1];
     return std::span(m_shifts).subspan(first, end - first);
 }
@@ -286,45 +308,104 @@ OpeningState OpeningHours::state(const PlaceClock &clock, std::chrono::seconds s
         ret.change = {
             QDateTime::fromSecsSinceEpoch(moment.utc, QTimeZone::UTC), to_date(day),
             QTime::fromMSecsSinceStartOfDay(int(moment.local - day * day_seconds) * 1000),
-            int(day - day_of(clock.m_local))};
-        ret.soon = moment.utc - clock.m_now <= soon.count();
+            int(day - day_of(clock.m_local)), std::chrono::seconds(moment.utc - clock.m_now)};
+        ret.soon = ret.change->left <= soon;
         return ret;
     }
 }
 
-std::vector<OpeningDays> OpeningHours::week(const PlaceClock &clock, const QLocale &locale) const {
+/** Add a day to a table, or to its last line if that is the day before with the same hours */
+void OpeningHours::addDay(std::vector<OpeningDays> &days, qint64 day) const {
+    const std::span<const Shift> shifts = shiftsOf(day);
+    const int number = weekday(day) + 1;
+    OpeningDays line;
+    line.first = line.last = number;
+    if (shifts.size() == 1 && shifts[0] == Shift{0, day_minutes})
+        line.kind = OpeningDays::Kind::AllDay;
+    else if (!shifts.empty())
+        line.kind = OpeningDays::Kind::Hours;
+    if (line.kind == OpeningDays::Kind::Hours) {
+        for (const auto &[from, to] : shifts)
+            line.ranges.push_back({QTime(from / 60, from % 60), QTime(to / 60 % 24, to % 60)});
+    }
+    if (!days.empty()) {
+        OpeningDays &before = days.back();
+        const bool is_next = !before.today && before.last % 7 + 1 == number;
+        if (is_next && before.kind == line.kind && before.ranges == line.ranges) {
+            before.last = number;
+            return;
+        }
+    }
+    days.push_back(std::move(line));
+}
+
+/** @return How many days a weekday is after the first one of the week */
+static int days_since(Qt::DayOfWeek first_day, qint64 day) { return (weekday(day) + 1 - first_day + 7) % 7; }
+
+std::vector<OpeningDays> OpeningHours::week(const PlaceClock &clock, Qt::DayOfWeek first_day) const {
     const bool same_all_year = m_periods.size() == 1 && m_periods[0].from == 101 && m_periods[0].to == 1231;
     if (!isKnown() || (!clock.isKnown() && !same_all_year)) return {};
     const qint64 today = day_of(clock.m_local);
-    const qint64 first = today - (weekday(today) + 1 - locale.firstDayOfWeek() + 7) % 7;
-
+    const qint64 first = clock.isKnown() ? today : today - days_since(first_day, today);
     std::vector<OpeningDays> ret;
-    std::span<const Shift> before;
     for (qint64 day = first; day < first + 7; day++) {
-        const std::span<const Shift> shifts = shiftsOf(day);
-        const bool is_today = clock.isKnown() && day == today;
-        if (day > first && std::ranges::equal(shifts, before)) {
-            ret.back().last = weekday(day) + 1;
-            ret.back().today |= is_today;
-            continue;
+        addDay(ret, day);
+        if (clock.isKnown() && day == today) ret.back().today = true;
+    }
+    return ret;
+}
+
+std::vector<OpeningSeason> OpeningHours::otherSeasons(const PlaceClock &clock, Qt::DayOfWeek first_day) const {
+    if (!isKnown() || !clock.isKnown()) return {};
+    /* two periods can have the same hours, and what is in none of them is closed like one without any */
+    const auto shifts = [&](const Period *period) {
+        return period ? std::span(m_shifts).subspan(
+                            period->first_shift[0], period->first_shift[7] - period->first_shift[0])
+                      : std::span<const Shift>();
+    };
+    const auto is_same = [&](const Period *a, const Period *b) {
+        if (a == b) return true;
+        const std::span<const Shift> one = shifts(a), other = shifts(b);
+        if (!std::ranges::equal(one, other)) return false;
+        for (int i = 0; !one.empty() && i < 7; i++) {
+            if (a->first_shift[i] - a->first_shift[0] != b->first_shift[i] - b->first_shift[0]) return false;
         }
-        before = shifts;
-        OpeningDays line;
-        line.first = line.last = weekday(day) + 1;
-        line.today = is_today;
-        if (shifts.size() == 1 && shifts[0] == Shift{0, day_minutes})
-            line.kind = OpeningDays::Kind::AllDay;
-        else if (!shifts.empty())
-            line.kind = OpeningDays::Kind::Hours;
-        if (line.kind == OpeningDays::Kind::Hours) {
-            for (const auto &[from, to] : shifts) {
-                const QTime begin = QTime(from / 60, from % 60), end = QTime(to / 60 % 24, to % 60);
-                line.ranges.push_back(
-                    {begin, end, locale.toString(begin, QLocale::ShortFormat),
-                     locale.toString(end, QLocale::ShortFormat)});
-            }
+        return true;
+    };
+
+    struct Found {
+        const Period *period;
+        OpeningSeason season;
+        int count = 0;
+        std::array<std::optional<qint64>, 7> weekdays; /**< One of each, in the order of the week */
+    };
+    std::vector<Found> found;
+    const qint64 today = day_of(clock.m_local);
+    const qint64 end = to_date(today).addYears(1).toJulianDay() - to_date(0).toJulianDay();
+    const Period *now = periodOf(today);
+    for (qint64 day = today + 1; day < end; day++) {
+        const Period *period = periodOf(day);
+        if (is_same(period, now)) continue;
+        auto season = std::ranges::find_if(found, [&](const Found &other) { return is_same(other.period, period); });
+        if (season == found.end()) season = found.insert(found.end(), {.period = period, .season = {}, .weekdays = {}});
+        std::vector<OpeningSeason::Dates> &dates = season->season.dates;
+        const QDate date = to_date(day);
+        if (!dates.empty() && dates.back().last.addDays(1) == date)
+            dates.back().last = date;
+        else
+            dates.push_back({date, date});
+        season->count++;
+        season->weekdays[days_since(first_day, day)] = day;
+    }
+
+    constexpr int most_of_the_year = 300;
+    std::vector<OpeningSeason> ret;
+    for (Found &season : found) {
+        season.season.is_rest = found.size() == 1 && season.count > most_of_the_year;
+        for (const std::optional<qint64> &day : season.weekdays) {
+            if (day) addDay(season.season.days, *day);
         }
-        ret.push_back(std::move(line));
+        ret.push_back(std::move(season.season));
     }
     return ret;
 }

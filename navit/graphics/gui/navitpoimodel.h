@@ -5,7 +5,9 @@
 #include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
+#include "core/opening_texts.h"
 #include "core/search_service.h"
+#include "minutetimer.h"
 #include "navithelper.h"
 #include "navitcontroller.h"
 #include "placechoice.h"
@@ -30,6 +32,13 @@ class NavitPOIModel : public QAbstractListModel {
     Q_PROPERTY(QString failedRegion READ failedRegion NOTIFY completeChanged)
     /** Whether a map of the place was searched, see PoiSummary::has_map */
     Q_PROPERTY(bool hasMap READ hasMap NOTIFY completeChanged)
+    /** Whether it is known of any of them if it is open now. #openOnly is of no use otherwise. */
+    Q_PROPERTY(bool hasHours READ hasHours NOTIFY hasHoursChanged)
+    /** Leave out what is closed. The places without hours come after all that are open and say so: they may be open,
+     * and in many regions these are most of them. Is `false` again for the next search. */
+    Q_PROPERTY(bool openOnly READ isOpenOnly WRITE setOpenOnly NOTIFY openOnlyChanged)
+    /** The list is for a text like "petrol station 24 hours", so #openOnly is about the ones that are always open */
+    Q_PROPERTY(bool alwaysOpen READ isAlwaysOpen NOTIFY openOnlyChanged)
    public:
     enum POIModelRoles {
         NameRole = Qt::UserRole + 1, /**< What was searched if it has no name */
@@ -39,7 +48,9 @@ class NavitPOIModel : public QAbstractListModel {
         IconRole, /**< The one that it has on the map, see placeicons.h */
         CoordinatesRole,
         DetailRole, /**< Where it is */
-        LabelRole
+        LabelRole,
+        OpeningRole, /**< Whether it is open now, see opening_text(). Empty if that isn't known. */
+        ToneRole     /**< For Theme.openingColor() */
     };
 
     explicit NavitPOIModel(QObject *parent = nullptr);
@@ -49,11 +60,16 @@ class NavitPOIModel : public QAbstractListModel {
     bool canFetchMore(const QModelIndex &parent) const override;
     void fetchMore(const QModelIndex &parent) override;
     /** To ask the package for the details of a place. None if it is from another map. */
-    PlaceRef reference(int index) const { return isValid(index) ? m_pois[index].ref : PlaceRef(); }
-    bool isComplete() const { return m_complete; }
+    PlaceRef reference(int index) const { return isValid(index) ? poiAt(index).ref : PlaceRef(); }
+    /** Also if there can still be an open one, see fetchOpen() */
+    bool isComplete() const { return m_complete && !(m_open_only && m_rows.isEmpty() && m_service.isRunning()); }
     QString searchedDistance() const;
     QString failedRegion() const { return m_summary.failed.join(QStringLiteral(", ")); }
     bool hasMap() const { return m_summary.has_map; }
+    bool hasHours() const { return m_has_hours; }
+    bool isOpenOnly() const { return m_open_only; }
+    void setOpenOnly(bool open_only);
+    bool isAlwaysOpen() const { return m_filter == OpenFilter::Always; }
     /** @param choice Has to exist as long as this */
     void setChoice(PlaceChoice *choice) { m_choice = choice; }
 
@@ -68,8 +84,9 @@ class NavitPOIModel : public QAbstractListModel {
     /**
      * @brief Search all places of some categories around any place, also one that is on no map now
      * @param ids See SearchCategory::id
+     * @param filter An OpenFilter. The list begins with #openOnly for it, if the hours of any place are known.
      */
-    void searchCategories(const QStringList &ids, QPoint center);
+    void searchCategories(const QStringList &ids, QPoint center, int filter = 0);
     /**
      * @brief Search around the place that the user thinks of, see NavitHelper::surroundings()
      * @param ids See SearchCategory::id. All points of interest if there are none.
@@ -90,19 +107,36 @@ class NavitPOIModel : public QAbstractListModel {
     void navitChanged();
     void aroundVehicleChanged();
     void completeChanged();
+    void hasHoursChanged();
+    void openOnlyChanged();
     /**
      * @brief The user wants to see a place on the map
      *
      * @param place For PlaceController::describe(). Only the one of a package has a reference.
      */
     void placeRequested(QPoint coordinate, const QString &label, const FoundPlace &place);
+    /** Rows have come before others, so there can be another place under a finger. Not after setOpenOnly(). */
+    void rowsMoved();
     /** The same as NavitResultsModel::aboutToNavigate() */
     void aboutToNavigate();
 
    private:
     QPointer<NavitController> m_navit;
     PlaceChoice *m_choice = nullptr;
-    QList<PoiResult> m_pois;
+    struct Entry {
+        PoiResult poi;
+        OpeningText opening;
+        OpeningState::Kind state = OpeningState::Kind::Unknown;
+        bool is_wanted = false; /**< For #m_filter */
+    };
+    QList<Entry> m_pois;       /**< All that were found */
+    QList<qsizetype> m_rows;   /**< The ones that are shown */
+    qsizetype m_open_rows = 0; /**< With #m_open_only, the others are the ones without hours */
+    bool m_open_only = false;
+    OpenFilter m_filter = OpenFilter::Now; /**< What #m_open_only means */
+    bool m_starts_open_only = false;       /**< As soon as the state of a place is known */
+    bool m_has_hours = false;
+    MinuteTimer m_minutes{this};
     SearchService m_service{this};
     bool m_around_vehicle = false;
     PoiRequest m_request; /**< The last one */
@@ -115,8 +149,16 @@ class NavitPOIModel : public QAbstractListModel {
     void updateMaps();
     void start();
     void addResults(QList<PoiResult> results);
+    void insertRows(qsizetype place, const QList<qsizetype> &pois);
+    void showPois(qsizetype first);
+    void fetchOpen();
+    void updateOpening();
+    void describe(Entry &entry, OpeningTexts &texts) const;
+    void updateHasHours();
+    void clear();
     void finish(const PoiSummary &summary);
-    bool isValid(int index) const { return m_navit && index >= 0 && index < m_pois.size(); }
+    bool isValid(int index) const { return m_navit && index >= 0 && index < m_rows.size(); }
+    const PoiResult &poiAt(int index) const { return m_pois[m_rows[index]].poi; }
     QString name(const PoiResult &poi) const;
     QString label(const PoiResult &poi) const;
     static QString address(const PoiResult &poi);

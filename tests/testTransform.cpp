@@ -65,12 +65,9 @@ class TestTransform : public QObject {
         QVERIFY(!trans.toScreen(projection_mg, {1288000, 6129000 - 1000000}).has_value());
     }
 
-    void iconPathAndChargingStationPoi() {
+    void iconPath() {
         QVERIFY(Graphics::icon_path("test_icon.png").endsWith("/icons/test_icon.png"));
         QCOMPARE(Graphics::icon_path("/folder/test_icon.png"), QString("/folder/test_icon.png"));
-
-        QCOMPARE(ItemType::fromName("poi_charging_station"), type_poi_charging_station);
-        QVERIFY(QFile::exists(QStringLiteral(NAVIT_TEST_ICONS_DIR "/charging_station.svg")));
     }
 
     void loadsSampleBinfileFixture() {

@@ -25,6 +25,9 @@ Item {
         if (!pois.hasMap)
             return qsTr("No map of this place can be searched");
 
+        if (pois.openOnly)
+            return qsTr("Nothing is open nearby");
+
         return qsTr("Nothing found within %1").arg(pois.searchedDistance);
     }
     //* There is one field for everything, because there is a map that can be searched like this. It is decided while there
@@ -254,7 +257,8 @@ Item {
 
     //* All places of the category that somebody has typed, see NavitResultsModel::categoryRequested()
     function openCategory(ids, center, title) {
-        searchController.pois.searchCategories(ids, center);
+        // "restaurant open now" is also for the list with all of them
+        searchController.pois.searchCategories(ids, center, searchController.results.openFilter);
         showPOIs(title);
     }
 
@@ -443,6 +447,10 @@ Item {
 
         function onAboutToNavigate() {
             __root.aboutToNavigate();
+        }
+
+        function onRowsMoved() {
+            __root.entriesMoved();
         }
 
         target: searchController.pois
@@ -870,6 +878,14 @@ Item {
             emptyText: __root.state == "poiView" ? __root.noPOIs : ""
             failedText: __root.state == "poiView" ? __root.failedPOIs : ""
             hasRoutes: true
+            hasOpenOnly: __root.state == "poiView" && searchController.pois.hasHours
+            openOnly: searchController.pois.openOnly
+            alwaysOpen: searchController.pois.alwaysOpen
+            onOpenOnlyRequested: (openOnly) => {
+                // something else is under the finger now
+                __root.entriesMoved();
+                searchController.pois.openOnly = openOnly;
+            }
             canView: __root.choosing === ""
             onItemClicked: (index) => {
                 if (__root.driving.reduced)

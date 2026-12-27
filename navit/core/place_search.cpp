@@ -14,10 +14,14 @@
 #include <utility>
 #include <vector>
 
+#include "core/clock.h"
+#include "core/opening_texts.h"
+#include "core/place_details.h"
 #include "core/place_finder.h"
 #include "core/place_questions.h"
 #include "core/place_texts.h"
 #include "core/query_parser.h"
+#include "core/region_package.h"
 #include "core/search_ranking.h"
 #include "core/shop_search.h"
 #include "core/spelling.h"
@@ -41,6 +45,8 @@ constexpr double same_position = 3;
 
 /** The other places of a category are in its own list, see PlaceResults::category */
 constexpr std::size_t max_of_category = 20;
+/** The same if the text asks for the open ones: in the evening most of the closest ones can be closed */
+constexpr std::size_t max_to_find_open = 100;
 constexpr std::size_t max_saved = 2;
 /** Other texts that the user could have meant */
 constexpr std::size_t max_corrections = 3;
@@ -130,6 +136,11 @@ QString withoutWords(const QString &text, QStringList left_out, const SearchWord
 
 #pragma endregion
 #pragma region Search
+
+/** @brief What a text like "restaurant open now" asks for */
+OpenFilter filter_of(const QueryReading &reading) {
+    return reading.always_open ? OpenFilter::Always : reading.open_now ? OpenFilter::Now : OpenFilter::None;
+}
 
 /** @brief The search for one text. For the corrected ones there are others, they share the questions. */
 class Search {
@@ -317,6 +328,7 @@ class Search {
         const std::optional<FoundPostcode> postcode = m_finder.postcodeOf(reading);
         if (reading.postcode && !postcode) return;
         const GeoCoord center = postcode ? postcode->place.position : m_request.center;
+        const std::size_t before = m_found.size();
         switch (reading.kind) {
             case Kind::Coordinates:
                 addCoordinates(reading);
@@ -339,6 +351,12 @@ class Search {
                 answerName(reading, postcode);
                 break;
         }
+        setFilter(before, reading);
+    }
+
+    /** For everything that was found from a number on */
+    void setFilter(std::size_t first, const QueryReading &reading) {
+        for (Candidate &candidate : m_found | std::views::drop(first)) candidate.open = filter_of(reading);
     }
 
     void answerName(const QueryReading &reading, const std::optional<FoundPostcode> &postcode) {
@@ -587,7 +605,11 @@ class Search {
 
     void addClosest(const QueryReading &reading, const Center &center) {
         const bool is_near_place = !reading.place.isEmpty() || reading.postcode;
-        const int limit = static_cast<int>(std::min(max_of_category, m_request.limit));
+        const bool is_filtered =
+            filter_of(reading) != OpenFilter::None && std::ranges::any_of(m_maps, [this](const SearchedMap &map) {
+                return map.package && map.index->hasHours(m_questions.stop());
+            });
+        const int limit = static_cast<int>(is_filtered ? max_to_find_open : std::min(max_of_category, m_request.limit));
         const MapRows &rows = m_questions.nearest(
             {.center = center.position,
              .distance = is_near_place ? max_distance_from_place : max_distance_of_category,
@@ -606,7 +628,9 @@ class Search {
             candidate.place.position = found.row.position;
             candidate.named.distance = meters_between(center.position, found.row.position);
             PlaceFinder::rank(candidate, reading);
-            candidate.rank.score = score_in_category(reading, position++, center.place);
+            candidate.rank.score = score_in_category(reading, position, center.place);
+            /* the ones that are only there to find an open one have the order of their distance */
+            position = std::min(position + 1, static_cast<int>(max_of_category) - 1);
             m_found.push_back(std::move(candidate));
         }
         if (!reading.is_unlikely && !reading.is_corrected) m_has_all_words = true;
@@ -884,6 +908,7 @@ class Search {
                 leaveOutOfPlace(reading);
             else if (reading.kind == Kind::Name || reading.kind == Kind::Address)
                 leaveOutOfName(reading);
+            setFilter(before, reading);
         }
         preferRegion(before);
     }
@@ -894,6 +919,7 @@ class Search {
         if (!found) return false;
         const std::size_t before = m_found.size();
         add(std::move(found->places));
+        setFilter(before, reading);
         preferRegion(before);
         if (!found->left_out.isEmpty()) setLeftOut(before, found->left_out);
         return true;
@@ -1083,21 +1109,28 @@ class Search {
         findRowsOfSavedPlaces();
         std::ranges::sort(m_found, comes_before, &Candidate::rank);
         Candidates best;
+        const bool is_filtered =
+            std::ranges::any_of(m_found, [](const Candidate &candidate) { return candidate.open != OpenFilter::None; });
+        const std::size_t limit = is_filtered ? std::max(m_request.limit, max_to_find_open) : m_request.limit;
         for (Candidate &candidate : m_found) {
             const auto same =
                 std::ranges::find_if(best, [&](const Candidate &other) { return isSame(other, candidate); });
             if (same != best.end())
                 merge(*same, candidate);
-            else if (best.size() < m_request.limit)
+            else if (best.size() < limit)
                 best.push_back(std::move(candidate));
         }
-        for (Candidate &candidate : best) ret.places.push_back(toPlace(candidate));
         if (!best.empty() && best.front().category >= 0)
             ret.category = m_categories[static_cast<std::size_t>(best.front().category)];
         if (!best.empty()) {
             ret.corrected_text = best.front().searched_text;
             ret.leaves_words_out = best.front().leaves_words_out;
         }
+        if (readHours(best) && is_filtered) ret.open = leaveOutClosed(best);
+        if (best.size() > m_request.limit)
+            best.erase(best.begin() + static_cast<std::ptrdiff_t>(m_request.limit), best.end());
+        for (Candidate &candidate : best) ret.places.push_back(toPlace(candidate));
+        putClosedLast(ret);
         ret.is_complete = !m_questions.stop().isDue() && !m_lacks_vocabulary;
         for (const SearchedMap &map : m_maps) {
             const bool has_failed = map.index->failed() || m_questions.isLeftOut(map);
@@ -1106,6 +1139,88 @@ class Search {
         }
         ret.failed += m_request.failed_regions;
         return ret;
+    }
+
+    static bool isPoi(const Candidate &candidate) { return candidate.row && candidate.row->row.type == Type::Poi; }
+
+    /** If there is no time any more they are missing, the places are more important
+     * @return Whether one of the maps with these places has any */
+    bool readHours(Candidates &places) const {
+        bool ret = false;
+        for (const SearchedMap &map : m_maps) {
+            const auto isInMap = [&](const Candidate &place) { return isPoi(place) && place.row->map->map == map.map; };
+            std::vector<qint64> ids;
+            for (const Candidate &place : places) {
+                if (isInMap(place)) ids.push_back(place.row->row.id);
+            }
+            if (ids.empty() || !map.package || !map.index->hasHours(m_questions.stop())) continue;
+            ret = true;
+            for (const PlaceIndex::Detail &detail : map.index->details(ids, m_questions.stop())) {
+                if (detail.key != QLatin1String("hours")) continue;
+                const auto place = std::ranges::find_if(
+                    places, [&](const Candidate &one) { return isInMap(one) && one.row->row.id == detail.poi; });
+                if (place != places.end()) place->place.hours = place_hours(detail.value, map.package);
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * @brief For a text like "restaurant open now", see PlaceResults::open
+     *
+     * What isn't a point of interest stays where it is, and also what has all words of the text in its name: a "24 Hour
+     * Gym" is what somebody looks for, whatever its hours are.
+     */
+    static OpenFilter leaveOutClosed(Candidates &places) {
+        OpenFilter ret = OpenFilter::None;
+        OpeningTexts now(Clock::now());
+        const auto isAskedFor = [](const Candidate &place) { return isPoi(place) && place.open != OpenFilter::None; };
+        Candidates wanted, unknown;
+        for (const Candidate &place : places) {
+            if (!isAskedFor(place)) continue;
+            if (ret == OpenFilter::None) ret = place.open;
+            const OpeningState state = now.state(place.place.hours);
+            if (state.kind == OpeningState::Kind::Unknown)
+                unknown.push_back(place);
+            else if (is_wanted(place.open, state))
+                wanted.push_back(place);
+        }
+        std::ranges::move(unknown, std::back_inserter(wanted));
+        /* "closed, opens at 9:00" is of more use than nothing */
+        if (wanted.empty()) return ret;
+        Candidates left;
+        auto next = wanted.begin();
+        for (Candidate &place : places) {
+            if (!isAskedFor(place))
+                left.push_back(std::move(place));
+            else if (next != wanted.end())
+                left.push_back(std::move(*next++));
+        }
+        places = std::move(left);
+        return ret;
+    }
+
+    void putClosedLast(PlaceResults &results) const {
+        if (!results.category) return;
+        /* the same order as in the list with all places of the category */
+        QStringList tags;
+        for (const QString &id : results.category->ids) {
+            const SearchCategory *category = m_words.category(id);
+            if (!category || !category->open_first) return;
+            tags += category->tags;
+        }
+        std::vector<FoundPlace> closed;
+        OpeningTexts now(Clock::now());
+        std::erase_if(results.places, [&](const FoundPlace &place) {
+            const bool is_closed =
+                tags.contains(place.tag) && now.state(place.hours).kind == OpeningState::Kind::Closed;
+            if (is_closed) closed.push_back(place);
+            return is_closed;
+        });
+        const auto last = std::ranges::find_if(
+            results.places.rbegin(), results.places.rend(),
+            [&](const FoundPlace &place) { return tags.contains(place.tag); });
+        results.places.insert(last.base(), closed.begin(), closed.end());
     }
 
     FoundPlace toPlace(Candidate &candidate) const {

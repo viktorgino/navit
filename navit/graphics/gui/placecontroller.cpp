@@ -9,6 +9,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include "core/clock.h"
 #include "core/geometry.h"
 #include "core/map_transform.h"
 #include "core/place_texts.h"
@@ -32,6 +33,7 @@ PlaceController::PlaceController(QObject *parent) : QObject(parent) {
     connect(&m_houses_service, &SearchService::housesFound, this, &PlaceController::showHouses);
     m_distance_timer.setInterval(distance_interval);
     connect(&m_distance_timer, &QTimer::timeout, this, &PlaceController::updateDistance);
+    connect(&m_minutes, &MinuteTimer::minuteBegun, this, &PlaceController::updateOpening);
 }
 
 void PlaceController::setNavit(NavitController *navit) {
@@ -195,21 +197,35 @@ void PlaceController::showDetails(const PlaceDetails &details) {
         emit addressChanged();
     }
     const QString tag = m_found ? m_found->tag : QString();
-    const std::vector<DetailLine> lines = detail_lines(tag, details.details);
+    std::vector<DetailLine> lines = detail_lines(tag, details.details, details.map_has_hours);
+    /* the table needs its place, also if the map has forgotten the text that it is made of */
+    if (details.hours.hours.isKnown() &&
+        std::ranges::find(lines, DetailLine::Kind::Hours, &DetailLine::kind) == lines.end())
+        lines.push_back({.kind = DetailLine::Kind::Hours, .text = {}, .target = {}});
     if (lines.empty()) return;
     findPrograms();
     const auto name_of = [](DetailLine::Kind kind) {
         switch (kind) {
             case DetailLine::Kind::Private:
                 return "private";
+            case DetailLine::Kind::Vehicles:
+                return "vehicles";
             case DetailLine::Kind::Connector:
                 return "connector";
+            case DetailLine::Kind::Fuel:
+                return "fuel";
             case DetailLine::Kind::Hours:
                 return "hours";
             case DetailLine::Kind::Fee:
                 return "fee";
+            case DetailLine::Kind::Payment:
+                return "payment";
             case DetailLine::Kind::Customers:
                 return "customers";
+            case DetailLine::Kind::Stay:
+                return "stay";
+            case DetailLine::Kind::Network:
+                return "network";
             case DetailLine::Kind::Phone:
                 return "phone";
             case DetailLine::Kind::Website:
@@ -226,8 +242,64 @@ void PlaceController::showDetails(const PlaceDetails &details) {
     for (const DetailLine &line : lines)
         all << QVariantMap{{"kind", name_of(line.kind)}, {"text", line.text}, {"target", line.target}};
     m_details = std::move(all);
-    m_summary = detail_summary(tag, details.details);
+    m_hours = details.hours;
+    const auto original = std::ranges::find(details.details, QStringLiteral("opening_hours"), &PlaceIndex::Detail::key);
+    m_original_hours = original == details.details.end() ? QString() : clean_text(original->value);
+    updateOpening();
+    const bool has_state = m_opening.tone != OpeningText::Tone::None;
+    m_summary = detail_summary(tag, details.details, details.map_has_hours, has_state);
     emit detailsChanged();
+}
+
+/** Everything that depends on the clock */
+void PlaceController::updateOpening() {
+    if (!m_hours.hours.isKnown())
+        m_minutes.stop();
+    else if (!m_minutes.isActive())
+        m_minutes.begin();
+
+    const QDateTime now = Clock::now();
+    OpeningTexts texts(now);
+    const OpeningState state = texts.state(m_hours);
+    const OpeningText opening = opening_text(state, texts.format());
+    const bool is_expected = is_always_open(state) && m_found && is_usually_open(m_found->tag);
+
+    QVariantList table;
+    for (const HoursRow &row : hours_table(m_hours, m_original_hours, texts)) {
+        const char *kind = row.kind == HoursRow::Kind::Today    ? "today"
+                           : row.kind == HoursRow::Kind::Season ? "season"
+                           : row.kind == HoursRow::Kind::Note   ? "note"
+                                                                : "days";
+        table << QVariantMap{{"kind", kind}, {"label", row.label}, {"hours", row.hours}};
+    }
+
+    QString notice;
+    if (m_seconds_left >= 0 && m_hours.hours.isKnown() && state.kind != OpeningState::Kind::Unknown) {
+        const QDateTime arrival = now.addSecs(m_seconds_left);
+        /* the same time as in the other places that tell when the vehicle arrives */
+        notice = arrival_text(
+                     OpeningTexts(arrival, texts.format()).state(m_hours), arrival.toLocalTime().time(), texts.format())
+                     .text;
+    }
+    if (opening == m_opening && is_expected == m_opening_is_expected && table == m_hours_table &&
+        notice == m_arrival_notice)
+        return;
+    m_opening = opening;
+    m_opening_is_expected = is_expected;
+    m_hours_table = table;
+    m_arrival_notice = notice;
+    emit openingChanged();
+}
+
+QString PlaceController::openingTone() const { return NavitHelper::toneName(m_opening.tone); }
+
+void PlaceController::setSecondsLeft(int seconds) {
+    const int old = std::exchange(m_seconds_left, seconds);
+    if (old == seconds) return;
+    emit secondsLeftChanged();
+    /* it comes with each position, but the arrival is mostly still in the same minute */
+    const auto minute = [now = Clock::now().toSecsSinceEpoch()](int left) { return left < 0 ? -1 : (now + left) / 60; };
+    if (m_hours.hours.isKnown() && minute(old) != minute(seconds)) updateOpening();
 }
 
 /** The result only knows about its own part of the street, there can be others in this town or in another map */
@@ -294,6 +366,9 @@ void PlaceController::clear() {
     const bool had_details = !m_details.isEmpty();
     m_details.clear();
     m_summary.clear();
+    m_hours = {};
+    m_original_hours.clear();
+    updateOpening();
     emit placeChanged();
     emit addressChanged();
     if (had_details) emit detailsChanged();

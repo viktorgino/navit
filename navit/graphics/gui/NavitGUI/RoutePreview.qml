@@ -19,6 +19,8 @@ Rectangle {
     property string timeLeft: ""
     property string distanceLeft: ""
     property string arrivalTime: ""
+    //* The same as a number, negative if it isn't known
+    property int secondsLeft: -1
     //* The route is the one of the last maps, see NavigationState
     property bool outdated: false
     //* The vehicle has left the route, and there is no other one, see NavigationState
@@ -83,6 +85,33 @@ Rectangle {
     radius: Theme.radius
     border.color: Theme.border
     border.width: 1
+
+    // Whether the destination is still open then. It looks for the place again, because a route only has its name.
+    PlaceController {
+        id: place
+
+        readonly property string wanted: __root.visible && __root.destinations.length > 0 ? __root.destination : ""
+
+        function look() {
+            clear();
+            if (wanted !== "")
+                select(__root.route.lastDestination, wanted);
+
+        }
+
+        navit: NavitController
+        secondsLeft: __root.secondsLeft
+        onWantedChanged: look()
+    }
+
+    Connections {
+        // another one can have the same name
+        function onDestinationsChanged() {
+            Qt.callLater(place.look);
+        }
+
+        target: __root.route
+    }
 
     NavitRouteOptionsModel {
         id: options
@@ -154,10 +183,11 @@ Rectangle {
 
             SmallText {
                 readonly property int stops: __root.destinations.length - 1
+                readonly property bool isNotice: place.arrivalNotice !== "" && __root.arrivalTime !== "" && !__root.message && !__root.calculating
 
                 width: parent.width
                 height: smallMetrics.height
-                color: __root.hint ? Theme.warning : Theme.secondary
+                color: __root.hint || isNotice ? Theme.warning : Theme.secondary
                 text: {
                     const parts = [];
                     if (stops > 0)
@@ -167,6 +197,8 @@ Rectangle {
                         parts.push(qsTr("Calculating Route..."));
                     else if (__root.hint)
                         parts.push(__root.hint);
+                    else if (isNotice)
+                        parts.push(place.arrivalNotice);
                     else if (__root.arrivalTime !== "" && !__root.message)
                         parts.push(qsTr("Arrival at %1").arg(__root.arrivalTime));
                     return parts.join(" · ");
@@ -319,6 +351,8 @@ Rectangle {
             model: options
 
             delegate: SwitchRow {
+                required property int index
+
                 width: ListView.view.width
                 height: Theme.touchSize
                 last: index === switches.count - 1
@@ -450,83 +484,6 @@ Rectangle {
 
             anchors.fill: parent
             onClicked: row.clicked()
-        }
-
-    }
-
-    component SwitchRow: Rectangle {
-        id: option
-
-        required property int index
-        required property string name
-        required property bool active
-        property bool last: false
-
-        signal clicked()
-
-        color: optionArea.pressed ? Theme.highlight : Theme.surface
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 1
-            visible: !option.last
-            color: Theme.border
-        }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: Theme.spacing * 1.5
-            anchors.rightMargin: Theme.spacing * 1.5
-            spacing: Theme.spacing
-
-            PlainText {
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                text: option.name
-                color: Theme.foreground
-                font.pixelSize: Theme.textSize
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: Theme.smallTextSize
-            }
-
-            Rectangle {
-                Layout.preferredWidth: height * 1.8
-                Layout.preferredHeight: Theme.touchSize * 0.45
-                radius: height / 2
-                color: option.active ? Theme.accent : Theme.panel
-                border.color: option.active ? Theme.accent : Theme.secondary
-                border.width: Math.max(1, Theme.focusWidth / 2)
-
-                Rectangle {
-                    readonly property real margin: parent.height * 0.18
-
-                    x: option.active ? parent.width - width - margin : margin
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: parent.height - 2 * margin
-                    width: height
-                    radius: height / 2
-                    color: option.active ? Theme.surface : Theme.secondary
-
-                    Behavior on x {
-                        NumberAnimation {
-                            duration: 100
-                        }
-
-                    }
-
-                }
-
-            }
-
-        }
-
-        MouseArea {
-            id: optionArea
-
-            anchors.fill: parent
-            onClicked: option.clicked()
         }
 
     }

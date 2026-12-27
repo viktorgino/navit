@@ -198,8 +198,11 @@ Item {
                 delegate: PlaceRow {
                     required property int rowId
                     required property bool canNavigate
+                    required property var model
 
                     width: ListView.view.width
+                    opening: model.opening
+                    openingTone: model.openingTone
                     buttonIcon: canNavigate ? "assets/ionicons/md-arrow-forward.svg" : ""
                     onPressedChanged: __root.results.held = pressed
                     onClicked: __root.results.open(rowId)

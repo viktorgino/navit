@@ -11,12 +11,14 @@
 #include <tuple>
 
 #include "core/bookmarks_store.h"
+#include "core/clock.h"
 #include "core/core_thread.h"
 #include "core/router.h"
 #include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
+#include "graphics/gui/navitpoimodel.h"
 #include "graphics/gui/navitresultsmodel.h"
 #include "graphics/gui/onscreenkeyboard.h"
 #include "graphics/gui/placecontroller.h"
@@ -241,9 +243,10 @@ class TestScreens : public QObject {
             const QFont font = item->property("font").value<QFont>();
             QVERIFY2(font.pixelSize() >= m_theme->property("smallTextSize").toInt(), describe(item));
             /* what is in a list can have any length, and so can the address of the home and the name of a street. The
-             * opening hours can, too: a tap shows all of them. */
+             * opening hours can, too: a tap shows all of them. The address is behind the kind of the place if they need
+             * its line. */
             const bool can_be_long =
-                QStringList{"summaryLine", "detailLine", "fieldPrefix"}.contains(item->objectName());
+                QStringList{"summaryLine", "detailLine", "fieldPrefix", "kindLine"}.contains(item->objectName());
             if (!isInList(item) && !can_be_long) QVERIFY2(!item->property("truncated").toBool(), describe(item));
         }
         if (is_text || is_icon) {
@@ -464,8 +467,8 @@ class TestScreens : public QObject {
     void hasContrast() {
         const auto color = [this](const char *name) { return m_theme->property(name).value<QColor>(); };
         const std::pair<const char *, QList<const char *>> pairs[] = {
-            {"surface", {"foreground", "secondary", "disabled", "accent", "warning", "danger", "focus"}},
-            {"panel", {"foreground", "secondary", "disabled", "accent", "warning", "danger", "focus"}},
+            {"surface", {"foreground", "secondary", "disabled", "accent", "positive", "warning", "danger", "focus"}},
+            {"panel", {"foreground", "secondary", "disabled", "accent", "positive", "warning", "danger", "focus"}},
             {"highlight", {"foreground", "secondary", "focus"}},
             {"buttonText", {"positiveButton", "negativeButton"}},
         };
@@ -1201,6 +1204,200 @@ class TestScreens : public QObject {
             QMetaObject::invokeMethod(item("SearchDrawer"), "searchPOIs", QVariant("poi_hotel"), QVariant("Hotel")));
         QTRY_VERIFY(pois->property("complete").toBool() && pois->rowCount() == 0);
         show("pois-none", item("SearchDrawer"));
+    }
+
+    void openingHours_data() {
+        QTest::addColumn<bool>("german");
+        QTest::newRow("English") << false;
+        QTest::newRow("German") << true;
+    }
+    /** The state on the card and in the lists, and the whole week. All are at the same moment, a Wednesday at 17:40. */
+    void openingHours() {
+        QFETCH(bool, german);
+        German translator({"PlaceSheet", "PlaceDetails", "SearchDrawer", "SearchDrawerSearchResults", "RoutePreview"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            QVERIFY(Translations::load("de", QStringLiteral(NAVIT_TEST_LOCALE_DIR)));
+            m_gui.engine->retranslate();
+        }
+        Clock::set(QDateTime(QDate(2026, 11, 18), QTime(17, 40), QTimeZone::UTC));
+        Clock::setLocale(QLocale(german ? "de_DE" : "en_GB"));
+        const MapCollection maps = m_gui.navit->getMaps();
+        auto *state = m_layout->findChild<DrivingState *>();
+        auto *place = m_layout->findChild<PlaceController *>();
+        NavitPOIModel *pois = m_layout->findChild<SearchController *>()->pois();
+        const auto finished = qScopeGuard([&] {
+            m_gui.navit->set_destination(nullptr, nullptr, 0);
+            m_gui.navit->setMaps(maps);
+            Clock::set({});
+            Clock::setLocale(std::nullopt);
+            pois->reset();
+            state->setRestrictions({.enabled = false});
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            Translations::load(QStringLiteral("C"));
+            m_gui.engine->retranslate();
+        });
+
+        const auto week = [](int from, int to) {
+            QStringList ret;
+            for (int day = 0; day < 7; day++) ret << QString("%1-%2").arg(day * 1440 + from).arg(day * 1440 + to);
+            return ret.join(',');
+        };
+        auto index = std::make_shared<MemoryPlaceIndex>();
+        const auto add = [&](const char *tag, const char *name, GeoCoord position, const QStringList &values) {
+            PlaceIndex::Row row;
+            row.type = PlaceIndex::Type::Poi;
+            row.tag = tag;
+            row.names = {name};
+            row.street = "Hafenweg";
+            row.town = "Alphastadt";
+            row.position = position;
+            MemoryPlaceIndex::Entry &entry = index->add(std::move(row));
+            for (const QString &value : values) {
+                entry.details.push_back(
+                    {.poi = entry.row.id, .key = value.section('=', 0, 0), .value = value.section('=', 1)});
+            }
+        };
+        const auto at = [](int number) { return GeoCoord{.lat = 48.1004 + 0.001 * number, .lng = 11.502}; };
+        add("shop=supermarket", "Alpha Market", at(0),
+            {"opening_hours=Mo-Fr 08:00-12:00,13:00-18:00; Sa 08:00-12:00; PH off", "phone=+49 89 12345678",
+             "website=https://www.alpha.example",
+             "hours=480-720,780-1080,1920-2160,2220-2520,3360-3600,3660-3960,4800-5040,5100-5400,6240-6480,6540-6840,"
+             "7680-7920!"});
+        const QString castle =
+            "opening_hours=Apr-Oct 09:30-17:00; Nov-Mar Sa,Su 10:00-16:00; Dec 25-26 off; PH 10:00-15:00";
+        add("tourism=museum", "Alpha Castle", at(1),
+            {castle, "fee=yes", "wheelchair=limited",
+             "hours=7800-8160,9240-9600|0401-1031:" + week(570, 1020) + "|1225-1226:!"});
+        const GeoCoord destination{.lat = 51.5, .lng = 2.109};
+        add("shop=supermarket", "Harbour Market", destination,
+            {"opening_hours=08:00-17:45", "hours=" + week(480, 1065)});
+        const char *fuels = "fuel:diesel=yes";
+        add("amenity=fuel", "Closed Fuel", at(2), {fuels, "hours=" + week(480, 1020)});
+        add("amenity=fuel", "Soon Fuel", at(3), {fuels, "hours=" + week(480, 1080)});
+        add("amenity=fuel", "Mountain Pass Service Station", at(4), {fuels});
+        add("amenity=fuel", "Always Fuel", at(5), {fuels, "hours=0-10080"});
+        add("amenity=fuel", "Saturday Fuel", at(6), {fuels, "hours=7800-8160!"});
+        add("amenity=charging_station", "Alpha Charge", at(7),
+            {"socket:type2_combo=2", "socket:type2_combo:output=150 kW", "socket:chademo=2",
+             "socket:chademo:output=60 kW", "fee=yes", "motorcar=yes", "opening_hours=24/7", "hours=0-10080"});
+        std::vector<Map> all(maps.all().begin(), maps.all().end());
+        all.push_back(IndexedPackage::of(index, {{{.lat = 48, .lng = 11}, {.lat = 49, .lng = 12}}}));
+        all.push_back(IndexedPackage::of(index, {{{.lat = 51, .lng = 1}, {.lat = 52, .lng = 3}}}, "Hills"));
+        m_gui.navit->setMaps(MapCollection(std::move(all)));
+        place->setPrograms(true, true);
+        finishAnimations();
+
+        const auto show_as = [&](const char *name, QQuickItem *top) {
+            show(qPrintable(QString("hours-") + name + (german ? "-german" : "")), top);
+        };
+        QQuickItem *sheet = item("PlaceSheet");
+        const auto show_card = [&](const char *name, const char *label, GeoCoord position) {
+            openPlace(position.lat, position.lng, label);
+            QTRY_VERIFY(sheet->findChild<QQuickItem *>("openingLine")->isVisible());
+            show_as(name, sheet);
+            if (QTest::currentTestFailed()) return;
+            m_gui.click(sheet->findChild<QQuickItem *>("detailsArea"));
+            finishAnimations();
+            show_as(qPrintable(QString(name) + "-open"), sheet);
+        };
+        show_card("shop", "Alpha Market", at(0));
+        if (QTest::currentTestFailed()) return;
+        show_card("season", "Alpha Castle", at(1));
+        if (QTest::currentTestFailed()) return;
+        show_card("charger", "Alpha Charge", at(7));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
+
+        QQuickItem *drawer = item("SearchDrawer");
+        m_layout->setState("searchDrawerSearchActive");
+        QVERIFY(QMetaObject::invokeMethod(drawer, "openNearby", QVariant("fuel")));
+        QTRY_VERIFY(pois->isComplete() && pois->rowCount() == 5);
+        show_as("list", drawer);
+        if (QTest::currentTestFailed()) return;
+        QQuickItem *open_only = drawer->findChild<QQuickItem *>("openOnly");
+        QVERIFY(open_only && open_only->isVisible());
+        click(open_only);
+        QTRY_COMPARE(pois->rowCount(), 3);
+        show_as("list-open-only", drawer);
+        if (QTest::currentTestFailed()) return;
+
+        /* the results for a text say it as well */
+        NavitResultsModel *results = qobject_cast<SearchController *>(searchController())->results();
+        auto own_finder = std::make_unique<InventedFinder>();
+        InventedFinder *finder = own_finder.get();
+        results->setFinder(std::move(own_finder));
+        const auto no_results = qScopeGuard([&] {
+            results->reset();
+            results->setFinder({});
+        });
+        const auto market = [&](int row, const char *name, const QString &hours) {
+            return FoundPlace{
+                .kind = FoundPlace::Kind::Poi,
+                .ref = {static_cast<MapId>(1), row},
+                .tag = "shop=supermarket",
+                .name = name,
+                .context = "Alphastadt",
+                .position = at(row),
+                .hours = {.hours = OpeningHours::parse(hours), .timezone = "Europe/London", .build = 2026010101}};
+        };
+        reset();
+        m_layout->setState("searchDrawerOpen");
+        finishAnimations();
+        click(GuiFixture::findItems(drawer, "TextField").value(0));
+        results->setText("market");
+        results->search();
+        finder->answer(
+            {.places = {market(1, "Alpha Market", week(480, 1080) + '!'), market(2, "Harbour Market", week(480, 1020))},
+             .searched = {"Hills"}});
+        QCOMPARE(results->rowCount(), 2);
+        QVERIFY(QMetaObject::invokeMethod(drawer, "showResults"));
+        const auto has_state = [&] {
+            return std::ranges::count_if(GuiFixture::findItems(drawer, "PlaceRow"), [](const QQuickItem *row) {
+                       return row->isVisible() && !row->property("opening").toString().isEmpty();
+                   }) == 2;
+        };
+        QTRY_VERIFY(has_state());
+        show_as("results", drawer);
+        if (QTest::currentTestFailed()) return;
+
+        /* the shop closes before the vehicle is there */
+        reset();
+        const auto *routes = m_layout->findChild<NavitAlternativesModel *>();
+        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
+        struct pcoord end = GuiFixture::place(destination.lat, destination.lng);
+        m_gui.navit->set_destination(&end, "Harbour Market, Hafenweg, Alphastadt", 1);
+        QTRY_VERIFY(routes->count() > 0 && !routes->isCalculating());
+        QQuickItem *preview = item("RoutePreview");
+        finishAnimations(); /* it looks for the place once it can be seen */
+        QTRY_VERIFY(!preview->findChild<PlaceController *>()->arrivalNotice().isEmpty());
+        show_as("arrival", preview);
+        for (const QQuickItem *text : GuiFixture::findItems(preview, "QQuickText"))
+            QVERIFY2(!text->property("truncated").toBool(), describe(text));
+        if (QTest::currentTestFailed()) return;
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_COMPARE(m_layout->state(), "");
+        QVERIFY(m_gui.navit->setVehicle("Local GPS"));
+        QTRY_VERIFY(m_gui.navit->getVehicleState().speed > 40);
+
+        /* the driver only gets the state */
+        state->setRestrictions({.passenger_override = true});
+        QTRY_VERIFY(state->isReduced());
+        openPlace(at(1).lat, at(1).lng, "Alpha Castle");
+        QTRY_VERIFY(sheet->findChild<QQuickItem *>("openingLine")->isVisible());
+        QVERIFY(!sheet->findChild<QQuickItem *>("summaryLine")->isVisible());
+        show_as("driving", sheet);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
+        m_layout->setState("searchDrawerSearchActive");
+        QVERIFY(QMetaObject::invokeMethod(drawer, "openNearby", QVariant("fuel")));
+        QTRY_VERIFY(pois->rowCount() > 0);
+        finishAnimations();
+        for (const QQuickItem *button : drawer->findChildren<QQuickItem *>("openOnly")) QVERIFY(!button->isVisible());
+        show_as("driving-list", drawer);
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
     /** The start page and everything that somebody does to set his home, also with a very long address */

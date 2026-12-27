@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <ranges>
@@ -13,9 +14,12 @@
 #include <QRegularExpression>
 #include <QStringList>
 
+#include "core/clock.h"
 #include "core/geometry.h"
 #include "core/house_numbers.h"
 #include "core/logging.h"
+#include "core/opening_texts.h"
+#include "core/place_details.h"
 #include "core/place_questions.h"
 #include "core/region_package.h"
 #include "core/search_words.h"
@@ -294,6 +298,7 @@ class PoiSearch {
 
     QStringList m_tags;                           /**< Of the places, empty for all that have a name */
     std::optional<std::vector<ItemType>> m_types; /**< The ones in the other maps, all if it isn't set */
+    bool m_open_first = false;                    /**< See SearchCategory::open_first */
     std::vector<Map> m_searched;                  /**< They stay open for the m_packages */
     std::vector<SearchedMap> m_packages;          /**< The ones nearby that can be searched, the closest one first */
     MapRows m_rows;                               /**< What they have, the closest one first */
@@ -308,9 +313,11 @@ class PoiSearch {
         if (!m_request.categories.isEmpty()) {
             const SearchWords words = SearchWords::load({});
             m_types.emplace();
+            m_open_first = true;
             for (const QString &id : m_request.categories) {
                 const SearchCategory *category = words.category(id);
                 if (!category) continue;
+                m_open_first &= category->open_first;
                 m_tags += category->tags;
                 m_types->insert(m_types->end(), category->items.begin(), category->items.end());
             }
@@ -546,14 +553,15 @@ class PoiSearch {
         }
     }
 
-    /** Leave out the places that are closed for good, and put the car parks first that are likely to be for everybody
-     */
+    /** Add the opening hours, and leave out the places that are closed for good. The car parks that are likely to be
+     * for everybody come first, and what is closed now comes last if that is a kind of place that is needed at once. */
     void useDetails(std::vector<PoiResult> &results) const {
         static const QRegularExpression never_open(
             "^\\s*(24/7 |Mo-Su )?(closed|off)\\s*$", QRegularExpression::CaseInsensitiveOption);
         /* reading the other maps doesn't count */
         const SearchStop stop = SearchStop(m_canceled).within(m_request.index_time);
         std::set<std::pair<MapId, qint64>> closed, open_to_all, for_customers;
+        std::map<std::pair<MapId, qint64>, PlaceHours> hours;
         for (const SearchedMap &package : m_packages) {
             std::vector<qint64> ids;
             for (const PoiResult &result : results) {
@@ -563,6 +571,7 @@ class PoiSearch {
             /* what is missing because there was no time isn't known, the places are shown anyway */
             for (const PlaceIndex::Detail &detail : package.index->details(ids, stop)) {
                 const std::pair place(package.map, detail.poi);
+                if (detail.key == QLatin1String("hours")) hours[place] = place_hours(detail.value, package.package);
                 if (detail.key == QLatin1String("opening_hours") && never_open.match(detail.value).hasMatch())
                     closed.insert(place);
                 else if (detail.key == QLatin1String("access") && detail.value == QLatin1String("customers"))
@@ -576,12 +585,22 @@ class PoiSearch {
         }
         const auto idOf = [](const PoiResult &result) { return std::pair(result.ref.map, result.ref.row); };
         std::erase_if(results, [&](const PoiResult &result) { return closed.contains(idOf(result)); });
-        if (!m_tags.contains(QStringLiteral("amenity=parking"))) return;
-        std::ranges::stable_sort(results, {}, [&](const PoiResult &result) {
-            const bool is_first =
-                !for_customers.contains(idOf(result)) && (!result.name.isEmpty() || open_to_all.contains(idOf(result)));
-            return std::pair(result.distance / similar_distance, !is_first);
-        });
+        for (PoiResult &result : results) {
+            if (const auto found = hours.find(idOf(result)); found != hours.end()) result.hours = found->second;
+        }
+        if (m_tags.contains(QStringLiteral("amenity=parking"))) {
+            std::ranges::stable_sort(results, {}, [&](const PoiResult &result) {
+                const bool is_first = !for_customers.contains(idOf(result)) &&
+                                      (!result.name.isEmpty() || open_to_all.contains(idOf(result)));
+                return std::pair(result.distance / similar_distance, !is_first);
+            });
+        }
+        if (m_open_first) {
+            OpeningTexts now(Clock::now());
+            std::ranges::stable_partition(results, [&](const PoiResult &result) {
+                return now.state(result.hours).kind != OpeningState::Kind::Closed;
+            });
+        }
     }
 };
 

@@ -600,7 +600,7 @@ class TestPlacePins : public QObject {
             QCOMPARE(qAlpha(image.pixel(0, image.height() / 2)), 0);
         }
         /* a file is still possible after it, and an address that isn't one of a pin is reported */
-        icon.setSource(QUrl::fromLocalFile(NAVIT_TEST_ICONS_DIR "/church.svg"));
+        icon.setSource(QUrl::fromLocalFile(NAVIT_TEST_ICONS_DIR "/nav_destination_bk.svg"));
         QImage image(24, 20, QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);
         const QImage empty = image;

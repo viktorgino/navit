@@ -156,8 +156,9 @@ A street can have a European number like "E 30" beside its own one. Only the own
 
 A place on the map
 ~~~~~~~~~~~~~~~~~~
-**Tap on the symbol or the name of a place** to open its card, the same one as from the search: what it is, its address, the
-opening hours, phone, website, the price of a car park and the plugs of a charging station. A pin marks it. The finger can be
+**Tap on the symbol or the name of a place** to open its card, the same one as from the search: what it is, its address,
+whether it is open (see `Opening hours`_), phone, website, the price of a car park and what a charging station has (see
+`Charging and fuel`_). A pin marks it. The finger can be
 up to 6 mm away from the middle of the symbol on a 7-inch screen with 800x480 pixels. A tap beside all symbols shows the
 buttons of the map, and closes a card that is open.
 
@@ -268,9 +269,37 @@ Don't change the files of a package while Navit uses it. A new build belongs int
 
 Opening hours
 ~~~~~~~~~~~~~
+The card of a place says in one line whether it is open, for example "Open until 18:00", "Closes in 20 min" or "Closed for the
+season, opens 1 March". A tap on it shows all hours: the next seven days beginning with today, then the other seasons and
+single days like Christmas, and the text of OpenStreetMap at the end. While driving there is only the line with the state.
+
+* **"(may differ)"** means that the hours leave something out, mostly public holidays: Navit doesn't know when they are. It is
+  also there on 25 and 26 December and on 1 January if the hours in the map don't say anything about these days. **On other
+  holidays a place can be closed although Navit says "Open" without this hint**: many hours in OpenStreetMap don't mention
+  holidays at all.
+* The time is written like in the settings of your system (18:00 or 6:00 PM). It is always the one at the place. The table says
+  so if your device is in another time zone.
+* The plugs and the price of a car park or a charging station that is always open are before the state, which is only "Open" if
+  there is no space for "Open 24 hours".
+* If the vehicle arrives after the place has closed, or up to 30 minutes before that, the page with the routes says it instead
+  of the arrival time: "Closed when you arrive (19:40)". That is only for the destination and not for stops.
+* The lists of places and the results of the search have the state in their second line. In the lists for what is needed at
+  once, like petrol stations or toilets, the places that are closed now come after the others (``open_first`` in
+  ``search/common.json``). The order for a name that you have typed never depends on it.
+* **"Open now"** above a list leaves out what is closed. Places whose hours aren't in the map stay, at the end and with "Hours
+  unknown": they may be open, and in many regions most places are like this. If only a few places are open, Navit looks further
+  away. The switch isn't there if the map has no hours for any place of the list. It is off again for the next list.
+* **"restaurant open now"** typed in the search does the same: closed places are left out, and the list with all of them
+  begins with the switch on. "24 hours" is only for the places that never close. If all are closed they are shown, with the
+  time when they open. The words change nothing if the map has no hours.
+
+If the clock of the device is obviously wrong, or if the map only has the text, nothing of this is shown. The card has the text
+of OpenStreetMap then, with words instead of its abbreviations if other places of the package have hours.
+
+The format of the hours
+~~~~~~~~~~~~~~~~~~~~~~~
 ``search.sqlite`` can have two details about them: ``opening_hours`` is the text of OpenStreetMap, and ``hours`` is what
-the map compiler has made of it. Navit only calculates with ``hours``. The card of a place still shows the text, Navit
-can already read ``hours`` but doesn't show anything of it yet.
+the map compiler has made of it. Navit only calculates with ``hours``.
 
 .. code-block:: none
 
@@ -311,7 +340,21 @@ clocks go forward and there is no 2:30, it closes when they are changed.
 A board without a battery can start with a wrong clock. If the clock is before the date of ``build`` or more than 10 years
 after it, it isn't known whether a place is open.
 
-The code is in ``navit/core/opening_hours.h``.
+The code is in ``navit/core/opening_hours.h``, and the texts for the user are made in ``navit/core/opening_texts.h``.
+
+Charging and fuel
+~~~~~~~~~~~~~~~~~
+The card of a charging station has its plugs with their number and power ("2 × CCS 150 kW, 2 × Type 2 22 kW") and whether it
+costs something. After a tap there is also: for cars or not for cars (many are for bicycles), the price, contactless payment,
+how long one can stay, the number of places and the network. A petrol station has its kinds of fuel. These are the details in
+``search.sqlite``, with the keys of OpenStreetMap:
+
+* ``socket:<name>`` and ``socket:<name>:output``, for example ``socket:type2_combo=2`` and ``socket:type2_combo:output=150 kW``.
+  A power that this plug can't have is left out: many write the number of plugs or the power of the whole station there.
+* ``motorcar``, ``fee``, ``charge``, ``payment:contactless``, ``maxstay``, ``capacity``, ``network`` and ``access``
+* ``fuel:<name>=yes``. A fuel with ``no`` isn't shown.
+
+What the map doesn't have is left out, Navit never guesses.
 
 The manifest
 ~~~~~~~~~~~~

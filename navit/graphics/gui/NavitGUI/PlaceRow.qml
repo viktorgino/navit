@@ -10,6 +10,9 @@ Rectangle {
     required property string name
     //* What tells it apart from others with the same name, usually where it is
     required property string detail
+    //* Whether it is open now, empty if that isn't known. The tone is for Theme.openingColor().
+    property string opening: ""
+    property string openingTone: ""
     //* With its unit, empty if it isn't known
     required property string distance
     //* The pin of a kind of place, or a symbol. A file is from an own layout of the map and keeps its colours.
@@ -86,19 +89,48 @@ Rectangle {
                 font.bold: true
             }
 
-            PlainText {
-                objectName: "detailLine"
+            // the distance is never cut, and the address before anything else
+            Row {
+                id: secondLine
+
+                readonly property string shownDistance: __root.narrow ? __root.distance : ""
+
                 width: parent.width
-                visible: text !== ""
-                horizontalAlignment: Text.AlignLeft
-                maximumLineCount: 1
-                elide: Text.ElideRight
-                // the distance is never cut
-                text: __root.narrow ? [__root.distance, __root.detail].filter((part) => {
-                    return part !== "";
-                }).join(" · ") : __root.detail
-                color: Theme.secondary
-                font.pixelSize: Theme.smallTextSize
+
+                SecondLine {
+                    id: distanceBefore
+
+                    visible: __root.opening !== "" && secondLine.shownDistance !== ""
+                    text: secondLine.shownDistance + " · "
+                }
+
+                SecondLine {
+                    id: openingText
+
+                    objectName: "openingText"
+                    width: Math.min(implicitWidth, secondLine.width - (distanceBefore.visible ? distanceBefore.width : 0))
+                    visible: __root.opening !== ""
+                    text: __root.opening
+                    color: Theme.openingColor(__root.openingTone)
+                }
+
+                SecondLine {
+                    readonly property real space: secondLine.width - (distanceBefore.visible ? distanceBefore.width : 0) - (openingText.visible ? openingText.width : 0)
+
+                    objectName: "detailLine"
+                    width: space
+                    // a few letters of an address are of no use
+                    visible: text !== "" && (__root.opening === "" || space > Theme.smallTextSize * 4)
+                    text: {
+                        if (__root.opening !== "")
+                            return __root.detail !== "" ? " · " + __root.detail : "";
+
+                        return [secondLine.shownDistance, __root.detail].filter((part) => {
+                            return part !== "";
+                        }).join(" · ");
+                    }
+                }
+
             }
 
         }
@@ -140,6 +172,14 @@ Rectangle {
 
         }
 
+    }
+
+    component SecondLine: PlainText {
+        horizontalAlignment: Text.AlignLeft
+        maximumLineCount: 1
+        elide: Text.ElideRight
+        color: Theme.secondary
+        font.pixelSize: Theme.smallTextSize
     }
 
 }
