@@ -476,7 +476,7 @@ static QVariantMap confirm_move(const MapManager &manager, const QString &folder
         for (const PlacedMap &map : unknown) {
             QStringList lines{MapsController::nameOf(CatalogRegion{.id = map.region, .names = map.names})};
             lines
-                << (map.maker.isEmpty() ? MapsController::tr("The maker doesn't say who he is.")
+                << (map.maker.isEmpty() ? MapsController::tr("The map doesn't say who has made it.")
                                         : MapsController::tr("The maker uses the name \"%1\". Nobody has checked that.")
                                               .arg(map.maker));
             lines

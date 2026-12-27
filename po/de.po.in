@@ -5102,6 +5102,9 @@ msgstr "Die Karte von %1 ist nicht von Navit"
 msgid "The maker doesn't say who he is."
 msgstr "Der Hersteller sagt nicht, wer er ist."
 
+msgid "The map doesn't say who has made it."
+msgstr "In der Karte steht nicht, wer sie gemacht hat."
+
 msgid "The maker uses the name \"%1\". Nobody has checked that."
 msgstr "Der Hersteller nennt sich \"%1\". Das hat niemand geprüft."
 
