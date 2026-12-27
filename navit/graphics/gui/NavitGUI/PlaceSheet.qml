@@ -310,7 +310,8 @@ Rectangle {
                     id: kindLine
 
                     // a point on the map is only its address
-                    readonly property string distance: __root.place.title || __root.driving.reduced ? __root.place.distance : ""
+                    // Near the route it is the way there, like in the list where the place was found
+                    readonly property string distance: __root.place.title || __root.driving.reduced ? suggestion.distance || __root.place.distance : ""
                     // there is no line for the address if the title or one of the texts below it needs two of them
                     readonly property bool hasWhere: (__root.compact && (titleLine.lineCount > 1 || __root.place.withoutNumbers) || details.wraps) && !__root.driving.reduced
 

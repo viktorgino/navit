@@ -44,11 +44,19 @@ QStringList RouteController::destinations() const {
     return ret;
 }
 
-QPoint RouteController::lastDestination() const {
-    if (m_destinations.empty()) return {};
-    const RouteWaypoint &last = m_destinations.back();
-    const Point2i point = from_geo(projection_mg, to_geo(last.pro, last.point)).value_or(Point2i{});
+static QPoint place_of(const RouteWaypoint &destination) {
+    const Point2i point = from_geo(projection_mg, to_geo(destination.pro, destination.point)).value_or(Point2i{});
     return {point.x, point.y};
+}
+
+QVariantList RouteController::places() const {
+    QVariantList ret;
+    for (const RouteWaypoint &destination : m_destinations) ret << place_of(destination);
+    return ret;
+}
+
+QPoint RouteController::lastDestination() const {
+    return m_destinations.empty() ? QPoint() : place_of(m_destinations.back());
 }
 
 void RouteController::setDestinationSaved(bool saved) {

@@ -47,13 +47,19 @@ back to the ones around you. A name that you have typed has a row "Along the rou
 
 * The places are at most 5 km from the part of the route that is still ahead, or 2 km in towns, and the next one is the first.
   The rest of the way is divided into sections, short ones at the beginning, and the list has the best place of each. So there
-  is also a petrol station for later, and not ten in the first town.
+  is also a petrol station for later, and not ten in the first town. What is behind you is only in the list of the places
+  around you, and a place that is a stop already isn't offered again.
 * "+4 min" is how much longer the trip takes with a stop there, without the time that you spend. It is calculated with the
   same options as the route, so a service area on the other side of a motorway has the way over the next junctions. Less than
   half a minute is "On the way". "about +4 min" is only an estimate, for maps whose routes take long to calculate.
+  If you have chosen another route than the usual one, the time is for this route.
+* While you drive, the list goes on with you: the distances and times change, and when you have passed the exit to a place,
+  its detour is calculated again. If you would have to go back for it, it disappears.
 * The plus in the row makes a stop of the place, between the other stops where it fits. While driving, a tap on the row does it.
   The button "Add stop" on the card of a place near the route does the same. "Choose the order of the stops" behind "More" is
-  for another position.
+  for another position. The overview of the route shows the stops with their numbers.
+* Some places are far away from the next street, for example mountains. They can be stops too, the route ends at the closest
+  street. A petrol station like this has "No way there" in the list instead, and can't be tapped while driving.
 
 **A street with house numbers** opens a page with all of them. The numbers are in their order: 1, 2, 2a, 10, 12-14, and names
 like "Flat 1" are at the end. What you type there leaves only the numbers that fit: 12 is also in 10-14, and can become 120.

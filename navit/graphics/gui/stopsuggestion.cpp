@@ -9,7 +9,10 @@ StopSuggestion::StopSuggestion(QObject *parent) : QObject(parent) {
     connect(&m_service, &SearchService::stopFound, this, [this](const StopOnRoute &stop) { show(stop); });
     connect(&m_plans, &RoutePlans::glanceChanged, this, [this] {
         /* the position of the vehicle isn't important enough to calculate it again */
-        if (m_plans.glance().state != RouteGlance::State::Ready || m_plans.glance().route != m_route) update();
+        if (m_plans.glance().state != RouteGlance::State::Ready || m_plans.glance().route != m_route)
+            update();
+        else
+            updateDistance();
     });
     connect(&m_plans, &RoutePlans::planRead, this, [this](const std::shared_ptr<const RoutePlan> &plan) {
         if (!plan) return;
@@ -56,5 +59,13 @@ void StopSuggestion::update() {
 void StopSuggestion::show(const std::optional<StopOnRoute> &stop) {
     if (!stop && !m_stop) return;
     m_stop = stop;
+    updateDistance();
     emit suggested();
+}
+
+void StopSuggestion::updateDistance() {
+    QString text;
+    if (m_navit && m_stop && m_stop->distance)
+        text = NavitHelper::aheadText(m_navit->getNavit(), *m_stop->distance - m_plans.glance().passed);
+    if (std::exchange(m_distance, text) != text) emit distanceChanged();
 }

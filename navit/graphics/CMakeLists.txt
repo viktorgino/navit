@@ -223,6 +223,7 @@ set(NAVIT_GUI_QML_FILES
     RoadSign.qml
     RouteLabel.qml
     RoutePreview.qml
+    RouteStops.qml
     RouteTimes.qml
     SavePlace.qml
     SearchCategories.qml

@@ -408,6 +408,11 @@ class TestAlongRouteGui : public QObject {
         const QQuickItem *button = m_gui.findButton("Add stop");
         QVERIFY(button);
         QCOMPARE(button->property("note").toString(), suggestion->detour());
+        /* as in the list, and not the straight line */
+        QCOMPARE(suggestion->distance(), "in 9.7 km");
+        const QQuickItem *kind = m_layout->findChild<QQuickItem *>("kindLine");
+        QVERIFY2(
+            kind->property("text").toString().contains("in 9.7 km"), qPrintable(kind->property("text").toString()));
         clickButton("Add stop");
         QTRY_COMPARE(destinations(), QStringList({"Farm Fuels", "East Village"}));
 
@@ -422,6 +427,19 @@ class TestAlongRouteGui : public QObject {
         clickButton("Later");
         clickButton("Add stop");
         QTRY_COMPARE(destinations(), QStringList({"Farm Fuels", "First Fuels", "East Village"}));
+        /* the overview shows where they are, in this order */
+        const auto marks = [&] {
+            QList<const QQuickItem *> ret;
+            for (const QQuickItem *stops : GuiFixture::findItems(m_layout, "RouteStops")) {
+                for (const QQuickItem *mark : stops->childItems()) {
+                    if (mark->objectName() == "routeStop" && mark->isVisible()) ret << mark;
+                }
+            }
+            return ret;
+        };
+        QTRY_COMPARE(marks().size(), 3);
+        const auto east = [&](int index) { return marks().value(index)->x(); };
+        QTRY_VERIFY(east(1) < east(0) && east(0) < east(2));
 
         /* too far away to be sure, so the user is asked */
         waitForRoute(3);

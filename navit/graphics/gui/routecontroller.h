@@ -37,6 +37,8 @@ class RouteController : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** The descriptions of the destinations, the next one is the first */
     Q_PROPERTY(QStringList destinations READ destinations NOTIFY destinationsChanged)
+    /** Their map coordinates (QPoint) */
+    Q_PROPERTY(QVariantList places READ places NOTIFY destinationsChanged)
     /** The map coordinate of the last one */
     Q_PROPERTY(QPoint lastDestination READ lastDestination NOTIFY destinationsChanged)
     /** The driver has started the trip to the destinations, and doesn't only look at the route */
@@ -50,6 +52,7 @@ class RouteController : public QObject {
     NavitController *navit() const { return m_navit; }
     void setNavit(NavitController *navit);
     QStringList destinations() const;
+    QVariantList places() const;
     QPoint lastDestination() const;
     bool isStarted() const { return m_started; }
     bool isDestinationSaved() const { return m_saved; }
