@@ -108,7 +108,8 @@ class NAVIT_CORE_EXPORT ProcessSpeechBackend : public NavitSpeechBackend {
     bool greet(const QJsonObject &message);
     void addSound(const QByteArray &samples);
     void endRequest(const QString &error);
-    void request(const QString &text);
+    void request(const QString &text, bool isUrgent);
+    bool isPreparing() const;
     void stopRequests();
     void makeNext();
     void play(const QByteArray &samples);

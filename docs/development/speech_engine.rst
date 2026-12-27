@@ -23,9 +23,12 @@ Navit asks for one sentence after the other:
 
 .. code-block:: json
 
-  {"say": 7, "text": "Turn left onto Station Road", "speed": 1.0}
+  {"say": 7, "text": "Turn left onto Station Road", "speed": 1.0, "urgent": true}
 
-``speed`` is 2 if it should be spoken twice as fast. The program answers with the number of the request and the sound. That can be all of it, or one part after the other, so that Navit can begin with the first one:
+* **speed**: 2 if it should be spoken twice as fast
+* **urgent**: the driver waits for it, so the first part should be there as soon as possible. It is missing if the sentence is only prepared. A program doesn't have to look at it.
+
+The program answers with the number of the request and the sound. That can be all of it, or one part after the other, so that Navit can begin with the first one:
 
 .. code-block:: none
 
@@ -38,7 +41,7 @@ Navit asks for one sentence after the other:
 The bytes follow directly after the line feed, and the next line directly after them. They are samples with 16 bits and a sign, the lower byte is the first. With two channels, the one for the left ear is the first.
 
 * ``{"end": 7, "error": "..."}`` says that this text can't be spoken. The program goes on with the next one.
-* ``{"stop": 7}`` from Navit means that nobody needs the sentence any more. The program can end it earlier, but it still has to send the ``end``. It can also come too late, or for a sentence that the program hasn't begun with yet.
+* ``{"stop": 7}`` from Navit means that nobody needs the sentence any more. The program should end it as early as it can, because a more important one often follows at once. It still has to send the ``end``. It can also come too late, or for a sentence that the program hasn't begun with yet.
 * The requests are answered in their order. Navit sends the next one before it has got an answer only after a ``stop``.
 * The program has to end when its standard input is closed. It is killed when Navit ends, and Windows and Linux also do that if Navit crashes.
 
@@ -58,7 +61,7 @@ Piper
   piper/bin/pip install piper-tts
   piper/bin/python -m piper_tts.download_voices en_GB-cori-high
 
-A voice of the quality ``high`` needs 0.5 to 1.5 seconds for a sentence on a fast PC with four threads, and about 220 MB of memory. Take one of the quality ``medium`` for a small computer, it is about three times as fast. If other sentences than the first one of a route begin late, or if the next voice of the configuration says some of them, the voice is too slow for the device.
+A voice of the quality ``high`` begins with a sentence that wasn't prepared after 0.4 to 0.6 seconds on a fast PC with four threads, and needs about 220 MB of memory. Long sentences are divided at their first comma for that, and a stop ends what the script is just calculating. All of a prepared sentence needs 0.5 to 2.5 seconds. Take a voice of the quality ``medium`` for a small computer, it is about three times as fast. If other sentences than the first one of a route begin late, or if the next voice of the configuration says some of them, the voice is too slow for the device.
 
 Piper is licensed under the GNU General Public License 3.0 or later, and the script under the MIT licence. Whoever passes on both together has to do it under the licence of Piper. Neither of them is installed with Navit or a part of its programs. Each voice has a licence of its own, which is described in its file ``MODEL_CARD``. No voice comes with Navit.
 

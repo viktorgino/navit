@@ -7,6 +7,7 @@
  * test_speech_engine speak <file> [...]    the protocol of docs/development/speech_engine.rst
  *
  * The last one writes into the file what it is asked for, with "|" for the end of a line, and "start" with its number.
+ * It also writes "urgent" with the number of a text that the driver waits for.
  * The sound of a text is 10 ms for each letter. What it does wrong is in the options: "silent" never says that it is
  * ready, "greeting=<text>" says that instead of its first message, "stubborn" doesn't end when its input does. Or it is
  * in the text: "crash" and "nonsense" do it in the middle of the sound, "hang" never answers, "error" can't be spoken,
@@ -66,6 +67,7 @@ int speak(const QString &log, const QStringList &options) {
         }
         const int number = request.value("say").toInt();
         const QString text = request.value("text").toString();
+        if (request.value("urgent").toBool()) append(log, "urgent " + QByteArray::number(number));
         append(log, "say " + QString(text).replace('\n', '|').toUtf8());
         const auto sound = [&](qsizetype letters) {
             const QByteArray samples(letters * rate / 100 * 2, 'x');

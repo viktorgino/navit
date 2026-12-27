@@ -16,7 +16,9 @@ struct SoundFormat {
     int channels = 1;
 
     static constexpr int sampleSize = 2;
-    qint64 bytesPerSecond() const { return static_cast<qint64>(rate) * channels * sampleSize; }
+    qint64 bytesPerSecond() const { return static_cast<qint64>(rate) * frameSize(); }
+    /** One sample of each channel */
+    int frameSize() const { return channels * sampleSize; }
     bool isValid() const { return rate >= 8000 && rate <= 48000 && (channels == 1 || channels == 2); }
     bool operator==(const SoundFormat &) const = default;
 };
@@ -61,12 +63,13 @@ class NAVIT_CORE_EXPORT SpeechPlayer : public QObject {
 /**
  * @brief The sound of a sentence for a player that fetches it when it needs it
  *
- * If the engine is slower than the player there is silence instead of the end, players would stop otherwise. The player
- * may read in another thread.
+ * If the engine is slower than the player there is silence instead of the end, players would stop otherwise. The sound
+ * can arrive in pieces of any size, but silence never begins inside of a frame: everything behind it would be noise.
+ * The player may read in another thread.
  */
 class NAVIT_CORE_EXPORT SpeechSource : public QIODevice {
    public:
-    SpeechSource();
+    explicit SpeechSource(const SoundFormat &format);
 
     void add(const QByteArray &samples);
     void complete();
@@ -81,6 +84,7 @@ class NAVIT_CORE_EXPORT SpeechSource : public QIODevice {
     qint64 writeData(const char *, qint64) override { return -1; }
 
    private:
+    const int m_frameSize;
     mutable std::mutex m_mutex;
     QByteArray m_samples;
     qsizetype m_position = 0;

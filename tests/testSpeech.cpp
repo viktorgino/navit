@@ -562,8 +562,45 @@ class TestSpeech : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, timeout);
         QCOMPARE(sound.sentences.back(), soundOf("two"));
         QTRY_COMPARE_WITH_TIMEOUT(
-            saidOf(file), (QStringList{"one", "two", "three", "slow one", "now", "four"}), timeout);
+            saidOf(file), (QStringList{"one", "two", "three", "slow one", "now", "slow one", "four"}), timeout);
         QVERIFY(linesOf(file).contains("stop 4"));
+    }
+
+    /** What was interrupted is still the first one that will be needed */
+    void processGoesOnPreparing() {
+        const QString file = m_dir.filePath("again.txt");
+        MemoryPlayer::State sound;
+        ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy finished(&voice, &NavitSpeechBackend::finished);
+        voice.prepare({"slow", "next"});
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file).size(), 1, timeout);
+        voice.say(1, "now");
+        letGo(file);
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file), (QStringList{"slow", "now", "slow", "next"}), timeout);
+        QCOMPARE(sound.sentences.size(), std::size_t(1));
+        /* the driver waits for this one, but not for the others */
+        QCOMPARE(linesOf(file).filter("urgent"), QStringList{"urgent 2"});
+        voice.say(2, "slow");
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, timeout);
+        QCOMPARE(sound.sentences.back(), soundOf("slow"));
+        QCOMPARE(saidOf(file).size(), 4);
+    }
+
+    /** With another route, nobody needs what was prepared for the last one */
+    void processStopsPreparing() {
+        const QString file = m_dir.filePath("another-route.txt");
+        MemoryPlayer::State sound;
+        ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        voice.prepare({"slow", "next"});
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file).size(), 1, timeout);
+        voice.prepare({});
+        letGo(file);
+        QTRY_VERIFY_WITH_TIMEOUT(linesOf(file).contains("stop 1"), timeout);
+        /* a sentence that is spoken isn't a preparation */
+        voice.say(1, "text");
+        voice.prepare({});
+        QTRY_COMPARE_WITH_TIMEOUT(sound.completed, 1, timeout);
+        QCOMPARE(sound.sentences.back(), soundOf("text"));
     }
 
     /** The driver needs a sentence that the program is just working at */
@@ -735,7 +772,7 @@ class TestSpeech : public QObject {
 
     /** The loudspeaker gets silence as long as the program is slower than it */
     void soundForTheLoudspeaker() {
-        SpeechSource source;
+        SpeechSource source({.rate = 16000});
         source.add("abcd");
         QCOMPARE(source.read(2), "ab");
         QCOMPARE(source.read(4), QByteArray("cd\0\0", 4));
@@ -746,6 +783,35 @@ class TestSpeech : public QObject {
         QCOMPARE(source.read(4), "ef");
         QVERIFY(source.isAtEnd());
         QCOMPARE(source.read(4), QByteArray());
+    }
+
+    /** A pipe can divide the sound anywhere. With silence between the two bytes of a sample, the rest would be noise.
+     */
+    void soundInOddPieces() {
+        for (const int channels : {1, 2}) {
+            SpeechSource source({.rate = 16000, .channels = channels});
+            const QByteArray frame = QByteArray("abcd").first(2 * channels);
+            const QByteArray sound = frame.repeated(6);
+            QByteArray heard;
+            qsizetype position = 0;
+            for (const int piece : {1, 2, 5, 3}) {
+                source.add(sound.sliced(position, piece));
+                position += piece;
+                heard += source.read(8);
+            }
+            QCOMPARE(heard.size(), 4 * 8);
+            source.add(sound.sliced(position));
+            source.complete();
+            heard += source.readAll();
+            QByteArray samples;
+            for (qsizetype i = 0; i < heard.size(); i += frame.size()) {
+                const QByteArray one = heard.sliced(i, frame.size());
+                if (one == QByteArray(frame.size(), '\0')) continue;
+                QCOMPARE(one, frame);
+                samples += one;
+            }
+            QCOMPARE(samples, sound);
+        }
     }
 
     /** The next voice says the same prompt */

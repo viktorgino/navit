@@ -151,7 +151,7 @@ bool ProcessSpeechBackend::readMessage(const QJsonObject &message) {
     if (isNext("audio")) {
         const qint64 size = message.value(QLatin1String("bytes")).toInteger(-1);
         const qint64 most = kLongestSentence * m_format.bytesPerSecond() - m_requests.front().samples.size();
-        if (size < 0 || size > most || size % (m_format.channels * SoundFormat::sampleSize)) return false;
+        if (size < 0 || size > most || size % m_format.frameSize()) return false;
         m_expected = size;
         return true;
     }
@@ -236,13 +236,15 @@ void ProcessSpeechBackend::say(int number, const QString &text) {
         return;
     }
     /* it may be in the middle of it */
-    if (!m_requests.empty() && !m_requests.back().isStopped && m_requests.back().text == text) {
+    if (isPreparing() && m_requests.back().text == text) {
         m_spoken->request = m_requests.back().number;
         if (!m_requests.back().samples.isEmpty()) play(m_requests.back().samples);
         return;
     }
+    /* what it was preparing will be needed later */
+    if (isPreparing()) m_expectedTexts.prepend(m_requests.back().text);
     stopRequests();
-    request(text);
+    request(text, true);
     m_spoken->request = m_requests.back().number;
 }
 
@@ -261,7 +263,16 @@ void ProcessSpeechBackend::play(const QByteArray &samples) {
 
 void ProcessSpeechBackend::prepare(const QStringList &texts) {
     m_expectedTexts = texts;
+    /* If there is another route, the first prompt for it shouldn't have to wait for an old one. Otherwise that is
+     * finished: the list can change so often that a slow program would never get to the end of a sentence. */
+    if (texts.isEmpty() && isPreparing()) stopRequests();
     makeNext();
+}
+
+/** @brief Whether the program makes a sentence that the driver doesn't wait for */
+bool ProcessSpeechBackend::isPreparing() const {
+    if (m_requests.empty() || m_requests.back().isStopped) return false;
+    return !m_spoken || m_spoken->request != m_requests.back().number;
 }
 
 /** @brief Make the next sentence that will be needed, if there is nothing more important to do */
@@ -270,18 +281,19 @@ void ProcessSpeechBackend::makeNext() {
     while (!m_expectedTexts.isEmpty()) {
         const QString text = m_expectedTexts.takeFirst();
         if (text.isEmpty() || m_cache.contains(text)) continue;
-        request(text);
+        request(text, false);
         return;
     }
 }
 
-void ProcessSpeechBackend::request(const QString &text) {
+void ProcessSpeechBackend::request(const QString &text, bool isUrgent) {
     if (m_requests.empty()) m_limit.start(m_settings.silence);
     m_requests.push_back({.number = ++m_number, .text = text});
     QJsonObject message;
     message.insert(QLatin1String("say"), m_number);
     message.insert(QLatin1String("text"), text);
     message.insert(QLatin1String("speed"), m_speed);
+    if (isUrgent) message.insert(QLatin1String("urgent"), true);
     send(message);
 }
 

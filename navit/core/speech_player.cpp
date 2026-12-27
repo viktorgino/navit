@@ -15,7 +15,9 @@
 
 #include "core/logging.h"
 
-SpeechSource::SpeechSource() { open(QIODevice::ReadOnly | QIODevice::Unbuffered); }
+SpeechSource::SpeechSource(const SoundFormat &format) : m_frameSize(format.frameSize()) {
+    open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+}
 
 void SpeechSource::add(const QByteArray &samples) {
     std::lock_guard lock(m_mutex);
@@ -41,7 +43,11 @@ qint64 SpeechSource::bytesAvailable() const {
 
 qint64 SpeechSource::readData(char *data, qint64 size) {
     std::lock_guard lock(m_mutex);
-    const qint64 count = std::min<qint64>(size, m_samples.size() - m_position);
+    qint64 count = std::min<qint64>(size, m_samples.size() - m_position);
+    if (!m_isComplete) {
+        size -= size % m_frameSize;
+        count -= count % m_frameSize; /* the rest of it comes with the next read */
+    }
     if (count > 0) std::memcpy(data, m_samples.constData() + m_position, static_cast<std::size_t>(count));
     m_position += count;
     if (m_isComplete || count == size) return count;
@@ -138,7 +144,7 @@ class LoudspeakerPlayer : public SpeechPlayer {
         }
         m_format = format;
         m_length = 0;
-        m_source = new SpeechSource;
+        m_source = new SpeechSource(format);
         m_sink = new QAudioSink(device, wanted, this);
         m_source->setParent(m_sink);
         m_sink->setVolume(m_volume);

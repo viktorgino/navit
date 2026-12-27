@@ -36,6 +36,40 @@ import sys
 import threading
 
 
+class Session:
+    """The session of a voice, with a way to end what it calculates. Piper has none, a sentence needs up to 2 seconds."""
+
+    def __init__(self, session, new_options):
+        self._session = session
+        self._new_options = new_options
+        self._lock = threading.Lock()
+        self._options = new_options()
+        self.number = None  # of the request that it works for
+
+    def __getattr__(self, name):
+        return getattr(self._session, name)
+
+    def begin(self, number):
+        with self._lock:
+            self._options = self._new_options()
+            self.number = number
+
+    def stop(self, number):
+        with self._lock:
+            if number == self.number:
+                self._options.terminate = True
+
+    def run(self, names, inputs):
+        return self._session.run(names, inputs, self._options)
+
+
+def parts(text, is_urgent):
+    """Divide a long text if somebody waits for its sound: "In 400 meters," is there much earlier than the whole
+    sentence, and the rest is made while it is spoken. A voice sounds a bit better with whole sentences."""
+    begin, comma, rest = text.partition(", ")
+    return [begin + ",", rest] if is_urgent and comma and len(text) > 50 else [text]
+
+
 def load(arguments):
     import onnxruntime
 
@@ -52,7 +86,10 @@ def load(arguments):
     # Otherwise it takes more and more memory for the longest sentences: 500 MB after 60 prompts instead of 220 MB.
     # The sound is made up to 20 % slower, but most of it is made before somebody has to wait for it.
     options.enable_cpu_mem_arena = False
-    session = onnxruntime.InferenceSession(arguments.voice, sess_options=options, providers=["CPUExecutionProvider"])
+    session = Session(
+        onnxruntime.InferenceSession(arguments.voice, sess_options=options, providers=["CPUExecutionProvider"]),
+        onnxruntime.RunOptions,
+    )
     voice = PiperVoice(config=PiperConfig.from_dict(settings), session=session)
     speaker = None
     if arguments.speaker:
@@ -62,17 +99,18 @@ def load(arguments):
         speaker = speakers[arguments.speaker]
     language = (settings.get("language") or {}).get("code") or (settings.get("espeak") or {}).get("voice", "")
 
-    def speak(text, speed):
-        # Piper takes what is in [[ ]] for phonemes
-        text = text.replace("[[", "[").replace("]]", "]")
+    def speak(text, speed, is_urgent=False):
+        # Piper takes what is in [[ ]] for phonemes, nobody pronounces a bracket
+        text = text.replace("[", " ").replace("]", " ")
         config = SynthesisConfig(speaker_id=speaker, length_scale=length / speed)
-        for index, chunk in enumerate(voice.synthesize(text, config)):
-            if index:
-                yield bytes(2 * int(0.2 * chunk.sample_rate))  # a pause between two sentences
-            yield chunk.audio_int16_bytes
+        for part in parts(text, is_urgent):
+            for index, chunk in enumerate(voice.synthesize(part, config)):
+                if index:
+                    yield bytes(2 * int(0.2 * chunk.sample_rate))  # a pause between two sentences
+                yield chunk.audio_int16_bytes
 
     length = voice.config.length_scale or 1.0
-    return speak, voice.config.sample_rate, language
+    return speak, session, voice.config.sample_rate, language
 
 
 def main():
@@ -98,12 +136,13 @@ def main():
             request = json.loads(line)
             if "stop" in request:
                 stopped.add(request["stop"])
+                session.stop(request["stop"])
             elif "say" in request:
                 requests.put(request)
         # Navit is gone. The other thread may be in the middle of a sentence.
         os._exit(0)
 
-    speak, rate, language = load(arguments)
+    speak, session, rate, language = load(arguments)
     # the first sentence takes longer than the others
     for _ in speak("Navit.", 1.0):
         pass
@@ -115,14 +154,16 @@ def main():
         request = requests.get()
         number = request["say"]
         end = {"end": number}
+        session.begin(number)  # before the look at stopped, so that a stop can't get lost between them
         try:
             if number not in stopped:
-                for data in speak(request["text"], request.get("speed", 1.0)):
+                for data in speak(request["text"], request.get("speed", 1.0), request.get("urgent", False)):
                     if number in stopped:
                         break
                     send({"audio": number, "bytes": len(data)}, data)
         except Exception as error:  # a text that Piper can't read doesn't end the program
-            end["error"] = str(error)
+            if number not in stopped:
+                end["error"] = str(error)
         stopped.discard(number)
         send(end)
 
