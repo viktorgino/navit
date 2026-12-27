@@ -203,12 +203,16 @@ Item {
 
     }
 
-    //* The other maps only have the search step by step, it begins with the same text
+    //* The search step by step is also for the maps that have no other one. It begins with the same text.
     function openSteps() {
         searchController.results.forgetBest();
         searchController.addresses.reset();
         searchController.addresses.searchQuery = searchController.results.text;
+        const wasClosed = state === "";
         state = "searchOpen";
+        if (wasClosed)
+            openSearch();
+
     }
 
     //* The house numbers of a street. The results stay below them.
@@ -245,7 +249,7 @@ Item {
             leaveNumbers();
         } else if (state === "searchOpen" && oneField) {
             searchController.addresses.reset();
-            state = "resultsOpen";
+            state = searchController.results.text === "" ? "textOpen" : "resultsOpen";
         } else if (state === "poiView" && stackView.depth > 2 && stackView.get(stackView.depth - 2, StackView.DontLoad) instanceof SearchCategories) {
             entriesMoved();
             state = "categories";
@@ -778,6 +782,9 @@ Item {
                         if (isNumber)
                             return qsTr("House number");
 
+                        if (isSteps && __root.state === "searchOpen")
+                            return [qsTr("Country"), qsTr("Town"), qsTr("Street"), qsTr("House number")][searchController.addresses.currentSearchType];
+
                         if (__root.choosing === "")
                             return "";
 
@@ -923,6 +930,7 @@ Item {
                 __root.openNearby(id);
             }
             onCategoriesRequested: __root.openCategories()
+            onStepsRequested: __root.openSteps()
             onPositionRequested: __root.chooseVehiclePlace()
             onMapRequested: __root.mapRequested()
             onMenuClosed: __root.entriesMoved()

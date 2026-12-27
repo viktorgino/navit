@@ -2810,6 +2810,12 @@ msgstr "Andere Karten: schrittweise suchen"
 msgid "Search step by step"
 msgstr "Schrittweise suchen"
 
+msgid "The map has no house numbers for this street"
+msgstr "Die Karte hat keine Hausnummern für diese Straße"
+
+msgid "There are more, type more letters"
+msgstr "Es gibt noch mehr, bitte mehr Buchstaben eingeben"
+
 msgid "Choose on the map"
 msgstr "Auf der Karte wählen"
 

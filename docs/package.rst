@@ -94,10 +94,16 @@ Up to two of your favourites and last destinations whose name has the words that
 a clock. They come first unless something else fits much better. If the place itself was found as well, only your favourite
 is in the list.
 
-The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
-last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
-screen are outside of all packages. There a place that is also in the package is found once more, this time in the binfile.
-If you only want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
+You can also search **step by step**: country, town, street and number. The button with the list on the first page of the
+search does that, and so does the last row of the results, which goes on with the same text. It is of help if a street is
+in many towns, or if you only know a part of its name. Typing errors, other languages and abbreviations are no problem there
+either. A town can also be a village, a hamlet or a district. If the map doesn't have the street or the number, one tap
+brings you to the town or the street.
+
+The steps search all of your packages at once, and the other maps, like a binfile: these can only be searched like this. A
+town in the area of a package is only searched there, so it isn't in the list twice. With both kinds of maps the row with
+the steps is the first one if your vehicle and the part of the map on the screen are outside of all packages. If you only
+want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
 
 Routes
 ~~~~~~

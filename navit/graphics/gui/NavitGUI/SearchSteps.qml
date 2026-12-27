@@ -11,6 +11,26 @@ Item {
     readonly property alias isCut: results.isCut
     //* The user looks for his home. A place is only chosen, whatever he does with it, so there is no menu for it.
     property bool choosing: false
+    //* Why there is nothing in the list. Empty while something is searched.
+    readonly property string emptyText: {
+        if (!addresses.complete || results.count > 0)
+            return "";
+
+        if (failedText !== "")
+            return failedText;
+
+        if (addresses.searchedText.trim() !== "")
+            return qsTr("Nothing found for \"%1\"").arg(addresses.searchedText.trim());
+
+        return addresses.currentSearchType === NavitSearchModel.SearchHouse ? qsTr("The map has no house numbers for this street") : "";
+    }
+    readonly property string failedText: {
+        const names = addresses.failedRegions;
+        if (names.length === 0)
+            return "";
+
+        return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(names[0]) : qsTr("These maps can't be searched: %1").arg(names.join(", "));
+    }
 
     //* Something was done with the address, so that nobody needs it here any more
     signal finished()
@@ -22,6 +42,8 @@ Item {
             finished();
 
     }
+
+    Component.onCompleted: addresses.prepare()
 
     SearchDrawerBreadcrumbs {
         id: breadcrumbs
@@ -100,17 +122,38 @@ Item {
 
     }
 
+    // What was searched instead of the text
+    PlainText {
+        id: correction
+
+        objectName: "correction"
+        anchors.top: breadcrumbs.bottom
+        anchors.topMargin: Theme.radius
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.spacing
+        anchors.rightMargin: Theme.spacing
+        visible: text !== ""
+        elide: Text.ElideRight
+        text: __root.addresses.correctionTitle
+        color: Theme.foreground
+        font.pixelSize: Theme.textSize
+        font.bold: true
+    }
+
     SearchDrawerSearchResults {
         id: results
 
-        anchors.topMargin: Theme.radius
-        anchors.top: breadcrumbs.bottom
+        anchors.topMargin: correction.visible ? Theme.spacing : Theme.radius
+        anchors.top: correction.visible ? correction.bottom : breadcrumbs.bottom
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         results: __root.addresses
         reduced: __root.driving.reduced
         canView: !__root.choosing
+        emptyText: goThere.visible && __root.driving.reduced ? "" : __root.emptyText
+        failedText: __root.failedText !== "" ? __root.failedText : __root.addresses.hasMore ? qsTr("There are more, type more letters") : ""
         onItemClicked: (index) => {
             // nothing can be typed for the next step while driving, the route is shown at once then
             if (!__root.driving.reduced || !__root.addresses.setAsDestination(index))
@@ -122,11 +165,14 @@ Item {
         }
     }
 
-    // The next step is to type something, so that there is nothing else to do with it while driving
+    // The next step is to type something, so that there is nothing else to do with it while driving. Otherwise it is
+    // there if the map doesn't have the number or the street: the town or the street is close enough then.
     ThemeButton {
+        id: goThere
+
         readonly property string place: __root.addresses.street || __root.addresses.town
 
-        visible: __root.driving.reduced && place !== "" && results.count === 0
+        visible: place !== "" && results.count === 0 && (__root.driving.reduced || __root.emptyText !== "")
         primary: true
         text: qsTr("Navigate to %1").arg(place)
         anchors.top: results.top

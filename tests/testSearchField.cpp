@@ -936,8 +936,7 @@ class TestSearchField : public QObject {
         type("yz");
         QTRY_VERIFY(findText("Nothing found for \"xyz\""));
         QVERIFY(findText("Searched in: Sampleland"));
-        /* no map has the steps */
-        QVERIFY(!m_gui.findButton("Search step by step") && !m_gui.findButton("Try again"));
+        QVERIFY(m_gui.findButton("Search step by step") && !m_gui.findButton("Try again"));
         clickButton("Choose on the map");
         QCOMPARE(m_layout->state(), "");
         QVERIFY(m_gui.findItem("MapHint")->isVisible());
@@ -1027,6 +1026,70 @@ class TestSearchField : public QObject {
         openField();
         find("neue strasse");
         QTRY_COMPARE(rows(), (QStringList{steps, "Neue Straße"}));
+    }
+
+    /** With only a package the steps are there as well, and they find the same places as the one field */
+    void stepsInAPackage() {
+        openField();
+        if (QTest::currentTestFailed()) return;
+        click([&] { return m_drawer->findChild<QQuickItem *>("searchSteps"); }, "searchSteps");
+        QCOMPARE(m_drawer->state(), "searchOpen");
+        QCOMPARE(m_layout->state(), "searchDrawerSearchActive");
+        NavitSearchModel *addresses = m_drawer->findChild<SearchController *>()->addresses();
+        const auto step = [&] { return addresses->getSearchType(); };
+        /* the country of the package, whatever the language is */
+        QCOMPARE(addresses->property("country").toString(), "Germany");
+        QTRY_COMPARE(m_field->property("placeholderText").toString(), "Town");
+
+        const auto typeStep = [&](const char *text) {
+            click([&] { return m_field; }, "field");
+            type(text);
+        };
+        typeStep("neust");
+        QTRY_COMPARE(rows(), QStringList{"Neustadt"});
+        clickRow("Neustadt");
+        QCOMPARE(step(), NavitSearchModel::SearchStreet);
+        QTRY_COMPARE(m_field->property("placeholderText").toString(), "Street");
+        /* a typing error */
+        typeStep("neuhe");
+        QTRY_COMPARE(rows(), QStringList{"Neue Straße"});
+        QVERIFY(findText("Results for \"neue\""));
+        clickRow("Neue Straße");
+        QCOMPARE(step(), NavitSearchModel::SearchHouse);
+        /* all numbers without a text */
+        QTRY_COMPARE(addresses->rowCount(), 9);
+        typeStep("12");
+        QTRY_VERIFY(findText("Nothing found for \"12\""));
+        /* the street is close enough */
+        QVERIFY(m_gui.findButton("Navigate to Neue Straße"));
+        QTest::keyClick(m_gui.window, Qt::Key_Backspace);
+        QTest::keyClick(m_gui.window, Qt::Key_Backspace);
+        type("7");
+        QTRY_COMPARE(rows(), QStringList{"7"});
+        QVERIFY(!m_gui.findButton("Navigate to Neue Straße"));
+        clickRow("7");
+        /* it is the destination now */
+        QTRY_COMPARE(m_gui.destinationCount(), 1);
+        QTRY_VERIFY(!m_drawer->isVisible());
+    }
+
+    /** The last row of the results goes on with the text, and back */
+    void stepsFromTheResults() {
+        const char *steps = "Search step by step";
+        openField();
+        if (QTest::currentTestFailed()) return;
+        find("neue strasse");
+        QTRY_COMPARE(rows(), (QStringList{"Neue Straße", steps}));
+        clickRow(steps);
+        QCOMPARE(m_drawer->state(), "searchOpen");
+        QCOMPARE(m_field->property("text").toString(), "neue strasse");
+        clickButton("md-arrow-back.svg");
+        QCOMPARE(m_drawer->state(), "resultsOpen");
+        QCOMPARE(m_field->property("text").toString(), "neue strasse");
+        QTRY_VERIFY(findRow(steps));
+        /* a driver doesn't type */
+        drive();
+        QTRY_VERIFY(!findRow(steps));
     }
 
     /** Which search it is doesn't change under the fingers of somebody who types */
@@ -1291,7 +1354,7 @@ class TestSearchField : public QObject {
         if (QTest::currentTestFailed()) return;
         QCOMPARE(m_drawer->state(), "searchOpen");
         QVERIFY(m_gui.findItem("SearchSteps")->isVisible());
-        QCOMPARE(m_field->property("placeholderText").toString(), "Enter destination");
+        QCOMPARE(m_field->property("placeholderText").toString(), "Town");
         QCOMPARE(m_field->property("inputMethodHints").toInt(), 0);
         type("Ger");
         QVERIFY(!m_drawer->findChild<QQuickItem *>("clearButton")->isVisible());
