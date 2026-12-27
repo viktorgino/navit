@@ -46,7 +46,7 @@ Item {
     readonly property rect placeArea: {
         const left = placeSheet.beside ? placeSheet.x + placeSheet.width : 0;
         const right = placeSheet.beside ? speedGauge.x : controls.width;
-        const top = instructions.visible ? instructions.usualY + instructions.height : 0;
+        const top = instructions.visible ? instructions.usualY + instructions.height + junctionInfo.usedHeight : 0;
         const bottom = placeSheet.beside ? mapNavigationBar.y : placeSheet.y;
         return Qt.rect(controls.x + left, controls.y + top, right - left, bottom - top);
     }
@@ -587,7 +587,7 @@ Item {
     Binding {
         target: __root.navit1
         property: "coveredTop"
-        value: instructions.visible ? controls.y + instructions.usualY + instructions.height : 0
+        value: instructions.visible ? controls.y + instructions.usualY + instructions.height + (__root.portrait ? junctionInfo.usedHeight : 0) : 0
         when: __root.navit1 !== null && __root.navit1.coveredTop !== undefined
     }
 
@@ -889,6 +889,26 @@ Item {
             street: navigationState.nextTurn
         }
 
+        JunctionInfo {
+            id: junctionInfo
+
+            // the things below it are in the same place whether there are lanes now or not
+            readonly property real usedHeight: visible ? height : 0
+
+            // the sheet of a place and the lower half of a drawer need the space of a high screen
+            visible: instructions.visible && !(__root.portrait && (placeSheet.visible || instructions.besideDrawer))
+            maximumWidth: Math.min(instructions.maximumWidth, parent.width * (__root.portrait ? 0.8 : 0.45))
+            maximumHeight: (recenterButton.x < parent.width ? recenterButton.y : speedGauge.y) - y - Theme.spacing
+            atLeft: instructions.atLeft
+            x: atLeft ? instructions.x : instructions.x + instructions.width - width
+            y: instructions.y + instructions.height
+            sign: navigationState.sign
+            lanes: navigationState.lanes
+            lanesLeft: navigationState.lanesLeft
+            lanesRight: navigationState.lanesRight
+            hasLanes: navigationState.routeHasLanes
+        }
+
         // The driver can go on with the last route after the maps were replaced. If he has left it and there is no other
         // one, he only needs to know why. It also tells for some seconds why there is another route, and that a map is gone.
         Rectangle {
@@ -909,7 +929,7 @@ Item {
 
                 return instructions.x + (instructions.atLeft ? 0 : instructions.width - width);
             }
-            y: instructions.y + (lost || !instructions.driving ? 0 : instructions.height + Theme.spacing)
+            y: instructions.y + (lost || !instructions.driving ? 0 : instructions.height + junctionInfo.usedHeight + Theme.spacing)
             visible: newsTimer.running || instructions.driving && (lost || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
             color: Theme.surface
             radius: noRouteMetrics.height / 2 + Theme.spacing
@@ -1055,7 +1075,7 @@ Item {
             maximumWidth: parent.width * 0.8
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            anchors.topMargin: instructions.visible ? instructions.usualY + instructions.height + Theme.spacing : parent.height * 0.05
+            anchors.topMargin: instructions.visible ? instructions.usualY + instructions.height + junctionInfo.usedHeight + Theme.spacing : parent.height * 0.05
             text: {
                 switch (__root.choosingOnMap) {
                 case "home":

@@ -1,24 +1,32 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 #include "core/core_thread.h"
+#include "core/lane_guidance.h"
 #include "core/navigation.h"
+#include "core/signpost.h"
 #include "navitcontroller.h"
 
 /** @brief What NavigationState shows. It doesn't point to anything of the core. */
 struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;
     QString nextTurn, nextTurnDistance;
-    QString nextTurnIcon; /**< The file without the end of its name, see NavigationState::setDark() */
-    int distance = -1;    /**< To the destination in meters, negative if there is no route */
-    int seconds = -1;     /**< Remaining time, negative if there is no route */
+    Signpost sign;              /**< At the next maneuver */
+    Lanes lanes;                /**< That the driver needs now */
+    bool routeHasLanes = false; /**< Some of the junctions have them */
+    QString nextTurnIcon;       /**< The file without the end of its name, see NavigationState::setDark() */
+    int distance = -1;          /**< To the destination in meters, negative if there is no route */
+    int seconds = -1;           /**< Remaining time, negative if there is no route */
     bool routeOutdated = false;
     bool routeLost = false;
     QString routeError;
@@ -58,6 +66,25 @@ class NavigationState : public QObject {
     /** Whether the background of the interface is dark, there is another nextTurnIcon for it */
     Q_PROPERTY(bool dark READ isDark WRITE setDark NOTIFY darkChanged)
     Q_PROPERTY(QUrl nextTurnIcon READ nextTurnIcon NOTIFY nextTurnChanged)
+    /**
+     * What is on the signs at the next maneuver, and not in #nextTurn then. Empty if nothing is known.
+     *
+     * "exit" is the number of the exit or the junction, "places" are names. "roads" are numbers, each one has a "text".
+     * The sign and each road have "background" and "foreground" for their colours, a road only if they are known.
+     */
+    Q_PROPERTY(QVariantMap sign READ sign NOTIFY signChanged)
+    /**
+     * The lanes from left to right that the driver should see now, empty if there are none
+     *
+     * Each one has "arrows", for example "through" and "turn-right", and the "used" one, empty if the lane is wrong.
+     * "advice" is "recommended", "possible" or "wrong".
+     */
+    Q_PROPERTY(QVariantList lanes READ lanes NOTIFY lanesChanged)
+    /** How many lanes are there on the left and on the right of #lanes, none of them is right */
+    Q_PROPERTY(int lanesLeft READ lanesLeft NOTIFY lanesChanged)
+    Q_PROPERTY(int lanesRight READ lanesRight NOTIFY lanesChanged)
+    /** Whether there are lanes somewhere on the route, so that they need a place */
+    Q_PROPERTY(bool routeHasLanes READ routeHasLanes NOTIFY routeHasLanesChanged)
     /* These are empty if there is no route */
     Q_PROPERTY(QString distance READ distance NOTIFY progressChanged)
     Q_PROPERTY(QString timeLeft READ timeLeft NOTIFY progressChanged)
@@ -98,6 +125,11 @@ class NavigationState : public QObject {
     QString nextTurn() const { return m_state.nextTurn; }
     QString nextTurnDistance() const { return m_state.nextTurnDistance; }
     QUrl nextTurnIcon() const;
+    QVariantMap sign() const { return describe(m_state.sign); }
+    QVariantList lanes() const { return describe(m_state.lanes, m_visibleLanes); }
+    int lanesLeft() const { return static_cast<int>(m_visibleLanes.first); }
+    int lanesRight() const;
+    bool routeHasLanes() const { return m_state.routeHasLanes; }
     QString distance() const;
     QString timeLeft() const { return m_state.seconds < 0 ? QString() : formatDuration(m_state.seconds); }
     QString arrivalTime() const;
@@ -113,12 +145,22 @@ class NavigationState : public QObject {
     Q_INVOKABLE QStringList directions() const;
 
     static QString formatDuration(int seconds);
+    /** What #sign has */
+    static QVariantMap describe(const Signpost &sign);
+    /** What #lanes has, only these ones */
+    static QVariantList describe(const Lanes &lanes, const LaneRange &visible);
+
+    /** More lanes than this can't be read at a glance */
+    static constexpr std::size_t maxLanes = 8;
 
    signals:
     void navitChanged();
     void darkChanged();
     void statusChanged();
     void nextTurnChanged();
+    void signChanged();
+    void lanesChanged();
+    void routeHasLanesChanged();
     void progressChanged();
     void routeOutdatedChanged();
     void routeLostChanged();
@@ -132,6 +174,7 @@ class NavigationState : public QObject {
     QPointer<NavitController> m_navit;
     std::unique_ptr<NavigationReader, CoreObjectDeleter> m_reader;
     NavigationSnapshot m_state;
+    LaneRange m_visibleLanes; /**< Of the ones in #m_state */
     bool m_dark = false;
 
     void show(const NavigationSnapshot &snapshot);

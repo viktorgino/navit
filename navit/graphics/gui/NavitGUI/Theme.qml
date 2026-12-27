@@ -49,6 +49,8 @@ QtObject {
     readonly property int textSize: bounded(2.8, 14, 34)
     readonly property int smallTextSize: Math.round(textSize * 0.85)
     readonly property int largeTextSize: Math.round(textSize * 1.6)
+    //* On signs, the driver compares them with the ones beside the road
+    readonly property int signTextSize: Math.round(textSize * 1.25)
     //* For what the driver has to see at a glance
     readonly property int hugeTextSize: Math.round(textSize * 2.2)
     //* The smallest width and height of something that can be touched, and the height of the rows of a list
@@ -68,6 +70,11 @@ QtObject {
             return a + (b - a) * part;
         };
         return Qt.rgba(channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b), 1);
+    }
+
+    //* A colour that isn't from here, like the one of a sign. White at night would dazzle the driver.
+    function dimmed(color: color) : color {
+        return mix(color, "#000000", night * 0.25);
     }
 
     //* Whether a place is open, for the "openingTone" of the lists and of PlaceController. The text says it, too.

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 64">
+  <!-- To the right -->
+  <path d="M24 62V40Q24 32 32 32H33" fill="none" stroke="#000" stroke-width="7"/>
+  <path d="M47 32L31 43V21Z"/>
+</svg>
