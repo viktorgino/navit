@@ -30,6 +30,7 @@
 #include "lane_text.h"
 #include "map_fixture.h"
 #include "package_folder.h"
+#include "simulated_drive.h"
 #include "street_network.h"
 
 namespace {
@@ -480,6 +481,74 @@ class TestPackageRouting : public QObject {
         QVERIFY(navigation.lanes().empty());
         navigation.setRouter(nullptr);
         QVERIFY(navigation.lanes().empty());
+    }
+
+    /** The voice knows the numbers of the exits and the lanes. Each one is told once, and only if there is time. */
+    void tellsTheLanes_data() {
+        QTest::addColumn<GeoCoord>("to");
+        QTest::addColumn<QStringList>("prompts"); /**< The first ones */
+        /* the first one comes before the lanes can be seen */
+        QTest::newRow("an exit") << fish_lane
+                                 << QStringList{
+                                        "In one kilometer, take exit 12 on the right towards Harbour",
+                                        "Take exit 12 on the right towards Harbour"};
+        QTest::newRow("past the exit") << sea_motorway
+                                       << QStringList{
+                                              "In 3 kilometers, you will reach your destination",
+                                              "In 800 meters, keep in the two left lanes",
+                                              "In 2 kilometers, you will reach your destination"};
+        /* who has to keep right soon doesn't hear anything about the left lanes */
+        QTest::newRow("where the motorway splits")
+            << hill_motorway
+            << QStringList{
+                   "In two and a half kilometers, keep right onto M2", "In 2 kilometers, keep right onto M2",
+                   "In one kilometer, keep right onto M2. Use the two right lanes", "Keep right onto M2"};
+    }
+    void tellsTheLanes() {
+        QFETCH(GeoCoord, to);
+        QFETCH(QStringList, prompts);
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        Car car(maps, m_car);
+        Navigation navigation;
+        SimulatedDrive vehicle(car.router, navigation);
+        vehicle.speedLimit = [](double) { return 100.; };
+        navigation.setRouter(&car.router);
+        car.start(on_motorway, 90, {to});
+        vehicle.run();
+        QStringList found;
+        for (const SimulatedDrive::Prompt &prompt : vehicle.prompts) {
+            found << prompt.text;
+            QCOMPARE(prompt.waited, 0.);
+        }
+        QCOMPARE(found.first(std::min(found.size(), prompts.size())), prompts);
+    }
+
+    /** Another route cuts the voice off. The driver has to hear about the lanes in any case, but not twice. */
+    void tellsTheLanesOnAnotherRoute() {
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        for (const double delay : {1., 5.}) {
+            Car car(maps, m_car);
+            Navigation navigation;
+            SimulatedDrive vehicle(car.router, navigation);
+            vehicle.speedLimit = [](double) { return 100.; };
+            navigation.setRouter(&car.router);
+            const auto lanes = [&] {
+                return std::ranges::count_if(vehicle.prompts, [](const SimulatedDrive::Prompt &prompt) {
+                    return prompt.text.contains("keep in");
+                });
+            };
+            double first = 0;
+            vehicle.afterPosition = [&] {
+                if (first == 0 && lanes() == 1) first = vehicle.time();
+                if (first > 0 && vehicle.time() == first + delay) car.router.computeSync();
+            };
+            car.start(on_motorway, 90, {sea_motorway});
+            vehicle.run();
+            QVERIFY(first > 0);
+            QCOMPARE(lanes(), delay < 3 ? 2 : 1);
+        }
     }
 
     /** The driver comes to the same junction twice. The lanes were shown there, but that is long ago. */

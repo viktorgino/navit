@@ -22,6 +22,7 @@
 
 #include "config_loader.h"
 #include "core/nmea.h"
+#include "core/speech.h"
 #include "navit.h"
 #include "runtime_paths.h"
 #include "sanitizers.h"
@@ -31,6 +32,17 @@
 #define QTRY_VERIFY(expr) QTRY_VERIFY_WITH_TIMEOUT(expr, 5000 * slower)
 #undef QTRY_COMPARE
 #define QTRY_COMPARE(expr, expected) QTRY_COMPARE_WITH_TIMEOUT(expr, expected, 5000 * slower)
+
+/** A voice that nobody can hear. There is a button for it, unlike for the one with the name "null". */
+class QuietVoice : public NavitSpeechBackend {
+   public:
+    QString name() const override { return QStringLiteral("quiet"); }
+    bool isAvailable() const override { return true; }
+    void say(int number, const QString &) override {
+        emit begun(number);
+        emit finished(number);
+    }
+};
 
 /**
  * Runs the whole program without a screen, like main.cpp does it, on the map search_test.bin
@@ -285,7 +297,7 @@ class GuiFixture {
         config["mapsets"] = QJsonArray{
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "binfile"}, {"data", "map.bin"}}}}},
         };
-        config["speech"] = QJsonObject{{"enabled", false}};
+        config["speech"] = QJsonObject{{"enabled", true}, {"type", "null"}}; /* nobody may hear a test */
         /* most tests use everything while the vehicle moves, see test_driving for the user interface of a driver */
         config["driving_restrictions"] = QJsonObject{{"enabled", false}};
         change(config);
@@ -299,6 +311,7 @@ class GuiFixture {
         QString error;
         QVERIFY2(ConfigLoader::loadNavit("navit.json", m_config, &error), qPrintable(error));
         navit = std::make_unique<Navit>(m_config);
+        if (m_config.speech.type == "null") navit->get_speech()->setBackend(std::make_unique<QuietVoice>());
         engine = std::make_unique<QQmlApplicationEngine>();
         for (const QString &path : NavitPaths::qmlImportPaths()) engine->addImportPath(path);
         QObject::connect(engine.get(), &QQmlEngine::warnings, engine.get(), [this](const QList<QQmlError> &list) {

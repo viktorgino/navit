@@ -2004,6 +2004,73 @@ class TestScreens : public QObject {
         QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
     }
 
+    /** It is always there on the way, and not where something else is */
+    void muteButton() {
+        SpeechService &speech = *m_gui.navit->get_speech();
+        const auto *button = m_layout->findChild<QQuickItem *>("muteButton");
+        QVERIFY(button && !button->isVisible());
+        struct pcoord end = GuiFixture::place(48.1030, 11.5031);
+        m_gui.navit->set_destination(&end, "Hafenweg 3, 80331 Alphastadt", 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        finishAnimations();
+        QVERIFY(!button->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "started"));
+        QTRY_VERIFY(!item("Instructions")->property("street").toString().isEmpty());
+        finishAnimations();
+        const auto finished = qScopeGuard([&] {
+            speech.setMuted(false);
+            speech.setBackend(std::make_unique<QuietVoice>());
+        });
+        QVERIFY(button->isVisible());
+
+        const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+        for (const bool controls : {false, true}) {
+            if (controls) {
+                QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
+                m_layout->findChild<QObject *>("mapControlsTimer")->setProperty("running", false);
+            }
+            for (const Display &display : displays) {
+                setSize(display);
+                finishAnimations();
+                arrange(m_layout);
+                QVERIFY(button->isVisible() && rect(m_layout).contains(rect(button)));
+                QVERIFY(button->width() >= m_theme->property("touchSize").toReal());
+                for (const char *other : {"Instructions", "SpeedGauge", "MapNavigationBar", "MapControls"})
+                    QVERIFY2(!rect(button).intersects(rect(item(other))), other);
+            }
+            setSize(displays[0]);
+        }
+        reset();
+
+        /* it tells what is the case now, and so does the menu */
+        QVERIFY(m_gui.findButton("md-volume-high.svg"));
+        clickButton("md-volume-high.svg");
+        QVERIFY(speech.isMuted());
+        QTRY_VERIFY(m_gui.navit->getBookmarks().isVoiceMuted());
+        QVERIFY(m_gui.findButton("md-volume-off.svg"));
+        show("navigation-muted");
+        if (QTest::currentTestFailed()) return;
+        m_layout->setState("menuDrawerOpen");
+        finishAnimations();
+        QVERIFY(!button->isVisible());
+        QVERIFY(findText("Muted"));
+        show("menu-muted", item("MenuDrawer"));
+        if (QTest::currentTestFailed()) return;
+        click(findText("Voice"));
+        QVERIFY(!speech.isMuted() && !findText("Muted") && findText("On"));
+        QTRY_VERIFY(!m_gui.navit->getBookmarks().isVoiceMuted());
+        reset();
+
+        speech.setBackend(nullptr);
+        QVERIFY(!button->isVisible());
+        speech.setBackend(std::make_unique<QuietVoice>());
+        QVERIFY(button->isVisible());
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+        QVERIFY(!button->isVisible());
+    }
+
     /** The sign with the limit is only there if it is known */
     void speed() {
         struct State {
@@ -2192,6 +2259,8 @@ class TestScreens : public QObject {
                 QVERIFY(rect(m_layout).contains(rect(part)));
                 for (const char *other : {"Instructions", "SpeedGauge", "MapNavigationBar"})
                     QVERIFY2(!rect(part).intersects(rect(item(other))), other);
+                const auto *mute = m_layout->findChild<QQuickItem *>("muteButton");
+                QVERIFY(mute && mute->isVisible() && !rect(part).intersects(rect(mute)));
             }
             QVERIFY(!rect(board).intersects(rect(bar)) || all.empty());
             /* the lanes are side by side from left to right */

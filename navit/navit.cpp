@@ -112,6 +112,15 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 
     useRouteOptions(m_bookmarks.routeOptions().value_or(m_config.route.getOptions()));
 
+    if (SpeechService *speech = m_plugins.getSpeech()) {
+        speech->setMuted(m_bookmarks.isVoiceMuted());
+        /* The user interface doesn't wait for the disk. There is one thread, so the last change is the last one that is
+         * saved. */
+        connect(speech, &SpeechService::mutedChanged, this, [this](bool muted) {
+            m_opening.start([this, muted] { m_bookmarks.setVoiceMuted(muted); });
+        });
+    }
+
     m_layout_switch_time = 0;
 
     load_layouts();

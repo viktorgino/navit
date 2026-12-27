@@ -205,6 +205,34 @@ TWO MANEUVERS IN ONE PROMPT (voice)
   roundabout, then right                 | At the roundabout, take the second exit onto High Street. Then immediately turn right
   exit, then keep left                   | Take the exit on the right towards Watford. Then immediately keep left
 
+EXITS WITH A NUMBER (voice | screen)
+  junction on the left, now              | Take the exit on the left, junction 32 | Take the exit on the left
+  junction on the left, now, place       | Take the exit on the left, junction 32, towards Watford | Take the exit on the left
+  junction on the left, 500 m            | In 500 meters, take the exit on the left, junction 32 | In 500 m, take the exit on the left
+  junction on the left, 500 m, place     | In 500 meters, take the exit on the left, junction 32, towards Watford | In 500 m, take the exit on the left
+  junction on the right, now             | Take the exit on the right, junction 32 | Take the exit on the right
+  junction on the right, now, place      | Take the exit on the right, junction 32, towards Watford | Take the exit on the right
+  junction on the right, 500 m           | In 500 meters, take the exit on the right, junction 32 | In 500 m, take the exit on the right
+  junction on the right, 500 m, place    | In 500 meters, take the exit on the right, junction 32, towards Watford | In 500 m, take the exit on the right
+  exit on the left, now                  | Take exit 32 on the left | Take the exit on the left
+  exit on the left, now, place           | Take exit 32 on the left towards Watford | Take the exit on the left
+  exit on the left, 500 m                | In 500 meters, take exit 32 on the left | In 500 m, take the exit on the left
+  exit on the left, 500 m, place         | In 500 meters, take exit 32 on the left towards Watford | In 500 m, take the exit on the left
+  exit on the right, now                 | Take exit 32 on the right | Take the exit on the right
+  exit on the right, now, place          | Take exit 32 on the right towards Watford | Take the exit on the right
+  exit on the right, 500 m               | In 500 meters, take exit 32 on the right | In 500 m, take the exit on the right
+  exit on the right, 500 m, place        | In 500 meters, take exit 32 on the right towards Watford | In 500 m, take the exit on the right
+
+LANES (after an instruction | where nobody turns)
+  *T|R|R                                 | In 200 meters, turn right. Use the left lane | In 500 meters, keep in the left lane
+  *T|*T|R                                | In 200 meters, turn right. Use the two left lanes | In 500 meters, keep in the two left lanes
+  *T|*T|*T|R                             | In 200 meters, turn right. Use the three left lanes | In 500 meters, keep in the three left lanes
+  L|L|*T                                 | In 200 meters, turn right. Use the right lane | In 500 meters, keep in the right lane
+  L|*T|*T                                | In 200 meters, turn right. Use the two right lanes | In 500 meters, keep in the two right lanes
+  L|*T|*T|*T                             | In 200 meters, turn right. Use the three right lanes | In 500 meters, keep in the three right lanes
+  L|*T|R                                 | In 200 meters, turn right. Use the middle lane | In 500 meters, keep in the middle lane
+  L|*T|*T|R                              | In 200 meters, turn right. Use the two middle lanes | In 500 meters, keep in the two middle lanes
+
 ROADS (name and number on the map | voice | screen)
   Station Rd                             | Turn left onto Station Road | Turn left onto Station Rd
   High Street + A 41                     | Turn left onto High Street | Turn left onto High Street (A 41)
@@ -212,6 +240,8 @@ ROADS (name and number on the map | voice | screen)
   High Street + M1                       | Merge left onto M1 | Merge left onto High Street (M1)
   M1;E 45                                | Turn left onto M1 | Turn left onto M1, E 45
   81                                     | Turn left onto road 81 | Turn left onto 81
+  exit: A 41 Watford                     | Take the exit on the left towards A41 Watford | Take the exit on the left towards A 41 Watford
+  exit: A4067 Pontardawe, Neath (W)      | Take the exit on the left towards A4 oh 6 7 Pontardawe | Take the exit on the left towards A4067 Pontardawe, Neath (W)
 
 DISTANCES (voice | screen)
   10 m                                   | In 10 meters, turn left | In 10 m, turn left

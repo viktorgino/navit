@@ -5,6 +5,7 @@
 #include <QDebug>
 #include <QMargins>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "config_loader_layout.h"
@@ -211,10 +212,29 @@ struct NavitNavigationConfig {
     }
 };
 
+/** A program that runs all the time and returns the sound of a text, see ProcessSpeechBackend */
+struct NavitSpeechProcessConfig {
+    QString program;
+    QStringList arguments;
+    double max_delay = 1.5; /**< In seconds, the next voice is used if there is no sound until then */
+    QString output;         /**< A WAV file instead of the loudspeaker, for tests and trials */
+
+    static constexpr const char *configName = "NavitSpeechProcessConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("program", program);
+        f.optional("arguments", arguments);
+        f.optional("max_delay", max_delay);
+        f.optional("output", output);
+    }
+};
+
 struct NavitSpeechConfig {
     bool enabled = true;
-    QString type = "qt"; /**< "qt", "cmdline", or "null" */
-    QString cmdline;     /**< Command template for cmdline backend (e.g. "espeak-ng %s") */
+    /** "qt", "process", "cmdline", or "null". The others are the reserve if there are several ones: "process,qt" */
+    QString type = "qt";
+    NavitSpeechProcessConfig process;
+    QString cmdline; /**< Command template for cmdline backend (e.g. "espeak-ng %s") */
     QString voice;
     double rate = 0.0;
     double volume = 1.0;
@@ -224,6 +244,7 @@ struct NavitSpeechConfig {
     void describe(Fields &f) {
         f.optional("enabled", enabled);
         f.optional("type", type);
+        f.optional("process", process);
         f.optional("cmdline", cmdline);
         f.optional("voice", voice);
         f.optional("rate", rate);

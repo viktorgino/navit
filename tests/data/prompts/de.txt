@@ -205,6 +205,34 @@ TWO MANEUVERS IN ONE PROMPT (voice)
   roundabout, then right                 | Im Kreisverkehr die zweite Ausfahrt auf Hauptstraße nehmen. Danach sofort rechts abbiegen
   exit, then keep left                   | Die Ausfahrt rechts Richtung Nürnberg nehmen. Danach sofort links halten
 
+EXITS WITH A NUMBER (voice | screen)
+  junction on the left, now              | Links die Ausfahrt 32 nehmen | Die Ausfahrt links nehmen
+  junction on the left, now, place       | Links die Ausfahrt 32 Richtung Nürnberg nehmen | Die Ausfahrt links nehmen
+  junction on the left, 500 m            | In 500 Metern links die Ausfahrt 32 nehmen | In 500 m die Ausfahrt links nehmen
+  junction on the left, 500 m, place     | In 500 Metern links die Ausfahrt 32 Richtung Nürnberg nehmen | In 500 m die Ausfahrt links nehmen
+  junction on the right, now             | Rechts die Ausfahrt 32 nehmen | Die Ausfahrt rechts nehmen
+  junction on the right, now, place      | Rechts die Ausfahrt 32 Richtung Nürnberg nehmen | Die Ausfahrt rechts nehmen
+  junction on the right, 500 m           | In 500 Metern rechts die Ausfahrt 32 nehmen | In 500 m die Ausfahrt rechts nehmen
+  junction on the right, 500 m, place    | In 500 Metern rechts die Ausfahrt 32 Richtung Nürnberg nehmen | In 500 m die Ausfahrt rechts nehmen
+  exit on the left, now                  | Links die Ausfahrt 32 nehmen | Die Ausfahrt links nehmen
+  exit on the left, now, place           | Links die Ausfahrt 32 Richtung Nürnberg nehmen | Die Ausfahrt links nehmen
+  exit on the left, 500 m                | In 500 Metern links die Ausfahrt 32 nehmen | In 500 m die Ausfahrt links nehmen
+  exit on the left, 500 m, place         | In 500 Metern links die Ausfahrt 32 Richtung Nürnberg nehmen | In 500 m die Ausfahrt links nehmen
+  exit on the right, now                 | Rechts die Ausfahrt 32 nehmen | Die Ausfahrt rechts nehmen
+  exit on the right, now, place          | Rechts die Ausfahrt 32 Richtung Nürnberg nehmen | Die Ausfahrt rechts nehmen
+  exit on the right, 500 m               | In 500 Metern rechts die Ausfahrt 32 nehmen | In 500 m die Ausfahrt rechts nehmen
+  exit on the right, 500 m, place        | In 500 Metern rechts die Ausfahrt 32 Richtung Nürnberg nehmen | In 500 m die Ausfahrt rechts nehmen
+
+LANES (after an instruction | where nobody turns)
+  *T|R|R                                 | In 200 Metern rechts abbiegen. Auf dem linken Fahrstreifen einordnen | In 500 Metern auf dem linken Fahrstreifen bleiben
+  *T|*T|R                                | In 200 Metern rechts abbiegen. Auf den beiden linken Fahrstreifen einordnen | In 500 Metern auf den beiden linken Fahrstreifen bleiben
+  *T|*T|*T|R                             | In 200 Metern rechts abbiegen. Auf den drei linken Fahrstreifen einordnen | In 500 Metern auf den drei linken Fahrstreifen bleiben
+  L|L|*T                                 | In 200 Metern rechts abbiegen. Auf dem rechten Fahrstreifen einordnen | In 500 Metern auf dem rechten Fahrstreifen bleiben
+  L|*T|*T                                | In 200 Metern rechts abbiegen. Auf den beiden rechten Fahrstreifen einordnen | In 500 Metern auf den beiden rechten Fahrstreifen bleiben
+  L|*T|*T|*T                             | In 200 Metern rechts abbiegen. Auf den drei rechten Fahrstreifen einordnen | In 500 Metern auf den drei rechten Fahrstreifen bleiben
+  L|*T|R                                 | In 200 Metern rechts abbiegen. Auf dem mittleren Fahrstreifen einordnen | In 500 Metern auf dem mittleren Fahrstreifen bleiben
+  L|*T|*T|R                              | In 200 Metern rechts abbiegen. Auf den beiden mittleren Fahrstreifen einordnen | In 500 Metern auf den beiden mittleren Fahrstreifen bleiben
+
 ROADS (name and number on the map | voice | screen)
   Bahnhofstr.                            | Links auf Bahnhofstraße abbiegen | Links auf Bahnhofstr. abbiegen
   Hauptstraße + B 13                     | Links auf Hauptstraße abbiegen | Links auf Hauptstraße (B 13) abbiegen
@@ -212,6 +240,8 @@ ROADS (name and number on the map | voice | screen)
   Hauptstraße + A 9                      | Links auf A9 einfädeln | Links auf Hauptstraße (A 9) einfädeln
   A 9;E 45                               | Links auf A9 abbiegen | Links auf A 9, E 45 abbiegen
   81                                     | Links auf die Straße 81 abbiegen | Links auf 81 abbiegen
+  exit: B 13 Nürnberg                    | Die Ausfahrt links Richtung B13 Nürnberg nehmen | Die Ausfahrt links Richtung B 13 Nürnberg nehmen
+  exit: A4067 Pontardawe, Neath (W)      | Die Ausfahrt links Richtung A4067 Pontardawe nehmen | Die Ausfahrt links Richtung A4067 Pontardawe, Neath (W) nehmen
 
 DISTANCES (voice | screen)
   10 m                                   | In 10 Metern links abbiegen | In 10 m links abbiegen

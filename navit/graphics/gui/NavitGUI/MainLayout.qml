@@ -495,6 +495,12 @@ Item {
         navit: NavitController
     }
 
+    VoiceState {
+        id: voiceState
+
+        navit: NavitController
+    }
+
     DrivingState {
         id: drivingState
 
@@ -866,6 +872,22 @@ Item {
                 __root.prevState = __root.state;
                 __root.state = "menuDrawerOpen";
             }
+        }
+
+        // The driver wants it to be quiet at once, so it is always there on the way. The other buttons of the map
+        // appear beside the edge of the screen, and this one makes space for them.
+        ThemeButton {
+            id: muteButton
+
+            readonly property real column: (parent.width * 0.025) + (mapNavigationBar.height / 2) - (width / 2)
+
+            objectName: "muteButton"
+            x: Math.max(column, mapControls.x + mapControls.width + Theme.spacing)
+            y: mapNavigationBar.y - height - Theme.spacing
+            visible: instructions.driving && voiceState.available && !placeSheet.visible && !__root.drawerOpen
+            icon: voiceState.muted ? "assets/ionicons/md-volume-off.svg" : "assets/ionicons/md-volume-high.svg"
+            iconColor: voiceState.muted ? Theme.warning : Theme.foreground
+            onClicked: voiceState.muted = !voiceState.muted
         }
 
         StreetLabel {
@@ -1352,6 +1374,7 @@ Item {
             onEntriesMoved: settling.restart()
             driving: drivingState
             places: savedPlaces
+            voice: voiceState
             onChoiceRequested: (kind) => {
                 close();
                 __root.state = "searchDrawerOpen";

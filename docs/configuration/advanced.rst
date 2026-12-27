@@ -9,11 +9,34 @@ Navit announces the next maneuver:
 
   "speech": {"enabled": true, "type": "qt"}
 
-* **type**: ``qt`` uses the voices of the operating system. ``cmdline`` starts a program, and ``null`` says nothing.
+* **type**: ``qt`` uses the voices of the operating system. ``process`` is a voice that you install yourself, see below. ``cmdline`` starts a program for each text, and ``null`` says nothing. Several ones with commas between them are a list: ``"process,qt"`` uses the voice of the operating system as long as the other one can't speak.
 * **cmdline**: the program for the type ``cmdline``, ``%s`` is replaced by the text: ``"espeak-ng -v en %s"``. It isn't run by a shell, so quotes aren't needed.
 * **voice**: the name of a voice for the type ``qt``
 * **rate**: how fast it is, from -1 to 1. The default is 0.
 * **volume**: from 0 to 1
+
+A more natural voice needs a program that makes its sound. Navit starts it once, plays what it gets from it, and prepares the next announcements while there is time. This is for the voices of `Piper <https://github.com/OHF-Voice/piper1-gpl>`_, with the script ``contrib/speech/piper_engine.py`` of the source code. :doc:`../development/speech_engine` tells how to install it, and how to use other programs:
+
+.. code-block:: json
+
+  "speech": {
+    "type": "process,qt",
+    "process": {
+      "program": "~/piper/bin/python",
+      "arguments": ["~/piper/piper_engine.py", "~/piper/en_GB-cori-high.onnx"],
+      "max_delay": 1.5
+    }
+  }
+
+These are the settings in ``process``:
+
+* **program**, **arguments**: they aren't run by a shell, but ``~`` at the beginning and variables like ``$HOME`` are replaced.
+* **max_delay**: the next voice of the list says the announcement if this one hasn't begun after so many seconds. The default is 1.5.
+* **output**: the name of a WAV file that gets the sound of ``process`` instead of the loudspeaker, to try something out. It is replaced with each start.
+
+It needs a Navit that was built with Qt Multimedia. The next voice of the list is used while the program loads its voice, if it can't be started or crashes, and always if its voice is for another language than the announcements. The voice of the operating system is only used as the next one if there is one for the language, and a type that says nothing isn't used at all beside another one. A program that has failed is tried again after a pause, the ones after that get longer and longer.
+
+The button with the loudspeaker mutes the voice while you drive, at once and until you switch it on again. It is on the map as long as there is a route, and **Voice** in the menu does the same. Navit remembers it after a restart. There is no button if ``enabled`` is ``false``, or if there is no voice.
 
 The language is the one of the user interface, so the voice has to be for the same one. English, German, French and Hungarian have complete sentences. 45 other languages use the sentences of older versions of Navit until somebody translates the new ones in ``po/``, and the rest is in English. If one of the 45 has no texts for miles, distances are spoken in meters with imperial units, too, and only the screen shows miles. Units are spoken as words, and abbreviations in the names of streets are written out ("Station Rd" is "Station Road").
 
@@ -35,6 +58,8 @@ Each maneuver is announced up to three times: early, near, and when it has to be
 If you have changed the distances in your ``navit.json``, they stay valid like that. The defaults of ``announce_times`` are used if they are missing in the file. To get the announcements at your distances and not earlier, set ``level0``, ``level1`` and ``level2`` of ``announce_times`` to 0. Nothing makes sure then that they are finished in time: at high speed one may have to wait until the one before it was spoken, and the last one can end when the driver is already at the turn.
 
 An announcement is left out if it would only repeat the last one or if there is no time for it any more. This happens if the route begins just before one of the distances, or if another maneuver was directly before it. The one for the moment of the turn still comes.
+
+The voice says one announcement after the other, and the most urgent one first. The one for the moment of the turn interrupts everything else. What had to wait is dropped if it couldn't be finished before the vehicle is there. Another route or the end of the trip silences everything that belongs to the last one. If a voice doesn't answer any more, the next announcement is tried anyway.
 
 The distances for streets are meant for cars. A vehicle that isn't faster than 25 km/h uses the ones of ``cycleway`` there if they are shorter, and one that isn't faster than 10 km/h the ones of ``footway``. Only the distances are used as long as the receiver doesn't report a speed.
 

@@ -118,6 +118,7 @@ void BookmarksStore::load() {
     if (!waypoints.isEmpty()) m_destination = {waypoints};
     const QJsonValue options = root.take("route_options");
     if (options["avoid"].isString()) m_route_options = RouteOptions::fromNames(options["avoid"].toString());
+    m_voice_muted = root.take("voice_muted").toBool();
     m_unknown = root;
 }
 
@@ -129,6 +130,7 @@ QJsonObject BookmarksStore::toJson() const {
     if (m_work) root["work"] = to_json(*m_work);
     if (m_center) root["center"] = to_json(*m_center);
     if (m_route_options) root["route_options"] = QJsonObject{{"avoid", m_route_options->names()}};
+    if (m_voice_muted) root["voice_muted"] = true;
     if (m_destination)
         root["destination"] = QJsonObject{
             {"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->waypoints.last().label}};
@@ -378,6 +380,21 @@ void BookmarksStore::setRouteOptions(const RouteOptions &options) {
     {
         std::lock_guard lock(m_mutex);
         m_route_options = options;
+    }
+    save();
+}
+
+bool BookmarksStore::isVoiceMuted() const {
+    std::lock_guard lock(m_mutex);
+    return m_voice_muted;
+}
+
+void BookmarksStore::setVoiceMuted(bool muted) {
+    std::lock_guard change(m_change);
+    if (m_voice_muted == muted) return;
+    {
+        std::lock_guard lock(m_mutex);
+        m_voice_muted = muted;
     }
     save();
 }

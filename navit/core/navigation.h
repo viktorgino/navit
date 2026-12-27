@@ -15,6 +15,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 
 #include "core/announce_times.h"
 #include "core/coordinates.h"
@@ -22,6 +23,7 @@
 #include "core/lane_guidance.h"
 #include "core/maneuver.h"
 #include "core/prompt_builder.h"
+#include "core/prompt_info.h"
 #include "core/route.h"
 #include "core/router.h"
 #include "navit_core_export.h"
@@ -80,6 +82,8 @@ struct Maneuver : RouteManeuver {
  * the same maneuver, whatever the speed does. One is left out if it would still be spoken when the next one is due, or
  * if it would say the same again, for example right after a vehicle has driven off.
  * If another maneuver follows immediately, the driver is told both together, and only hears "now" for the second one.
+ * Otherwise the prompt that is near also tells the lanes, if they are certain and not what everybody expects. Between
+ * the maneuvers of a big road, the driver is told if one of its lanes leads away.
  *
  * The route can begin some way from the vehicle, and is calculated again while it drives there. The distances aren't
  * right until it is on the route, so the driver is only told once how far away that is.
@@ -116,6 +120,9 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      * @param now The time of any clock that doesn't go back
      */
     void setSpeed(double speed, Time now);
+
+    /** Of the prompts, see PromptBuilder */
+    QString promptLanguage() const { return m_prompts.language(); }
 
     /** Use feet and miles instead of meters and kilometers */
     void setImperial(bool imperial);
@@ -179,16 +186,41 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void maneuversChanged();
     /** There is a new position on the route, which changes at least the distance */
     void nextManeuverChanged(const Maneuver &maneuver);
-    void announceRequested(const QString &text);
+    /** The voice should say something now */
+    void announceRequested(const QString &text, const PromptInfo &info);
+    /**
+     * @brief The voice will probably say these within the next seconds, the first one before the others
+     *
+     * They are guesses, because the distance in a prompt depends on the next positions. A voice that needs time to
+     * make the sound can begin with it. Is emitted when they have changed, also if there are none.
+     */
+    void promptsExpected(const QStringList &texts);
+    /**
+     * @brief The vehicle has moved, this is the maneuver that comes next
+     *
+     * Prompts for any other PromptInfo::place are of no use any more.
+     *
+     * @param timeLeft Until the vehicle is there, PromptInfo::unlimited if it stands
+     */
+    void placeAhead(quint64 place, std::chrono::milliseconds timeLeft);
+    /**
+     * @brief There is another route or none any more, so that the prompts until now are wrong
+     *
+     * @param except Only this PromptInfo::place is still the next one, so the driver isn't told about it again. 0 if
+     * there is none.
+     * @param isSameTrip The other route has the same destinations, so PromptInfo::isAboutTrip still counts
+     */
+    void promptsOutdated(quint64 except, bool isSameTrip);
 
    private:
     /** A maneuver that the driver was told about. Another route may have the same one, so it isn't a pointer. */
     struct Told {
         Point2i position{};
         ManeuverAction action = ManeuverAction::None;
-        int level = 0;     /**< Like Maneuver::announceLevel, 3 if it was still far away */
-        int distance = 0;  /**< When it was told, in meters */
-        QString text = {}; /**< What was said about it alone */
+        int level = 0;      /**< Like Maneuver::announceLevel, 3 if it was still far away */
+        int distance = 0;   /**< When it was told, in meters */
+        QString text = {};  /**< What was said about it alone */
+        quint64 number = 0; /**< Only for #m_ahead */
 
         bool isAbout(const RouteManeuver &maneuver) const {
             return position == maneuver.position && action == maneuver.action;
@@ -227,6 +259,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     double m_speed = 0;     /**< In m/s, see setSpeed() */
     double m_fastest = 0;   /**< The speed of the vehicle on its best roads in m/s, 0 if it isn't known */
     Time m_speakingUntil{}; /**< An estimate */
+    PromptInfo m_lastInfo;  /**< Of the last prompt */
 
     bool m_tellAnyway = false;       /**< The next maneuver is told even if it is far away */
     bool m_wasOnRoute = false;       /**< The vehicle was on the current route */
@@ -241,9 +274,15 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     /** The junction of the lanes that were shown last. They stay if the vehicle gets slower. */
     struct LanesAt {
         Point2i junction{};
-        int distance = 0; /**< The shortest one until now, in meters */
+        int distance = 0;    /**< The shortest one until now, in meters */
+        bool isTold = false; /**< See announceLanes() */
+        Time toldUntil{};    /**< An estimate */
     };
     std::optional<LanesAt> m_lanesAt;
+    /** The next maneuver, its number is the PromptInfo::place. The same one on another route keeps it. */
+    std::optional<Told> m_ahead;
+    quint64 m_places = 0;          /**< How many had a number */
+    QStringList m_expectedPrompts; /**< See promptsExpected() */
 
     mutable std::mutex m_mutex;
     NavigationStatus m_status = NavigationStatus::NoDestination;
@@ -265,9 +304,17 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void keepPrompts(const RouteResult &last, const RouteProgress &progress, const RouteResult &route);
     bool isLeavingRoundabout(const Next &next, const RouteProgress &progress) const;
     bool isTurning(const Next &next, int driven) const;
-    void say(const QString &text);
+    void say(const QString &text, const PromptInfo &info = {});
+    void keepPlaceAhead(const RouteResult &route, bool isElsewhere);
+    void discardPrompts(bool isSameTrip);
+    void tellPlaceAhead(const Maneuver &next);
+    PromptInfo::Time timeTo(int distance) const;
     bool announceBeginning();
-    void announce(const Maneuver &next, bool imperial, bool isEnd);
+    void announce(const Maneuver &next, const Place &place, bool isEnd);
+    QStringList expectedPrompts(const Maneuver &next, Place place) const;
+    void expectPrompts(const QStringList &texts);
+    QString withLanes(const Maneuver &next, const Place &place) const;
+    void announceLanes(const Maneuver &next, const Place &place);
     double startSpeed() const;
     bool isInTime(const QString &text, int meters, double speed, double pause) const;
     bool isSoon(const Maneuver &next, int distance, bool isTimed, bool imperial) const;

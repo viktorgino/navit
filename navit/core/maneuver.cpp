@@ -181,6 +181,25 @@ void setRoundaboutDirection(RouteManeuver &maneuver, const RouteResult &route, s
  * that only lead into it. */
 bool isExit(const RouteBranch &branch) { return !branch.isRoundabout && branch.isDrivable; }
 
+/**
+ * @brief Get the direction in which the driver leaves a motorway, positive to the right of those who stay on it
+ *
+ * That isn't the bend of his way: where the motorway bends to the right, an exit on the left can go to the right, too.
+ * If the motorway ends there, the others are on another ramp.
+ */
+int sideOfExit(const RouteSegment &motorway, const RouteSegment &exit) {
+    const int before = segmentExitBearing(motorway), after = segmentEntryBearing(exit);
+    std::optional<int> ahead, ramp;
+    for (const RouteBranch &branch : motorway.branches) {
+        if (!branch.isDrivable) continue;
+        std::optional<int> &other = branch.type == type_ramp ? ramp : ahead;
+        const int bend = normalize_angle(branch.bearing - before);
+        if (std::abs(bend) < 45 && (!other || std::abs(bend) < std::abs(*other))) other = bend;
+    }
+    const int bend = normalize_angle(after - before), side = bend - ahead.value_or(ramp.value_or(0));
+    return side != 0 ? side : bend;
+}
+
 ManeuverAction classifyTurn(int delta, bool hasBranches, bool leavingMotorway, bool enteringMotorway, bool sameRoad) {
     if (leavingMotorway) return delta < 0 ? ManeuverAction::ExitLeft : ManeuverAction::ExitRight;
     if (enteringMotorway) return delta < 0 ? ManeuverAction::MergeLeft : ManeuverAction::MergeRight;
@@ -206,8 +225,8 @@ bool hasSameName(const RouteSegment &a, const RouteSegment &b) {
 
 /** Get what the driver is told where one segment follows another one, `None` if nothing. Not for roundabouts. */
 ManeuverAction classifyBend(const RouteSegment &prev, const RouteSegment &next) {
-    const int delta = bendBetween(prev, next);
     const bool leavingMotorway = isMotorwayLike(prev.item.type) && next.item.type == type_ramp;
+    const int delta = leavingMotorway ? sideOfExit(prev, next) : bendBetween(prev, next);
     const bool enteringMotorway = prev.item.type == type_ramp && isMotorwayLike(next.item.type);
     const bool hasBranches = isJunction(prev, next);
 

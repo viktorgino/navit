@@ -4,3 +4,8 @@ Copyright 2005 - 2016 Navit Team (see AUTHORS) and are licensed under the GPLv2 
 The pictures of places in navit/icons/places are from Pinhead (https://github.com/waysidemapping/pinhead) and are in the
 public domain (CC0 1.0), except the ones that begin with navit_: these were drawn for Navit and are licensed like all
 other files. See README.md and LICENSE.txt there.
+
+contrib/speech/piper_engine.py is licensed under the MIT licence, see there. It uses Piper
+(https://github.com/OHF-Voice/piper1-gpl) as a library, which is licensed under the GPLv3 or later: both together may only
+be passed on under that licence. It is a program of its own that Navit can start, and neither it nor Piper is a part of the
+binaries of Navit.

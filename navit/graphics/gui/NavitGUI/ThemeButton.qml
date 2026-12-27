@@ -6,6 +6,7 @@ Rectangle {
     id: root
 
     property alias icon: image.source
+    property alias iconColor: image.color
     property alias text: label.text
     property alias textSize: label.font.pixelSize
     //* A smaller text below the other one, which can come later: the button stays where it is

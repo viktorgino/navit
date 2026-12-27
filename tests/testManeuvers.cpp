@@ -213,6 +213,33 @@ class TestManeuvers : public QObject {
         QCOMPARE(turns[1].streetNameSystematic, "A 46");
     }
 
+    /** Where the motorway bends, the way of the driver bends to the same side at both exits */
+    void sideOfTheExit_data() {
+        QTest::addColumn<int>("exit"); /**< In degrees, to the right of the direction before it */
+        QTest::addColumn<std::vector<RouteBranch>>("others");
+        QTest::addColumn<ManeuverAction>("action");
+        const auto to = [](int angle, ItemType type = type_highway_land) {
+            return RouteBranch{.type = type, .bearing = (angle + 360) % 360, .isOneway = true};
+        };
+        QTest::newRow("left, straight on") << -5 << std::vector{to(0)} << ExitLeft;
+        QTest::newRow("right, straight on") << 5 << std::vector{to(0)} << ExitRight;
+        QTest::newRow("left, the motorway bends to the right") << 2 << std::vector{to(8)} << ExitLeft;
+        QTest::newRow("right, the motorway bends to the left") << -2 << std::vector{to(-8)} << ExitRight;
+        QTest::newRow("the other exit doesn't matter") << -3 << std::vector{to(-10, type_ramp), to(0)} << ExitLeft;
+        QTest::newRow("the motorway ends") << 3 << std::vector{to(12, type_ramp)} << ExitLeft;
+        QTest::newRow("the only way") << 10 << std::vector<RouteBranch>() << ExitRight;
+    }
+
+    void sideOfTheExit() {
+        QFETCH(int, exit);
+        QFETCH(std::vector<RouteBranch>, others);
+        QFETCH(ManeuverAction, action);
+        const auto turns = between(route(
+            {street(type_highway_land, {.systematic = "M 1"}, {at(0, -2000), at(0, 0)}, others, AF_ONEWAY),
+             street(type_ramp, {}, {at(0, 0), onCircle(exit, 400)}, {}, AF_ONEWAY)}));
+        QCOMPARE(actionsOf(turns), QList{action});
+    }
+
     void uTurnOverTwoCarriageways_data() { addLinkNames(); }
 
     void uTurnOverTwoCarriageways() {

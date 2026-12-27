@@ -2767,6 +2767,15 @@ msgstr "Verhalten der Karte"
 msgid "Display Settings"
 msgstr "Anzeige"
 
+msgid "Voice"
+msgstr "Ansagen"
+
+msgid "On"
+msgstr "An"
+
+msgid "Muted"
+msgstr "Stumm"
+
 msgid "Lock on Road"
 msgstr "An Straßen ausrichten"
 
@@ -4848,6 +4857,84 @@ msgstr "In %1 endet die Route %2 von Ihrem Ziel entfernt"
 msgid "The route begins %1 from here"
 msgstr "Die Route beginnt %1 von hier entfernt"
 
+msgid "Take the exit on the left, junction %1"
+msgstr "Links die Ausfahrt %1 nehmen"
+
+msgid "Take the exit on the left, junction %1, towards %2"
+msgstr "Links die Ausfahrt %1 Richtung %2 nehmen"
+
+msgid "In %1, take the exit on the left, junction %2"
+msgstr "In %1 links die Ausfahrt %2 nehmen"
+
+msgid "In %1, take the exit on the left, junction %2, towards %3"
+msgstr "In %1 links die Ausfahrt %2 Richtung %3 nehmen"
+
+msgid "Take the exit on the right, junction %1"
+msgstr "Rechts die Ausfahrt %1 nehmen"
+
+msgid "Take the exit on the right, junction %1, towards %2"
+msgstr "Rechts die Ausfahrt %1 Richtung %2 nehmen"
+
+msgid "In %1, take the exit on the right, junction %2"
+msgstr "In %1 rechts die Ausfahrt %2 nehmen"
+
+msgid "In %1, take the exit on the right, junction %2, towards %3"
+msgstr "In %1 rechts die Ausfahrt %2 Richtung %3 nehmen"
+
+msgid "Take exit %1 on the left"
+msgstr "Links die Ausfahrt %1 nehmen"
+
+msgid "Take exit %1 on the left towards %2"
+msgstr "Links die Ausfahrt %1 Richtung %2 nehmen"
+
+msgid "In %1, take exit %2 on the left"
+msgstr "In %1 links die Ausfahrt %2 nehmen"
+
+msgid "In %1, take exit %2 on the left towards %3"
+msgstr "In %1 links die Ausfahrt %2 Richtung %3 nehmen"
+
+msgid "Take exit %1 on the right"
+msgstr "Rechts die Ausfahrt %1 nehmen"
+
+msgid "Take exit %1 on the right towards %2"
+msgstr "Rechts die Ausfahrt %1 Richtung %2 nehmen"
+
+msgid "In %1, take exit %2 on the right"
+msgstr "In %1 rechts die Ausfahrt %2 nehmen"
+
+msgid "In %1, take exit %2 on the right towards %3"
+msgstr "In %1 rechts die Ausfahrt %2 Richtung %3 nehmen"
+
+msgid "Use %1"
+msgstr "Auf %1 einordnen"
+
+msgid "In %1, keep in %2"
+msgstr "In %1 auf %2 bleiben"
+
+msgid "the left lane"
+msgstr "dem linken Fahrstreifen"
+
+msgid "the two left lanes"
+msgstr "den beiden linken Fahrstreifen"
+
+msgid "the three left lanes"
+msgstr "den drei linken Fahrstreifen"
+
+msgid "the right lane"
+msgstr "dem rechten Fahrstreifen"
+
+msgid "the two right lanes"
+msgstr "den beiden rechten Fahrstreifen"
+
+msgid "the three right lanes"
+msgstr "den drei rechten Fahrstreifen"
+
+msgid "the middle lane"
+msgstr "dem mittleren Fahrstreifen"
+
+msgid "the two middle lanes"
+msgstr "den beiden mittleren Fahrstreifen"
+
 msgid "the first exit"
 msgstr "die erste Ausfahrt"
 
@@ -5044,6 +5131,9 @@ msgstr "Die Karte von %1 ist nicht von Navit"
 
 msgid "The maker doesn't say who he is."
 msgstr "Der Hersteller sagt nicht, wer er ist."
+
+msgid "The map doesn't say who has made it."
+msgstr "In der Karte steht nicht, wer sie gemacht hat."
 
 msgid "The maker uses the name \"%1\". Nobody has checked that."
 msgstr "Der Hersteller nennt sich \"%1\". Das hat niemand geprüft."

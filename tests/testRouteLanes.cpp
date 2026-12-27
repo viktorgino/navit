@@ -1,5 +1,6 @@
 #include <QTest>
 
+#include <cstdlib>
 #include <vector>
 
 #include "core/maneuver.h"
@@ -92,6 +93,27 @@ class TestRouteLanes : public QObject {
         /* these are for another junction */
         QCOMPARE(find(d, way, {lanes(d, 0, "T|T|R")}), QByteArrayList());
         QCOMPARE(find(d, way, {lanes(d, 0, "R|R|R")}), QByteArrayList());
+    }
+
+    /** Who drives on a lane for a while has to know where it goes, but not if it has just begun */
+    void lengthOfTheLanes() {
+        const Drawing d{true};
+        const ItemType motorway = type_highway_land;
+        const StreetNames m4{.systematic = "M4"};
+        const auto length = [&](const QByteArray &first, const QByteArray &second, bool hasExit) {
+            RouteResult way = route(
+                {street(motorway, m4, d.line({{0, -2000}, {0, -900}}), {}, AF_ONEWAY),
+                 street(motorway, m4, d.line({{0, -900}, {0, -300}}), {}, AF_ONEWAY),
+                 street(motorway, m4, d.line({{0, -300}, {0, 0}}), {d.branch(type_ramp, 354, true)}, AF_ONEWAY),
+                 street(motorway, m4, d.line({{0, 0}, {0, 900}}), {}, AF_ONEWAY)});
+            if (hasExit) way.segments[1].branches = {d.branch(type_ramp, 354, true)};
+            way.lanes = {lanes(d, 1, first), lanes(d, 2, second)};
+            const std::vector<RouteLanes> found = find_route_lanes(way);
+            return found.empty() ? 0 : found.back().length;
+        };
+        QCOMPARE_LE(std::abs(length("sl|T|T", "sl|T|T", false) - 900), 2);
+        QCOMPARE_LE(std::abs(length("T|T", "sl|T|T", false) - 300), 2);
+        QCOMPARE_LE(std::abs(length("sl|T|T", "sl|T|T", true) - 300), 2);
     }
 
     /** Left, and at once right */

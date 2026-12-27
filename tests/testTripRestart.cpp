@@ -365,6 +365,7 @@ class TestTripRestart : public QObject {
         QTest::addColumn<QString>("expected");
         QTest::newRow("page of a route") << QStringList{"look"} << "";
         QTest::newRow("page of a route during a trip") << QStringList{"trip", "look"} << "Market|Zoo started";
+        QTest::newRow("without the voice") << QStringList{"trip", "mute"} << "Market|Zoo started muted";
     }
     void afterACrash() {
         QFETCH(QStringList, steps);
@@ -433,10 +434,15 @@ class SecondProcess : public QObject {
             QFile found(m_arguments[2] + "/trip.txt");
             QVERIFY(found.open(QIODevice::WriteOnly));
             found.write((trip.isEmpty() ? trip : trip + (car.route().isStarted() ? " started" : "")).toUtf8());
+            if (car.gui.navit->get_speech()->isMuted()) found.write(" muted");
             car.gui.stop();
             return;
         }
         if (m_arguments.contains("trip")) car.beginTrip();
+        if (m_arguments.contains("mute")) {
+            car.click("md-volume-high.svg");
+            QTRY_VERIFY(BookmarksStore(BookmarksStore::defaultFile()).isVoiceMuted());
+        }
         car.choose("Harbour", 48.100);
         if (QTest::currentTestFailed()) return;
         CoreThread::run([] {}, true);

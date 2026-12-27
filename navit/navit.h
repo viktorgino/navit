@@ -213,7 +213,8 @@ class Navit : public QObject, public NavitInterface {
 #endif
     /** For the thread of the interface, like the one above */
     std::unique_ptr<MapSwapper> m_map_swapper;
-    QThreadPool m_opening; /**< For openMaps(), the core thread doesn't stop before it is done */
+    /** For openMaps() and for what the interface has to save, the core thread doesn't stop before it is done */
+    QThreadPool m_opening;
 
     int m_ready = 0;
     std::atomic<bool> m_draw_requested = false; /**< Whether a call of draw_async() is already queued */

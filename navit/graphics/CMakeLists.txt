@@ -77,6 +77,8 @@ navit_add_plugin(
     gui/speedstate.cpp
     gui/stopsuggestion.h
     gui/stopsuggestion.cpp
+    gui/voicestate.h
+    gui/voicestate.cpp
     gui/windowinsets.h
     QNavitQuick_2.h
     QNavitQuick_2.cpp

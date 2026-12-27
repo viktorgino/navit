@@ -10,9 +10,22 @@
 #include "core/navigation.h"
 #include "core/nmea.h"
 #include "core/router.h"
+#include "core/speech.h"
 #include "core/street_flags.h"
 #include "navit.h"
 #include "navit_fixture.h"
+#include "sanitizers.h"
+
+/** Never tells that it has finished */
+class EndlessVoice : public NavitSpeechBackend {
+   public:
+    bool isSpeaking = false;
+
+    QString name() const override { return QStringLiteral("endless"); }
+    bool isAvailable() const override { return true; }
+    void say(int, const QString &) override { isSpeaking = true; }
+    void stop() override { isSpeaking = false; }
+};
 
 /** The whole program without a window, a vehicle drives along a recorded track */
 class TestVoiceGuidance : public QObject {
@@ -109,6 +122,30 @@ class TestVoiceGuidance : public QObject {
         QCOMPARE_GE(fast->announceAt.level2, 690);
         QCOMPARE_GE(fast->announceAt.level1, 270);
         QCOMPARE_GE(fast->announceAt.level0, 80);
+    }
+
+    /** From the navigation to the voice, and it is quiet as soon as there is no route any more */
+    void voiceEndsWithTheRoute() {
+        Navit &navit = m_navit.navit();
+        SpeechService *speech = navit.get_speech();
+        QVERIFY(speech);
+        auto recording = std::make_unique<EndlessVoice>();
+        const EndlessVoice *voice = recording.get();
+        speech->setBackend(std::move(recording));
+        speech->setEnabled(true);
+        CoreThread::run(
+            [&] {
+                const std::optional<Point2i> end =
+                    from_geo(projection_mg, {.lat = latitude + 2000 / degree, .lng = 11.508});
+                if (end) navit.get_route()->setDestination({*end, projection_mg, {}}, false);
+            },
+            true);
+        QTRY_VERIFY_WITH_TIMEOUT(voice->isSpeaking, 20000 * slower);
+        CoreThread::run([&] { navit.get_route()->setDestinations({}, false); }, true);
+        QCoreApplication::processEvents();
+        QVERIFY(!voice->isSpeaking);
+        speech->setEnabled(false);
+        speech->setBackend(nullptr);
     }
 };
 
