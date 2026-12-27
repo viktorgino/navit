@@ -91,6 +91,9 @@ class OpeningTexts {
     std::vector<Clock> m_clocks;
 };
 
+/** @brief Whether a place belongs in a list. A place whose state isn't known needs a decision of its own. */
+bool is_wanted(OpenFilter filter, const OpeningState &state);
+
 /** @brief A line of the table with all hours */
 struct HoursRow {
     enum class Kind {

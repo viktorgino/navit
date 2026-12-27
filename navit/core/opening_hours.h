@@ -95,6 +95,13 @@ struct OpeningState {
     std::optional<Change> change;
 };
 
+/** @brief Which places somebody is looking for */
+enum class OpenFilter {
+    None,
+    Now,
+    Always /**< Around the clock */
+};
+
 /** @brief One line of a table with the hours: days one after the other that are the same */
 struct OpeningDays {
     enum class Kind { Closed, AllDay, Hours };

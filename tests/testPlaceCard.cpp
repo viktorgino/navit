@@ -955,8 +955,31 @@ class TestPlaceCard : public QObject {
         const PlaceRef first = pois->reference(0);
         QCOMPARE(first.row, 61);
 
+        /* somebody has typed "petrol station open now", or "24 hours" */
+        const auto search_for = [&](OpenFilter filter) {
+            const struct pcoord center = GuiFixture::place(48.1, 11.501);
+            pois->searchCategories({"fuel"}, {center.x, center.y}, int(filter));
+            QTRY_VERIFY(pois->isComplete());
+        };
+        Clock::set(QDateTime::fromString("2026-11-18T12:00:00Z", Qt::ISODate));
+        search_for(OpenFilter::Now);
+        QVERIFY(pois->isOpenOnly() && !pois->isAlwaysOpen());
+        QCOMPARE(names().mid(2, 2), (QStringList{"2", "4"}));
+        search_for(OpenFilter::Always);
+        QVERIFY(pois->isOpenOnly() && pois->isAlwaysOpen());
+        QTRY_VERIFY(names().contains("78"));
+        QCOMPARE(names().first(3), (QStringList{"60", "62", "64"}));
+        QCOMPARE(column(NavitPOIModel::OpeningRole).first(), "Open 24 hours");
+        pois->setOpenOnly(false);
+        QCOMPARE(names().first(), "0");
+        search();
+        QVERIFY(!pois->isOpenOnly() && !pois->isAlwaysOpen());
+
         /* nobody knows whether something is open */
         Clock::set(QDateTime::fromString("1970-01-01T18:00:00Z", Qt::ISODate));
+        search_for(OpenFilter::Now);
+        QVERIFY(!pois->isOpenOnly());
+        QCOMPARE(column(NavitPOIModel::OpeningRole).first(), "");
         search();
         QVERIFY(!pois->hasHours());
         m_index = places();

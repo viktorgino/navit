@@ -257,7 +257,8 @@ Item {
 
     //* All places of the category that somebody has typed, see NavitResultsModel::categoryRequested()
     function openCategory(ids, center, title) {
-        searchController.pois.searchCategories(ids, center);
+        // "restaurant open now" is also for the list with all of them
+        searchController.pois.searchCategories(ids, center, searchController.results.openFilter);
         showPOIs(title);
     }
 
@@ -875,6 +876,7 @@ Item {
             hasRoutes: true
             hasOpenOnly: __root.state == "poiView" && searchController.pois.hasHours
             openOnly: searchController.pois.openOnly
+            alwaysOpen: searchController.pois.alwaysOpen
             onOpenOnlyRequested: (openOnly) => {
                 // something else is under the finger now
                 __root.entriesMoved();

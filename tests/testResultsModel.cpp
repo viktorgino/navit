@@ -1564,6 +1564,14 @@ class TestResultsModel : public QObject {
         QCOMPARE(names(), (QStringList{"Tesco", "Lidl", "Aldi"}));
         QCOMPARE(value(0, NavitResultsModel::ToneRole).toString(), "closed");
         QVERIFY(follower.isRight());
+
+        /* only what is open was searched, so the others say why they are there as well */
+        QCOMPARE(m_model->openFilter(), int(OpenFilter::None));
+        results.open = OpenFilter::Now;
+        find("shop open now", results);
+        QCOMPARE(m_model->openFilter(), int(OpenFilter::Now));
+        QCOMPARE(value(2, NavitResultsModel::OpeningRole).toString(), "Hours unknown");
+        QCOMPARE(value(2, NavitResultsModel::ToneRole).toString(), "");
     }
 
     void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }

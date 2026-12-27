@@ -19,6 +19,8 @@ Item {
     //* There is a switch for the places that are open now. It is of no use if nobody knows that of any place.
     property bool hasOpenOnly: false
     property bool openOnly: false
+    //* The switch is for the places that never close
+    property bool alwaysOpen: false
 
     signal openOnlyRequested(bool openOnly)
     signal itemClicked(var index)
@@ -40,7 +42,7 @@ Item {
         visible: __root.hasOpenOnly && (!__root.reduced || __root.openOnly)
         radius: __root.boxRadius
         last: true
-        name: qsTr("Open now")
+        name: __root.alwaysOpen ? qsTr("Open 24 hours") : qsTr("Open now")
         active: __root.openOnly
         onClicked: __root.openOnlyRequested(!__root.openOnly)
     }

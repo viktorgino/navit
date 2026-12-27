@@ -137,10 +137,15 @@ void NavitPOIModel::search(const QString &filter, const QString &title, int dist
     start();
 }
 
-void NavitPOIModel::searchCategories(const QStringList &ids, QPoint center) {
+void NavitPOIModel::searchCategories(const QStringList &ids, QPoint center, int filter) {
     reset();
     m_title.clear();
     if (!m_navit || ids.isEmpty()) return;
+    m_starts_open_only = filter != static_cast<int>(OpenFilter::None);
+    if (filter == static_cast<int>(OpenFilter::Always)) {
+        m_filter = OpenFilter::Always;
+        emit openOnlyChanged();
+    }
     m_request = {
         .center = {{center.x(), center.y()}, projection_mg},
         .distance = default_distance,
@@ -211,11 +216,17 @@ void NavitPOIModel::addResults(QList<PoiResult> results) {
     const qsizetype first = m_pois.size();
     OpeningTexts texts(Clock::now());
     for (PoiResult &poi : results) {
-        const OpeningState state = texts.state(poi.hours);
-        m_pois.push_back({std::move(poi), opening_text(state, texts.format()), state.kind});
+        Entry &entry = m_pois.emplace_back();
+        entry.poi = std::move(poi);
+        describe(entry, texts);
+    }
+    updateHasHours();
+    /* without any hours it would only be the same list with other words */
+    if (std::exchange(m_starts_open_only, false) && m_has_hours && m_rows.isEmpty()) {
+        m_open_only = true;
+        emit openOnlyChanged();
     }
     showPois(first);
-    updateHasHours();
 }
 
 #pragma region Opening hours
@@ -231,7 +242,7 @@ void NavitPOIModel::insertRows(qsizetype place, const QList<qsizetype> &pois) {
 void NavitPOIModel::showPois(qsizetype first) {
     QList<qsizetype> shown, unknown;
     for (qsizetype i = first; i < m_pois.size(); i++) {
-        if (!m_open_only || m_pois[i].state == OpeningState::Kind::Open)
+        if (!m_open_only || m_pois[i].is_wanted)
             shown << i;
         else if (m_pois[i].state == OpeningState::Kind::Unknown)
             unknown << i;
@@ -264,17 +275,22 @@ void NavitPOIModel::fetchOpen() {
     if (m_open_only) emit completeChanged();
 }
 
+void NavitPOIModel::describe(Entry &entry, OpeningTexts &texts) const {
+    const OpeningState state = texts.state(entry.poi.hours);
+    entry.opening = opening_text(state, texts.format());
+    entry.state = state.kind;
+    entry.is_wanted = ::is_wanted(m_filter, state);
+}
+
 /** The rows stay where they are, also if a place closes now: there can be a finger on one of them */
 void NavitPOIModel::updateOpening() {
     OpeningTexts texts(Clock::now());
     QList<bool> is_changed(m_pois.size());
     for (qsizetype i = 0; i < m_pois.size(); i++) {
         Entry &entry = m_pois[i];
-        const OpeningState state = texts.state(entry.poi.hours);
-        const OpeningText opening = opening_text(state, texts.format());
-        is_changed[i] = opening != entry.opening;
-        entry.opening = opening;
-        entry.state = state.kind;
+        const OpeningText before = entry.opening;
+        describe(entry, texts);
+        is_changed[i] = before != entry.opening;
     }
     for (qsizetype row = 0; row < m_rows.size(); row++) {
         const QModelIndex changed = index(static_cast<int>(row));
@@ -359,7 +375,9 @@ void NavitPOIModel::viewOnMap(int index) {
 
 void NavitPOIModel::reset() {
     clear();
-    if (std::exchange(m_open_only, false)) emit openOnlyChanged();
+    m_starts_open_only = false;
+    const bool was_always = std::exchange(m_filter, OpenFilter::Now) != OpenFilter::Now;
+    if (std::exchange(m_open_only, false) || was_always) emit openOnlyChanged();
 }
 
 void NavitPOIModel::clear() {

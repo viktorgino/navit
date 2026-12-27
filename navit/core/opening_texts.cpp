@@ -201,6 +201,11 @@ OpeningState OpeningTexts::state(const PlaceHours &place) {
 
 #pragma endregion
 
+bool is_wanted(OpenFilter filter, const OpeningState &state) {
+    if (filter == OpenFilter::Always) return is_always_open(state);
+    return filter == OpenFilter::None || state.kind == OpeningState::Kind::Open;
+}
+
 std::vector<HoursRow> hours_table(const PlaceHours &place, const QString &original, OpeningTexts &texts) {
     using Kind = HoursRow::Kind;
     if (!place.hours.isKnown()) return {};

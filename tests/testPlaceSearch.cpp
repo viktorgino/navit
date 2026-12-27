@@ -1113,6 +1113,63 @@ class TestPlaceSearch : public QObject {
         Clock::set({});
     }
 
+    /** "restaurant open now": the words are a filter */
+    void onlyOpenPlaces() {
+        const auto finished = qScopeGuard([] { Clock::set({}); });
+        Clock::set(QDateTime::fromString("2026-11-18T12:00:00Z", Qt::ISODate)); /* a Wednesday */
+        const Region::Town port{1, {"Westport"}, "Westshire"};
+        Region region;
+        const auto add = [&](const char *tag, const QString &name, const char *hours) {
+            region.poi(port, tag, {name}, at(0.05 * double(region.index.entries.size() + 1), 0));
+            if (*hours) region.index.entries.back().details = {{.poi = 0, .key = "hours", .value = hours}};
+        };
+        /* more than the results have of a category */
+        for (int i = 0; i < 30; i++) add("amenity=restaurant", QString("Bright Closed %1").arg(i), "540-541");
+        add("amenity=restaurant", "Bright Unknown", "");
+        add("amenity=restaurant", "Bright Day", "3420-3960");
+        add("amenity=restaurant", "Bright Always", "0-10080");
+        add("leisure=fitness_centre", "Bright 24 Hours Fitness", "540-541");
+        RegionPackage package;
+        package.timezone = "Europe/London";
+        package.build = 2026010101;
+        SearchedMap map = mapOf(region);
+        map.package = &package;
+        PlaceResults results;
+        SavedPlace saved;
+        const auto find = [&](const char *text) {
+            TextRequest request{.text = text, .center = harbour};
+            if (!saved.label.isEmpty()) request.saved = {saved};
+            results = find_places(request, {&map, 1}, m_words, {});
+            QStringList ret;
+            for (const FoundPlace &place : results.places) {
+                if (place.name.startsWith("Bright")) ret << place.name;
+            }
+            return ret;
+        };
+        QCOMPARE(find("restaurant").value(0), "Bright Closed 0");
+        QCOMPARE(results.open, OpenFilter::None);
+        QCOMPARE(find("restaurant open now"), (QStringList{"Bright Day", "Bright Always", "Bright Unknown"}));
+        QCOMPARE(results.open, OpenFilter::Now);
+        QVERIFY(results.category && results.category->ids.contains("restaurant"));
+        QCOMPARE(find("restaurant 24 hours"), (QStringList{"Bright Always", "Bright Unknown"}));
+        QCOMPARE(results.open, OpenFilter::Always);
+        /* also for what is found by its name, but not if these words are a part of it */
+        QCOMPARE(find("bright closed open now").size(), 30);
+        QCOMPARE(find("bright day open now"), QStringList{"Bright Day"});
+        QCOMPARE(find("bright 24 hours fitness").value(0), "Bright 24 Hours Fitness");
+
+        /* nothing is open, but they tell when that changes */
+        Clock::set(QDateTime::fromString("2026-11-18T23:00:00Z", Qt::ISODate));
+        QCOMPARE(find("bright day open now"), QStringList{"Bright Day"});
+        QCOMPARE(results.open, OpenFilter::Now);
+
+        /* a map without any hours: nothing is different */
+        for (MemoryPlaceIndex::Entry &entry : region.index.entries) entry.details.clear();
+        const QStringList all = find("restaurant");
+        QCOMPARE(find("restaurant open now"), all);
+        QCOMPARE(results.open, OpenFilter::None);
+    }
+
     void namesOfRegions() {
         SearchedMap map = mapOf(m_region);
         m_region.index.asked = [] {};

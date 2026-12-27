@@ -59,6 +59,8 @@ class NavitResultsModel : public QAbstractListModel {
     /** The names of the maps that were searched, and of the ones that can't be read */
     Q_PROPERTY(QStringList searchedRegions READ searchedRegions NOTIFY resultsChanged)
     Q_PROPERTY(QStringList failedRegions READ failedRegions NOTIFY resultsChanged)
+    /** An OpenFilter, for NavitPOIModel::searchCategories(): the text asks only for what is open */
+    Q_PROPERTY(int openFilter READ openFilter NOTIFY resultsChanged)
     /** See DrivingState::reduced. There are only a few rows then, nothing can be typed and a tap shows the route. */
     Q_PROPERTY(bool reduced READ isReduced WRITE setReduced NOTIFY reducedChanged)
     /** Some rows are missing because of #reduced */
@@ -113,6 +115,7 @@ class NavitResultsModel : public QAbstractListModel {
     void setCategoryRow(bool row);
     QStringList searchedRegions() const { return m_results.searched; }
     QStringList failedRegions() const { return m_results.failed; }
+    int openFilter() const { return static_cast<int>(m_results.open); }
     bool isReduced() const { return m_reduced; }
     void setReduced(bool reduced);
     bool isCut() const { return m_rows.size() < m_results.rows.size(); }
@@ -222,7 +225,8 @@ class NavitResultsModel : public QAbstractListModel {
         QString corrected_text;
         bool is_corrected = false;
         bool leaves_words_out = false;
-        bool is_exact = false;      /**< The three above are the ones of the search before, for the way back to it */
+        OpenFilter open = OpenFilter::None;
+        bool is_exact = false;      /**< The texts above are the ones of the search before, for the way back to it */
         bool is_around_map = false; /**< See Here */
         bool is_complete = true;
         QStringList searched;

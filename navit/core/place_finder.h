@@ -33,6 +33,7 @@ struct Candidate {
     /* another text was searched for this one, see PlaceResults::corrected_text */
     QString searched_text = {};
     bool leaves_words_out = false;
+    OpenFilter open = OpenFilter::None; /**< The text asks only for the places that are open */
 };
 using Candidates = std::vector<Candidate>;
 

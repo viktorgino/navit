@@ -85,7 +85,8 @@ struct FoundPlace {
     QString missing_number;   /**< The house number in the text, if the map doesn't have it in this street */
     /** Which one of TextRequest::saved it is, for its icon. Only of the kind `Saved`. */
     std::optional<int> saved;
-    PlaceHours hours; /**< Only of a point of interest, and only for a list. PlaceController reads the details. */
+    /** Only of a point of interest or a saved one, and only for a list. PlaceController reads the details. */
+    PlaceHours hours;
 
     bool operator==(const FoundPlace &) const = default;
 };
@@ -116,6 +117,9 @@ struct PlaceResults {
     /** The #corrected_text lacks some words, because there is nothing that has all of them. The others can also be
      * corrected. */
     bool leaves_words_out = false;
+    /** The text has something like "open now". So what is closed was left out, and the places without hours come behind
+     * the open ones. If all are closed they are there nevertheless. It isn't set if no map has any hours. */
+    OpenFilter open = OpenFilter::None;
     /** `false` if there was no time to ask for everything. Then an empty list doesn't mean that there is nothing. */
     bool is_complete = true;
     /* the regions in the language of the user, see RegionPackage::name() */

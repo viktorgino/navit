@@ -37,6 +37,8 @@ class NavitPOIModel : public QAbstractListModel {
     /** Leave out what is closed. The places without hours come after all that are open and say so: they may be open,
      * and in many regions these are most of them. Is `false` again for the next search. */
     Q_PROPERTY(bool openOnly READ isOpenOnly WRITE setOpenOnly NOTIFY openOnlyChanged)
+    /** The list is for a text like "petrol station 24 hours", so #openOnly is about the ones that are always open */
+    Q_PROPERTY(bool alwaysOpen READ isAlwaysOpen NOTIFY openOnlyChanged)
    public:
     enum POIModelRoles {
         NameRole = Qt::UserRole + 1, /**< What was searched if it has no name */
@@ -67,6 +69,7 @@ class NavitPOIModel : public QAbstractListModel {
     bool hasHours() const { return m_has_hours; }
     bool isOpenOnly() const { return m_open_only; }
     void setOpenOnly(bool open_only);
+    bool isAlwaysOpen() const { return m_filter == OpenFilter::Always; }
     /** @param choice Has to exist as long as this */
     void setChoice(PlaceChoice *choice) { m_choice = choice; }
 
@@ -81,8 +84,9 @@ class NavitPOIModel : public QAbstractListModel {
     /**
      * @brief Search all places of some categories around any place, also one that is on no map now
      * @param ids See SearchCategory::id
+     * @param filter An OpenFilter. The list begins with #openOnly for it, if the hours of any place are known.
      */
-    void searchCategories(const QStringList &ids, QPoint center);
+    void searchCategories(const QStringList &ids, QPoint center, int filter = 0);
     /**
      * @brief Search around the place that the user thinks of, see NavitHelper::surroundings()
      * @param ids See SearchCategory::id. All points of interest if there are none.
@@ -121,11 +125,14 @@ class NavitPOIModel : public QAbstractListModel {
         PoiResult poi;
         OpeningText opening;
         OpeningState::Kind state = OpeningState::Kind::Unknown;
+        bool is_wanted = false; /**< For #m_filter */
     };
     QList<Entry> m_pois;       /**< All that were found */
     QList<qsizetype> m_rows;   /**< The ones that are shown */
     qsizetype m_open_rows = 0; /**< With #m_open_only, the others are the ones without hours */
     bool m_open_only = false;
+    OpenFilter m_filter = OpenFilter::Now; /**< What #m_open_only means */
+    bool m_starts_open_only = false;       /**< As soon as the state of a place is known */
     bool m_has_hours = false;
     MinuteTimer m_minutes{this};
     SearchService m_service{this};
@@ -144,6 +151,7 @@ class NavitPOIModel : public QAbstractListModel {
     void showPois(qsizetype first);
     void fetchOpen();
     void updateOpening();
+    void describe(Entry &entry, OpeningTexts &texts) const;
     void updateHasHours();
     void clear();
     void finish(const PoiSummary &summary);

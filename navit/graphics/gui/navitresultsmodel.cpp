@@ -281,6 +281,7 @@ void NavitResultsModel::showResults(const PlaceResults &results) {
         .corrected_text = results.corrected_text,
         .is_corrected = !results.corrected_text.isEmpty() && !results.leaves_words_out,
         .leaves_words_out = results.leaves_words_out,
+        .open = results.open,
         .is_exact = m_exact,
         .is_around_map = m_searched_here.is_map,
         .is_complete = results.is_complete,
@@ -398,6 +399,9 @@ void NavitResultsModel::describe(Row &row, OpeningTexts &texts) const {
     row.name = place_name(place);
     row.detail = place_detail(place);
     row.opening = texts.text(place.hours);
+    /* nobody should think that it is open because it was found for "open now" */
+    if (m_results.open != OpenFilter::None && place.kind == FoundPlace::Kind::Poi && row.opening.text.isEmpty())
+        row.opening.text = Translations::translate("Hours unknown");
     row.can_navigate = !m_reduced && point_of(place.position);
     row.distance.clear();
     if (!m_navit) return;
