@@ -334,6 +334,29 @@ class TestMapFile : public QObject {
         QVERIFY(find_map_files(drives, reader(), true).empty());
     }
 
+    /** A disk of the network that is gone would stop everything that asks it for anything */
+    void knowsTheDrivesOfLinux() {
+        const QByteArray mounts =
+            "sysfs /sys sysfs rw,nosuid 0 0\n"
+            "/dev/nvme0n1p2 / ext4 rw,relatime 0 0\n"
+            "/dev/nvme0n1p1 /boot/efi vfat rw 0 0\n"
+            "/dev/sda1 /media/user/MY\\040STICK vfat rw 0 0\n"
+            "server:/maps /mnt/server nfs4 rw 0 0\n"
+            "//server/share /media/share cifs rw 0 0\n"
+            "systemd-1 /mnt/card autofs rw 0 0\n"
+            "/dev/mmcblk0p1 /mnt/card exfat rw 0 0\n"
+            "/dev/sdb1 /run/media/user/K\xC3\xA4rtchen ext4 rw 0 0\n"
+            "/dev/fuse /storage/emulated fuse rw 0 0\n"
+            "/dev/fuse /storage/1234-ABCD fuse rw 0 0\n"
+            "/dev/sdc1 /media/hidden vfat rw 0 0\n"
+            "server:/maps /media/hidden nfs rw 0 0\n"
+            "broken\n";
+        QCOMPARE(
+            mounted_drives(mounts), QStringList(
+                                        {"/media/user/MY STICK", "/mnt/card",
+                                         QString::fromUtf8("/run/media/user/K\xC3\xA4rtchen"), "/storage/1234-ABCD"}));
+    }
+
     /** Without a tap it only looks when there is another drive, so that a disk can sleep */
     void looksOnlyWhenItHasAReason() {
         write(tar(waypack(package(), &m_navit)));

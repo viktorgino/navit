@@ -3,7 +3,9 @@
 #include <functional>
 #include <vector>
 
+#include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include "navit_core_export.h"
 
@@ -32,6 +34,12 @@ using DriveFinder = std::function<std::vector<StorageDrive>()>;
  * If the variable NAVIT_DRIVES is set, these are the folders in it instead, separated like the ones in PATH.
  */
 NAVIT_CORE_EXPORT std::vector<StorageDrive> find_drives();
+
+/**
+ * @brief The folders of the disks that a user can have plugged in, without asking any of the disks
+ * @param mounts The content of `/proc/self/mounts`
+ */
+NAVIT_CORE_EXPORT QStringList mounted_drives(const QByteArray &mounts);
 
 /** @brief Windows doesn't open a window with "There is no disk in the drive" for this thread, as long as this exists */
 class NoDiskDialogs {
