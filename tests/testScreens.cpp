@@ -2623,6 +2623,12 @@ class TestScreens : public QObject {
         void open() {
             QVERIFY(QMetaObject::invokeMethod(test.item("MenuDrawer"), "openMaps"));
             test.m_layout->setState("menuDrawerOpen");
+            /* the page from before the restart can still be there, and model() would find that one */
+            const auto is_only_page = [this] {
+                test.finishAnimations();
+                return GuiFixture::findItems(test.m_layout, "MapRegions").size() == 1;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(is_only_page(), long_time);
         }
         NavitRegionsModel *model() const { return test.item("MapRegions")->findChild<NavitRegionsModel *>(); }
         MapState state(const char *region) const {
@@ -2893,7 +2899,17 @@ class TestScreens : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(int(page.state("gb-wls")), int(MapState::Missing), page.long_time);
         QTRY_VERIFY_WITH_TIMEOUT(page.manager->hasLookedForFiles(), page.long_time);
         page.model()->toggle(page.model()->rowOf("place"));
-        QTRY_VERIFY_WITH_TIMEOUT(page.model()->rowOf("place/" + inside) > 0, page.long_time);
+        const auto rows = [&] {
+            QStringList ret;
+            const NavitRegionsModel *const model = page.model();
+            for (int i = 0; i < model->rowCount(); i++) {
+                const QModelIndex row = model->index(i);
+                ret << model->data(row, NavitRegionsModel::NameRole).toString() + ": " +
+                           model->data(row, NavitRegionsModel::DetailRole).toString();
+            }
+            return ret.join('\n') + "\nplaces: " + QString::number(page.manager->places().size());
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(page.model()->rowOf("place/" + inside) > 0, qPrintable(rows()), page.long_time);
         SHOW("maps-card-missing");
         to_places();
         page.tap("moveMaps");
