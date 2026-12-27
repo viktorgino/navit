@@ -721,6 +721,10 @@ class TestKeyboard : public QObject {
         pcoord place = GuiFixture::place(48.1, 11.5);
         m_navit->set_destination(&place, "Hill", 0);
         m_navit->set_destination(nullptr, nullptr, 0);
+        /* the interface shows the route to it as soon as it hears of it, which would close the field again */
+        CoreThread::run([] {}, true);
+        QCoreApplication::processEvents();
+        QTRY_COMPARE(m_layout->state(), "");
         openField();
         if (QTest::currentTestFailed()) return;
         if (hidden) tap("hide");
