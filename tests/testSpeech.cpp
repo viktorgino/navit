@@ -344,6 +344,42 @@ class TestSpeech : public QObject {
         QCOMPARE(takeLog(), QStringList{"early"});
     }
 
+    /** The driver doesn't want to hear the rest of the sentence, and nothing of what he has missed */
+    void muted() {
+        QSignalSpy changed(m_speech.get(), &SpeechService::mutedChanged);
+        QSignalSpy ended(m_speech.get(), &SpeechService::speakingEnded);
+        m_speech->speak("early", {.urgency = Early, .place = 1});
+        m_speech->speak("notice");
+        m_voice->begin();
+        m_speech->setMuted(true);
+        QCOMPARE(takeLog(), (QStringList{"early", "stop"}));
+        QCOMPARE(ended.size(), 1);
+        QVERIFY(m_speech->isMuted() && m_speech->isEnabled());
+        QVERIFY(!m_speech->speak("now", {.urgency = Now, .place = 1, .timeLeft = 3s}));
+        m_speech->setMuted(true);
+        m_speech->setMuted(false);
+        QCOMPARE(changed.size(), 2);
+        QVERIFY(takeLog().isEmpty());
+        QVERIFY(m_speech->speak("early", {.urgency = Early, .place = 1}));
+        QCOMPARE(takeLog(), QStringList{"early"});
+    }
+
+    /** There is no button if there is nothing to hear */
+    void hasVoice() {
+        QSignalSpy changed(m_speech.get(), &SpeechService::voicesChanged);
+        QVERIFY(m_speech->hasVoice());
+        /* it can be there again in a moment, like a program that has crashed */
+        m_voice->isThere = false;
+        QVERIFY(m_speech->hasVoice());
+        m_speech->setEnabled(false);
+        QVERIFY(!m_speech->hasVoice());
+        m_speech->setEnabled(true);
+        QVERIFY(m_speech->hasVoice());
+        m_speech->setBackend(nullptr);
+        QVERIFY(!m_speech->hasVoice());
+        QCOMPARE(changed.size(), 3);
+    }
+
     /** An engine that hangs doesn't end the guidance */
     void voiceThatNeverEnds() {
         m_speech->setPatience(0ms);

@@ -10,6 +10,7 @@ Item {
     required property DrivingState driving
     required property SavedPlaces places
     required property MapsController maps
+    required property VoiceState voice
 
     signal closeMenu()
     signal routeOverview()
@@ -53,6 +54,19 @@ Item {
         }
     }
 
+    //* What is below the name of an entry
+    function statusOf(action) {
+        switch (action) {
+        case "regions":
+            // a map can be loaded while nobody looks at the page for it
+            return maps.status;
+        case "voice":
+            return voice.muted ? qsTr("Muted") : qsTr("On");
+        default:
+            return "";
+        }
+    }
+
     //* @param model the list that has the item at `index`
     function menuItemClicked(name, action, model, index) {
         switch (action) {
@@ -74,6 +88,9 @@ Item {
             break;
         case "regions":
             __root.openMaps();
+            break;
+        case "voice":
+            __root.voice.muted = !__root.voice.muted;
             break;
         case "mapRules":
             menuStack.push(menuListView, {
@@ -163,11 +180,9 @@ Item {
         close();
     }
     Component.onCompleted: {
-        if (maps.available)
-            return ;
-
         for (let i = menuModel.count - 1; i >= 0; i--) {
-            if (menuModel.get(i).action === "regions")
+            const action = menuModel.get(i).action;
+            if ((action === "regions" && !maps.available) || (action === "voice" && !voice.available))
                 menuModel.remove(i);
 
         }
@@ -234,7 +249,7 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: (parent.height - height) / 2
                             anchors.verticalCenter: parent.verticalCenter
-                            source: imageUrl
+                            source: action === "voice" && __root.voice.muted ? "assets/ionicons/md-volume-off.svg" : imageUrl
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                         }
 
@@ -256,14 +271,13 @@ Item {
                             anchors.verticalCenterOffset: itemStatus.visible ? -itemStatus.height / 2 : 0
                         }
 
-                        // a map can be loaded while nobody looks at the page for it
                         PlainText {
                             id: itemStatus
 
                             objectName: "itemStatus"
                             visible: text !== ""
-                            text: action === "regions" ? __root.maps.status : ""
-                            color: !item1.enabled ? Theme.disabled : __root.maps.statusIsProblem ? Theme.warning : Theme.secondary
+                            text: __root.statusOf(action)
+                            color: !item1.enabled ? Theme.disabled : action === "regions" && __root.maps.statusIsProblem ? Theme.warning : Theme.secondary
                             font.pixelSize: Theme.smallTextSize
                             elide: Text.ElideRight
                             anchors.left: itemName.left
@@ -424,6 +438,12 @@ Item {
             name: qsTr("Display Settings")
             action: "display"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-desktop.svg"
+        }
+
+        ListElement {
+            name: qsTr("Voice")
+            action: "voice"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-volume-high.svg"
         }
 
         ListElement {

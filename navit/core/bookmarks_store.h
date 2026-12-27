@@ -84,6 +84,10 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<RouteOptions> routeOptions() const;
     void setRouteOptions(const RouteOptions &options);
 
+    /** Whether the driver has muted the voice */
+    bool isVoiceMuted() const;
+    void setVoiceMuted(bool muted);
+
     /** Add places of an older version, only writes the file once. The signals are emitted if there are any. */
     void import(
         const QList<SavedPlace> &favourites, const QList<SavedPlace> &recents,
@@ -112,6 +116,7 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<SavedDestination> m_destination;
     std::optional<GeoCoord> m_center;
     std::optional<RouteOptions> m_route_options;
+    bool m_voice_muted = false;
 
     void load();
     QJsonObject toJson() const;

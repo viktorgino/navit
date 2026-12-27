@@ -110,6 +110,7 @@ void SpeechService::setBackends(std::vector<std::unique_ptr<NavitSpeechBackend>>
             Qt::QueuedConnection);
         m_voices.push_back({.backend = std::move(backend)});
     }
+    emit voicesChanged();
 }
 
 QString SpeechService::backendName() const { return m_voices[choose(0).value_or(0)].backend->name(); }
@@ -126,7 +127,7 @@ std::optional<std::size_t> SpeechService::choose(std::size_t first) const {
 }
 
 void SpeechService::prepare(const QStringList &texts) {
-    if (!m_enabled) return;
+    if (!m_enabled || m_isMuted) return;
     for (const Voice &voice : m_voices) voice.backend->prepare(texts);
 }
 
@@ -134,6 +135,19 @@ void SpeechService::setEnabled(bool enabled) {
     if (m_enabled == enabled) return;
     m_enabled = enabled;
     if (!enabled) stop();
+    emit voicesChanged();
+}
+
+void SpeechService::setMuted(bool muted) {
+    if (m_isMuted == muted) return;
+    m_isMuted = muted;
+    if (muted) stop();
+    emit mutedChanged(muted);
+}
+
+bool SpeechService::hasVoice() const {
+    const auto isHeard = [](const Voice &voice) { return voice.backend->name() != QLatin1String("null"); };
+    return m_enabled && std::ranges::any_of(m_voices, isHeard);
 }
 
 void SpeechService::stop() {
@@ -157,7 +171,7 @@ bool SpeechService::isKnown(const Entry &entry) const {
 }
 
 bool SpeechService::speak(const QString &text, const PromptInfo &info) {
-    if (!m_enabled || text.isEmpty()) return false;
+    if (!m_enabled || m_isMuted || text.isEmpty()) return false;
     const Entry entry{.text = text, .info = info, .deadline = add(m_clock(), info.timeLeft)};
     if (isKnown(entry)) return false;
     std::erase_if(m_waiting, [&](const Entry &other) { return other.isAbout(info.place); });

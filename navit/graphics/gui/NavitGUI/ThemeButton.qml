@@ -6,6 +6,7 @@ Rectangle {
     id: root
 
     property alias icon: image.source
+    property alias iconColor: image.color
     property alias text: label.text
     property alias textSize: label.font.pixelSize
     //* What most people want to do here

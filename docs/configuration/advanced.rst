@@ -34,6 +34,8 @@ A more natural voice needs a program that makes its sound. Navit starts it once,
 
 It needs a Navit that was built with Qt Multimedia. The next voice of the list is used while the program loads its voice, if it can't be started or crashes, and always if its voice is for another language than the announcements. A program that has failed is tried again after a pause, the ones after that get longer and longer.
 
+The button with the loudspeaker mutes the voice while you drive, at once and until you switch it on again. It is on the map as long as there is a route, and **Voice** in the menu does the same. Navit remembers it after a restart. There is no button if ``enabled`` is ``false``, or if there is no voice.
+
 The language is the one of the user interface, so the voice has to be for the same one. English, German, French and Hungarian have complete sentences. 45 other languages use the sentences of older versions of Navit until somebody translates the new ones in ``po/``, and the rest is in English. If one of the 45 has no texts for miles, distances are spoken in meters with imperial units, too, and only the screen shows miles. Units are spoken as words, and abbreviations in the names of streets are written out ("Station Rd" is "Station Road").
 
 If a second maneuver follows the first one immediately, both are announced together: "Turn left onto High Street. Then immediately turn right." This needs the complete sentences, the other languages get two announcements.

@@ -71,6 +71,8 @@ navit_add_plugin(
     gui/searchservicefinder.h
     gui/speedstate.h
     gui/speedstate.cpp
+    gui/voicestate.h
+    gui/voicestate.cpp
     gui/windowinsets.h
     QNavitQuick_2.h
     QNavitQuick_2.cpp

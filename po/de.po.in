@@ -2763,6 +2763,15 @@ msgstr "Verhalten der Karte"
 msgid "Display Settings"
 msgstr "Anzeige"
 
+msgid "Voice"
+msgstr "Ansagen"
+
+msgid "On"
+msgstr "An"
+
+msgid "Muted"
+msgstr "Stumm"
+
 msgid "Lock on Road"
 msgstr "An Straßen ausrichten"
 

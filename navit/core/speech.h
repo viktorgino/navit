@@ -33,6 +33,8 @@ struct NavitSpeechConfig;
  * doesn't begin in time, the next one says the same prompt if there is still time for it. After several failures in a
  * row it gets a longer pause.
  *
+ * The driver can mute all voices, and switch them on again. That is something else than the configuration without them.
+ *
  * Others may have to be quiet or be stopped while the voice speaks, like music. speakingStarted() and speakingEnded()
  * are for them. Navit doesn't do it by itself, because Qt has no way for it that works on all systems.
  *
@@ -63,6 +65,13 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     void setEnabled(bool enabled);
     bool isEnabled() const { return m_enabled; }
 
+    /** The driver doesn't want to hear it, or wants to hear it again. It is quiet at once, and says nothing of what it
+     * has left out. */
+    void setMuted(bool muted);
+    bool isMuted() const { return m_isMuted; }
+    /** Whether there is something that can be muted */
+    bool hasVoice() const;
+
     /** The one that would speak now, or the first one if there is none */
     QString backendName() const;
     bool isAvailable() const { return choose(0).has_value(); }
@@ -87,7 +96,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     /**
      * @brief Say something as soon as possible
      *
-     * @return `false` if it isn't said: the voice is off, or it says the same already
+     * @return `false` if it isn't said: the voice is off or muted, or it says the same already
      */
     bool speak(const QString &text, const PromptInfo &info = {});
     /** @brief The next maneuver is this one, and all others are of no interest. See Navigation::placeAhead(). */
@@ -105,6 +114,9 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     void speakingStarted();
     /** All of the group was spoken, cancelled or has failed. Follows each speakingStarted(), also when Navit ends. */
     void speakingEnded();
+    void mutedChanged(bool muted);
+    /** See hasVoice() */
+    void voicesChanged();
 
    private:
     struct Entry {
@@ -134,6 +146,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
 
     std::vector<Voice> m_voices; /**< The first one is the best, there is at least one */
     bool m_enabled = true;
+    bool m_isMuted = false;
     QString m_lastSpoken;
     std::function<Time()> m_clock;
     Time m_patience{5000}, m_maxDelay{1500}, m_pauseInGroup{400};
