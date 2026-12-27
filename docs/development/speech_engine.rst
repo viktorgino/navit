@@ -58,6 +58,8 @@ Piper
   piper/bin/pip install piper-tts
   piper/bin/python -m piper_tts.download_voices en_GB-cori-high
 
+A voice of the quality ``high`` needs 0.5 to 1.5 seconds for a sentence on a fast PC with four threads, and about 220 MB of memory. Take one of the quality ``medium`` for a small computer, it is about three times as fast. If other sentences than the first one of a route begin late, or if the next voice of the configuration says some of them, the voice is too slow for the device.
+
 Piper is licensed under the GNU General Public License 3.0 or later, and the script under the MIT licence. Whoever passes on both together has to do it under the licence of Piper. Neither of them is installed with Navit or a part of its programs. Each voice has a licence of its own, which is described in its file ``MODEL_CARD``. No voice comes with Navit.
 
 You can try a program without Navit: start it in a terminal, write a line like the ones above, and send its output into a file.

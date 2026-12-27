@@ -49,6 +49,9 @@ def load(arguments):
     options = onnxruntime.SessionOptions()
     # Navit needs the processor for the map at the same time
     options.intra_op_num_threads = arguments.threads or max(1, min(4, (os.cpu_count() or 2) // 2))
+    # Otherwise it takes more and more memory for the longest sentences: 500 MB after 60 prompts instead of 220 MB.
+    # The sound is made up to 20 % slower, but most of it is made before somebody has to wait for it.
+    options.enable_cpu_mem_arena = False
     session = onnxruntime.InferenceSession(arguments.voice, sess_options=options, providers=["CPUExecutionProvider"])
     voice = PiperVoice(config=PiperConfig.from_dict(settings), session=session)
     speaker = None
