@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QVersionNumber>
 
+#include "core/geo_coord.h"
 #include "navit_core_export.h"
 
 /** @brief Routes that a region is offered with, and how large the whole package is with them */
@@ -39,6 +40,9 @@ struct CatalogRegion {
     QByteArray key;             /**< Of the maker, only if the package isn't from Navit */
 
     bool isGroup() const { return build == 0; }
+    /** @brief Whether a place is in the rectangle around it. It can still be in the region beside it, the list doesn't
+     * have the real borders. */
+    bool isAround(const GeoCoord &position) const;
     const CatalogKind *kind(const QString &name) const;
 };
 
@@ -68,4 +72,7 @@ struct NAVIT_CORE_EXPORT MapCatalog {
     std::map<QString, CatalogRegion> regions;
 
     const CatalogRegion *region(const QString &id) const;
+    /** @return The regions that could have a place, see CatalogRegion::isAround(). The smallest one is the first, it is
+     * the most likely one. */
+    QStringList regionsAround(const GeoCoord &position) const;
 };

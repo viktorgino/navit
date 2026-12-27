@@ -27,6 +27,7 @@
 
 class Transform;
 class BookmarksStore;
+class MapManager;
 class Navigation;
 class Router;
 class SpeechService;
@@ -225,4 +226,7 @@ class NavitInterface {
     virtual MapCollection getMaps() const = 0;
     /** Use a map or not, NavitSignals::mapsChanged() is emitted afterwards */
     virtual void setMapActive(Map map, bool active) = 0;
+    /** Installs maps, only for the thread of the interface. `nullptr` if Navit was built without it, if no folder for
+     * maps is set, and while the program ends. */
+    virtual MapManager *getMapManager() const = 0;
 };

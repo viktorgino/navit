@@ -249,7 +249,12 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         if (ret.is_group) return ret;
         if (const QVersionNumber &needed = offered->min_navit; m_options.store.reader.navit.normalized() < needed)
             ret.problem = {MapFailure::NotUsable, QStringLiteral("Navit ") + needed.toString()};
+        const CatalogKind *const kind = offered->kind(kindFor(id, *offered));
+        ret.new_download = kind->download;
+        ret.new_size = kind->installed;
+        ret.can_install = !ret.problem && hasBetter(id, *offered, kind->name);
     }
+    ret.is_wanted = entry.wanted.has_value();
     if (found != m_found.end()) {
         const RegionPackage &package = *found->second.package;
         if (!offered) ret.names = package.names;
@@ -348,6 +353,30 @@ QString MapManager::kindFor(const QString &region, const CatalogRegion &offered)
     else if (const QString kind = InstalledMaps::kindOf(m_store.region(region).active); offered.kind(kind))
         return kind;
     return offered.kind(QStringLiteral("car")) ? QStringLiteral("car") : offered.kinds.front().name;
+}
+
+void MapManager::measureSpace() {
+    if (std::exchange(m_is_measuring, true)) return;
+    work(
+        [this] { return m_store.freeSpace(); },
+        [this](qint64 space) {
+            m_is_measuring = false;
+            if (std::exchange(m_free_space, space) != space) emit spaceChanged();
+        });
+}
+
+qint64 MapManager::missingSpace(const QString &region) const {
+    const std::optional<MapRegion> map = this->region(region);
+    /* nobody knows how much of an update is the same as before */
+    if (m_free_space < 0 || !map || !map->new_size || map->installed_build || map->is_wanted) return 0;
+    qint64 needed = std::max(map->new_size, map->new_download) + m_store.reserve();
+    for (const auto &[id, entry] : m_store.installed().regions) {
+        if (!entry.wanted) continue;
+        const std::optional<MapRegion> other = this->region(id);
+        if (other && !other->installed_build && other->state != MapState::Failed)
+            needed += std::max<qint64>(other->new_size - other->done, 0);
+    }
+    return std::max<qint64>(needed - m_free_space, 0);
 }
 
 #pragma endregion

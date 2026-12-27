@@ -541,7 +541,15 @@ bool MapStore::deleteFolder(const QString &region, const QString &folder) {
 #pragma region Space
 
 qint64 MapStore::freeSpace() const {
-    return m_options.free_space ? m_options.free_space() : QStorageInfo(m_folder).bytesAvailable();
+    if (m_options.free_space) return m_options.free_space();
+    QString folder = m_folder;
+    /* it is made together with the first map */
+    while (m_options.may_create_folder && !QFileInfo::exists(folder)) {
+        const QString parent = QFileInfo(folder).path();
+        if (parent == folder) break;
+        folder = parent;
+    }
+    return QStorageInfo(folder).bytesAvailable();
 }
 
 qint64 MapStore::largestFile() const {

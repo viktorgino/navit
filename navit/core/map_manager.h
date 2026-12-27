@@ -48,6 +48,12 @@ struct MapRegion {
 
     qint64 build = 0;               /**< The newest one, or the one that is being installed. 0 if none is known */
     std::vector<CatalogKind> kinds; /**< What the server offers */
+    /** MapManager::install() would do something, and this version of Navit can use the result */
+    bool can_install = false;
+    /** What install() would load at most, and how large the map would be. 0 if there is nothing on the server. An
+     * update usually loads less, that is only known when it has begun. */
+    qint64 new_download = 0, new_size = 0;
+    bool is_wanted = false; /**< It is being installed, or that was paused or has failed */
 
     qint64 installed_build = 0; /**< 0 if there is no map */
     QString installed_kind;     /**< Of its routes, like CatalogKind::name */
@@ -106,6 +112,21 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
      * tells that it is another one. */
     MapProblem problem() const;
 
+    /** @return How many bytes are free for maps, -1 if it isn't known. See measureSpace(). */
+    qint64 freeSpace() const { return m_free_space; }
+    /** @brief Ask the disk for the free space. It isn't done by itself, spaceChanged() tells when there is an answer.
+     */
+    void measureSpace();
+    /**
+     * @brief Find out early whether a map surely doesn't fit
+     *
+     * The maps that are being installed get their space first.
+     *
+     * @return How many bytes have to be freed for a region without a map, 0 if it can fit or if that isn't known. How
+     * much it really needs is only known after it was started, see MapFailure::NoSpace.
+     */
+    qint64 missingSpace(const QString &region) const;
+
     /**
      * @brief Install a region or its update, after the ones that wait already
      *
@@ -147,6 +168,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
      */
     void loadCatalog(bool accepts_older = false);
     bool isLoadingCatalog() const { return m_catalog_load.has_value(); }
+    /** @return Where the list comes from, empty if no server is set */
+    const QUrl &catalogAddress() const { return m_options.catalog; }
     /** @return The last one that was all right, can be `nullptr` */
     const MapCatalog *catalog() const { return m_catalog.get(); }
     /** @return Why the last loadCatalog() has failed. The catalog() is still the one before then. */
@@ -182,6 +205,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /** Another list of regions(), or several have changed */
     void regionsChanged();
     void questionAsked(const QString &region);
+    /** See freeSpace() */
+    void spaceChanged();
     /** A new build is ready, and othersInstalled() tells the program to open it */
     void installed(const QString &region, const QString &folder);
     /** The program should open what is installed now, and close the rest */
@@ -247,6 +272,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::map<QString, QString> m_told_folders; /**< Of othersInstalled(), by region */
     bool m_shows_installed = false;
     MapSwapState m_swap = MapSwapState::Done;
+    qint64 m_free_space = -1;
+    bool m_is_measuring = false;
 
     std::optional<Job> m_job;
     int m_last_job = 0;

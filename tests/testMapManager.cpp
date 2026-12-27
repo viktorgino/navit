@@ -1334,6 +1334,53 @@ class TestMapManager : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Installed), long_time);
     }
 
+    /** Before anything is loaded, so that nobody has to try it */
+    void knowsWhatDoesNotFit() {
+        m_server->publish(package("xx-one", first_build));
+        m_server->publish(package("xx-two", first_build));
+        qint64 available = 0;
+        MapManagerOptions limited = options();
+        limited.store.reserve = 1000;
+        limited.store.free_space = [&] { return available; };
+        const std::unique_ptr<Program> program = start(limited);
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        const auto measure = [&] {
+            manager.measureSpace();
+            return QTest::qWaitFor([&] { return manager.freeSpace() == available; }, long_time);
+        };
+        /* nobody knows it yet */
+        QCOMPARE(manager.freeSpace(), -1);
+        QCOMPARE(manager.missingSpace("xx-one"), 0);
+        const MapRegion region = program->region();
+        QVERIFY(region.can_install && !region.is_wanted && region.new_download > 0 && region.new_size > 0);
+        const qint64 needed = std::max(region.new_size, region.new_download) + 1000;
+        QVERIFY(measure());
+        QCOMPARE(manager.missingSpace("xx-one"), needed);
+        available = needed - 7;
+        QVERIFY(measure());
+        QCOMPARE(manager.missingSpace("xx-one"), 7);
+        available = needed;
+        QVERIFY(measure());
+        QCOMPARE(manager.missingSpace("xx-one"), 0);
+        QCOMPARE(manager.missingSpace("xx-none"), 0);
+
+        /* one that waits gets its space first */
+        m_server->http.usual.silent_after = 10;
+        QVERIFY(manager.install("xx-two"));
+        QTRY_VERIFY_WITH_TIMEOUT(program->region("xx-two").is_wanted, long_time);
+        QVERIFY(manager.missingSpace("xx-one") > 0);
+        manager.cancel("xx-two");
+        QTRY_VERIFY_WITH_TIMEOUT(!program->region("xx-two").is_wanted, long_time);
+        QCOMPARE(manager.missingSpace("xx-one"), 0);
+        m_server->http.usual.silent_after = -1;
+        available = 1'000'000'000;
+        QVERIFY(manager.install("xx-one"));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Installed), long_time);
+        QVERIFY(!program->region().can_install && !program->region().is_wanted);
+        QCOMPARE(manager.missingSpace("xx-one"), 0);
+    }
+
     void survivesAFullDisk() {
         m_server->publish(package("xx-one", first_build, "Old"));
         installNow();

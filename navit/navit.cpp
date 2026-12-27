@@ -157,6 +157,14 @@ void Navit::startMapManager() {
 #endif
 }
 
+MapManager *Navit::getMapManager() const {
+#ifdef NAVIT_USE_MAP_MANAGER
+    return m_map_manager.get();
+#else
+    return nullptr;
+#endif
+}
+
 void Navit::startMapSwapper() {
     MapSwapper::Program program;
     program.maps = [this] { return getMaps(); };
