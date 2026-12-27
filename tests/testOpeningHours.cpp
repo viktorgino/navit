@@ -66,8 +66,30 @@ QString table(const std::vector<OpeningDays> &week) {
     return ret.join(" | ");
 }
 
-QString tableOf(const QString &hours, const QString &time, const QLocale &locale = QLocale("en_GB")) {
-    return table(read(hours).week(clockAt(time), locale));
+QString tableOf(const QString &hours, const QString &time, Qt::DayOfWeek first_day = Qt::Monday) {
+    return table(read(hours).week(clockAt(time), first_day));
+}
+
+/** The other seasons like "1225-1225: Fri closed" */
+QString seasonsOf(const QString &hours, const QString &time, Qt::DayOfWeek first_day = Qt::Monday) {
+    QStringList ret;
+    for (const OpeningSeason &season : read(hours).otherSeasons(clockAt(time), first_day)) {
+        QStringList dates;
+        for (const auto &[first, last] : season.dates) dates << first.toString("MMdd") + "-" + last.toString("MMdd");
+        ret << (season.is_rest ? "rest" : dates.join(',')) + ": " + table(season.days);
+    }
+    return ret.join(" / ");
+}
+
+/** The minutes that belong to each of the days, see SlowHours::minutesOf() */
+std::vector<std::vector<bool>> minutesOf(const OpeningDays &line) {
+    std::vector<bool> minutes(2 * 1440);
+    if (line.kind == OpeningDays::Kind::AllDay) std::fill_n(minutes.begin(), 1440, true);
+    for (const OpeningDays::Range &range : line.ranges) {
+        const int from = range.from.msecsSinceStartOfDay() / 60000, to = range.to.msecsSinceStartOfDay() / 60000;
+        for (int i = from; i < (to > from ? to : to + 1440); i++) minutes[i] = true;
+    }
+    return std::vector<std::vector<bool>>((line.last - line.first + 7) % 7 + 1, minutes);
 }
 
 /** The same range on each day */
@@ -234,6 +256,32 @@ struct SlowClock {
     std::vector<qint64> shown;
 };
 
+/** Each day of the next year has the hours of its season, and the others have the ones of today */
+void checkSeasons(
+    const std::vector<OpeningSeason> &seasons, const SlowHours &slow, qint64 today, const QByteArray &what) {
+    std::map<int, std::vector<bool>> others;
+    for (qint64 day = today; day < today + 365; day++) {
+        const QDate date = QDate(1970, 1, 1).addDays(day);
+        std::map<int, std::vector<bool>> week;
+        for (const OpeningSeason &season : seasons) {
+            const bool has = std::ranges::any_of(
+                season.dates, [&](const auto &dates) { return date >= dates.first && date <= dates.last; });
+            if (!has) continue;
+            QVERIFY2(week.empty(), what);
+            for (const OpeningDays &line : season.days) {
+                for (int i = 0; const std::vector<bool> &minutes : minutesOf(line))
+                    week[(line.first - 1 + i++) % 7 + 1] = minutes;
+            }
+            QVERIFY2(week.contains(date.dayOfWeek()), what);
+        }
+        const std::vector<bool> expected = slow.minutesOf(day);
+        if (week.empty())
+            QVERIFY2(others.try_emplace(date.dayOfWeek(), expected).first->second == expected, what);
+        else
+            QVERIFY2(week.at(date.dayOfWeek()) == expected, what);
+    }
+}
+
 }  // namespace
 
 /** Whether a place is open, from the evaluated hours in a map package */
@@ -327,7 +375,7 @@ class TestOpeningHours : public QObject {
         QCOMPARE(result.isKnown(), known);
         const PlaceClock clock = clockAt("2026-11-18T12:00:00Z");
         QCOMPARE(result.state(clock, 30min).kind != Kind::Unknown, known);
-        QCOMPARE(result.week(clock, QLocale::c()).empty(), !known);
+        QCOMPARE(result.week(clock, Qt::Monday).empty(), !known);
         if (known) QCOMPARE(result.mayDiffer(), hours.endsWith('!'));
     }
 
@@ -349,7 +397,8 @@ class TestOpeningHours : public QObject {
             const OpeningHours hours = read(text);
             known += hours.isKnown();
             QCOMPARE(hours.state(clock, 30min).kind != Kind::Unknown, hours.isKnown());
-            QVERIFY(hours.week(clock, QLocale::c()).size() <= 7);
+            QVERIFY(hours.week(clock, Qt::Monday).size() <= 7);
+            QVERIFY(hours.otherSeasons(clock, Qt::Monday).size() <= 50);
         }
         QVERIFY(known > 1000 && known < 19000);
     }
@@ -554,7 +603,7 @@ class TestOpeningHours : public QObject {
              {"9720-10200", "9720-10080,0-120", "0-120,9720-10080", "0-60,60-120,9720-10080",
               "0-100,20-120,9720-10079,10079-10081"}) {
             QCOMPARE(tell(hours, time), QString("open until Mon 02:00"));
-            QCOMPARE(tableOf(hours, time), QString("Mon-Sat closed | Sun* 18:00-02:00"));
+            QCOMPARE(tableOf(hours, time), QString("Sun* 18:00-02:00 | Mon-Sat closed"));
         }
         QCOMPARE(tell("5000-15080", time), QString("open always"));
         QCOMPARE(tell("8640-10080,0-8640", time), QString("open always"));
@@ -690,8 +739,12 @@ class TestOpeningHours : public QObject {
         QCOMPARE(tell(hours, "2036-11-02T00:00:00Z"), QString("unknown, wrong clock!"));
         QCOMPARE(tell("", "1970-01-01T00:00:00Z"), QString("unknown"));
         QCOMPARE(tableOf(hours, "1970-01-01T00:00:00Z"), QString("Mon 09:00-17:00 | Tue-Sun closed"));
+        QCOMPARE(
+            tableOf(hours, "1970-01-01T00:00:00Z", Qt::Sunday),
+            QString("Sun closed | Mon 09:00-17:00 | Tue-Sat closed"));
         /* it isn't known which season it is */
         QCOMPARE(tableOf("540-1020|1225-1225:", "1970-01-01T00:00:00Z"), QString());
+        QCOMPARE(seasonsOf("540-1020|1225-1225:", "1970-01-01T00:00:00Z"), QString());
 
         const auto stateWith = [](qint64 build_number, const QDateTime &now) {
             return tell(read("540-1020").state(PlaceClock("Europe/London", build_number, now), 0s));
@@ -706,58 +759,61 @@ class TestOpeningHours : public QObject {
     void week_data() {
         QTest::addColumn<QString>("hours");
         QTest::addColumn<QString>("time");
-        QTest::addColumn<QString>("locale");
         QTest::addColumn<QString>("lines");
-        const auto row = [](const char *name, const QString &hours, const char *time, const char *locale,
-                            const char *lines) {
-            QTest::newRow(name) << hours << QString(time) << QString(locale) << QString(lines);
+        const auto row = [](const char *name, const QString &hours, const char *time, const char *lines) {
+            QTest::newRow(name) << hours << QString(time) << QString(lines);
         };
         const QString shop = "540-1050,1980-2490,3420-3930,4860-5370,6300-6810,7740-8250,9240-9600";
         const char *wednesday = "2026-11-18T12:00Z";
-        row("shop", shop, wednesday, "en_GB", "Mon-Sat* 09:00-17:30 | Sun 10:00-16:00");
-        row("Sunday is the first day", shop, wednesday, "en_US", "Sun 10:00-16:00 | Mon-Sat* 09:00-17:30");
-        row("Saturday is the first day", shop, wednesday, "ar_EG",
-            "Sat 09:00-17:30 | Sun 10:00-16:00 | Mon-Fri* 09:00-17:30");
-        row("on Sunday", shop, "2026-11-22T12:00Z", "en_GB", "Mon-Sat 09:00-17:30 | Sun* 10:00-16:00");
-        row("always", "0-10080", wednesday, "en_GB", "Mon-Sun* all day");
-        row("never", "0101-1231:", wednesday, "en_GB", "Mon-Sun* closed");
-        row("nights", "960-1440,2400-2880,3840-4320,5280-5760,6720-7320,8160-8760,9600-10080", wednesday, "en_GB",
-            "Mon-Thu* 16:00-00:00 | Fri-Sat 16:00-02:00 | Sun 16:00-00:00");
-        row("two on a day", "540-780,840-1020,1980-2220,2280-2460", wednesday, "en_GB",
-            "Mon-Tue 09:00-13:00,14:00-17:00 | Wed-Sun* closed");
-        row("over the weekend", "6840-10200", wednesday, "en_GB",
-            "Mon 00:00-02:00 | Tue-Thu* closed | Fri 18:00-00:00 | Sat-Sun all day");
-        row("for 24 hours", "540-1980", wednesday, "en_GB", "Mon 09:00-09:00 | Tue-Sun* closed");
-        row("Christmas", daily(600, 1020) + "|1225-1225:", "2026-12-21T12:00Z", "en_GB",
-            "Mon-Thu* 10:00-17:00 | Fri closed | Sat-Sun 10:00-17:00");
-        row("the season ends", "0401-0930:" + daily(600, 1020), "2027-09-29T12:00Z", "en_GB",
-            "Mon-Thu* 10:00-17:00 | Fri-Sun closed");
-        /* it is still the week before in London */
-        row("Sunday evening", shop, "2027-07-11T22:59Z", "en_GB", "Mon-Sat 09:00-17:30 | Sun* 10:00-16:00");
-        row("Monday morning", shop, "2027-07-11T23:00Z", "en_GB", "Mon-Sat* 09:00-17:30 | Sun 10:00-16:00");
+        row("shop", shop, wednesday, "Wed* 09:00-17:30 | Thu-Sat 09:00-17:30 | Sun 10:00-16:00 | Mon-Tue 09:00-17:30");
+        row("on Sunday", shop, "2026-11-22T12:00Z", "Sun* 10:00-16:00 | Mon-Sat 09:00-17:30");
+        row("always", "0-10080", wednesday, "Wed* all day | Thu-Tue all day");
+        row("never", "0101-1231:", wednesday, "Wed* closed | Thu-Tue closed");
+        row("nights", "960-1440,2400-2880,3840-4320,5280-5760,6720-7320,8160-8760,9600-10080", wednesday,
+            "Wed* 16:00-00:00 | Thu 16:00-00:00 | Fri-Sat 16:00-02:00 | Sun-Tue 16:00-00:00");
+        row("two on a day", "540-780,840-1020,1980-2220,2280-2460", wednesday,
+            "Wed* closed | Thu-Sun closed | Mon-Tue 09:00-13:00,14:00-17:00");
+        row("over the weekend", "6840-10200", wednesday,
+            "Wed* closed | Thu closed | Fri 18:00-00:00 | Sat-Sun all day | Mon 00:00-02:00 | Tue closed");
+        row("for 24 hours", "540-1980", wednesday, "Wed* closed | Thu-Sun closed | Mon 09:00-09:00 | Tue closed");
+        row("Christmas", daily(600, 1020) + "|1225-1225:", "2026-12-21T12:00Z",
+            "Mon* 10:00-17:00 | Tue-Thu 10:00-17:00 | Fri closed | Sat-Sun 10:00-17:00");
+        row("the season ends", "0401-0930:" + daily(600, 1020), "2027-09-29T12:00Z",
+            "Wed* 10:00-17:00 | Thu 10:00-17:00 | Fri-Tue closed");
+        /* it is still the day before in London */
+        row("Sunday evening", shop, "2027-07-11T22:59Z", "Sun* 10:00-16:00 | Mon-Sat 09:00-17:30");
+        row("Monday morning", shop, "2027-07-11T23:00Z", "Mon* 09:00-17:30 | Tue-Sat 09:00-17:30 | Sun 10:00-16:00");
     }
     void week() {
         QFETCH(QString, hours);
         QFETCH(QString, time);
-        QFETCH(QString, locale);
-        QFETCH(QString, lines);
-        QCOMPARE(tableOf(hours, time, QLocale(locale)), lines);
+        QTEST(tableOf(hours, time), "lines");
     }
 
-    /** With 12 or 24 hours and its own digits */
-    void timesInTheLanguage() {
-        const auto times = [](const char *locale) {
-            const std::vector<OpeningDays> week = read("540-1050").week(clockAt("2026-11-18T12:00Z"), QLocale(locale));
-            const auto line = std::ranges::find(week, OpeningDays::Kind::Hours, &OpeningDays::kind);
-            if (line == week.end()) return QString();
-            /* newer versions of the language data have a narrow space */
-            return QString(line->ranges[0].from_text + " - " + line->ranges[0].to_text).replace(QChar(0x202f), ' ');
-        };
-        QCOMPARE(times("en_GB"), QString("09:00 - 17:30"));
-        QCOMPARE(times("de_DE"), QString("09:00 - 17:30"));
-        QCOMPARE(times("en_US"), QString("9:00 AM - 5:30 PM"));
-        QCOMPARE(times("he_IL"), QString("9:00 - 17:30"));
-        QVERIFY(times("ar_EG").contains(QString::fromUtf8("\u0669:\u0660\u0660")));
+    /** What isn't in the hours of today's season */
+    void otherSeasons() {
+        const QString summer = daily(600, 1020), winter = daily(660, 900);
+        const QString november = "2026-11-18T12:00Z", july = "2027-07-05T12:00Z";
+        QCOMPARE(seasonsOf(summer, november), QString());
+        QCOMPARE(seasonsOf("0-10080", november), QString());
+        QCOMPARE(seasonsOf(summer + "|1225-1225:", november), QString("1225-1225: Fri closed"));
+        QCOMPARE(seasonsOf(summer + "|1225-1225:", "2026-12-25T12:00Z"), QString("rest: Mon-Sun 10:00-17:00"));
+        /* it is closed on the days that have no hours */
+        QCOMPARE(seasonsOf("0401-1031:" + summer, november), QString("0401-1031: Mon-Sun 10:00-17:00"));
+        QCOMPARE(seasonsOf("0401-1031:" + summer, july), QString("1101-0331: Mon-Sun closed"));
+        QCOMPARE(
+            seasonsOf(winter + "|0401-1031:" + summer + "|1225-0101:", november),
+            QString("1225-0101: Mon-Sun closed / 0401-1031: Mon-Sun 10:00-17:00"));
+        /* twice in a year */
+        QCOMPARE(
+            seasonsOf(winter + "|0401-0430:" + summer + "|0701-0831:" + summer, november),
+            QString("0401-0430,0701-0831: Mon-Sun 10:00-17:00"));
+        /* the week begins where the user expects it */
+        QCOMPARE(
+            seasonsOf("0401-1031:540-1020", november, Qt::Sunday),
+            QString("0401-1031: Sun closed | Mon 09:00-17:00 | Tue-Sat closed"));
+        /* another text for the same hours isn't a season */
+        QCOMPARE(seasonsOf(winter + "|0401-1031:" + winter, november), QString());
     }
 
     /** Compared with looking at each minute until something changes */
@@ -822,22 +878,17 @@ class TestOpeningHours : public QObject {
                 }
 
                 /* the table has the same minutes */
-                const std::vector<OpeningDays> week = hours.week(clock, QLocale("en_GB"));
+                const std::vector<OpeningDays> week = hours.week(clock, Qt::Monday);
                 const qint64 today = slow_clock.shown[first] / 1440;
-                qint64 day = today - (QDate(1970, 1, 1).addDays(today).dayOfWeek() - 1);
+                QVERIFY2(week.front().today, what);
+                qint64 day = today;
                 for (const OpeningDays &line : week) {
-                    for (int j = line.first; j <= line.last; j++, day++) {
-                        std::vector<bool> minutes(2 * 1440);
-                        if (line.kind == OpeningDays::Kind::AllDay) std::fill_n(minutes.begin(), 1440, true);
-                        for (const OpeningDays::Range &range : line.ranges) {
-                            const int from = range.from.msecsSinceStartOfDay() / 60000;
-                            const int to = range.to.msecsSinceStartOfDay() / 60000;
-                            for (int k = from; k < (to > from ? to : to + 1440); k++) minutes[k] = true;
-                        }
-                        QVERIFY2(minutes == slow.minutesOf(day), what);
-                    }
+                    QCOMPARE(line.first, QDate(1970, 1, 1).addDays(day).dayOfWeek());
+                    for (const std::vector<bool> &minutes : minutesOf(line))
+                        QVERIFY2(minutes == slow.minutesOf(day++), what);
                 }
-                QCOMPARE(day % 7, qint64(4)); /* the Monday of the next week, 1970-01-05 was one */
+                QCOMPARE(day, today + 7);
+                if (i % 20 == 0) checkSeasons(hours.otherSeasons(clock, Qt::Sunday), slow, today, what);
             }
         }
         qInfo(
