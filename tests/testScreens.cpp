@@ -2409,6 +2409,96 @@ class TestScreens : public QObject {
 #undef SHOW
         QVERIFY2(german.missing().isEmpty(), qPrintable(german.missing()));
     }
+
+    void mapsOnDrives_data() { maps_data(); }
+    /** USB sticks and cards. All of them are folders of the test. */
+    void mapsOnDrives() {
+        QFETCH(const QString, language);
+        const bool is_german = language.startsWith("de");
+        qputenv("LC_ALL", language.toLatin1());
+        German german({"MapsController", "NavitRegionsModel", "MapRegions", "MapsQuestion"});
+        if (is_german) QCoreApplication::installTranslator(&german);
+#ifdef NAVIT_TEST_LOCALE_DIR
+        /* what has gone wrong is said by the core */
+        if (is_german) QVERIFY(Translations::load("de", NAVIT_TEST_LOCALE_DIR));
+#endif
+        m_gui.engine->retranslate();
+
+        constexpr int long_time = 30000 * slower;
+        const MapOffer offer;
+        const QTemporaryDir folder;
+        const QString stick = folder.filePath("stick");
+        bool has_stick = true;
+        MapManagerOptions options = offer.options();
+        options.catalog = QUrl();
+        options.store.free_space = [] { return qint64(4'300'000'000); };
+        options.store.before_read = [&] { return has_stick; };
+        options.drives = [&] {
+            std::vector<StorageDrive> ret;
+            if (has_stick) ret.push_back({.folder = stick, .name = "KINGSTON", .free = 9'000'000'000, .size = 1});
+            return ret;
+        };
+        auto *controller = m_layout->findChild<MapsController *>();
+        QVERIFY(controller);
+        std::unique_ptr<MapManager> manager;
+        const auto end = qScopeGuard([&] {
+            controller->setManager(controller->navit()->getNavit().getMapManager());
+            Translations::load("C");
+            QCoreApplication::removeTranslator(&german);
+            m_gui.engine->retranslate();
+            qunsetenv("LC_ALL");
+        });
+        const auto model = [&] { return item("MapRegions")->findChild<NavitRegionsModel *>(); };
+        const auto state = [&](const char *region) {
+            return manager->region(region).value_or(MapRegion{.state = MapState::Available}).state;
+        };
+        const auto look = [&] {
+            manager->lookForFiles(true);
+            return QTest::qWaitFor(
+                [&] { return manager->hasLookedForFiles() && !manager->isLookingForFiles(); }, long_time);
+        };
+#define SHOW(what)                                                             \
+    show(QByteArray(what) + (is_german ? "-german" : ""), item("MenuDrawer")); \
+    if (QTest::currentTestFailed()) return
+
+        const std::vector<MapOffer::Region> regions = MapOffer::examples();
+        const auto write = [&](const char *name, const QByteArray &data) {
+            return VectorMap::Archive::writeFile(stick + '/' + name, data);
+        };
+        QVERIFY(QDir().mkpath(stick));
+        reset();
+        controller->setManager(nullptr);
+        manager = std::make_unique<MapManager>(folder.filePath("maps"), options);
+        controller->setManager(manager.get());
+        QVERIFY(QMetaObject::invokeMethod(item("MenuDrawer"), "openMaps"));
+        m_layout->setState("menuDrawerOpen");
+        QTRY_VERIFY_WITH_TIMEOUT(manager->isLoaded() && manager->freeSpace() >= 0, long_time);
+        QVERIFY(look());
+        SHOW("maps-no-stick");
+
+        QVERIFY(write("a.waypack", offer.file(regions[3], 2026110101)));
+        QVERIFY(look());
+        controller->run("installFile", stick + "/a.waypack");
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->question().isEmpty(), long_time);
+        SHOW("maps-stick-question");
+        controller->answer(controller->question()["key"].toString(), true);
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-ang")), int(MapState::Installed), long_time);
+        QVERIFY(write("a.waypack", offer.file(regions[3], 2026120101)));
+        QVERIFY(write("b.waypack", offer.file(regions[0], 2026120101, 3'000'000)));
+        const QByteArray scotland = offer.file(regions[1], 2026120101, 3'000'000);
+        QVERIFY(write("c.waypack", scotland.first(scotland.size() - 3'000)));
+        QVERIFY(look());
+        model()->toggle(model()->rowOf("file/" + stick + "/b.waypack"));
+        SHOW("maps-stick");
+
+        has_stick = false;
+        controller->run("installFile", stick + "/b.waypack");
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Failed), long_time);
+        QCOMPARE(int(manager->region("gb-wls")->problem.failure), int(MapFailure::NoFile));
+        SHOW("maps-stick-gone");
+#undef SHOW
+        QVERIFY2(german.missing().isEmpty(), qPrintable(german.missing()));
+    }
 #endif
 
     void cleanupTestCase() {

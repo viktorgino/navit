@@ -45,19 +45,7 @@ struct MapOffer {
      * @param extra So many bytes are behind the tiles, for a download that really is large
      */
     void add(const Region &region, qint64 build, bool has_files = true, qsizetype extra = 0) {
-        Publishing::Package package(PackageFolder(region.id, "Testland", build));
-        PackageFolder &folder = package.folder;
-        folder.manifest["name"] = toJson(region.names);
-        folder.manifest["parts"] = QJsonArray{folder.get("parts.0")};
-        package.files.resize(1);
-        if (extra) {
-            QByteArray &tiles = package.files.front().second;
-            tiles.append(extra, 'x');
-            for (const char *part : {"parts.0.installed.", "parts.0.download."}) {
-                folder.set(QString(part) + "size", tiles.size());
-                folder.set(QString(part) + "sha256", QString::fromLatin1(Publishing::sha256(tiles)));
-            }
-        }
+        const Publishing::Package package = packageOf(region, build, extra);
         QJsonObject entry = package.entry(&server.key, false);
         entry["name"] = toJson(region.names);
         if (*region.parent) entry["parent"] = region.parent;
@@ -70,6 +58,11 @@ struct MapOffer {
             server.http.files[path + "tiles.pmtiles"] = package.files.front().second;
         }
         replace(entry);
+    }
+
+    /** The same map in a single file for a USB stick */
+    QByteArray file(const Region &region, qint64 build, qsizetype extra = 0) const {
+        return Publishing::tar(Publishing::waypack(packageOf(region, build, extra), &server.key, false));
     }
 
     /** Has to be called after a change, nothing is offered before */
@@ -147,6 +140,21 @@ struct MapOffer {
     }
 
    private:
+    static Publishing::Package packageOf(const Region &region, qint64 build, qsizetype extra) {
+        Publishing::Package ret(PackageFolder(region.id, "Testland", build));
+        PackageFolder &folder = ret.folder;
+        folder.manifest["name"] = toJson(region.names);
+        folder.manifest["parts"] = QJsonArray{folder.get("parts.0")};
+        ret.files.resize(1);
+        if (!extra) return ret;
+        QByteArray &tiles = ret.files.front().second;
+        tiles.append(extra, 'x');
+        for (const char *part : {"parts.0.installed.", "parts.0.download."}) {
+            folder.set(QString(part) + "size", tiles.size());
+            folder.set(QString(part) + "sha256", QString::fromLatin1(Publishing::sha256(tiles)));
+        }
+        return ret;
+    }
     static QJsonObject toJson(const Names &names) {
         QJsonObject ret;
         for (const auto &[language, name] : names) ret[language] = name;

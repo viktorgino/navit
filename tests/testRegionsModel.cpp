@@ -552,6 +552,61 @@ class TestRegionsModel : public QObject {
         QCOMPARE(m_model->rowOf("suggestions"), -1);
     }
 
+    /** Without a server, and with the same question as for one */
+    void offersMapsOfAStick() {
+        const QString stick = m_dir->filePath("stick");
+        QVERIFY(QDir().mkpath(stick));
+        MapManagerOptions options = m_offer->options();
+        options.catalog = QUrl();
+        options.drives = [stick] { return std::vector<StorageDrive>{{.folder = stick, .name = "STICK"}}; };
+        start(options);
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->hasLookedForFiles(), long_time);
+        QVERIFY(text("files").contains(".waypack"));
+        QCOMPARE(action("files"), "lookForFiles");
+
+        const QString path = stick + "/gb-wls.waypack", broken = stick + "/gb-ang.waypack",
+                      other = stick + "/x.waypack";
+        const auto write = [](const QString &name, const QByteArray &data) {
+            return VectorMap::Archive::writeFile(name, data);
+        };
+        QVERIFY(write(path, m_offer->file(MapOffer::wales(), first_build)));
+        const QByteArray anglesey = m_offer->file(MapOffer::examples()[3], first_build);
+        QVERIFY(write(broken, anglesey.first(anglesey.size() - 1500)) && write(other, "x"));
+        tap("files");
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->files().size() == 3, long_time);
+        const QString wales = "file/" + path;
+        QCOMPARE(keys("file"), (QStringList{"files", "file/" + broken, wales, "file/" + other}));
+        QCOMPARE(text(wales, NavitRegionsModel::NameRole), "Wales");
+        QVERIFY2(text(wales).endsWith(QString::fromUtf8("1 Nov 2026 · STICK")), qPrintable(text(wales)));
+        QCOMPARE(action(wales), "installFile");
+        for (const QString &file : {broken, other}) {
+            QCOMPARE(
+                text("file/" + file, NavitRegionsModel::ProblemRole),
+                "The file with the map is damaged or incomplete.");
+            QVERIFY(!text("file/" + file, NavitRegionsModel::AdviceRole).isEmpty() && action("file/" + file).isEmpty());
+        }
+        QVERIFY(text("file/" + broken, NavitRegionsModel::NameRole).startsWith("Anglesey"));
+        QCOMPARE(text("file/" + other, NavitRegionsModel::NameRole), "x.waypack");
+
+        tap(wales);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_maps->question().isEmpty(), long_time);
+        QVERIFY(m_maps->question()["text"].toString().contains("given you the file"));
+        QVERIFY(action(wales).isEmpty() && !text(wales, NavitRegionsModel::AdviceRole).isEmpty());
+        m_maps->answer(m_maps->question()["key"].toString(), true);
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Installed), long_time);
+        QCOMPARE(text(wales, NavitRegionsModel::AdviceRole), "You have this map already.");
+        QVERIFY(m_model->rowOf("own/gb-wls") > 0);
+
+        QVERIFY(write(path, m_offer->file(MapOffer::wales(), second_build)));
+        m_maps->run("lookForFiles");
+        QTRY_COMPARE_WITH_TIMEOUT(action(wales), "installFile", long_time);
+        QCOMPARE(get(wales, NavitRegionsModel::ActionRole).toMap()["text"].toString(), "Update");
+        /* once for each maker */
+        tap(wales);
+        QTRY_COMPARE_WITH_TIMEOUT(m_manager->region("gb-wls")->installed_build, second_build, long_time);
+        QVERIFY(m_maps->question().isEmpty());
+    }
+
     /** Whatever goes wrong, there are words for it, and usually something to do */
     void everyProblemHasWords() {
         for (int i = 1; i <= int(MapFailure::Unknown); i++) {

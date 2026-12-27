@@ -61,6 +61,8 @@ void MapsController::update() {
                 const auto percent = region.total > 0 ? region.done * 100 / region.total : 0;
                 if (region.problem)
                     running = tr("%1: no connection").arg(name);
+                else if (region.is_from_file && region.state == MapState::Downloading)
+                    running = tr("Copying %1, %2 %").arg(name, QString::number(percent));
                 else if (region.state == MapState::Installing)
                     running = tr("Installing %1, %2 %").arg(name, QString::number(percent));
                 else
@@ -133,6 +135,7 @@ void MapsController::setManager(MapManager *manager) {
         };
         connect(manager, &MapManager::catalogChanged, this, tell);
         connect(manager, &MapManager::spaceChanged, this, tell);
+        connect(manager, &MapManager::filesChanged, this, tell);
         connect(manager, &MapManager::questionAsked, this, &MapsController::readRegion);
         connect(manager, &MapManager::installed, this, [this](const QString &region) {
             if (!m_ready.contains(region)) m_ready << region;
@@ -155,6 +158,10 @@ void MapsController::setManager(MapManager *manager) {
 static QString name_of(const MapRegion &region, const QStringList &languages) {
     const QString ret = name_for(region.names, languages);
     return ret.isEmpty() ? region.id : ret;
+}
+
+QString MapsController::nameOf(const CatalogRegion &region) {
+    return name_of({.id = region.id, .names = region.names}, Translations::languages());
 }
 
 void MapsController::readAll() {
@@ -257,6 +264,10 @@ void MapsController::run(const QString &action, const QString &region) {
         m_was_checked_well = false;
         m_manager->checkMaps();
     }
+    else if (action == "lookForFiles"_L1)
+        m_manager->lookForFiles(true);
+    else if (action == "installFile"_L1)
+        m_manager->installFile(region);
     else if (action == "stopChecking"_L1) {
         m_was_check_stopped = m_manager->isChecking();
         m_manager->stopChecking();
@@ -301,7 +312,9 @@ QVariantMap MapsController::findQuestion() const {
         text
             << (maker.isEmpty() ? tr("The maker doesn't say who he is.")
                                 : tr("The maker uses the name \"%1\". Nobody has checked that.").arg(maker));
-        text << tr("Only go on if you trust whoever has given you the address.");
+        text
+            << (question->is_file ? tr("Only go on if you trust whoever has given you the file.")
+                                  : tr("Only go on if you trust whoever has given you the address."));
     }
     if (is_signed)
         text << tr("You are only asked once for this maker.");
@@ -346,12 +359,14 @@ QVariantMap MapsController::confirmation(const QString &action, const QString &r
         constexpr qint64 much = 5'000'000;
         if (map.loaded < much) return {};
         text << tr("%1 are on this device already. They are deleted then.").arg(sizeText(map.loaded));
+        const QString name = nameOf(region);
         if (map.state == MapState::Queued || map.state == MapState::Downloading || map.state == MapState::Verifying)
             text << tr("If you only want to go on later, use Pause.");
         if (map.installed_build) text << tr("The map that you use now stays.");
         return {
             {u"key"_s, region},
-            {u"title"_s, tr("Cancel the download of %1?").arg(nameOf(region))},
+            {u"title"_s, map.is_from_file ? tr("Cancel the installation of %1?").arg(name)
+                                          : tr("Cancel the download of %1?").arg(name)},
             {u"text"_s, text.join(u"\n\n"_s)},
             {u"details"_s, QString()},
             {u"accept"_s, tr("Stop and delete")},
@@ -406,6 +421,13 @@ MapsController::Problem MapsController::describe(const MapProblem &problem) {
         case MapFailure::Damaged:
         case MapFailure::Unknown:
             advice = tr("Try it again. If that doesn't help, the maker of the map has to repair it.");
+            break;
+        case MapFailure::NoFile:
+            advice = tr("Put the USB stick or the card back in, then try again.");
+            break;
+        case MapFailure::DamagedFile:
+            advice =
+                tr("Copy it onto the USB stick or the card again. If that doesn't help, ask the maker of the map.");
             break;
         case MapFailure::WrongSignature:
         case MapFailure::Unsigned:
@@ -465,6 +487,7 @@ QVariantMap MapsController::findQuestion() const { return {}; }
 QVariantMap MapsController::confirmation(const QString &, const QString &) const { return {}; }
 MapsController::Problem MapsController::describe(const MapProblem &) { return {}; }
 MapsController::Problem MapsController::describeList(const MapProblem &) { return {}; }
+QString MapsController::nameOf(const CatalogRegion &) { return {}; }
 
 /** The only thing that is also useful without it: the picture is empty, and somebody should say why */
 void MapsController::updateMaps() {

@@ -3242,6 +3242,27 @@ msgstr "Der Speicher mit den Karten ist nicht da."
 msgid "The map can't be written to the storage."
 msgstr "Die Karte kann nicht auf den Speicher geschrieben werden."
 
+msgid "The file with the map can't be read any more."
+msgstr "Die Datei mit der Karte kann nicht mehr gelesen werden."
+
+msgid "The file with the map is damaged or incomplete."
+msgstr "Die Datei mit der Karte ist beschädigt oder unvollständig."
+
+msgid "Put the USB stick or the card back in, then try again."
+msgstr "Stecken Sie den USB-Stick oder die Speicherkarte wieder ein und versuchen Sie es noch einmal."
+
+msgid "Copy it onto the USB stick or the card again. If that doesn't help, ask the maker of the map."
+msgstr "Kopieren Sie sie noch einmal auf den USB-Stick oder die Speicherkarte. Wenn das nicht hilft, fragen Sie den Hersteller der Karte."
+
+msgid "Only go on if you trust whoever has given you the file."
+msgstr "Machen Sie nur weiter, wenn Sie dem vertrauen, von dem Sie die Datei haben."
+
+msgid "Copying %1, %2 %"
+msgstr "%1 wird kopiert, %2 %"
+
+msgid "Cancel the installation of %1?"
+msgstr "Installation von %1 abbrechen?"
+
 msgid "Another Navit is changing the maps."
 msgstr "Ein anderes Navit ändert gerade die Karten."
 
@@ -5274,6 +5295,30 @@ msgstr "Karten: %1"
 
 msgid "Installed: %1"
 msgstr "Installiert: %1"
+
+msgid "On a USB stick or a card"
+msgstr "Auf USB-Stick oder Speicherkarte"
+
+msgid "Looking for maps on USB sticks and cards"
+msgstr "Karten auf USB-Sticks und Speicherkarten werden gesucht"
+
+msgid "There is no map on a USB stick or a card now. Navit looks for files that end with .waypack, at the top and in the folder \"maps\"."
+msgstr "Auf einem USB-Stick oder einer Speicherkarte ist gerade keine Karte. Navit sucht Dateien mit der Endung .waypack, ganz oben und im Ordner \"maps\"."
+
+msgid "Search again"
+msgstr "Erneut suchen"
+
+msgid "Install"
+msgstr "Installieren"
+
+msgid "A map of this region is being installed already."
+msgstr "Eine Karte dieser Region wird schon installiert."
+
+msgid "You have this map already."
+msgstr "Diese Karte ist schon installiert."
+
+msgid "You have a newer map."
+msgstr "Es ist schon eine neuere Karte installiert."
 
 msgid "There is no map with this name."
 msgstr "Es gibt keine Karte mit diesem Namen."

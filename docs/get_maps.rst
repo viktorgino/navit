@@ -16,13 +16,33 @@ and what was interrupted goes on at the next start of Navit. **Pause** keeps wha
 downloads the rest. A tap on the map shows the button to **cancel** it: that deletes what was downloaded so far, and Navit asks
 before if it is more than a few megabytes. If a map doesn't fit on the device, its row says how much space is missing.
 
-A map can also be copied to the device without the internet, see `Installing maps`_.
+Without the internet a map can come from a USB stick, see `Maps from a USB stick`_.
 
 This page can't be used while you drive, but a download goes on. If the page says that **no server for maps is
 set**, your Navit doesn't have an address to download maps from. Navit has no server of its own yet. If the entry isn't in the
 menu, this Navit was built without downloads or has no folder for maps.
 
 To hide a map without deleting it, use **Settings**, **Maps in use**.
+
+Maps from a USB stick
+~~~~~~~~~~~~~~~~~~~~~
+A map can be a single file that ends with ``.waypack``, for a device without the internet or for a slow network:
+
+1. Get the file on a computer, and copy it onto a USB stick or an SD card: at the top, or into a folder ``maps`` there. Navit
+   doesn't look anywhere else, and the name of the file doesn't matter. Eject the stick properly, otherwise the file can be
+   incomplete.
+2. Plug the stick in and open the page **Maps**. Everything that Navit has found is below **On a USB stick or a card**, with
+   its size and its date. If you plug it in while the page is open, that takes up to 10 seconds, or tap **Search again**.
+3. **Install** copies the map to your device. The stick can be taken out as soon as the map is no longer being copied. The
+   file stays on the stick, so you can use it for the next device.
+
+It is checked like a map from a server, with `the question about the maker`_. If you take out the stick too early, your last map
+stays. Put it back in and tap **Try again**, then Navit goes on where it was.
+
+A file that is damaged or incomplete isn't installed. Copy it onto the stick again, that is nearly always the reason.
+
+Navit looks at USB sticks, cards and other disks, but not at the one with the system. On Linux they have to be mounted, below
+``/media``, ``/run/media`` or ``/mnt``. Android usually doesn't let programs read files that somebody has copied onto a card.
 
 Deleting a map
 ~~~~~~~~~~~~~~

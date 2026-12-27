@@ -6,6 +6,7 @@
 
 #include <QCollator>
 #include <QDate>
+#include <QFileInfo>
 #include <QLocale>
 
 #include "core/text_normaliser.h"
@@ -57,7 +58,9 @@ NavitRegionsModel::NavitRegionsModel(QObject *parent) : QAbstractListModel(paren
     m_space_timer.setInterval(10000);
 #ifdef NAVIT_USE_MAP_MANAGER
     connect(&m_space_timer, &QTimer::timeout, this, [this] {
-        if (m_maps && m_maps->manager()) m_maps->manager()->measureSpace();
+        if (!m_maps || !m_maps->manager()) return;
+        m_maps->manager()->measureSpace();
+        m_maps->manager()->lookForFiles(false);
     });
 #endif
 }
@@ -78,7 +81,7 @@ QHash<int, QByteArray> NavitRegionsModel::roleNames() const {
 
 QVariant NavitRegionsModel::data(const QModelIndex &index, int role) const {
     if (!checkIndex(index, CheckIndexOption::IndexIsValid)) return {};
-    static const char *const kinds[] = {"heading", "group", "region", "message"};
+    static const char *const kinds[] = {"heading", "group", "region", "file", "message"};
     const Row &row = m_rows[index.row()];
     const auto to_map = [](const Action &action) {
         return QVariantMap{{u"action"_s, action.action}, {u"text"_s, action.text}};
@@ -139,7 +142,10 @@ void NavitRegionsModel::setMaps(MapsController *maps) {
             CoreThread::run([reader = m_reader.get()] { reader->read(); });
         }
 #ifdef NAVIT_USE_MAP_MANAGER
-        if (maps->manager()) maps->manager()->measureSpace();
+        if (maps->manager()) {
+            maps->manager()->measureSpace();
+            maps->manager()->lookForFiles(true);
+        }
 #endif
         m_space_timer.start();
     }
@@ -550,6 +556,67 @@ void NavitRegionsModel::addStorage(std::vector<Row> &rows, const Regions &own) c
     if (!parts.isEmpty()) rows.push_back(space);
 }
 
+/** What was found on USB sticks and cards, or how to get something there */
+void NavitRegionsModel::addFiles(std::vector<Row> &rows) const {
+    const MapManager &manager = *m_maps->manager();
+    if (!manager.hasDrives()) return;
+    const Action search{u"lookForFiles"_s, tr("Search again")};
+    if (manager.files().empty()) {
+        Row row{.key = u"files"_s, .action = search};
+        if (manager.isLookingForFiles()) {
+            row.detail = tr("Looking for maps on USB sticks and cards");
+            row.action = {};
+        }
+        else
+            row.detail =
+                tr("There is no map on a USB stick or a card now. Navit looks for files that end with .waypack, at the "
+                   "top and in the folder \"maps\".");
+        rows.push_back(row);
+        return;
+    }
+    rows.push_back({.kind = Kind::Heading, .key = u"files"_s, .name = tr("On a USB stick or a card")});
+    for (const MapFile &file : manager.files()) {
+        const QString name = QFileInfo(file.path).fileName();
+        Row row{
+            .kind = Kind::File,
+            .key = u"file/"_s + file.path,
+            .region = file.path,
+            .name = file.region.id.isEmpty() ? name : m_maps->nameOf(file.region)};
+        row.detail = joined(
+            {MapsController::sizeText(file.size), file.region.build ? date_text(file.region.build) : QString(),
+             file.drive});
+        const MapsController::Problem problem = MapsController::describe(manager.problemOf(file));
+        row.problem = problem.text;
+        row.advice = problem.advice;
+        switch (manager.useOf(file)) {
+            case MapFileUse::None:
+                break;
+            case MapFileUse::New:
+                row.action = {u"installFile"_s, tr("Install")};
+                break;
+            case MapFileUse::Update:
+                row.action = {u"installFile"_s, tr("Update")};
+                break;
+            case MapFileUse::Repair:
+                row.action = {u"installFile"_s, tr("Repair")};
+                break;
+            case MapFileUse::Running:
+                row.advice = tr("A map of this region is being installed already.");
+                break;
+            case MapFileUse::Installed:
+                row.advice = tr("You have this map already.");
+                break;
+            case MapFileUse::Older:
+                row.advice = tr("You have a newer map.");
+                break;
+        }
+        row.more = name;
+        row.is_open = m_open.contains(row.key);
+        row.can_open = !file.region.id.isEmpty();
+        rows.push_back(row);
+    }
+}
+
 /** Where the list of all maps comes from. It is only loaded if the user wants that. */
 void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
     const MapManager &manager = *m_maps->manager();
@@ -692,6 +759,8 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
     const std::vector<Suggestion> suggested = suggestions();
     if (!suggested.empty()) add_heading("suggestions", tr("Suggestions"));
     for (const auto &[region, reason] : suggested) ret.push_back(regionRow(*region, u"suggested"_s, 0, reason));
+
+    addFiles(ret);
 
     add_heading("all", tr("All maps"));
     addServer(ret);

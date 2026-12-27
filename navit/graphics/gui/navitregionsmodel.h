@@ -63,9 +63,9 @@ class NavitRegionsModel : public QAbstractListModel {
 
    public:
     enum Roles {
-        KindRole = Qt::UserRole + 1, /**< `heading`, `group`, `region` or `message` */
+        KindRole = Qt::UserRole + 1, /**< `heading`, `group`, `region`, `file` or `message` */
         KeyRole,                     /**< Different for each row, and always the same for it */
-        RegionRole,
+        RegionRole,                  /**< For MapsController::run(). The path of a `file`. */
         DepthRole,
         NameRole,
         DetailRole,
@@ -109,7 +109,7 @@ class NavitRegionsModel : public QAbstractListModel {
     void entriesMoved();
 
    private:
-    enum class Kind { Heading, Group, Region, Message };
+    enum class Kind { Heading, Group, Region, File, Message };
     struct Action {
         QString action, text;
         bool operator==(const Action &) const = default;
@@ -155,6 +155,7 @@ class NavitRegionsModel : public QAbstractListModel {
     void readNames();
     std::vector<Row> makeRows() const;
     void addStorage(std::vector<Row> &rows, const Regions &own) const;
+    void addFiles(std::vector<Row> &rows) const;
     void addServer(std::vector<Row> &rows) const;
     void addTree(std::vector<Row> &rows, const QString &group, int depth) const;
     void addMatches(std::vector<Row> &rows) const;

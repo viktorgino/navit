@@ -67,6 +67,8 @@ class MapsController : public QObject {
     int revision() const { return m_revision; }
     /** @return The name of a region in the language of the user */
     QString nameOf(const QString &region) const { return m_names.value(region, region); }
+    /** @brief The same for one that doesn't have to be in regions(), like the one of a file */
+    static QString nameOf(const CatalogRegion &region);
     /** The program has maps that the MapManager doesn't know, for example from the configuration */
     bool hasOtherMaps() const { return m_has_other_maps; }
 
@@ -74,7 +76,8 @@ class MapsController : public QObject {
      * @brief Do what an entry of the NavitRegionsModel offers
      *
      * @param action `install`, `resume`, `pause`, `cancel` or `remove` for a region, and `updateAll`, `loadList`,
-     * `useOlderList`, `check` and `stopChecking` for all of them
+     * `useOlderList`, `check`, `stopChecking` and `lookForFiles` for all of them. For `installFile` the region is the
+     * path of a file.
      */
     Q_INVOKABLE void run(const QString &action, const QString &region = QString());
     /** @param key The one of the question(). Nothing happens if there is another question now. */
