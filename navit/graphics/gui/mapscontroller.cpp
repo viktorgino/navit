@@ -40,6 +40,7 @@ QString MapsController::sizeText(qint64 bytes) {
 
 void MapsController::seen() {
     m_ready.clear();
+    m_move_has_failed = false;
 #ifdef NAVIT_USE_MAP_MANAGER
     if (m_manager) m_manager->markUpdatesSeen();
 #endif
@@ -94,6 +95,7 @@ void MapsController::update() {
             case MapState::Available:
             case MapState::Asking:
             case MapState::Installed:
+            case MapState::Missing:
                 break;
         }
     }
@@ -106,7 +108,22 @@ void MapsController::update() {
         m_question = question;
         emit questionChanged();
     }
-    if (!m_question.isEmpty()) {
+    QString place;
+#ifdef NAVIT_USE_MAP_MANAGER
+    const std::optional<MapMove> move = m_manager ? m_manager->move() : std::nullopt;
+    if (move) {
+        m_is_busy = true;
+        place = tr("Moving the maps, %1 %").arg(move->total > 0 ? move->done * 100 / move->total : 0);
+    }
+    else if (m_move_has_failed)
+        place = tr("The maps weren't moved");
+    else if (m_manager && m_manager->isStorageMissing())
+        place = tr("The card with the maps is missing");
+    if (!place.isEmpty() && !move) m_is_status_problem = true;
+#endif
+    if (!place.isEmpty())
+        m_status = place;
+    else if (!m_question.isEmpty()) {
         m_status = tr("Waits for your answer");
         m_is_status_problem = true;
     }
@@ -146,6 +163,17 @@ void MapsController::setManager(MapManager *manager) {
         connect(manager, &MapManager::spaceChanged, this, tell);
         connect(manager, &MapManager::filesChanged, this, tell);
         connect(manager, &MapManager::settingsChanged, this, tell);
+        connect(manager, &MapManager::moveChanged, this, [this] {
+            const std::optional<MapMove> move = m_manager->move();
+            const bool is_progress = move && !move->is_ending && m_is_moving;
+            if (!move) m_move_has_failed = static_cast<bool>(m_manager->moveProblem());
+            m_is_moving = move && !move->is_ending;
+            update();
+            if (is_progress)
+                emit moveProgressed();
+            else
+                emit changed();
+        });
         connect(manager, &MapManager::questionAsked, this, &MapsController::readRegion);
         connect(manager, &MapManager::installed, this, [this](const QString &region) {
             if (!m_ready.contains(region)) m_ready << region;
@@ -227,8 +255,9 @@ void MapsController::readRegion(const QString &region) {
 
 void MapsController::updateMaps() {
     const bool is_known = !m_manager || (m_manager->isLoaded() && m_manager->swap() == MapSwapState::Done);
-    const bool is_installed =
-        std::ranges::any_of(m_regions, [](const auto &entry) { return entry.second.installed_build != 0; });
+    const bool is_installed = std::ranges::any_of(m_regions, [](const auto &entry) {
+        return entry.second.installed_build != 0 && entry.second.state != MapState::Missing;
+    });
     const MapCollection maps = m_navit ? m_navit->getNavit().getMaps() : MapCollection();
     const bool has_other_maps = std::ranges::any_of(maps.all(), [this](const Map &map) {
         /* one of its own can still be open for a moment after it was deleted */
@@ -284,6 +313,10 @@ void MapsController::run(const QString &action, const QString &region) {
         m_manager->setNeedsWifi(action == "needWifi"_L1);
     else if (action == "downloadAnyway"_L1)
         m_manager->downloadAnyway(region);
+    else if (action == "moveMaps"_L1)
+        m_manager->moveTo(region);
+    else if (action == "cancelMove"_L1)
+        m_manager->cancelMove();
     else if (action == "stopChecking"_L1) {
         m_was_check_stopped = m_manager->isChecking();
         m_manager->stopChecking();
@@ -365,7 +398,62 @@ void MapsController::answer(const QString &key, bool is_accepted) {
         m_manager->answer(region, is_accepted);
 }
 
+QString MapsController::placeName(const MapPlace &place) {
+    if (!place.name.isEmpty()) return place.name;
+    return place.is_inside ? tr("This device") : QDir::toNativeSeparators(place.folder);
+}
+
+MapsController::Problem MapsController::describeMove(const MapProblem &problem) {
+    if (!problem) return {};
+    Problem ret = describe(problem);
+    if (problem.failure == MapFailure::NoStorage)
+        ret.text = tr("The card or the disk was removed.");
+    else if (problem.failure == MapFailure::Damaged || problem.failure == MapFailure::NotUsable)
+        ret.text = tr("One of the maps can't be read completely. \"Check\" finds out which one it is.");
+    return {tr("The maps weren't moved. All of them are still where they were."), ret.text};
+}
+
+/** What changes when the maps get another place */
+static QVariantMap confirm_move(const MapManager &manager, const QString &folder) {
+    const std::vector<MapPlace> places = manager.places();
+    const auto place = std::ranges::find(places, folder, &MapPlace::folder);
+    const auto last = std::ranges::find(places, true, &MapPlace::is_used);
+    if (place == places.end() || last == places.end()) return {};
+    const QString name = MapsController::placeName(*place);
+    qint64 size = 0;
+    for (const MapRegion &region : manager.regions()) size += region.installed_size;
+    QStringList text;
+    QString title, accept = MapsController::tr("Move"), reject = MapsController::tr("Don't move");
+    if (manager.isStorageMissing()) {
+        title = MapsController::tr("Go on without %1?").arg(MapsController::placeName(*last));
+        text << MapsController::tr("If you still have it, put it back in instead. Its maps are used again then.");
+        text << MapsController::tr("Otherwise Navit begins without these maps, and saves new ones here: %1").arg(name);
+        accept = MapsController::tr("Go on without it");
+        reject = MapsController::tr("Wait for it");
+    }
+    else if (!size) {
+        title = MapsController::tr("Save maps here: %1?").arg(name);
+        text << MapsController::tr("New maps are saved there from now on.");
+        accept = MapsController::tr("Use");
+        reject = MapsController::tr("Don't use");
+    }
+    else {
+        title = MapsController::tr("Move the maps to %1?").arg(name);
+        text << MapsController::tr("%1 are copied, that can take a while. You can use the maps and drive meanwhile.")
+                    .arg(MapsController::sizeText(size));
+        text << MapsController::tr("The maps are only deleted here when all of them are there.");
+    }
+    if (!place->is_inside)
+        text << MapsController::tr("Leave the card or the disk in from then on: without it there are no maps.");
+    return {
+        {u"key"_s, folder},        {u"title"_s, title},   {u"text"_s, text.join(u"\n\n"_s)},
+        {u"details"_s, QString()}, {u"accept"_s, accept}, {u"reject"_s, reject},
+        {u"warning"_s, false},
+    };
+}
+
 QVariantMap MapsController::confirmation(const QString &action, const QString &region) const {
+    if (m_manager && action == "moveMaps"_L1) return confirm_move(*m_manager, region);
     const auto found = m_regions.find(region);
     if (!m_manager || found == m_regions.end()) return {};
     const MapRegion &map = found->second;

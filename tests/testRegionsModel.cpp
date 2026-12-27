@@ -629,12 +629,141 @@ class TestRegionsModel : public QObject {
         QVERIFY(m_maps->question().isEmpty());
     }
 
+    /** To another drive, which isn't there one day */
+    void movesTheMapsToACard() {
+        const QString card = m_dir->filePath("card"), on_card = card + "/navit-maps";
+        QVERIFY(QDir().mkpath(card));
+        std::atomic<bool> waits = false;
+        QSemaphore is_writing, may_go_on;
+        MapManagerOptions options = m_offer->options();
+        options.settings_file = m_dir->filePath("settings.json");
+        options.store.free_space = [] { return qint64(4'000'000'000); };
+        options.store.before_write = [&] {
+            if (!waits.exchange(false)) return true;
+            is_writing.release();
+            may_go_on.acquire();
+            return true;
+        };
+        std::atomic<bool> has_card = false;
+        /* they use what is above */
+        const auto end = qScopeGuard([&] {
+            may_go_on.release();
+            stop();
+        });
+        start(options);
+        QCOMPARE(m_model->rowOf("place"), -1); /* the folder is from the configuration */
+
+        options.inner_folder = m_dir->filePath("maps");
+        options.drives = [&] {
+            std::vector<StorageDrive> drives;
+            if (has_card)
+                drives.push_back({.folder = card, .name = "CARD", .free = 32'000'000'000, .size = 64'000'000'000});
+            return drives;
+        };
+        startWithList(options);
+        install("gb-wls");
+        QCOMPARE(text("place"), "This device");
+        toggle("place");
+        QVERIFY(text("place", NavitRegionsModel::MoreRole).contains("Put in a card"));
+        QCOMPARE(keys("place"), QStringList("place"));
+
+        has_card = true;
+        tap("files");
+        const QString key = "place/" + on_card;
+        QTRY_COMPARE_WITH_TIMEOUT(action(key), "moveMaps", long_time);
+        QVERIFY(text("place", NavitRegionsModel::MoreRole).isEmpty());
+        QCOMPARE(text(key, NavitRegionsModel::NameRole), "CARD");
+        QCOMPARE(text(key), "32.0 GB are free.");
+        const QVariantMap question = m_maps->confirmation("moveMaps", on_card);
+        QCOMPARE(question["title"].toString(), "Move the maps to CARD?");
+        QCOMPARE(question["key"].toString(), on_card);
+        QVERIFY(question["text"].toString().contains("drive meanwhile"));
+
+        waits = true;
+        tap(key);
+        QVERIFY(is_writing.tryAcquire(1, long_time));
+        QCOMPARE(m_model->rowOf("move"), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(text("move").startsWith("To: CARD"), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(m_maps->status().startsWith("Moving the maps"), long_time);
+        QCOMPARE(keys("place"), QStringList());
+        QVERIFY(m_maps->isBusy() && !m_maps->isStatusProblem());
+        /* nothing else can change them now */
+        toggle("own/gb-wls");
+        for (const char *row : {"own/gb-wls", "space", "server"}) QVERIFY2(action(row).isEmpty(), row);
+        QVERIFY(moreActions("own/gb-wls").isEmpty());
+        QCOMPARE(action("move"), "cancelMove");
+        tap("move");
+        QVERIFY(action("move").isEmpty() && text("move").contains("cancelled"));
+        may_go_on.release();
+        QTRY_COMPARE_WITH_TIMEOUT(m_model->rowOf("move"), -1, long_time);
+        QCOMPARE(text("place"), "This device");
+        QVERIFY(text("place", NavitRegionsModel::ProblemRole).isEmpty() && !m_maps->isStatusProblem());
+
+        tap(key);
+        QTRY_COMPARE_WITH_TIMEOUT(text("place"), "CARD", long_time);
+        QCOMPARE(action("place/" + options.inner_folder), "moveMaps");
+        QCOMPARE(int(state("gb-wls")), int(MapState::Installed));
+        QCOMPARE(moreActions("own/gb-wls"), QStringList("remove"));
+
+        /* there is no program that has them open */
+        m_manager->setMapsInUse({});
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(options.inner_folder), long_time);
+
+        /* it is full, and nothing is lost */
+        waits = false;
+        options.store.before_write = [] { return false; };
+        stop();
+        MapManagerOptions without = options;
+        without.store.may_create_folder = false;
+        const auto startOnCard = [&](const MapManagerOptions &used) {
+            stop();
+            m_manager = std::make_unique<MapManager>(on_card, used);
+            m_maps = std::make_unique<MapsController>();
+            m_maps->setManager(m_manager.get());
+            m_model = std::make_unique<NavitRegionsModel>();
+            m_model->setMaps(m_maps.get());
+            QTRY_VERIFY_WITH_TIMEOUT(m_model->rowOf("own/gb-wls") > 0 && m_manager->hasLookedForFiles(), long_time);
+            toggle("place");
+        };
+        startOnCard(without);
+        const QString inner = "place/" + options.inner_folder;
+        QTRY_COMPARE_WITH_TIMEOUT(action(inner), "moveMaps", long_time);
+        QCOMPARE(text(inner, NavitRegionsModel::NameRole), "This device");
+        tap(inner);
+        QTRY_VERIFY_WITH_TIMEOUT(!text("place", NavitRegionsModel::ProblemRole).isEmpty(), long_time);
+        QVERIFY(text("place", NavitRegionsModel::ProblemRole).contains("still where they were"));
+        QCOMPARE(m_maps->status(), "The maps weren't moved");
+        m_maps->seen();
+        QCOMPARE(m_maps->status(), QString());
+
+        /* and without the card */
+        stop();
+        QVERIFY(QDir().rename(card, card + "-away"));
+        has_card = false;
+        startOnCard(without);
+        QCOMPARE(m_model->rowOf("problem"), 0);
+        QCOMPARE(text("own/gb-wls", NavitRegionsModel::NameRole), "Wales");
+        QCOMPARE(text("own/gb-wls", NavitRegionsModel::ProblemRole), "The card with this map is missing.");
+        QVERIFY(!get("own/gb-wls", NavitRegionsModel::CanOpenRole).toBool() && action("own/gb-wls").isEmpty());
+        QCOMPARE(text("place"), "CARD, it isn't there now");
+        QCOMPARE(m_maps->status(), "The card with the maps is missing");
+        QCOMPARE(m_maps->confirmation("moveMaps", options.inner_folder)["title"].toString(), "Go on without CARD?");
+        QCOMPARE(action(inner), "moveMaps");
+        tap(inner);
+        QTRY_COMPARE_WITH_TIMEOUT(text("place"), "This device", long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(m_model->rowOf("problem"), -1, long_time);
+        QCOMPARE(m_model->rowOf("own/gb-wls"), -1);
+        QVERIFY(QFileInfo(card + "-away/navit-maps/gb-wls").isDir());
+    }
+
     /** Whatever goes wrong, there are words for it, and usually something to do */
     void everyProblemHasWords() {
         for (int i = 1; i <= int(MapFailure::Unknown); i++) {
             MapProblem problem{MapFailure(i)};
             if (problem.failure == MapFailure::Stopped) continue;
             const auto words = MapsController::describe(problem), list = MapsController::describeList(problem);
+            const auto move = MapsController::describeMove(problem);
+            QVERIFY2(!move.text.isEmpty() && !move.advice.isEmpty(), qPrintable(QString::number(i)));
             QVERIFY2(!words.text.isEmpty() && !list.text.isEmpty(), qPrintable(QString::number(i)));
             if (problem.failure != MapFailure::Download)
                 QVERIFY2(!words.advice.isEmpty(), qPrintable(QString::number(i)));

@@ -2,7 +2,8 @@ Getting a map
 -------------
 Open the menu and tap **Maps**. The page has three parts:
 
-* **On this device**: the maps that you have, how large each one is and which day it shows. A tap on a map shows more about
+* **On this device**: the maps that you have, how large each one is and which day it shows. They can also be on a memory card,
+  see `Where the maps are`_. A tap on a map shows more about
   it and the button to delete it. **Update** downloads a newer one, and with several there is a button for all of them. Your last
   map is used until the new one is ready.
 * **Suggestions**: maps for the place where you are and for your destination, if you have none there. Navit only knows
@@ -57,6 +58,34 @@ A file that is damaged or incomplete isn't installed. Copy it onto the stick aga
 
 Navit looks at USB sticks, cards and other disks, but not at the one with the system. On Linux they have to be mounted, below
 ``/media``, ``/run/media`` or ``/mnt``. Android usually doesn't let programs read files that somebody has copied onto a card.
+
+Where the maps are
+~~~~~~~~~~~~~~~~~~
+Maps are large, and the memory of the device can be too little for them. Below your maps the page tells **where the maps are**. A
+tap on that shows the other places with their free space: USB sticks, memory cards and other disks with at least 1 GB that
+Navit can write to. They get a folder ``navit-maps``. If none is shown, put one in and wait up to 10 seconds. On Linux it has to
+be mounted, below ``/media``, ``/run/media`` or ``/mnt``. Android doesn't let Navit do this.
+
+**Move** copies all maps to the other place and then deletes them at the last one. The page shows how far it is:
+
+* You can drive and use the maps all the time. Only installing and deleting has to wait.
+* **Cancel** stops it, the maps stay where they are then. The same happens if the card is pulled out or is full.
+* If the power goes off or Navit is closed, it goes on with the next start. If the card isn't in then, it is given up and the maps
+  stay where they are.
+* The maps are only deleted when all of them are at the other place and Navit has opened them there. If you are following a
+  route, that can take until its end.
+
+Maps that you have copied into the folder yourself are copied too, but not deleted.
+
+**If the card isn't there**, Navit goes on without its maps, also while you drive, and tells you once. The page still shows them,
+as missing. Nothing is deleted or downloaded again. Put the card back in, and they are used again after a few seconds. If you have
+lost it, tap on **Where the maps are** and choose another place: Navit begins there without maps. When the card turns up later,
+move the maps to it. It keeps what it has, and of two maps of the same region the newer one.
+
+A card can have another letter on Windows after some time, for example if other disks are plugged in. Navit doesn't find it then.
+Plug it in alone, or give it the old letter in the settings of Windows.
+
+If the configuration names a folder for maps, that is the one, and there is no choice on this page.
 
 Deleting a map
 ~~~~~~~~~~~~~~

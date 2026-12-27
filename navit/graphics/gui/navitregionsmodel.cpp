@@ -137,6 +137,7 @@ void NavitRegionsModel::setMaps(MapsController *maps) {
     if (maps) {
         connect(maps, &MapsController::changed, this, [this] { update(); });
         connect(maps, &MapsController::progressChanged, this, &NavitRegionsModel::updateRegion);
+        connect(maps, &MapsController::moveProgressed, this, &NavitRegionsModel::updateMove);
         connect(maps, &MapsController::availableChanged, this, [this] { update(); });
         if (maps->navit()) {
             m_reader.reset(new MapPlacesReader(maps->navit()->getNavit()));
@@ -224,6 +225,15 @@ void NavitRegionsModel::updateRegion(const QString &region) {
         m_rows[i] = std::move(row);
         emit dataChanged(index(i), index(i));
     }
+}
+
+void NavitRegionsModel::updateMove() {
+#ifdef NAVIT_USE_MAP_MANAGER
+    const int i = rowOf(u"move"_s);
+    if (i < 0 || !m_maps->manager()->move()) return;
+    m_rows[i] = moveRow();
+    emit dataChanged(index(i), index(i));
+#endif
 }
 
 /** Changes the rows into the new ones, and leaves alone what stays the same */
@@ -398,6 +408,11 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
             row.progress = progress(region);
             row.detail = tr("Is being installed") + percent(region);
             break;
+        case MapState::Missing:
+            row.detail = joined({row.note, installed()});
+            row.problem = tr("The card with this map is missing.");
+            /* it can't even be deleted */
+            return;
         case MapState::Paused:
             row.detail = joined({tr("Paused"), begun()});
             row.action = {u"resume"_s, tr("Continue")};
@@ -486,6 +501,15 @@ NavitRegionsModel::Row NavitRegionsModel::regionRow(
         .name = m_maps->nameOf(region.id)};
     ret.is_open = m_open.contains(ret.key);
     describe(ret, region);
+    if (region.state == MapState::Missing) return ret;
+#ifdef NAVIT_USE_MAP_MANAGER
+    if (m_maps->manager()->move()) {
+        ret.action = {};
+        ret.more_actions.clear();
+        ret.can_open = !ret.more.isEmpty();
+        return ret;
+    }
+#endif
     ret.can_open = !ret.more.isEmpty() || is_changing(region) || region.is_broken ||
                    (region.installed_build && !region.is_by_hand);
     return ret;
@@ -540,13 +564,15 @@ void NavitRegionsModel::addStorage(std::vector<Row> &rows, const Regions &own) c
     qint64 download = 0, used = 0;
     bool has_maps = false;
     for (const MapRegion *region : own) {
+        if (region->state == MapState::Missing) continue;
         used += region->installed_size;
         has_maps = has_maps || region->installed_build;
         if (region->state != MapState::UpdateAvailable) continue;
         updates++;
         download += region->new_download;
     }
-    if (updates > 1)
+    const bool is_moving = manager.move().has_value();
+    if (updates > 1 && !is_moving)
         rows.push_back(
             {.key = u"updates"_s,
              .detail = tr("Updates: %1, up to %2 together").arg(updates).arg(MapsController::sizeText(download)),
@@ -554,14 +580,73 @@ void NavitRegionsModel::addStorage(std::vector<Row> &rows, const Regions &own) c
     Row space{.key = u"space"_s};
     QStringList parts;
     if (has_maps) parts << tr("The maps need %1.").arg(MapsController::sizeText(used));
-    if (manager.freeSpace() >= 0) parts << tr("%1 are free.").arg(MapsController::sizeText(manager.freeSpace()));
+    if (manager.freeSpace() >= 0 && !manager.isStorageMissing())
+        parts << tr("%1 are free.").arg(MapsController::sizeText(manager.freeSpace()));
     if (manager.isChecking())
         space.action = {u"stopChecking"_s, tr("Stop")};
-    else if (has_maps)
+    else if (has_maps && !is_moving)
         space.action = {u"check"_s, tr("Check")};
     if (has_maps && m_maps->wasCheckedWell()) parts << tr("All files were checked, nothing is damaged.");
     space.detail = parts.join(u' ');
     if (!parts.isEmpty()) rows.push_back(space);
+}
+
+/** Where the maps are, and where else they could be */
+void NavitRegionsModel::addPlaces(std::vector<Row> &rows) const {
+    const MapManager &manager = *m_maps->manager();
+    const std::vector<MapPlace> places = manager.places();
+    const auto now = std::ranges::find(places, true, &MapPlace::is_used);
+    if (now == places.end() || manager.move()) return;
+    Row row{.key = u"place"_s, .name = tr("Where the maps are"), .detail = MapsController::placeName(*now)};
+    if (!now->is_there) row.detail = tr("%1, it isn't there now").arg(row.detail);
+    const MapsController::Problem problem = MapsController::describeMove(manager.moveProblem());
+    row.problem = problem.text;
+    row.advice = problem.advice;
+    row.is_open = m_open.contains(row.key);
+    row.can_open = true;
+    const bool can_move = manager.canMove(), has_others = places.size() > 1;
+    if (!has_others)
+        row.more =
+            tr("Put in a card or a USB stick to have the maps there. It needs at least 1 GB, and Navit has to "
+               "be allowed to write to it.");
+    else if (!can_move)
+        row.more = tr("They can be moved when no map is being installed or waits for that.");
+    rows.push_back(row);
+    if (!row.is_open) return;
+    for (const MapPlace &place : places) {
+        if (place.is_used) continue;
+        Row other{
+            .key = u"place/"_s + place.folder,
+            .region = place.folder,
+            .depth = 1,
+            .name = MapsController::placeName(place)};
+        if (place.free >= 0) other.detail = tr("%1 are free.").arg(MapsController::sizeText(place.free));
+        if (place.missing > 0)
+            other.problem = tr("The maps don't fit, %1 more are needed.").arg(MapsController::sizeText(place.missing));
+        else if (can_move)
+            other.action = {u"moveMaps"_s, manager.isStorageMissing() ? tr("Use") : tr("Move")};
+        rows.push_back(other);
+    }
+}
+
+NavitRegionsModel::Row NavitRegionsModel::moveRow() const {
+    const MapMove move = m_maps->manager()->move().value_or(MapMove());
+    Row ret{.key = u"move"_s, .name = tr("The maps are being moved")};
+    const QString target =
+        MapsController::placeName({.folder = {}, .name = move.name, .is_inside = move.name.isEmpty()});
+    ret.progress = move.total > 0 ? static_cast<double>(move.done) / static_cast<double>(move.total) : 0;
+    ret.detail = joined(
+        {tr("To: %1").arg(target),
+         move.total > 0 ? tr("%1 of %2").arg(MapsController::sizeText(move.done), MapsController::sizeText(move.total))
+                        : QString()});
+    ret.advice = tr("You can use them, but not install or delete any until then.");
+    if (move.is_ending) {
+        ret.detail = tr("It is being cancelled, the maps stay where they are");
+        ret.progress = -1;
+    }
+    else
+        ret.action = {u"cancelMove"_s, tr("Cancel")};
+    return ret;
 }
 
 /** What was found on USB sticks and cards, or how to get something there */
@@ -618,6 +703,7 @@ void NavitRegionsModel::addFiles(std::vector<Row> &rows) const {
                 row.advice = tr("You have a newer map.");
                 break;
         }
+        if (manager.move()) row.action = {};
         row.more = name;
         row.is_open = m_open.contains(row.key);
         row.can_open = !file.region.id.isEmpty();
@@ -676,6 +762,8 @@ void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
         if (problem.failure == MapFailure::Older)
             row.more_actions.push_back({u"useOlderList"_s, tr("Use the older list")});
     }
+    /* the answer would have to wait for the disk */
+    if (manager.move()) row.action = {};
     rows.push_back(row);
 }
 
@@ -770,6 +858,7 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
         const MapsController::Problem known = MapsController::describe(problem);
         ret.push_back({.key = u"problem"_s, .problem = known.text, .advice = known.advice});
     }
+    if (m_maps->manager()->move()) ret.push_back(moveRow());
     Regions own;
     std::ranges::copy_if(m_sorted, std::back_inserter(own), [](const MapRegion *region) { return is_own(*region); });
 
@@ -782,6 +871,7 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
                            ? tr("Navit uses maps from its configuration. None was downloaded here yet.")
                            : tr("There is no map yet.")});
     addStorage(ret, own);
+    addPlaces(ret);
     if (m_maps->manager()->offersUpdateCheck())
         ret.push_back(
             {.key = u"offer"_s,

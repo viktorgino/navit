@@ -152,10 +152,13 @@ class NavitRegionsModel : public QAbstractListModel {
 
     void update(bool is_toggled = false);
     void updateRegion(const QString &region);
+    void updateMove();
     void sortRegions();
     void readNames();
     std::vector<Row> makeRows() const;
     void addStorage(std::vector<Row> &rows, const Regions &own) const;
+    void addPlaces(std::vector<Row> &rows) const;
+    Row moveRow() const;
     void addFiles(std::vector<Row> &rows) const;
     void addServer(std::vector<Row> &rows) const;
     void addUpdateSettings(std::vector<Row> &rows) const;

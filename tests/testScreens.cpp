@@ -2,11 +2,14 @@
 #include <QDir>
 #include <QQmlProperty>
 #include <QRegularExpression>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QTranslator>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <tuple>
 
@@ -2614,6 +2617,106 @@ class TestScreens : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(int(page.state("gb-wls")), int(MapState::Failed), page.long_time);
         QCOMPARE(int(page.manager->region("gb-wls")->problem.failure), int(MapFailure::NoFile));
         SHOW("maps-stick-gone");
+        QVERIFY2(page.german.missing().isEmpty(), qPrintable(page.german.missing()));
+    }
+
+    void mapsInAnotherPlace_data() { maps_data(); }
+    /** All maps are moved to a card. That fails once, and then the card isn't there any more. */
+    void mapsInAnotherPlace() {
+        QFETCH(const QString, language);
+        const MapOffer offer;
+        std::atomic<bool> can_write = true, has_card = true;
+        std::atomic<int> parts = -1; /* until it waits */
+        QSemaphore is_writing, may_go_on;
+        MapsPage page(*this, language);
+        const QString card = page.folder.filePath("card"), usb = page.folder.filePath("usb"),
+                      inside = page.folder.filePath("maps");
+        MapManagerOptions options = offer.options();
+        options.catalog = QUrl();
+        options.settings_file = page.folder.filePath("settings.json");
+        options.inner_folder = inside;
+        options.store.free_space = [] { return qint64(4'300'000'000); };
+        options.store.before_write = [&] {
+            if (parts < 0 || parts-- > 0) return can_write.load();
+            is_writing.release();
+            may_go_on.acquire();
+            return true;
+        };
+        options.drives = [&has_card, card, usb] {
+            std::vector<StorageDrive> ret;
+            if (has_card)
+                ret.push_back({.folder = card, .name = "SD64 (E:)", .free = 59'300'000'000, .size = 64'000'000'000});
+            ret.push_back({.folder = usb, .name = "KINGSTON (F:)", .free = 1'000'000, .size = 16'000'000'000});
+            return ret;
+        };
+        QVERIFY(QDir().mkpath(card) && QDir().mkpath(usb));
+        const std::vector<MapOffer::Region> regions = MapOffer::examples();
+        QVERIFY(VectorMap::Archive::writeFile(usb + "/a.waypack", offer.file(regions[0], 2026110101, 5'000'000)));
+        page.start(options);
+        if (QTest::currentTestFailed()) return;
+        MapsController *const controller = page.controller;
+        MapManager &manager = *page.manager;
+        QTRY_VERIFY_WITH_TIMEOUT(manager.hasLookedForFiles(), page.long_time);
+        controller->run("installFile", usb + "/a.waypack");
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->question().isEmpty(), page.long_time);
+        controller->answer(controller->question()["key"].toString(), true);
+        QTRY_COMPARE_WITH_TIMEOUT(int(page.state("gb-wls")), int(MapState::Installed), page.long_time);
+        QVERIFY(QFile::remove(usb + "/a.waypack"));
+        manager.lookForFiles(true);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.files().empty() && !manager.isLookingForFiles(), page.long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.canMove(), page.long_time);
+        const auto end = qScopeGuard([&] { may_go_on.release(); });
+        page.model()->toggle(page.model()->rowOf("place"));
+        SHOW("maps-places");
+
+        const auto to_places = [&] {
+            QVERIFY(QMetaObject::invokeMethod(
+                m_layout->findChild<QQuickItem *>("mapRegions"), "positionViewAtIndex",
+                Q_ARG(int, page.model()->rowOf("place")), Q_ARG(int, 0)));
+        };
+        to_places();
+        page.tap("moveMaps");
+        SHOW("maps-move-question");
+        parts = 4;
+        QVERIFY(QMetaObject::invokeMethod(
+            m_layout->findChild<QQuickItem *>("confirmation"), "answered", Q_ARG(QString, card + "/navit-maps"),
+            Q_ARG(bool, true)));
+        QVERIFY(is_writing.tryAcquire(1, page.long_time));
+        QTRY_VERIFY_WITH_TIMEOUT(manager.move() && manager.move()->total > 0, page.long_time);
+        const auto progress = [&] {
+            const NavitRegionsModel *const model = page.model();
+            return model->data(model->index(model->rowOf("move")), NavitRegionsModel::ProgressRole).toDouble();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(progress() > 0, page.long_time);
+        QVERIFY(QMetaObject::invokeMethod(m_layout->findChild<QQuickItem *>("mapRegions"), "positionViewAtBeginning"));
+        SHOW("maps-moving");
+        can_write = false;
+        may_go_on.release();
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.move() && manager.moveProblem(), page.long_time);
+        SHOW("maps-not-moved");
+        can_write = true;
+        QVERIFY(manager.moveTo(card + "/navit-maps"));
+        QTRY_COMPARE_WITH_TIMEOUT(manager.folder(), card + "/navit-maps", page.long_time);
+
+        /* the next start, without it */
+        QTRY_VERIFY_WITH_TIMEOUT(MapSettings::read(options.settings_file).maps.size() == 1, page.long_time);
+        has_card = false;
+        options.store.may_create_folder = false;
+        reset();
+        controller->setManager(nullptr);
+        page.manager.reset();
+        QVERIFY(QDir().rename(card, card + "-away"));
+        page.manager = std::make_unique<MapManager>(card + "/navit-maps", options);
+        controller->setManager(page.manager.get());
+        page.open();
+        QTRY_COMPARE_WITH_TIMEOUT(int(page.state("gb-wls")), int(MapState::Missing), page.long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(page.manager->hasLookedForFiles(), page.long_time);
+        page.model()->toggle(page.model()->rowOf("place"));
+        QTRY_VERIFY_WITH_TIMEOUT(page.model()->rowOf("place/" + inside) > 0, page.long_time);
+        SHOW("maps-card-missing");
+        to_places();
+        page.tap("moveMaps");
+        SHOW("maps-without-card-question");
         QVERIFY2(page.german.missing().isEmpty(), qPrintable(page.german.missing()));
     }
 #undef SHOW

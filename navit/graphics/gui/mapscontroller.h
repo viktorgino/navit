@@ -81,6 +81,7 @@ class MapsController : public QObject {
      * @param action `install`, `resume`, `pause`, `cancel`, `remove` or `downloadAnyway` for a region, and `updateAll`,
      * `loadList`, `useOlderList`, `check`, `stopChecking` and `lookForFiles` for all of them. For `installFile` the
      * region is the path of a file. `checkUpdates`, `ignoreUpdates`, `needWifi` and `ignoreWifi` are settings.
+     * `moveMaps` has the folder of one of the MapManager::places() as the region, and `cancelMove` ends that.
      */
     Q_INVOKABLE void run(const QString &action, const QString &region = QString());
     /** @param key The one of the question(). Nothing happens if there is another question now. */
@@ -90,6 +91,9 @@ class MapsController : public QObject {
     /** The user has looked at the maps, so nothing has to tell him any more what is ready or that there are updates */
     Q_INVOKABLE void seen();
 
+    /** @return For the user, like "This device" */
+    static QString placeName(const MapPlace &place);
+
     /** The last check of all files has found nothing wrong */
     bool wasCheckedWell() const { return m_was_checked_well; }
 
@@ -98,6 +102,8 @@ class MapsController : public QObject {
         QString text, advice;
     };
     static Problem describe(const MapProblem &problem);
+    /** @brief Why the maps are still where they were, after MapManager::moveTo() */
+    static Problem describeMove(const MapProblem &problem);
     /** @brief The same for the list of all maps */
     static Problem describeList(const MapProblem &problem);
     /** @return Like "161 MB", with a space where no line can end */
@@ -116,6 +122,8 @@ class MapsController : public QObject {
     void changed();
     /** Only how far something is with a region, so nothing about any other one. A few times per second. */
     void progressChanged(const QString &region);
+    /** Only how far it is with MapManager::move() */
+    void moveProgressed();
 
    private:
     QPointer<NavitController> m_navit;
@@ -128,6 +136,7 @@ class MapsController : public QObject {
     QStringList m_ready; /**< Regions that were installed since seen() */
     QString m_status;
     bool m_is_status_problem = false, m_is_busy = false, m_has_new_updates = false;
+    bool m_is_moving = false, m_move_has_failed = false; /**< The second one since seen() */
     bool m_was_checked_well = false, m_was_check_stopped = false;
     QVariantMap m_question;
     QTimer m_empty_timer; /**< Until there really are no maps */
