@@ -415,6 +415,40 @@ class TestMapFile : public QObject {
         hangs.release(10);
     }
 
+    /** Not even the end of the program */
+    void endsWhileADiskHangs() {
+        struct Disk {
+            QSemaphore hangs, has_answered;
+            std::atomic<bool> is_waiting = false;
+        };
+        /* it is still used when the program is gone */
+        const auto disk = std::make_shared<Disk>();
+        MapManagerOptions options = options_for_drive(m_stick);
+        options.drives = [disk, real = options.drives] {
+            if (disk->is_waiting) {
+                disk->hangs.acquire();
+                disk->has_answered.release();
+            }
+            return real();
+        };
+        std::unique_ptr<Program> program = start(options);
+        QVERIFY(program);
+        disk->is_waiting = true;
+        program->manager->lookForFiles(false);
+        QSemaphore has_ended;
+        std::atomic<bool> has_waited = false;
+        const std::unique_ptr<QThread> helper(QThread::create([&] {
+            has_waited = !has_ended.tryAcquire(1, long_time);
+            disk->hangs.release(10);
+        }));
+        helper->start();
+        program.reset();
+        has_ended.release();
+        QVERIFY(helper->wait());
+        QVERIFY(!has_waited);
+        QVERIFY(disk->has_answered.tryAcquire(1, long_time));
+    }
+
 #pragma endregion
 #pragma region Installing
 

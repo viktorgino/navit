@@ -70,6 +70,7 @@ be mounted, below ``/media``, ``/run/media`` or ``/mnt``. Android doesn't let Na
 
 * You can drive and use the maps all the time. Only installing and deleting has to wait.
 * **Cancel** stops it, the maps stay where they are then. The same happens if the card is pulled out or is full.
+* If one of your maps can't be opened any more, nothing is moved. Repair or delete it first, the page tells which one it is.
 * If the power goes off or Navit is closed, it goes on with the next start. If the card isn't in then, it is given up and the maps
   stay where they are.
 * The maps are only deleted when all of them are at the other place and Navit has opened them there. If you are following a
@@ -77,10 +78,18 @@ be mounted, below ``/media``, ``/run/media`` or ``/mnt``. Android doesn't let Na
 
 Maps that you have copied into the folder yourself are copied too, but not deleted.
 
+**The other place can have maps already**, for example from an earlier time. Navit names them before it moves anything. If you
+have the same region, the newer map is used, but only if it has everything that the other one has and if none of its files is
+damaged. If there are maps that aren't from Navit or from a maker whose maps you have, somebody else may have prepared the card:
+Navit says so, and uses nothing of it if you don't agree. What was still being downloaded to that card is cancelled.
+
 **If the card isn't there**, Navit goes on without its maps, also while you drive, and tells you once. The page still shows them,
 as missing. Nothing is deleted or downloaded again. Put the card back in, and they are used again after a few seconds. If you have
 lost it, tap on **Where the maps are** and choose another place: Navit begins there without maps. When the card turns up later,
 move the maps to it. It keeps what it has, and of two maps of the same region the newer one.
+
+**If the card is there but empty**, it may be another one, or somebody has formatted it. Put the right card in, or tap on **Begin
+again** at the top of the page: Navit forgets the maps that were there and saves new ones on this card.
 
 A card can have another letter on Windows after some time, for example if other disks are plugged in. Navit doesn't find it then.
 Plug it in alone, or give it the old letter in the settings of Windows.

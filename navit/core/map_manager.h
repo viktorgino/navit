@@ -10,6 +10,7 @@
 #include <set>
 #include <vector>
 
+#include <QByteArrayList>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QObject>
@@ -121,6 +122,7 @@ struct MapPlace {
     qint64 missing = 0;     /**< So many bytes more are needed for the maps that are installed now */
     bool is_used = false;   /**< The maps are there now */
     bool is_there = false;  /**< It is plugged in */
+    bool operator==(const MapPlace &) const = default;
 };
 
 /** @brief How far it is when the maps get another place */
@@ -162,7 +164,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
    public:
     /** @param folder The one of all maps, without variables */
     explicit MapManager(const QString &folder, MapManagerOptions options = {}, QObject *parent = nullptr);
-    /** Waits for the current step: up to 64 MB are flushed, which can be some seconds with a slow SD card */
+    /** Waits for the current step: up to 64 MB are flushed, which can be some seconds with a slow SD card. A drive that
+     * hangs while somebody looks for files doesn't hold it up. */
     ~MapManager() override;
 
     /** @return All of them, by their id. The order is up to the interface. */
@@ -306,17 +309,30 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
      *
      * If the maps aren't there now, they stay on their card, and the other place is used from now on.
      *
+     * A card can have maps already, from anybody. They are used together with the others then, and of two maps of a
+     * region the newer one. Nothing is moved if one of them isn't accepted.
+     *
+     * @param accepted The ones of others that the user has agreed to, see unknownMapsAt()
      * @return `false` if that isn't possible now, for example while something is being installed
      */
-    bool moveTo(const QString &folder);
+    bool moveTo(const QString &folder, const QByteArrayList &accepted = {});
+    /** @return What is at one of the places() already, as new as files() */
+    std::vector<PlacedMap> mapsAt(const QString &folder) const;
+    /** @return The ones of mapsAt() that are from somebody whose maps the user doesn't have yet */
+    std::vector<PlacedMap> unknownMapsAt(const QString &folder) const;
     /** @brief Whether moveTo() has to wait for something that is wanted */
     bool canMove() const;
     void cancelMove();
     std::optional<MapMove> move() const;
     /** @return Whether the card or disk with the maps isn't there now */
     bool isStorageMissing() const { return !m_is_open && m_problem.failure == MapFailure::NoStorage; }
-    /** @return Why the last one has failed */
+    /** @return Why the last one has failed. If it is about a map, MapProblem::detail is its region. */
     const MapProblem &moveProblem() const { return m_move_problem; }
+    /** @return Whether isStorageMissing(), but its place is there and only has no maps. It can be another card, or
+     * somebody has deleted everything. */
+    bool isStorageEmpty() const { return isStorageMissing() && m_is_folder_empty; }
+    /** @brief Forget the maps that were there, and use the place as it is if isStorageEmpty() */
+    bool useEmptyStorage();
 
 #pragma endregion
 #pragma region Used maps
@@ -364,6 +380,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     void checked();
     /** Also isLookingForFiles() */
     void filesChanged();
+    /** Something about places() or isStorageEmpty(), without another drive */
+    void placesChanged();
     /** Also catalogProblem(), catalogQuestion() and isLoadingCatalog() */
     void catalogChanged();
     /** Something of the region Updates */
@@ -373,6 +391,7 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /** Written by the worker, read by the thread of the interface */
     struct Progress {
         std::atomic<bool> stop = false;
+        std::atomic<bool> is_cancelled = false; /**< By the user, and not by the end of the program */
         std::atomic<qint64> done = 0, total = 0;
     };
     enum class Step { Begin, Manifest, Prepare, Files, Finish };
@@ -419,9 +438,10 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
 
     const MapManagerOptions m_options;
     MapSettingsFile m_settings;
-    mutable std::mutex m_store_mutex;         /**< Only for the pointer */
-    std::shared_ptr<MapStore> m_store;        /**< Use store(), the worker replaces it when the maps have moved */
-    std::shared_ptr<MapStore> m_last_store;   /**< Only for the worker, its maps are deleted */
+    mutable std::mutex m_store_mutex;  /**< Only for the pointer */
+    std::shared_ptr<MapStore> m_store; /**< Use store(), the worker replaces it when the maps have moved */
+    /** Only for the worker, by folder. The maps have moved, so the ones there are deleted. */
+    std::map<QString, std::shared_ptr<MapStore>> m_last_stores;
     std::optional<QStringList> m_maps_in_use; /**< Only for the worker, see setMapsInUse() */
 
     bool m_is_loaded = false;
@@ -469,16 +489,37 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     struct Drive : StorageDrive {
         bool can_write = false;
         bool has_maps = false; /**< There are some of Navit already */
+        std::vector<PlacedMap> maps = {};
     };
     std::vector<Drive> m_drives;
-    qint64 m_inner_space = -1; /**< Free bytes at MapManagerOptions::inner_folder */
+    QByteArrayList m_known_manifests; /**< Of the maps that are installed, see PlacedMap::manifest */
+    bool m_is_folder_empty = false;   /**< The folder of all maps is there, but Navit has nothing in it */
+    qint64 m_inner_space = -1;        /**< Free bytes at MapManagerOptions::inner_folder */
     bool m_inner_has_maps = false;
     std::vector<MapFile> m_files;
     bool m_is_looking = false, m_reads_all = false, m_has_looked = false;
-    const std::shared_ptr<std::atomic<bool>> m_is_ending = std::make_shared<std::atomic<bool>>(false);
+    std::atomic<bool> m_is_ending = false;
 
-    /** Only looks for drives and files, because a disk can hang */
-    QThreadPool m_looker;
+    /** What was found on the drives */
+    struct Look {
+        std::vector<Drive> drives = {};
+        std::vector<MapFile> files = {};
+        QByteArrayList known_manifests = {};
+        qint64 inner_space = -1;
+        bool inner_has_maps = false;
+        bool is_folder_empty = false;
+        bool has_read = false;
+    };
+    /** What the thread that looks for drives and files has together with this. A disk can hang for ever, so the thread
+     * has nothing else, and nobody waits for it for long. */
+    struct Looker {
+        std::mutex mutex;
+        MapManager *manager = nullptr; /**< `nullptr` when it is gone */
+        std::atomic<bool> stop = false;
+    };
+    const std::shared_ptr<Looker> m_looker = std::make_shared<Looker>();
+    /** One thread. Only a pointer, so that it can be left behind if it hangs. */
+    std::unique_ptr<QThreadPool> m_look_thread = std::make_unique<QThreadPool>();
     /* They use everything above, and end before it. There is one thread each: a slow step must not delay that a pause
      * is written to the disk. */
     QThreadPool m_worker, m_saver;
@@ -498,16 +539,28 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /** @brief Without anything that waits, for all threads */
     std::shared_ptr<MapStore> store() const;
     static QString placeOn(const StorageDrive &drive);
+    static Look look(
+        const MapManagerOptions &options, const QString &used, const std::vector<Drive> &last, bool reads_all,
+        const std::atomic<bool> &stop);
+    void useLook(const Look &look, bool reads_all);
     void rememberMaps();
+    /** @return The maps that were in the folder the last time */
+    std::map<QString, MapSettings::KnownMap> rememberedMaps() const;
     /** Go on with a move that was interrupted by the end of the program */
     void resumeMove();
-    void startMove(const QString &folder, const QString &name, bool goes_on);
+    void startMove(const QString &folder, const QString &name, bool goes_on, const QByteArrayList &accepted);
     /* for the worker */
-    MapProblem moveNow(
-        const QString &folder, const QString &name, bool goes_on, bool leaves_maps, const MapWatcher &watcher);
+    struct MoveOrder {
+        QString folder, name;
+        bool goes_on = false;
+        bool leaves_maps = false; /**< They aren't there now */
+        AcceptedMaps accepted;
+    };
+    MapProblem moveNow(const MoveOrder &order, const std::shared_ptr<Progress> &progress);
     bool isDriveThere(const QString &folder) const;
     MapProblem makeFolder(const QString &folder) const;
     void deleteMovedMaps();
+    bool deleteMovedMaps(const QString &folder);
     /** @brief Look at all folders again, and delete old ones before that */
     void refresh();
     void save();

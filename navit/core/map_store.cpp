@@ -55,6 +55,7 @@ static constexpr FailureName failure_names[] = {
     {MapFailure::LessThanNow, "less-than-now"},
     {MapFailure::NoFile, "no-file"},
     {MapFailure::DamagedFile, "damaged-file"},
+    {MapFailure::OtherMaps, "other-maps"},
 };
 
 QString MapProblem::nameOf(MapFailure failure) {
@@ -129,6 +130,9 @@ QString MapProblem::text() const {
             break;
         case MapFailure::DamagedFile:
             ret = translate("The file with the map is damaged or incomplete.");
+            break;
+        case MapFailure::OtherMaps:
+            ret = translate("There are maps of somebody else.");
             break;
         case MapFailure::Unknown:
             ret = translate("The map couldn't be installed.");

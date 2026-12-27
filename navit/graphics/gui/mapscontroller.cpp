@@ -540,6 +540,9 @@ MapsController::Problem MapsController::describe(const MapProblem &problem) {
         case MapFailure::UnsafeFolder:
             advice = tr("Look into the folder of the maps, and move away what doesn't belong there.");
             break;
+        case MapFailure::OtherMaps:
+            advice = tr("Only use them if you know who has made them.");
+            break;
         case MapFailure::Older:
         case MapFailure::LessThanNow:
             advice = tr("The one that you have stays.");

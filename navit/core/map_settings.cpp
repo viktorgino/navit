@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -29,7 +30,12 @@ MapSettings MapSettings::read(const QString &file) {
     ret.drive = json["drive"].toString();
     ret.moving_to = json["moving_to"].toString();
     ret.moving_name = json["moving_name"].toString();
-    ret.moved_from = json["moved_from"].toString();
+    for (const QJsonValue &manifest : json["moving_accepted"].toArray())
+        ret.moving_accepted << manifest.toString().toLatin1();
+    for (const QJsonValue &place : json["moved_from"].toArray()) {
+        if (const QString path = place.toString(); !path.isEmpty()) ret.moved_from << path;
+    }
+    ret.maps_folder = json["maps_folder"].toString();
     const QJsonObject maps = json["maps"].toObject();
     for (auto map = maps.begin(); map != maps.end(); ++map) {
         if (!InstalledMaps::isRegion(map.key())) continue;
@@ -52,7 +58,13 @@ bool MapSettings::write(const QString &file) const {
     if (!drive.isEmpty()) json["drive"] = drive;
     if (!moving_to.isEmpty()) json["moving_to"] = moving_to;
     if (!moving_name.isEmpty()) json["moving_name"] = moving_name;
-    if (!moved_from.isEmpty()) json["moved_from"] = moved_from;
+    if (!moving_accepted.isEmpty()) {
+        QJsonArray manifests;
+        for (const QByteArray &manifest : moving_accepted) manifests.append(QString::fromLatin1(manifest));
+        json["moving_accepted"] = manifests;
+    }
+    if (!moved_from.isEmpty()) json["moved_from"] = QJsonArray::fromStringList(moved_from);
+    if (!maps_folder.isEmpty()) json["maps_folder"] = maps_folder;
     QJsonObject known;
     for (const auto &[region, map] : maps) {
         QJsonObject names;

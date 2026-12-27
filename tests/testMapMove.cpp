@@ -569,6 +569,153 @@ class TestMapMove : public QObject {
             QStringList("2026120101-car"));
     }
 
+    void neverPrefersAWorseMap_data() {
+        QTest::addColumn<QString>("fault");
+        QTest::addColumn<qint64>("build");
+        for (const char *fault : {"tiles only", "lost files", "short file", "changed bytes"}) {
+            QTest::addRow("%s", fault) << fault << first_build;
+            QTest::addRow("%s, newer", fault) << fault << second_build;
+        }
+    }
+    /** The card has the same or a newer map from an earlier time, but that one isn't complete */
+    void neverPrefersAWorseMap() {
+        QFETCH(const QString, fault);
+        QFETCH(const qint64, build);
+        QVERIFY(installTwo());
+        const Key navit = Key::example(1);
+        Package other = package("xx-one", build, "Card");
+        QString folder = QString::number(build) + "-car";
+        if (fault == "tiles only") {
+            other.folder.manifest["parts"] = QJsonArray{other.folder.get("parts.0")};
+            folder = QString::number(build) + "-none";
+        }
+        const QString place = m_places.on_card + "/xx-one/" + folder + '/';
+        QVERIFY(other.folder.write(place));
+        QVERIFY(VectorMap::Archive::writeFile(place + "manifest.json.sig", navit.sign(other.manifest())));
+        if (fault == "tiles only" || fault == "lost files")
+            QVERIFY(QFile::remove(place + "search.sqlite") && QFile::remove(place + "routing.tar"));
+        if (fault == "short file") QVERIFY(QFile::resize(place + "search.sqlite", 5000));
+        if (fault == "changed bytes") {
+            QFile file(place + "tiles.pmtiles");
+            QVERIFY(file.open(QIODevice::ReadWrite) && file.seek(file.size() - 1));
+            const char last = file.read(1)[0];
+            QVERIFY(file.seek(file.size() - 1) && file.write(QByteArray(1, char(last ^ 1))) == 1);
+        }
+        InstalledMaps list;
+        list.regions["xx-one"].active = folder;
+        QVERIFY(VectorMap::Archive::writeFile(m_places.on_card + "/installed.json", list.toJson()));
+
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program && program->manager->moveTo(m_places.on_card));
+        waitForMove(*program, m_places.on_card);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(names(), QStringList({"One", "Two"}));
+        const MapRegion region = program->region();
+        QCOMPARE(region.installed_build, first_build);
+        QCOMPARE(region.installed_kind, "car");
+        QCOMPARE(region.damaged, QStringList());
+        program->manager->checkMaps();
+        QTRY_VERIFY_WITH_TIMEOUT(!program->manager->isChecking(), long_time);
+        QCOMPARE(program->region().damaged, QStringList());
+        QVERIFY(!QFileInfo::exists(m_places.inner));
+        QCOMPARE(QDir(m_places.on_card + "/xx-one").entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 1);
+    }
+
+    /** It would be gone from the page without a word otherwise */
+    void doesNotForgetABrokenMap() {
+        QVERIFY(installTwo() && QDir().mkpath(m_places.card));
+        QVERIFY(QFile::remove(m_places.inner + "/xx-two/2026110101-car/tiles.pmtiles"));
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        QVERIFY(program->region("xx-two").is_broken && manager.moveTo(m_places.on_card));
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.move(), long_time);
+        QCOMPARE(int(manager.moveProblem().failure), int(MapFailure::NotUsable));
+        QCOMPARE(manager.moveProblem().detail, "xx-two");
+        QCOMPARE(m_places.used(), m_places.inner);
+        QVERIFY(program->region("xx-two").is_broken && !QFileInfo::exists(m_places.on_card));
+        QVERIFY(manager.remove("xx-two"));
+        QTRY_VERIFY_WITH_TIMEOUT(manager.regions().size() == 1 && manager.canMove(), long_time);
+        QVERIFY(manager.moveTo(m_places.on_card));
+        waitForMove(*program, m_places.on_card);
+        QCOMPARE(names(), QStringList("One"));
+    }
+
+    void movesAgainBeforeTheLastPlaceIsEmpty_data() {
+        QTest::addColumn<bool>("is_cancelled");
+        QTest::newRow("moved") << false;
+        QTest::newRow("cancelled") << true;
+    }
+    /** The program still has the maps of the first place open then, and they have to be deleted later */
+    void movesAgainBeforeTheLastPlaceIsEmpty() {
+        QFETCH(const bool, is_cancelled);
+        const QString other = m_dir->filePath("other"), on_other = other + "/navit-maps";
+        QVERIFY(installTwo() && QDir().mkpath(m_places.card) && QDir().mkpath(other));
+        MapManager *manager = nullptr;
+        std::atomic<bool> cancels = false;
+        MapManagerOptions options = m_places.options();
+        options.store.before_write = [&] {
+            if (cancels.exchange(false))
+                QMetaObject::invokeMethod(manager, [&] { manager->cancelMove(); }, Qt::BlockingQueuedConnection);
+            return true;
+        };
+        options.drives = [card = m_places.card, other] {
+            return std::vector<StorageDrive>{
+                {.folder = card, .name = "CARD", .free = card_size, .size = card_size},
+                {.folder = other, .name = "OTHER", .free = card_size, .size = card_size}};
+        };
+        const std::unique_ptr<LiveProgram> program = start(options);
+        QVERIFY(program);
+        manager = program->manager.get();
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady(), long_time);
+        program->obstacle = MapSwapState::Maneuver;
+        QVERIFY(manager->moveTo(m_places.on_card));
+        QTRY_VERIFY_WITH_TIMEOUT(!manager->move() && manager->folder() == m_places.on_card, long_time);
+        QCOMPARE(all(m_places.inner), filesOfTwo());
+        cancels = is_cancelled;
+        QVERIFY(manager->moveTo(on_other));
+        QTRY_VERIFY_WITH_TIMEOUT(!manager->move(), long_time);
+        QCOMPARE(manager->folder(), is_cancelled ? m_places.on_card : on_other);
+        QCOMPARE(all(m_places.inner), filesOfTwo());
+        program->obstacle = MapSwapState::Done;
+        program->swapper->request();
+        waitForMove(*program, is_cancelled ? m_places.on_card : on_other);
+        QVERIFY2(!QFileInfo::exists(m_places.inner), qPrintable(all(m_places.inner).join(' ')));
+        QVERIFY(!QFileInfo::exists(is_cancelled ? on_other : m_places.on_card));
+        QCOMPARE(names(), QStringList({"One", "Two"}));
+    }
+
+    /** The user has said no, and closes the program before the disk has noticed it */
+    void staysCancelledAfterARestart() {
+        QVERIFY(installTwo() && QDir().mkpath(m_places.card));
+        QSemaphore is_writing, may_go_on;
+        std::atomic<bool> waits = true;
+        MapManagerOptions options = m_places.options();
+        options.store.before_write = [&] {
+            if (waits.exchange(false)) {
+                is_writing.release();
+                may_go_on.acquire();
+            }
+            return true;
+        };
+        std::unique_ptr<LiveProgram> program = start(options);
+        QVERIFY(program && program->manager->moveTo(m_places.on_card));
+        QVERIFY(is_writing.tryAcquire(1, long_time));
+        program->manager->cancelMove();
+        std::unique_ptr<QThread> helper(QThread::create([&] {
+            QThread::msleep(50);
+            may_go_on.release();
+        }));
+        helper->start();
+        program.reset();
+        QVERIFY(helper->wait());
+        QCOMPARE(MapSettings::read(m_places.settings).moving_to, QString());
+        QVERIFY(!QFileInfo::exists(m_places.on_card));
+        program = start();
+        QVERIFY(program && !program->manager->move());
+        QCOMPARE(program->manager->folder(), m_places.inner);
+    }
+
     /** As long as the program has the last ones open, for example for the route */
     void keepsWhatIsStillUsed() {
         QVERIFY(installTwo() && QDir().mkpath(m_places.card));
@@ -580,7 +727,7 @@ class TestMapMove : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(program->manager->folder(), m_places.on_card, long_time);
         QTRY_COMPARE_WITH_TIMEOUT(int(program->manager->swap()), int(MapSwapState::Maneuver), long_time);
         QCOMPARE(all(m_places.inner), filesOfTwo());
-        QCOMPARE(MapSettings::read(m_places.settings).moved_from, m_places.inner);
+        QCOMPARE(MapSettings::read(m_places.settings).moved_from, QStringList(m_places.inner));
         /* and after a restart it can delete them, although it never had them open */
         program.reset();
         program = start();
@@ -629,6 +776,239 @@ class TestMapMove : public QObject {
         QVERIFY(plugIn());
         QTRY_VERIFY_WITH_TIMEOUT(program->isReady() && program->builds().size() == 2, long_time);
         QCOMPARE(all(m_places.on_card), filesOfTwo());
+    }
+
+    /** It has nothing to do with the maps from before, so none of them is missing there */
+    void startsWithAnotherFolderOfTheConfiguration() {
+        QVERIFY(installTwo());
+        QVERIFY(start()); /* to know what is there */
+        QCOMPARE(MapSettings::read(m_places.settings).maps.size(), 2u);
+        const QString other = m_dir->filePath("other/maps"), path = m_places.card + "/three.waypack";
+        const Key navit = Key::example(1);
+        QVERIFY(QDir().mkpath(other) && QDir().mkpath(m_places.card));
+        QVERIFY(VectorMap::Archive::writeFile(path, tar(waypack(package("xx-three", first_build, "Three"), &navit))));
+        MapManagerOptions options = m_places.options();
+        options.inner_folder.clear();
+        options.store.may_create_folder = false;
+        LiveProgram program(other, options);
+        MapManager &manager = *program.manager;
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isLoaded(), long_time);
+        QVERIFY(look(manager));
+        QVERIFY(!manager.isStorageMissing() && !manager.problem() && manager.regions().empty());
+        QVERIFY(manager.installFile(path));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program.state("xx-three")), int(MapState::Installed), long_time);
+    }
+
+    static bool writeList(const QString &folder, const InstalledMaps &list) {
+        return QDir().mkpath(folder) && VectorMap::Archive::writeFile(folder + "/installed.json", list.toJson());
+    }
+
+    /** Its list says that the user wants them, but that was somebody else */
+    void asksBeforeItUsesMapsOfOthers() {
+        const Key stranger = Key::example(2);
+        const Package foreign = package("xx-one", second_build, "Other");
+        QVERIFY(installTwo() && write(m_places.on_card, foreign, &stranger));
+        const QString place = m_places.on_card + "/xx-one/2026120101-car";
+        QVERIFY(VectorMap::Archive::writeFile(place + "/manifest.json.pub", stranger.open));
+        InstalledMaps list;
+        list.regions["xx-one"].active = "2026120101-car";
+        list.regions["xx-one"].accepted.key = stranger.open.toHex();
+        QVERIFY(writeList(m_places.on_card, list));
+        const QStringList before = all(m_places.on_card);
+
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        std::vector<PlacedMap> maps = manager.unknownMapsAt(m_places.on_card);
+        QCOMPARE(maps.size(), 1u);
+        QCOMPARE(maps[0].region, "xx-one");
+        QCOMPARE(maps[0].build, second_build);
+        QCOMPARE(maps[0].key, stranger.open.toHex());
+        /* nobody has asked, or it was about another map */
+        for (const QByteArrayList &accepted : {QByteArrayList(), QByteArrayList({"0123"})}) {
+            QVERIFY(manager.moveTo(m_places.on_card, accepted));
+            QTRY_VERIFY_WITH_TIMEOUT(!manager.move(), long_time);
+            QCOMPARE(int(manager.moveProblem().failure), int(MapFailure::OtherMaps));
+            QCOMPARE(m_places.used(), m_places.inner);
+            QCOMPARE(names(), QStringList({"One", "Two"}));
+            QCOMPARE(all(m_places.on_card), before);
+        }
+        QVERIFY(manager.moveTo(m_places.on_card, {maps[0].manifest}));
+        waitForMove(*program, m_places.on_card);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(names(), QStringList({"Other", "Two"}));
+        QVERIFY(program->region().is_foreign);
+        QVERIFY(look(manager));
+        QVERIFY(manager.unknownMapsAt(m_places.inner).empty());
+
+        /* it is a known maker now */
+        QVERIFY(manager.moveTo(m_places.inner));
+        waitForMove(*program, m_places.inner);
+        QVERIFY(write(m_places.on_card, package("xx-three", first_build, "Three"), &stranger));
+        QVERIFY(VectorMap::Archive::writeFile(
+            m_places.on_card + "/xx-three/2026110101-car/manifest.json.pub", stranger.open));
+        QVERIFY(look(manager));
+        QCOMPARE(manager.mapsAt(m_places.on_card).size(), 1u);
+        QVERIFY(manager.unknownMapsAt(m_places.on_card).empty());
+        QVERIFY(manager.moveTo(m_places.on_card));
+        waitForMove(*program, m_places.on_card);
+        QCOMPARE(names(), QStringList({"Other", "Three", "Two"}));
+    }
+
+    /** Every way to have one there: listed, copied by hand, kept as a reserve, or with a key that didn't sign it */
+    void noticesEachMapOfOthers_data() {
+        QTest::addColumn<QString>("kind");
+        for (const char *kind : {"active", "by hand", "previous", "garbage", "wanted", "wrong key"})
+            QTest::newRow(kind) << kind;
+    }
+    void noticesEachMapOfOthers() {
+        QFETCH(const QString, kind);
+        QVERIFY(installTwo());
+        const Key navit = Key::example(1), stranger = Key::example(2);
+        const Package foreign = package("xx-three", second_build, "Other");
+        QVERIFY(write(m_places.on_card, foreign, kind == "wrong key" ? &stranger : nullptr));
+        const QString name = "2026120101-car";
+        InstalledMaps list;
+        InstalledRegion &entry = list.regions["xx-three"];
+        entry.accepted.manifest = sha256(foreign.manifest());
+        if (kind == "active" || kind == "wrong key") entry.active = name;
+        if (kind == "previous") entry.previous << name;
+        if (kind == "garbage") entry.garbage << name;
+        if (kind == "wanted") {
+            entry.wanted = WantedMap{.folder = name, .build = second_build, .kind = "car"};
+            entry.wanted->manifest = QUrl("https://example.org/manifest.json");
+            entry.wanted->manifest_sha256 = sha256(foreign.manifest());
+            entry.wanted->is_accepted = true;
+        }
+        if (kind == "previous" || kind == "garbage") {
+            QVERIFY(write(m_places.on_card, package("xx-three", first_build, "Three"), &navit));
+            entry.active = "2026110101-car";
+        }
+        if (kind == "wrong key") {
+            const QString file = m_places.on_card + "/xx-three/" + name + "/manifest.json.pub";
+            QVERIFY(VectorMap::Archive::writeFile(file, navit.open));
+        }
+        if (kind != "by hand") QVERIFY(writeList(m_places.on_card, list));
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        const std::vector<PlacedMap> maps = manager.unknownMapsAt(m_places.on_card);
+        QCOMPARE(maps.size(), 1u);
+        QVERIFY(maps[0].key.isEmpty() && maps[0].manifest == sha256(foreign.manifest()));
+        QVERIFY(manager.moveTo(m_places.on_card));
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.move(), long_time);
+        QCOMPARE(int(manager.moveProblem().failure), int(MapFailure::OtherMaps));
+        QCOMPARE(names(), QStringList({"One", "Two"}));
+    }
+
+    /** What it was about to load, from whatever address */
+    void loadsNothingThatACardWants() {
+        QVERIFY(installTwo());
+        Server server;
+        const Package map = package("xx-three", first_build, "Three");
+        server.publish(map);
+        InstalledMaps list;
+        WantedMap wanted{.build = first_build, .kind = "car"};
+        wanted.manifest = server.http.url("/maps/xx-three-2026110101/manifest.json");
+        wanted.manifest_size = map.manifest().size();
+        wanted.manifest_sha256 = sha256(map.manifest());
+        wanted.is_accepted = true;
+        wanted.names = {{"en", "Three"}};
+        list.regions["xx-three"].wanted = wanted;
+        QVERIFY(writeList(m_places.on_card, list));
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program && program->manager->moveTo(m_places.on_card));
+        waitForMove(*program, m_places.on_card);
+        QCOMPARE(program->manager->regions().size(), 2u);
+        QVERIFY(!InstalledMaps::read(m_places.on_card).regions.contains("xx-three"));
+        QTest::qWait(100);
+        QCOMPARE(server.http.requests.size(), 0);
+    }
+
+    /** The answer of the user is still known after a power cut */
+    void remembersWhichMapsWereAccepted() {
+        QVERIFY(installTwo() && write(m_places.on_card, package("xx-three", first_build, "Three")));
+        MapSettings settings;
+        settings.moving_to = m_places.on_card;
+        settings.moving_name = "CARD";
+        settings.moving_accepted = {sha256(package("xx-three", first_build, "Three").manifest())};
+        QVERIFY(settings.write(m_places.settings));
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program);
+        waitForMove(*program, m_places.on_card);
+        QCOMPARE(names(), QStringList({"One", "Three", "Two"}));
+        QCOMPARE(MapSettings::read(m_places.settings).moving_accepted, QByteArrayList());
+    }
+
+    /** It was formatted, or it is another one. Nobody knows which, so only the user can decide it. */
+    void canUseACardThatIsEmptyNow() {
+        QVERIFY(plugIn() && install(m_places.on_card, {package("xx-one"), package("xx-two", first_build, "Two")}));
+        MapSettings settings;
+        settings.folder = m_places.on_card;
+        settings.drive = "CARD";
+        QVERIFY(settings.write(m_places.settings));
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady() && program->builds().size() == 2, long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(MapSettings::read(m_places.settings).maps.size(), 2u, long_time);
+        QVERIFY(pullOut());
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isStorageMissing(), long_time);
+        QVERIFY(look(manager));
+        QVERIFY(!manager.isStorageEmpty() && !manager.useEmptyStorage());
+
+        QVERIFY(QDir().rename(m_dir->filePath("disk"), m_dir->filePath("first disk")) && plugIn());
+        QVERIFY(look(manager));
+        QVERIFY(manager.isStorageMissing() && manager.isStorageEmpty());
+        QCOMPARE(int(program->state()), int(MapState::Missing));
+        QVERIFY(manager.useEmptyStorage());
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.move(), long_time);
+        QVERIFY(!manager.isStorageMissing() && !manager.problem() && !manager.moveProblem());
+        QVERIFY(manager.regions().empty());
+        const Key navit = Key::example(1);
+        const QString path = m_places.card + "/three.waypack";
+        QVERIFY(VectorMap::Archive::writeFile(path, tar(waypack(package("xx-three", first_build, "Three"), &navit))));
+        QVERIFY(look(manager) && manager.installFile(path));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state("xx-three")), int(MapState::Installed), long_time);
+        QCOMPARE(names(), QStringList("Three"));
+        QCOMPARE(m_places.used(), m_places.on_card);
+        QCOMPARE(namesIn(m_dir->filePath("first disk/navit-maps")), QStringList({"One", "Two"}));
+    }
+
+    /** The same for a folder of the configuration, which can also be the empty place of a disk */
+    void canUseAFolderThatIsEmptyNow() {
+        MapManagerOptions options = m_places.options();
+        options.inner_folder.clear();
+        options.store.may_create_folder = false;
+        QVERIFY(installTwo());
+        QVERIFY(start(options));
+        QVERIFY(QDir(m_places.inner).removeRecursively() && QDir().mkpath(m_places.inner));
+        const std::unique_ptr<LiveProgram> program = start(options);
+        QVERIFY(program);
+        QVERIFY(program->manager->isStorageMissing() && program->manager->useEmptyStorage());
+        QTRY_VERIFY_WITH_TIMEOUT(!program->manager->move(), long_time);
+        QVERIFY(!program->manager->isStorageMissing() && program->manager->regions().empty());
+        const MapSettings settings = MapSettings::read(m_places.settings);
+        QVERIFY(settings.maps.empty() && settings.folder.isEmpty() && settings.moved_from.isEmpty());
+    }
+
+    /** How much is free there changes all the time */
+    void tellsThatThereIsSpaceAgain() {
+        QVERIFY(installTwo() && QDir().mkpath(m_places.card));
+        std::atomic<qint64> free = 1000;
+        MapManagerOptions options = m_places.options();
+        options.drives = [&, card = m_places.card] {
+            return std::vector<StorageDrive>{{.folder = card, .name = "CARD", .free = free, .size = card_size}};
+        };
+        const std::unique_ptr<LiveProgram> program = start(options);
+        QVERIFY(program);
+        QVERIFY(program->manager->places()[1].missing > 0);
+        QSignalSpy changed(program->manager.get(), &MapManager::placesChanged);
+        free = card_size;
+        program->manager->lookForFiles(false);
+        QTRY_COMPARE_WITH_TIMEOUT(changed.size(), 1, long_time);
+        QCOMPARE(program->manager->places()[1].missing, 0);
+        QCOMPARE(program->manager->places()[1].free, card_size);
     }
 
     /** The card is lost. Or it isn't, and comes back later. */
@@ -737,7 +1117,9 @@ class TestMapMove : public QObject {
         settings.drive = "CARD";
         settings.moving_to = "/media/OTHER/navit-maps";
         settings.moving_name = "OTHER";
-        settings.moved_from = "/maps";
+        settings.moving_accepted = {"0123", "4567"};
+        settings.moved_from = {"/maps", "/media/LAST/navit-maps"};
+        settings.maps_folder = "/media/CARD/navit-maps";
         settings.maps["xx-one"] = {.names = {{"en", "One"}, {"de", "Eins"}}, .build = first_build, .size = 42};
         QVERIFY(settings.write(file));
         QCOMPARE(MapSettings::read(file), settings);

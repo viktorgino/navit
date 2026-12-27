@@ -11,12 +11,14 @@
 #include <vector>
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 
 #include "core/disk_files.h"
 #include "core/map_store.h"
+#include "core/signature.h"
 
 static constexpr qint64 copy_size = 1024 * 1024;
 
@@ -28,6 +30,83 @@ static const auto part_suffix = QLatin1String(".part");
 static const auto old_suffix = QLatin1String(".old");
 
 static bool is_there(const QString &name) { return QFileInfo::exists(name) || DiskFiles::isLink(name); }
+
+static QByteArray read_small_file(const QString &name) {
+    QFile file(name);
+    return file.open(QIODevice::ReadOnly) ? file.read(16'000'000) : QByteArray();
+}
+
+std::vector<PlacedMap> MapStore::finishedMaps() const {
+    std::vector<PlacedMap> ret;
+    const QStringList regions = QDir(m_folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &region : regions) {
+        for (const QString &folder : InstalledMaps::finishedFolders(m_folder, region)) {
+            const QString place = path(region, folder);
+            const std::shared_ptr<const RegionPackage> package = RegionPackage::open(place, m_options.reader).package;
+            if (!package) continue;
+            const QByteArray manifest = read_small_file(place + QStringLiteral("/manifest.json")),
+                             signature = read_small_file(place + QStringLiteral("/manifest.json.sig")),
+                             key = read_small_file(place + QStringLiteral("/manifest.json.pub"));
+            PlacedMap map{
+                .path = place,
+                .region = package->region,
+                .names = package->names,
+                .build = package->build,
+                .manifest = QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex(),
+                .is_from_navit = isFromNavit(manifest, signature),
+                .key = {},
+                .maker = {}};
+            if (!map.is_from_navit) {
+                map.maker = package->maker;
+                if (!signature.isEmpty() && Signature::fits(manifest, signature, key)) map.key = key.toHex();
+            }
+            ret.push_back(std::move(map));
+        }
+    }
+    return ret;
+}
+
+MapProblem MapStore::adopt(const AcceptedMaps &accepted) {
+    const std::vector<PlacedMap> maps = finishedMaps();
+    for (const PlacedMap &map : maps) {
+        if (!accepted.has(map)) return {MapFailure::OtherMaps, map.region};
+    }
+    InstalledMaps list = installed();
+    for (auto &[region, entry] : list.regions) {
+        if (entry.wanted && !entry.wanted->folder.isEmpty() && !entry.garbage.contains(entry.wanted->folder))
+            entry.garbage << entry.wanted->folder;
+        entry.wanted.reset();
+        /* its updates don't ask again, so this has to be the one who has really made it */
+        entry.accepted = {};
+        const auto active = std::ranges::find(maps, path(region, entry.active), &PlacedMap::path);
+        if (entry.active.isEmpty() || active == maps.end() || active->is_from_navit) continue;
+        entry.accepted = {
+            .key = active->key,
+            .manifest = active->key.isEmpty() ? active->manifest : QByteArray(),
+            .name = active->maker};
+    }
+    if (list.regions != installed().regions) change([&](InstalledMaps &all) { all.regions = std::move(list.regions); });
+    return {};
+}
+
+/**
+ * @brief Whether a map can be deleted because there is another one
+ * @param folder The one that stays, with its path
+ */
+bool MapStore::hasAsMuch(const QString &folder, const QString &other) const {
+    const std::shared_ptr<const RegionPackage> here = RegionPackage::open(folder, m_options.reader).package,
+                                               there = RegionPackage::open(other, m_options.reader).package;
+    if (!here) return false;
+    if (!there) return InstalledMaps::buildOf(QFileInfo(other).fileName()) <= here->build;
+    if (here->build < there->build || (there->search && !here->search)) return false;
+    if (const auto &routes = there->routing; routes) {
+        if (!here->routing || (routes->joins && !here->routing->joins)) return false;
+        if (here->routing->variant != routes->variant && here->routing->variant != QLatin1String("all")) return false;
+    }
+    /* the copy of a damaged map isn't better than that one */
+    const QStringList lost = wrongSizes(other);
+    return std::ranges::all_of(wrongSizes(folder), [&](const QString &file) { return lost.contains(file); });
+}
 
 /** Copy the files of a map. What is there with the right size is from an earlier try. */
 MapProblem MapStore::copyMap(
@@ -90,15 +169,36 @@ MapProblem MapStore::takeMapsFrom(const MapStore &source, bool goes_on, const Ma
             (!entry.active.isEmpty() && !maps.found.contains(region) && !maps.broken.contains(region)))
             return MapFailure::NoStorage;
     }
+    if (!maps.broken.empty()) return {MapFailure::NotUsable, maps.broken.begin()->first};
+
+    /* What is here already stays only if it is really all right. The other one is deleted later. */
+    std::vector<std::pair<QString, qint64>> known;
+    qint64 checked = 0, all_checked = 0;
+    for (const auto &[region, found] : maps.found) {
+        const QString active = this->region(region).active;
+        if (active.isEmpty() || !hasAsMuch(path(region, active), found.folder)) continue;
+        qint64 size = 0;
+        for (const char *name : map_files) size += QFileInfo(path(region, active) + u'/' + QLatin1String(name)).size();
+        known.emplace_back(region, size);
+        all_checked += size;
+    }
+    QStringList stays;
+    for (const auto &[region, size] : known) {
+        const MapWatcher checking{.stop = watcher.stop, .progress = [&](qint64 done, qint64) {
+                                      if (watcher.progress) watcher.progress(checked + done, all_checked);
+                                  }};
+        const bool is_intact = check(path(region, this->region(region).active), checking).isEmpty();
+        if (*watcher.stop) return MapFailure::Stopped;
+        if (is_intact) stays << region;
+        checked += size;
+    }
+
     std::vector<Copy> copies;
     qint64 total = 0, needed = 0;
     for (const auto &[region, found] : maps.found) {
-        if (!InstalledMaps::isRegion(region)) continue;
+        if (!InstalledMaps::isRegion(region) || stays.contains(region)) continue;
         const InstalledRegion here = this->region(region);
         const qint64 build = found.package->build;
-        if (InstalledMaps::buildOf(here.active) >= build &&
-            RegionPackage::open(path(region, here.active), m_options.reader).package)
-            continue;
         QString kind = InstalledMaps::kindOf(QFileInfo(found.folder).fileName());
         if (const auto &routing = found.package->routing; kind.isEmpty())
             kind = !routing ? QStringLiteral("none")
@@ -203,8 +303,8 @@ bool MapStore::deleteMoved(const MapStore &target) {
     QStringList moved;
     for (const auto &[region, entry] : installed().regions) {
         const QString there = target.region(region).active;
-        if (!entry.active.isEmpty() && InstalledMaps::buildOf(there) >= InstalledMaps::buildOf(entry.active) &&
-            RegionPackage::open(target.path(region, there), m_options.reader).package)
+        if (!entry.active.isEmpty() && !there.isEmpty() &&
+            hasAsMuch(target.path(region, there), path(region, entry.active)))
             moved << region;
     }
     change([&](InstalledMaps &all) {
@@ -218,8 +318,9 @@ bool MapStore::deleteMoved(const MapStore &target) {
     });
     cleanUp();
     const InstalledMaps left = installed();
-    const bool is_waiting =
-        std::ranges::any_of(left.regions, [](const auto &entry) { return !entry.second.garbage.isEmpty(); });
+    const bool is_waiting = std::ranges::any_of(left.regions, [](const auto &entry) {
+        return !entry.second.garbage.isEmpty() || !entry.second.active.isEmpty();
+    });
     if (is_waiting) return false;
     removeEmptyFolder();
     return true;

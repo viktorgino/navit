@@ -5,8 +5,10 @@
 #include <mutex>
 #include <optional>
 
+#include <QByteArrayList>
 #include <QDateTime>
 #include <QString>
+#include <QStringList>
 
 #include "navit_core_export.h"
 
@@ -29,12 +31,15 @@ struct NAVIT_CORE_EXPORT MapSettings {
     /** The MapCatalog::number of the list whose updates the user has seen */
     qint64 seen_list = 0;
 
-    QString folder = {};                   /**< Where the maps are, empty for the one of the configuration */
-    QString drive = {};                    /**< The name of the drive with the #folder, for the user */
-    QString moving_to = {};                /**< The maps are being moved there. If that was interrupted it goes on. */
-    QString moving_name = {};              /**< Like #drive, for #moving_to */
-    QString moved_from = {};               /**< The maps there can be deleted as soon as nobody uses them any more */
+    QString folder = {};      /**< Where the maps are, empty for the one of the configuration */
+    QString drive = {};       /**< The name of the drive with the #folder, for the user */
+    QString moving_to = {};   /**< The maps are being moved there. If that was interrupted it goes on. */
+    QString moving_name = {}; /**< Like #drive, for #moving_to */
+    /** The maps of others that are at #moving_to already, and that the user has agreed to. See PlacedMap::manifest */
+    QByteArrayList moving_accepted = {};
+    QStringList moved_from = {};           /**< The maps there can be deleted as soon as nobody uses them any more */
     std::map<QString, KnownMap> maps = {}; /**< By region */
+    QString maps_folder = {};              /**< Where the #maps were. They are missing if it is still the one to use. */
 
     bool operator==(const MapSettings &) const = default;
 

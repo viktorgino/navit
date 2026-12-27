@@ -489,17 +489,24 @@ is no space even for that, it deletes ``installed.json.last`` first.
 beside the file with the saved places, so inside of the device. The order is:
 
 1. ``map_settings.json`` says that the maps are being moved, so that this goes on after a restart.
-2. Navit checks the space for all maps together. The new folders are written into ``installed.json`` of the other disk as
-   something to delete, so that nothing stays there for ever if this is given up.
-3. All files are copied, flushed and opened there, as for a new map. They aren't compared with their hashes: a damaged file stays
+2. Navit looks at what is on the other disk already, because that can be from anybody. If there is a map that has no signature of
+   Navit or of a maker who was accepted here, and that the user hasn't agreed to, nothing is done. What the list there still
+   wants to install is cancelled, and it doesn't decide which makers are trusted.
+3. A map there stays if it is the same or a newer build, has the search and the routes of the other one, and if all of its files
+   have the right hash. Otherwise the other one is copied and replaces it. Navit checks the space for all copies together. The
+   new folders are written into ``installed.json`` of the other disk as something to delete, so that nothing stays there for
+   ever if this is given up.
+4. All files are copied, flushed and opened there, as for a new map. They aren't compared with their hashes: a damaged file stays
    as damaged as it was, and **Check** finds it.
-4. ``installed.json`` of the other disk tells that all of them are active, in one step.
-5. ``map_settings.json`` tells that the maps are there. **This is the moment when the other folder counts.**
-6. The program opens the maps there. As soon as it has closed a map in the last folder, Navit deletes it.
+5. ``installed.json`` of the other disk tells that all of them are active, in one step.
+6. ``map_settings.json`` tells that the maps are there. **This is the moment when the other folder counts.**
+7. The program opens the maps there. As soon as it has closed a map in the last folder, Navit deletes it. The maps can be moved
+   again before that, ``map_settings.json`` has a list of all folders that are still to be emptied.
 
-If something fails before step 5, everything new is deleted and the maps stay where they are. Packages without an entry in
+If something fails before step 6, everything new is deleted and the maps stay where they are. Packages without an entry in
 ``installed.json`` are copied too and belong to Navit then. The ones in the last folder stay, because you have put them there.
-``map_settings.json`` also has the names of the installed maps, to show what is missing if the card isn't there.
+``map_settings.json`` also has the names of the installed maps and their folder, to show what is missing if the card isn't there.
+With another folder in the configuration they aren't missing.
 
 Packages of others
 ~~~~~~~~~~~~~~~~~~

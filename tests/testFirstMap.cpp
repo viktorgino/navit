@@ -128,8 +128,9 @@ class TestFirstMap : public QObject {
         options.settings_file = m_gui.dir.filePath("with-card.json");
         MapSettings settings;
         settings.maps["gb-wls"] = {.names = {{"en", "Wales"}}, .build = 1767225600, .size = 1000};
+        settings.maps_folder = m_gui.dir.filePath("card/navit-maps");
         QVERIFY(settings.write(options.settings_file));
-        m_manager = std::make_unique<MapManager>(m_gui.dir.filePath("card/navit-maps"), options);
+        m_manager = std::make_unique<MapManager>(settings.maps_folder, options);
         m_maps->setManager(m_manager.get());
         QTRY_VERIFY_WITH_TIMEOUT(m_manager->isLoaded() && m_manager->isStorageMissing(), long_time);
         QTRY_VERIFY_WITH_TIMEOUT(m_hint->isVisible() && findText("There is no map now"), long_time);

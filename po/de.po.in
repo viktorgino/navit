@@ -3245,6 +3245,9 @@ msgstr "Die Karte kann nicht auf den Speicher geschrieben werden."
 msgid "The file with the map can't be read any more."
 msgstr "Die Datei mit der Karte kann nicht mehr gelesen werden."
 
+msgid "There are maps of somebody else."
+msgstr "Dort sind Karten von jemand anderem."
+
 msgid "The file with the map is damaged or incomplete."
 msgstr "Die Datei mit der Karte ist beschädigt oder unvollständig."
 
@@ -5391,6 +5394,9 @@ msgstr "Ihre Karten bleiben hier, bis alle kopiert sind."
 
 msgid "Leave the card or the disk in from then on: without it there are no maps."
 msgstr "Lassen Sie die Speicherkarte oder den Datenträger ab dann eingesteckt: Ohne gibt es keine Karten."
+
+msgid "Only use them if you know who has made them."
+msgstr "Benutzen Sie sie nur, wenn Sie wissen, von wem sie sind."
 
 msgid "The card with this map is missing."
 msgstr "Die Speicherkarte mit dieser Karte fehlt."

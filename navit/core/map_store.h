@@ -7,6 +7,8 @@
 #include <mutex>
 #include <vector>
 
+#include <QByteArray>
+#include <QByteArrayList>
 #include <QString>
 #include <QStringList>
 
@@ -35,6 +37,7 @@ enum class MapFailure {
     NotUsable,   /**< This version of Navit can't use it */
     LessThanNow, /**< It would replace a map that has more, for example the search */
     NoFile,      /**< The WaypackFile can't be read, for example without the USB stick */
+    OtherMaps,   /**< Somebody else has put maps there, and the user doesn't know that. See MapStore::adopt() */
     DamagedFile, /**< The WaypackFile isn't what its maker has promised, or it is incomplete */
     Unknown      /**< From a file of another version */
 };
@@ -69,6 +72,28 @@ struct MakerQuestion {
     bool is_file = false;     /**< The map comes from a WaypackFile, and not from a server */
 
     bool operator==(const MakerQuestion &) const = default;
+};
+
+/** @brief A map that is in a folder already, and who has made it */
+struct PlacedMap {
+    QString path;
+    QString region;
+    std::map<QString, QString> names;
+    qint64 build = 0;
+    QByteArray manifest;        /**< SHA-256 of its description, in hexadecimal like the #key */
+    bool is_from_navit = false; /**< The next two are empty then */
+    QByteArray key;             /**< The maker has really signed it with this one. Empty without a signature. */
+    QString maker;              /**< What the package says */
+};
+
+/** @brief Which maps of others the user has agreed to */
+struct AcceptedMaps {
+    QByteArrayList keys;      /**< Of makers, in hexadecimal */
+    QByteArrayList manifests; /**< Like PlacedMap::manifest */
+
+    bool has(const PlacedMap &map) const {
+        return map.is_from_navit || (!map.key.isEmpty() && keys.contains(map.key)) || manifests.contains(map.manifest);
+    }
 };
 
 /** @brief What only tests change */
@@ -224,21 +249,38 @@ class NAVIT_CORE_EXPORT MapStore {
 
 #pragma region Moving
 
+    /** @return Everything in the folder that could ever be opened, also without open(). This only reads. */
+    std::vector<PlacedMap> finishedMaps() const;
+    /**
+     * @brief Begin to use a folder that can be from anybody, like the one on a card
+     *
+     * It has a list that says what the user wants and whom he trusts, but that may have been another user. So nothing
+     * of that is taken over: interrupted installations are cancelled, and there must not be any map that isn't accepted
+     * here. It has to be open.
+     *
+     * @return `OtherMaps` if there is one, then nothing has changed
+     */
+    MapProblem adopt(const AcceptedMaps &accepted);
+
     /**
      * @brief Copy all maps of another folder into this one, and use them here from now on
      *
      * Nothing changes in the other folder. The maps only count here when all of them are complete, that is one step.
      * If this ends in between or fails, undoTaking() deletes what is here already.
      *
-     * A map that the user has put into the other folder becomes one of Navit here. If there is a newer map here it
-     * stays.
+     * A map that the user has put into the other folder becomes one of Navit here. If the same or a newer map is here
+     * already it stays, but only if it has everything that the other one has, and if all of its files are intact.
+     *
+     * Nothing is done if a map of Navit can't be opened there, it would be gone without a word otherwise. The problem
+     * is `NotUsable` then, with its region.
      *
      * @param goes_on What is here already is from the same copy, which was interrupted
      */
     MapProblem takeMapsFrom(const MapStore &source, bool goes_on, const MapWatcher &watcher);
     void undoTaking();
     /**
-     * @brief Delete the maps that are in another folder now, as soon as nobody uses them
+     * @brief Delete the maps that are in another folder now, as soon as nobody uses them. One that is better than the
+     * one there stays.
      * @return Whether there is nothing left to do
      */
     bool deleteMoved(const MapStore &target);
@@ -292,6 +334,7 @@ class NAVIT_CORE_EXPORT MapStore {
     qint64 largestFile() const;
     bool isInUse(const QString &path) const;
     QStringList wrongSizes(const QString &folder) const;
+    bool hasAsMuch(const QString &folder, const QString &other) const;
 
     void removeEmptyFolder();
     MapProblem copyMap(const QString &from, const QString &to, const MapWatcher &watcher, qint64 &done, qint64 total);
