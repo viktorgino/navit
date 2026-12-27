@@ -580,6 +580,7 @@ class TestRegionsModel : public QObject {
         QVERIFY(QDir().mkpath(stick));
         MapManagerOptions options = m_offer->options();
         options.catalog = QUrl();
+        options.settings_file = m_dir->filePath("settings.json");
         options.drives = [stick] { return std::vector<StorageDrive>{{.folder = stick, .name = "STICK"}}; };
         start(options);
         QTRY_VERIFY_WITH_TIMEOUT(m_manager->hasLookedForFiles(), long_time);
@@ -627,6 +628,16 @@ class TestRegionsModel : public QObject {
         tap(wales);
         QTRY_COMPARE_WITH_TIMEOUT(m_manager->region("gb-wls")->installed_build, second_build, long_time);
         QVERIFY(m_maps->question().isEmpty());
+
+        /* there is no place for it while the card with the maps is missing */
+        QTRY_COMPARE_WITH_TIMEOUT(MapSettings::read(options.settings_file).maps.size(), 1u, long_time);
+        stop();
+        QVERIFY(QDir().rename(m_dir->filePath("maps"), m_dir->filePath("maps-away")));
+        options.store.may_create_folder = false;
+        start(options);
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->hasLookedForFiles() && m_model->rowOf(wales) > 0, long_time);
+        QVERIFY(m_manager->isStorageMissing());
+        QVERIFY(action(wales).isEmpty() && !m_manager->installFile(path));
     }
 
     /** To another drive, which isn't there one day */

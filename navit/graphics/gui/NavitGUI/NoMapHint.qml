@@ -43,7 +43,8 @@ Rectangle {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            text: qsTr("There is no map yet")
+            // with a reason there can have been one before, for example on a card that was taken out
+            text: __root.maps.noMapsReason !== "" ? qsTr("There is no map now") : qsTr("There is no map yet")
             color: Theme.foreground
             font.pixelSize: Theme.textSize * 1.25
             font.bold: true

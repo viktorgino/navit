@@ -960,7 +960,8 @@ MapFileUse MapManager::useOf(const MapFile &file) const {
     if (entry.wanted &&
         (entry.wanted->state != WantedState::Failed || entry.wanted->manifest_sha256 == file.region.manifest_sha256))
         return MapFileUse::Running;
-    if (problemOf(file)) return MapFileUse::None;
+    /* there is no place for it, and it isn't known what is on the card */
+    if (isStorageMissing() || problemOf(file)) return MapFileUse::None;
     const auto found = m_found.find(id);
     const qint64 build = found == m_found.end() ? 0 : found->second.package->build;
     if (!hasBetter(id, file.region, kindFor(id, file.region)))

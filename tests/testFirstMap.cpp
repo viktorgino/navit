@@ -121,6 +121,23 @@ class TestFirstMap : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(m_hint->isVisible(), long_time);
     }
 
+    /** It isn't the first map that is missing */
+    void hintNamesTheMissingCard() {
+        MapManagerOptions options = m_offer.options();
+        options.store.may_create_folder = false;
+        options.settings_file = m_gui.dir.filePath("with-card.json");
+        MapSettings settings;
+        settings.maps["gb-wls"] = {.names = {{"en", "Wales"}}, .build = 1767225600, .size = 1000};
+        QVERIFY(settings.write(options.settings_file));
+        m_manager = std::make_unique<MapManager>(m_gui.dir.filePath("card/navit-maps"), options);
+        m_maps->setManager(m_manager.get());
+        QTRY_VERIFY_WITH_TIMEOUT(m_manager->isLoaded() && m_manager->isStorageMissing(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(m_hint->isVisible() && findText("There is no map now"), long_time);
+        QVERIFY(findText("The card with the maps is missing"));
+        m_maps->setManager(nullptr);
+        m_manager.reset();
+    }
+
     /** From the hint to the map, with everything that the user has to do for it */
     void getsAMap() {
         m_manager = std::make_unique<MapManager>(m_gui.dir.filePath("installed"), m_offer.options());
