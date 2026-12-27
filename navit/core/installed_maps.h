@@ -32,6 +32,8 @@ struct WantedMap {
     bool is_accepted = false;
     std::map<QString, QString> names;
 
+    /** Whether it comes from a WaypackFile, and not from a server */
+    bool isFromFile() const { return manifest.isLocalFile(); }
     bool operator==(const WantedMap &) const = default;
 };
 

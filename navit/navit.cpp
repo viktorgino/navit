@@ -138,7 +138,8 @@ void Navit::startMapManager() {
     const NavitMapManagerConfig &config = m_config.map_manager;
     if (config.folder.isEmpty()) return;
 #ifdef NAVIT_USE_MAP_MANAGER
-    const QString folder = QDir::cleanPath(NavitPaths::expand(config.folder).value(0));
+    const auto expand = [](const QString &path) { return QDir::cleanPath(NavitPaths::expand(path).value(0)); };
+    const QString folder = expand(MapSettings::chosenFolder(config.folder));
     MapManagerOptions options;
     if (!config.catalog.isEmpty()) {
         options.catalog = QUrl(config.catalog, QUrl::StrictMode);
@@ -148,8 +149,15 @@ void Navit::startMapManager() {
         }
     }
     options.catalog_file = QFileInfo(BookmarksStore::defaultFile()).dir().filePath("catalog.json");
+    options.settings_file = MapSettings::defaultFile();
+    if (MapSettings::canChoose(config.folder)) options.inner_folder = expand(config.folder);
+    options.check_updates = config.check_updates;
+    options.wifi_only = config.wifi_only;
+    options.network = std::make_shared<SystemNetwork>();
+    options.drives = find_drives;
     /* Anywhere else it could be a card that isn't there now. A new folder would be on the wrong disk then. */
-    options.store.may_create_folder = folder.startsWith(QDir::homePath() + u'/');
+    const bool is_chosen = !options.inner_folder.isEmpty() && folder != options.inner_folder;
+    options.store.may_create_folder = !is_chosen && folder.startsWith(QDir::homePath() + u'/');
     m_map_manager = std::make_unique<MapManager>(folder, std::move(options));
 #else
     if (!config.catalog.isEmpty())
@@ -187,6 +195,7 @@ void Navit::startMapSwapper() {
     MapManager *const manager = m_map_manager.get();
     if (!manager) return;
     MapSwapper *const swapper = m_map_swapper.get();
+    connect(manager, &MapManager::folderChanged, swapper, &MapSwapper::setFolder);
     connect(manager, &MapManager::othersInstalled, swapper, &MapSwapper::request);
     connect(swapper, &MapSwapper::packagesChanged, manager, &MapManager::setMapsInUse);
     connect(swapper, &MapSwapper::storageChanged, manager, &MapManager::storageChanged);

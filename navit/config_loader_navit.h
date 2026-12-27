@@ -315,12 +315,17 @@ struct NavitPerformanceConfig {
 struct NavitMapManagerConfig {
     QString catalog;                    /**< The address of a list of maps. Without one nothing is ever loaded. */
     QString folder = "$NAVIT_MAPS_DIR"; /**< Can have variables. If it is empty, only the maps of #mapsets are used. */
+    /* these two are only used until the user has chosen something else, see MapSettings */
+    bool check_updates = false; /**< Ask for the list once a day, without a tap */
+    bool wifi_only = true;      /**< Wait with that and with downloads while the network is a mobile one */
 
     static constexpr const char *configName = "NavitMapManagerConfig";
     template <class Fields>
     void describe(Fields &f) {
         f.optional("catalog", catalog);
         f.optional("folder", folder);
+        f.optional("check_updates", check_updates);
+        f.optional("wifi_only", wifi_only);
     }
 };
 

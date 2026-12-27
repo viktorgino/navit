@@ -9,7 +9,6 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <utility>
 
@@ -37,8 +36,8 @@
 #include "core/installed_maps.h"
 #include "core/map_manager.h"
 #include "core/map_set.h"
-#include "core/map_swapper.h"
 #include "map_fixture.h"
+#include "map_program.h"
 #include "published_package.h"
 #include "sanitizers.h"
 #ifdef NAVIT_ENABLE_PACKAGE_SEARCH
@@ -56,97 +55,6 @@ Q_IMPORT_PLUGIN(PmtilesMapPlugin)
 
 using namespace Publishing;
 
-/** In ms, for what has to happen. It is only that long if something is wrong. */
-static constexpr int long_time = 30000 * slower;
-
-static constexpr qint64 first_build = 2026110101, second_build = 2026120101;
-
-/** Navit knows the key number 1 here, which it never does otherwise */
-static MapManagerOptions options_for(const QUrl &catalog, const QString &catalog_file = {}) {
-    MapManagerOptions ret;
-    ret.catalog = catalog;
-    ret.catalog_file = catalog_file;
-    ret.store.may_create_folder = true;
-    ret.store.keys = {Key::example(1).open};
-    ret.store.reserve = 0;
-    ret.downloads.allow_local_http = true;
-    /* the other tests that run at the same time would take all of the processor */
-    ret.downloads.priority = QThread::NormalPriority;
-    ret.downloads.first_delay = std::chrono::milliseconds(10);
-    ret.downloads.longest_delay = std::chrono::milliseconds(50);
-    ret.downloads.longest_silence = std::chrono::milliseconds(long_time);
-    return ret;
-}
-
-/** @brief What Navit does at its start: it opens the maps, and tells the manager which ones */
-struct Program {
-    MapCollection maps;
-    std::unique_ptr<MapManager> manager;
-
-    Program(const QString &folder, const MapManagerOptions &options)
-        : maps(MapCollection::open({{.type = "package", .path = folder}})),
-          manager(std::make_unique<MapManager>(folder, options)) {
-        manager->setMapsInUse(used());
-    }
-
-    QStringList used() const {
-        QStringList ret;
-        for (const Map &map : maps.all()) ret << map.options().path;
-        return ret;
-    }
-    MapRegion region(const QString &id = "xx-one") const {
-        return manager->region(id).value_or(MapRegion{.state = MapState::Available});
-    }
-    MapState state(const QString &id = "xx-one") const { return region(id).state; }
-    MapFailure failure(const QString &id = "xx-one") const { return region(id).problem.failure; }
-};
-
-/** @brief A program that also uses what changes while it runs, with the same connections as in Navit */
-struct LiveProgram : Program {
-    MapSwapState obstacle = MapSwapState::Done;
-    QStringList notices;
-    std::mutex mutex; /**< For the maps, the thread of the swapper also asks for them */
-    std::unique_ptr<MapSwapper> swapper;
-
-    LiveProgram(const QString &folder, const MapManagerOptions &options) : Program(folder, options) {
-        const auto use = [this](const MapCollection &next, const std::function<void()> &done) {
-            {
-                const std::lock_guard lock(mutex);
-                maps = next;
-            }
-            done();
-        };
-        swapper = std::make_unique<MapSwapper>(
-            MapSources{.folder = folder},
-            MapSwapper::Program{
-                .maps = [this] { return current(); }, .use = use, .obstacle = [this] { return obstacle; }},
-            MapSwapper::Times{
-                .settle = std::chrono::milliseconds(50),
-                .interval = std::chrono::milliseconds(20),
-                .longest = std::chrono::hours(1),
-                .look = std::chrono::milliseconds(50)});
-        QObject::connect(manager.get(), &MapManager::othersInstalled, swapper.get(), &MapSwapper::request);
-        QObject::connect(swapper.get(), &MapSwapper::packagesChanged, manager.get(), &MapManager::setMapsInUse);
-        QObject::connect(swapper.get(), &MapSwapper::storageChanged, manager.get(), &MapManager::storageChanged);
-        QObject::connect(
-            swapper.get(), &MapSwapper::stateChanged, manager.get(), [this] { manager->setSwap(swapper->state()); });
-        QObject::connect(
-            swapper.get(), &MapSwapper::noticed, manager.get(), [this](const QString &text) { notices << text; });
-    }
-
-    /** The builds of the maps that are open */
-    QStringList builds() const {
-        QStringList ret;
-        for (const Map &map : maps.all()) ret << map.package()->region + ' ' + QString::number(map.package()->build);
-        return ret;
-    }
-    bool isReady() const { return manager->showsInstalledMaps() && manager->swap() == MapSwapState::Done; }
-    MapCollection current() {
-        const std::lock_guard lock(mutex);
-        return maps;
-    }
-};
-
 #pragma region Another process
 
 static std::atomic<int> steps_left = 0;
@@ -161,6 +69,14 @@ static std::atomic<const char *> last_step = "none";
     std::abort();
 }
 
+/** From the server, or from the only file */
+static void install_one(MapManager &manager) {
+    if (manager.files().empty())
+        manager.install("xx-one");
+    else
+        manager.installFile(manager.files().front().path);
+}
+
 /**
  * @brief Install the newest maps and delete the old ones, but end after some steps
  *
@@ -170,7 +86,9 @@ static int run_until_killed(const QStringList &arguments) {
     const QString folder = arguments[2];
     const QUrl catalog(arguments[3]);
     steps_left = arguments[4].toInt();
-    MapManagerOptions options = options_for(catalog);
+    /* or a drive with a WaypackFile */
+    const QString drive = catalog.isLocalFile() ? catalog.toLocalFile() : QString();
+    MapManagerOptions options = drive.isEmpty() ? options_for(catalog) : options_for_drive(drive);
     options.store.at_step = [](const char *step) {
         last_step = step;
         if (steps_left-- != 1) return;
@@ -186,11 +104,13 @@ static int run_until_killed(const QStringList &arguments) {
     QTimer timer;
     bool is_started = false;
     QObject::connect(&timer, &QTimer::timeout, [&] {
-        if (!program.manager->isLoaded() || !program.manager->catalog()) return;
+        if (!program.manager->isLoaded() ||
+            (drive.isEmpty() ? !program.manager->catalog() : program.manager->files().empty()))
+            return;
         const MapState state = program.state();
         if (!is_started) {
             is_started = true;
-            program.manager->install("xx-one");
+            install_one(*program.manager);
             return;
         }
         if (state != MapState::Installed) return;
@@ -211,6 +131,7 @@ static int run_until_killed(const QStringList &arguments) {
         QCoreApplication::exit(3);
     });
     program.manager->loadCatalog();
+    program.manager->lookForFiles(true);
     return QCoreApplication::exec();
 }
 
@@ -350,11 +271,11 @@ class TestMapManager : public QObject {
      *
      * @param before The names in the map before, or none
      */
-    void killAtEveryStep(const QStringList &before, const QString &build) {
+    void killAtEveryStep(const QStringList &before, const QString &build, const QString &drive = {}) {
         const QString first = m_dir->filePath("first");
         QVERIFY(QDir().exists(m_maps) || QDir().mkpath(m_maps));
         QVERIFY(copyFolder(m_maps, first));
-        const QUrl catalog = m_server->address();
+        const QUrl catalog = drive.isEmpty() ? m_server->address() : QUrl::fromLocalFile(drive);
         QStringList steps;
         for (int step = 1;; step++) {
             QVERIFY(step < 1000);
@@ -375,9 +296,12 @@ class TestMapManager : public QObject {
             QVERIFY2(now == before || now == QStringList("New"), place + ": " + now.join(' ').toLatin1());
             {
                 /* it goes on by itself, unless nobody has asked for it yet */
-                const std::unique_ptr<Program> program = start(options_for(catalog));
-                QVERIFY(program && program->manager->catalog());
-                program->manager->install("xx-one");
+                const std::unique_ptr<Program> program =
+                    start(drive.isEmpty() ? options_for(catalog) : options_for_drive(drive));
+                QVERIFY(program);
+                program->manager->lookForFiles(true);
+                QTRY_VERIFY_WITH_TIMEOUT(program->manager->catalog() || !program->manager->files().empty(), long_time);
+                install_one(*program->manager);
                 QTRY_VERIFY2_WITH_TIMEOUT(
                     program->state() == MapState::Installed && !entry().wanted &&
                         program->region().installed_build == second_build,
@@ -625,6 +549,15 @@ class TestMapManager : public QObject {
         m_server->publish(package("xx-one", second_build, "New"));
         killAtEveryStep({}, "2026120101-car");
     }
+    void isKilledWhileItInstallsAFile() {
+        const QString drive = m_dir->filePath("stick");
+        const Key key = Key::example(1);
+        QVERIFY(QDir().mkpath(drive));
+        QVERIFY(VectorMap::Archive::writeFile(
+            drive + "/one.waypack", tar(waypack(package("xx-one", second_build, "New"), &key))));
+        killAtEveryStep({}, "2026120101-car", drive);
+    }
+
     void isKilledWhileItUpdates() {
         Package map = package("xx-one", first_build, "Old");
         m_server->publish(map);

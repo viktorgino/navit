@@ -510,6 +510,30 @@ If the disk is full, what was loaded stays, so that the installation can go on w
 deletes that, and removing another map also gives space back. Navit writes ``installed.json`` before it deletes a map; if there
 is no space even for that, it deletes ``installed.json.last`` first.
 
+**The maps can be moved to another disk** on the page for maps, unless ``map_manager`` has another folder than
+``$NAVIT_MAPS_DIR``. The folder on the other disk is ``navit-maps``. ``map_settings.json`` tells where the maps are, and it is
+beside the file with the saved places, so inside of the device. The order is:
+
+1. ``map_settings.json`` says that the maps are being moved, so that this goes on after a restart.
+2. Navit looks at what is on the other disk already, because that can be from anybody. If there is a map that has no signature of
+   Navit or of a maker who was accepted here, and that the user hasn't agreed to, nothing is done. What the list there still
+   wants to install is cancelled, and it doesn't decide which makers are trusted.
+3. A map there stays if it is the same or a newer build, has the search and the routes of the other one, and if all of its files
+   have the right hash. Otherwise the other one is copied and replaces it. Navit checks the space for all copies together. The
+   new folders are written into ``installed.json`` of the other disk as something to delete, so that nothing stays there for
+   ever if this is given up.
+4. All files are copied, flushed and opened there, as for a new map. They aren't compared with their hashes: a damaged file stays
+   as damaged as it was, and **Check** finds it.
+5. ``installed.json`` of the other disk tells that all of them are active, in one step.
+6. ``map_settings.json`` tells that the maps are there. **This is the moment when the other folder counts.**
+7. The program opens the maps there. As soon as it has closed a map in the last folder, Navit deletes it. The maps can be moved
+   again before that, ``map_settings.json`` has a list of all folders that are still to be emptied.
+
+If something fails before step 6, everything new is deleted and the maps stay where they are. Packages without an entry in
+``installed.json`` are copied too and belong to Navit then. The ones in the last folder stay, because you have put them there.
+``map_settings.json`` also has the names of the installed maps and their folder, to show what is missing if the card isn't there.
+With another folder in the configuration they aren't missing.
+
 Packages of others
 ~~~~~~~~~~~~~~~~~~
 The signature of a package is ``manifest.json.sig``: 64 bytes, Ed25519 (RFC 8032) over the exact bytes of the manifest. The
@@ -525,7 +549,44 @@ Everybody can make packages. To sign them, make a key of your own and offer its 
 * If the signature doesn't fit to the package, it is refused without a question.
 * The key proves that an update is from the same maker, and not who that is.
 
-This is only about maps that Navit installs. A package that you have copied yourself needs no signature.
+This is only about maps that Navit installs. A folder that you have copied yourself needs no signature.
+
+A package in one file
+~~~~~~~~~~~~~~~~~~~~~
+For a USB stick a whole package can be a single file. Its name should be ``<region>-<build>.waypack``, like
+``gb-wls-2026110101.waypack``. Navit only needs the ending.
+
+It is a plain tar (``ustar``) that isn't packed as a whole, with the same files that a server would have:
+
+.. code-block:: none
+
+  manifest.json              at the beginning, so that Navit finds it quickly
+  manifest.json.sig          64 bytes, can be left out
+  manifest.json.pub          32 bytes, only for a maker that Navit doesn't know
+  tiles.pmtiles
+  search.sqlite.zst
+  routing-car.tar.zst        or another kind, one is enough
+
+This makes such a file out of what is on the server:
+
+.. code-block:: sh
+
+  tar --format=ustar -cf gb-wls-2026110101.waypack manifest.json manifest.json.sig manifest.json.pub \
+      tiles.pmtiles search.sqlite.zst routing-car.tar.zst
+
+* **The names have no folder in front of them**, also not ``./``. Everything else in the file is skipped, and nothing is
+  ever written to a name that comes from it.
+* Each name is there once, and there are at most 100 entries. The size of an entry is a usual octal number, so it has less than
+  8 GB.
+* The two empty blocks of a tar are at the end. Without them Navit takes it for a copy that was interrupted.
+* The bytes have to be the ones that the manifest describes. A kind of routes that the manifest has but the file hasn't
+  isn't offered.
+* It needs less than 4 GB for a stick with FAT32. As a file of a release on GitHub it can have up to 2 GB.
+
+Navit looks for these files at the top of each drive and in its folder ``maps``. Then the steps in `Installing maps`_ are the
+same, only that the files are copied and not downloaded: the space, the signature, the hashes, the question about the maker. If
+the stick is taken out, what was copied stays, and it goes on when the stick is back. To try this without a stick, set the
+variable ``NAVIT_DRIVES`` to one or several folders, separated like the ones in ``PATH``. Navit takes these for its drives then.
 
 The list of maps
 ~~~~~~~~~~~~~~~~
@@ -604,4 +665,5 @@ Field                          Meaning
 * Compress the files with ``zstd -19 --long=27``. A window of more than 128 MB is refused, and so is a file with several frames
   or with anything behind the first one.
 
-The code is in ``navit/core/map_catalog.h``, ``navit/core/map_store.h`` and ``navit/core/map_manager.h``.
+The code is in ``navit/core/map_catalog.h``, ``navit/core/map_file.h``, ``navit/core/map_store.h`` and
+``navit/core/map_manager.h``.

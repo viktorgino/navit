@@ -3242,6 +3242,30 @@ msgstr "Der Speicher mit den Karten ist nicht da."
 msgid "The map can't be written to the storage."
 msgstr "Die Karte kann nicht auf den Speicher geschrieben werden."
 
+msgid "The file with the map can't be read any more."
+msgstr "Die Datei mit der Karte kann nicht mehr gelesen werden."
+
+msgid "There are maps of somebody else."
+msgstr "Dort sind Karten von jemand anderem."
+
+msgid "The file with the map is damaged or incomplete."
+msgstr "Die Datei mit der Karte ist beschädigt oder unvollständig."
+
+msgid "Put the USB stick or the card back in, then try again."
+msgstr "Stecken Sie den USB-Stick oder die Speicherkarte wieder ein und versuchen Sie es noch einmal."
+
+msgid "Copy it onto the USB stick or the card again. If that doesn't help, ask the maker of the map."
+msgstr "Kopieren Sie sie noch einmal auf den USB-Stick oder die Speicherkarte. Wenn das nicht hilft, fragen Sie den Hersteller der Karte."
+
+msgid "Only go on if you trust whoever has given you the file."
+msgstr "Machen Sie nur weiter, wenn Sie dem vertrauen, von dem Sie die Datei haben."
+
+msgid "Copying %1, %2 %"
+msgstr "%1 wird kopiert, %2 %"
+
+msgid "Cancel the installation of %1?"
+msgstr "Installation von %1 abbrechen?"
+
 msgid "Another Navit is changing the maps."
 msgstr "Ein anderes Navit ändert gerade die Karten."
 
@@ -5275,6 +5299,192 @@ msgstr "Karten: %1"
 msgid "Installed: %1"
 msgstr "Installiert: %1"
 
+msgid "On a USB stick or a card"
+msgstr "Auf USB-Stick oder Speicherkarte"
+
+msgid "Looking for maps on USB sticks and cards"
+msgstr "Karten auf USB-Sticks und Speicherkarten werden gesucht"
+
+msgid "There is no map on a USB stick or a card now. Navit looks for files that end with .waypack, at the top and in the folder \"maps\"."
+msgstr "Auf einem USB-Stick oder einer Speicherkarte ist gerade keine Karte. Navit sucht Dateien mit der Endung .waypack, ganz oben und im Ordner \"maps\"."
+
+msgid "Waits for Wi-Fi"
+msgstr "Wartet auf WLAN"
+
+msgid "Waits for Wi-Fi: %1"
+msgstr "Wartet auf WLAN: %1"
+
+msgid "The network uses mobile data now, or it has a limit."
+msgstr "Das Netz verwendet gerade mobile Daten oder ist begrenzt."
+
+msgid "Download anyway"
+msgstr "Trotzdem laden"
+
+msgid "Look for updates every day"
+msgstr "Täglich nach Updates suchen"
+
+msgid "Download only with Wi-Fi"
+msgstr "Nur über WLAN laden"
+
+msgid "Navit last looked for updates on %1."
+msgstr "Navit hat zuletzt am %1 nach Updates gesucht."
+
+msgid "Shall Navit look for newer maps every day? It asks the server %1 for its list then, and never downloads a map by itself."
+msgstr "Soll Navit jeden Tag nach neueren Karten suchen? Es fragt dann den Server %1 nach seiner Liste und lädt nie von selbst eine Karte."
+
+msgid "Moving the maps, %1 %"
+msgstr "Karten werden verschoben, %1 %"
+
+msgid "The maps weren't moved"
+msgstr "Die Karten wurden nicht verschoben"
+
+msgid "The card with the maps is missing"
+msgstr "Die Speicherkarte mit den Karten fehlt"
+
+msgid "This device"
+msgstr "Dieses Gerät"
+
+msgid "The card or the disk was removed."
+msgstr "Die Speicherkarte oder der Datenträger wurde entfernt."
+
+msgid "One of the maps can't be read completely. \"Check\" finds out which one it is."
+msgstr "Eine der Karten lässt sich nicht vollständig lesen. „Prüfen“ findet heraus, welche es ist."
+
+msgid "The maps weren't moved. All of them are still where they were."
+msgstr "Die Karten wurden nicht verschoben. Alle sind noch da, wo sie waren."
+
+msgid "Move"
+msgstr "Verschieben"
+
+msgid "Don't move"
+msgstr "Nicht verschieben"
+
+msgid "Go on without %1?"
+msgstr "Ohne %1 weitermachen?"
+
+msgid "If you still have it, put it back in instead. Its maps are used again then."
+msgstr "Wenn Sie den Datenträger noch haben, stecken Sie ihn stattdessen wieder ein. Seine Karten werden dann wieder benutzt."
+
+msgid "Otherwise Navit begins without these maps, and saves new ones here: %1"
+msgstr "Sonst beginnt Navit ohne diese Karten und speichert neue hier: %1"
+
+msgid "Go on without it"
+msgstr "Ohne weitermachen"
+
+msgid "Wait for it"
+msgstr "Darauf warten"
+
+msgid "Save maps here: %1?"
+msgstr "Karten hier speichern: %1?"
+
+msgid "New maps are saved there from now on."
+msgstr "Neue Karten werden ab jetzt dort gespeichert."
+
+msgid "Use"
+msgstr "Benutzen"
+
+msgid "Move the maps to %1?"
+msgstr "Karten verschieben nach: %1?"
+
+msgid "%1 are copied, that can take a while. You can use the maps and drive meanwhile."
+msgstr "%1 werden kopiert, das kann eine Weile dauern. Sie können die Karten währenddessen benutzen und fahren."
+
+msgid "Your maps stay here until all of them have been copied."
+msgstr "Ihre Karten bleiben hier, bis alle kopiert sind."
+
+msgid "There are maps already that somebody else has put there: %1."
+msgstr "Dort sind schon Karten, die jemand anderes dort gespeichert hat: %1."
+
+msgid "They are used too then, and instead of yours if they are newer. Only go on if you trust whoever has given you the card or the disk."
+msgstr "Sie werden dann auch benutzt, und anstelle Ihrer Karten, wenn sie neuer sind. Machen Sie nur weiter, wenn Sie dem vertrauen, von dem Sie die Speicherkarte oder den Datenträger haben."
+
+msgid "These maps are there already: %1. If you have one of them too, the newer one is used."
+msgstr "Diese Karten sind schon dort: %1. Wenn Sie eine davon auch haben, wird die neuere benutzt."
+
+msgid "%1 and %2 more"
+msgstr "%1 und %2 weitere"
+
+msgid "Leave the card or the disk in from then on: without it there are no maps."
+msgstr "Lassen Sie die Speicherkarte oder den Datenträger ab dann eingesteckt: Ohne gibt es keine Karten."
+
+msgid "The map of %1 can't be opened any more. Repair or delete it first."
+msgstr "Die Karte von %1 lässt sich nicht mehr öffnen. Reparieren oder löschen Sie sie zuerst."
+
+msgid "Somebody else has put maps there. Choose this place again to see which ones."
+msgstr "Jemand anderes hat dort Karten gespeichert. Wählen Sie den Ort noch einmal, um zu sehen, welche."
+
+msgid "The maps are gone"
+msgstr "Die Karten sind weg"
+
+msgid "Only use them if you know who has made them."
+msgstr "Benutzen Sie sie nur, wenn Sie wissen, von wem sie sind."
+
+msgid "Your maps aren't there any more, the place for them is empty."
+msgstr "Ihre Karten sind nicht mehr da, ihr Speicherort ist leer."
+
+msgid "If this is another card, put the right one in. Otherwise begin again without these maps."
+msgstr "Wenn das eine andere Speicherkarte ist, stecken Sie die richtige ein. Fangen Sie sonst ohne diese Karten neu an."
+
+msgid "Begin again"
+msgstr "Neu anfangen"
+
+msgid "This map isn't there any more."
+msgstr "Diese Karte ist nicht mehr da."
+
+msgid "There is no place for it yet, the answer to that is at the top."
+msgstr "Es gibt noch keinen Platz dafür, die Antwort dazu geben Sie ganz oben."
+
+msgid "First put the card with your maps back in."
+msgstr "Stecken Sie zuerst die Speicherkarte mit Ihren Karten wieder ein."
+
+msgid "First put the card with your maps back in, or choose another place at \"Where the maps are\"."
+msgstr "Stecken Sie zuerst die Speicherkarte mit Ihren Karten wieder ein, oder wählen Sie bei \"Speicherort der Karten\" einen anderen Ort."
+
+msgid "The card with this map is missing."
+msgstr "Die Speicherkarte mit dieser Karte fehlt."
+
+msgid "Where the maps are"
+msgstr "Speicherort der Karten"
+
+msgid "%1, it isn't there now"
+msgstr "%1, gerade nicht da"
+
+msgid "Put in a card or a USB stick to have the maps there. It needs at least 1 GB, and Navit has to be allowed to write to it."
+msgstr "Stecken Sie eine Speicherkarte oder einen USB-Stick ein, um die Karten dort zu haben. Nötig sind mindestens 1 GB, und Navit muss darauf schreiben dürfen."
+
+msgid "They can be moved when no map is being installed or waits for that."
+msgstr "Sie können verschoben werden, wenn keine Karte installiert wird oder darauf wartet."
+
+msgid "The maps don't fit, %1 more are needed."
+msgstr "Die Karten passen nicht, es fehlen noch %1."
+
+msgid "The maps are being moved"
+msgstr "Die Karten werden verschoben"
+
+msgid "To: %1"
+msgstr "Nach: %1"
+
+msgid "You can use them, but not install or delete any until then."
+msgstr "Sie können sie benutzen, aber bis dahin keine installieren oder löschen."
+
+msgid "It is being cancelled, the maps stay where they are"
+msgstr "Wird abgebrochen, die Karten bleiben, wo sie sind"
+
+msgid "Search again"
+msgstr "Erneut suchen"
+
+msgid "Install"
+msgstr "Installieren"
+
+msgid "A map of this region is being installed already."
+msgstr "Eine Karte dieser Region wird schon installiert."
+
+msgid "You have this map already."
+msgstr "Diese Karte ist schon installiert."
+
+msgid "You have a newer map."
+msgstr "Es ist schon eine neuere Karte installiert."
+
 msgid "There is no map with this name."
 msgstr "Es gibt keine Karte mit diesem Namen."
 
@@ -5301,6 +5511,9 @@ msgstr "Weniger"
 
 msgid "Details"
 msgstr "Details"
+
+msgid "There is no map now"
+msgstr "Es gibt gerade keine Karte"
 
 msgid "There is no map yet"
 msgstr "Es gibt noch keine Karte"

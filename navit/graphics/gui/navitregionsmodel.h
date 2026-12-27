@@ -63,9 +63,9 @@ class NavitRegionsModel : public QAbstractListModel {
 
    public:
     enum Roles {
-        KindRole = Qt::UserRole + 1, /**< `heading`, `group`, `region` or `message` */
+        KindRole = Qt::UserRole + 1, /**< `heading`, `group`, `region`, `file`, `switch` or `message` */
         KeyRole,                     /**< Different for each row, and always the same for it */
-        RegionRole,
+        RegionRole,                  /**< For MapsController::run(). The path of a `file`. */
         DepthRole,
         NameRole,
         DetailRole,
@@ -76,7 +76,8 @@ class NavitRegionsModel : public QAbstractListModel {
         OpenRole,
         CanOpenRole,
         ActionRole,      /**< The most important thing to do with it, a map with `action` and `text`. Can be empty. */
-        MoreActionsRole, /**< A list of them, only while the row is open */
+        MoreActionsRole, /**< A list of them. For a region only while the row is open. */
+        ActiveRole,      /**< Of a `switch`. Its `action` changes that. */
     };
 
     explicit NavitRegionsModel(QObject *parent = nullptr);
@@ -109,7 +110,7 @@ class NavitRegionsModel : public QAbstractListModel {
     void entriesMoved();
 
    private:
-    enum class Kind { Heading, Group, Region, Message };
+    enum class Kind { Heading, Group, Region, File, Switch, Message };
     struct Action {
         QString action, text;
         bool operator==(const Action &) const = default;
@@ -121,7 +122,7 @@ class NavitRegionsModel : public QAbstractListModel {
         QString note = {}; /**< Goes before the rest of the #detail */
         QString name = {}, detail = {}, problem = {}, advice = {}, more = {};
         double progress = -1;
-        bool is_open = false, can_open = false;
+        bool is_open = false, can_open = false, is_active = false;
         Action action = {};
         std::vector<Action> more_actions = {};
         bool operator==(const Row &) const = default;
@@ -151,11 +152,16 @@ class NavitRegionsModel : public QAbstractListModel {
 
     void update(bool is_toggled = false);
     void updateRegion(const QString &region);
+    void updateMove();
     void sortRegions();
     void readNames();
     std::vector<Row> makeRows() const;
     void addStorage(std::vector<Row> &rows, const Regions &own) const;
+    void addPlaces(std::vector<Row> &rows) const;
+    Row moveRow() const;
+    void addFiles(std::vector<Row> &rows) const;
     void addServer(std::vector<Row> &rows) const;
+    void addUpdateSettings(std::vector<Row> &rows) const;
     void addTree(std::vector<Row> &rows, const QString &group, int depth) const;
     void addMatches(std::vector<Row> &rows) const;
     Row regionRow(const MapRegion &region, const QString &section, int depth = 0, const QString &note = {}) const;

@@ -152,12 +152,29 @@ Item {
             required property real progress
             required property bool open
             required property bool canOpen
+            required property bool active
             required property var action
             required property var moreActions
             readonly property bool isHeading: kind === "heading"
+            readonly property bool isSwitch: kind === "switch"
 
             width: list.rowWidth
-            height: isHeading ? heading.height : entry.height
+            height: isHeading ? heading.height : isSwitch ? Theme.touchSize : entry.height
+
+            Loader {
+                anchors.fill: parent
+                active: row.isSwitch
+
+                sourceComponent: SwitchRow {
+                    objectName: row.action.action
+                    name: row.name
+                    active: row.active
+                    last: true
+                    radius: Theme.radius / 2
+                    onClicked: __root.run(row.action.action, "")
+                }
+
+            }
 
             Item {
                 id: heading
@@ -202,7 +219,7 @@ Item {
 
                 width: parent.width
                 height: Math.max(Theme.touchSize, content.implicitHeight + Theme.spacing * 1.5)
-                visible: !row.isHeading
+                visible: !row.isHeading && !row.isSwitch
                 radius: Theme.radius / 2
                 color: rowArea.pressed ? Theme.highlight : Theme.surface
 

@@ -62,6 +62,8 @@ add_library(
     core/maneuver.cpp
     core/map_search.cpp
     core/map_set.cpp
+    core/map_settings.h
+    core/map_settings.cpp
     core/map_swapper.h
     core/map_swapper.cpp
     core/map_transform.cpp
@@ -223,14 +225,21 @@ if(NAVIT_USE_MAP_MANAGER)
         navit_core
         PRIVATE core/map_catalog.h
                 core/map_catalog.cpp
+                core/map_file.h
+                core/map_file.cpp
                 core/map_manager.h
                 core/map_manager.cpp
+                core/map_move.cpp
                 core/map_store.h
                 core/map_store.cpp
+                core/network_watcher.h
+                core/network_watcher.cpp
                 core/signature.h
                 core/signature.cpp
                 core/small_download.h
                 core/small_download.cpp
+                core/storage_drives.h
+                core/storage_drives.cpp
                 core/unpacker.h
                 core/unpacker.cpp)
     target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)

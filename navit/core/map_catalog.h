@@ -67,7 +67,7 @@ struct NAVIT_CORE_EXPORT MapCatalog {
     /** Counts up with each new catalog, so that nobody can offer an old one. It isn't a time: with that, a wrong clock
      * could lock the user out. */
     qint64 number = 0;
-    QDateTime created; /**< Only to show it */
+    QDateTime created; /**< To show it, and to notice that the clock of a device is wrong */
     QString maker;     /**< What the catalog says, can be empty */
     std::map<QString, CatalogRegion> regions;
 

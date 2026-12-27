@@ -111,6 +111,8 @@ class NAVIT_CORE_EXPORT MapSwapper : public QObject {
     void request();
     /** @brief The program has other maps. Only needed if it has got them from somebody else. */
     void mapsChanged();
+    /** @brief The installed maps are in another folder from now on, see MapSources::folder */
+    void setFolder(const QString &folder);
     MapSwapState state() const { return m_state; }
     /** @return The packages whose files are open now, also the ones of the last maps that somebody still has */
     const QStringList &packagesInUse() const { return m_told_packages; }
@@ -153,7 +155,7 @@ class NAVIT_CORE_EXPORT MapSwapper : public QObject {
         bool is_gone = false, is_back = false, reopens = false;
     };
 
-    const MapSources m_sources;
+    MapSources m_sources; /**< Only for the #m_worker */
     const Program m_program;
     const Times m_times;
 

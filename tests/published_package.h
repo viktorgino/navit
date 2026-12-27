@@ -144,6 +144,60 @@ struct Package {
     }
 };
 
+/** @brief A file in a tar, or something else that can be there */
+struct TarEntry {
+    QByteArray name, data = {};
+    char type = '0'; /**< `5` for a folder, `2` for a link */
+    QByteArray link = {};
+};
+
+/** @brief Written here and not with a library, so that a test can do it in a wrong way */
+inline QByteArray tar(const std::vector<TarEntry> &entries) {
+    QByteArray ret;
+    for (const TarEntry &entry : entries) {
+        QByteArray header(512, 0);
+        const auto put = [&](qsizetype position, const QByteArray &text) {
+            header.replace(position, text.size(), text);
+        };
+        const auto octal = [](qint64 number, int digits) {
+            return QByteArray::number(number, 8).rightJustified(digits, '0');
+        };
+        put(0, entry.name.left(100));
+        put(100, "0000644");
+        put(108, "0000000");
+        put(116, "0000000");
+        put(124, octal(entry.data.size(), 11));
+        put(136, octal(1'790'000'000, 11));
+        put(148, "        ");
+        header[156] = entry.type;
+        put(157, entry.link);
+        put(257, QByteArray(
+                     "ustar\0"
+                     "00",
+                     8));
+        qint64 sum = 0;
+        for (const char c : std::as_const(header)) sum += static_cast<unsigned char>(c);
+        put(148, octal(sum, 6) + QByteArray("\0 ", 2));
+        ret += header + entry.data;
+        ret += QByteArray((512 - entry.data.size() % 512) % 512, 0);
+    }
+    return ret + QByteArray(1024, 0);
+}
+
+/**
+ * @brief The entries of a single file with a whole package, for tar()
+ *
+ * @param signer `nullptr` without a signature
+ * @param is_known Without the key of the maker
+ */
+inline std::vector<TarEntry> waypack(const Package &package, const Key *signer, bool is_known = true) {
+    std::vector<TarEntry> ret{{"manifest.json", package.manifest()}};
+    if (signer) ret.push_back({"manifest.json.sig", signer->sign(package.manifest())});
+    if (signer && !is_known) ret.push_back({"manifest.json.pub", signer->open});
+    for (const auto &[name, data] : package.files) ret.push_back({name, data});
+    return ret;
+}
+
 /** @brief A server with packages and a list of them */
 struct Server {
     FileServer http;

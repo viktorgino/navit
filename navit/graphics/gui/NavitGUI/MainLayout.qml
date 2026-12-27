@@ -851,6 +851,7 @@ Item {
             timeLeft: navigationState.timeLeft
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
+            menuMarked: mapsController.newUpdates && !drivingState.reduced
             onSearchButtonClicked: {
                 __root.prevState = "";
                 __root.state = "searchDrawerOpen";

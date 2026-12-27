@@ -14,6 +14,7 @@
 #include <QThread>
 
 #include "core/logging.h"
+#include "core/map_file.h"
 #include "core/map_set.h"
 #include "core/place_index.h"
 #include "core/signature.h"
@@ -52,6 +53,9 @@ static constexpr FailureName failure_names[] = {
     {MapFailure::Older, "older"},
     {MapFailure::NotUsable, "not-usable"},
     {MapFailure::LessThanNow, "less-than-now"},
+    {MapFailure::NoFile, "no-file"},
+    {MapFailure::DamagedFile, "damaged-file"},
+    {MapFailure::OtherMaps, "other-maps"},
 };
 
 QString MapProblem::nameOf(MapFailure failure) {
@@ -121,6 +125,15 @@ QString MapProblem::text() const {
         case MapFailure::LessThanNow:
             ret = translate("The new map has less than the one that is installed.");
             break;
+        case MapFailure::NoFile:
+            ret = translate("The file with the map can't be read any more.");
+            break;
+        case MapFailure::DamagedFile:
+            ret = translate("The file with the map is damaged or incomplete.");
+            break;
+        case MapFailure::OtherMaps:
+            ret = translate("There are maps of somebody else.");
+            break;
         case MapFailure::Unknown:
             ret = translate("The map couldn't be installed.");
             break;
@@ -189,7 +202,10 @@ static constexpr const char *part_names[] = {"tiles.pmtiles", "search.sqlite", "
 
 /** The files that can be in a folder. Everything else isn't from Navit. */
 static QStringList known_files() {
-    QStringList ret{signature_name, key_name, manifest_name};
+    QStringList ret;
+    /* while they are copied from another drive */
+    for (const QString &name : {QString(signature_name), QString(key_name), QString(manifest_name)})
+        ret << name << name + unpacking_suffix;
     for (const char *name : part_names) {
         const QString file = QString::fromLatin1(name);
         ret << file << file + download_suffix << file + unpacking_suffix;
@@ -410,6 +426,7 @@ MapStore::Maps MapStore::findAll() const {
         }
     }
     ret.knows_use = m_knows_use;
+    ret.is_there = isUsed();
     if (m_in_use.isEmpty()) return ret;
     QStringList others = m_in_use;
     for (auto &[region, found] : ret.found)
@@ -635,6 +652,12 @@ QString MapStore::freeFolderName(const QString &region, const InstalledRegion &e
     return {};
 }
 
+/** The names are fixed ones. The address of the manifest is a file, so on a server they are beside it. */
+static QUrl addressBeside(const QUrl &manifest, const QString &name) {
+    if (const QString file = WaypackFile::pathOf(manifest); !file.isEmpty()) return WaypackFile::addressOf(file, name);
+    return name == manifest_name ? manifest : manifest.resolved(QUrl(name));
+}
+
 MapStore::Begun MapStore::begin(const QString &region, const MapWatcher &watcher) {
     Begun ret;
     InstalledRegion entry = this->region(region);
@@ -683,8 +706,8 @@ MapStore::Begun MapStore::begin(const QString &region, const MapWatcher &watcher
     if (!exists(part) && !QDir().mkdir(part)) return {writeError()};
     at("load the manifest");
     ret.manifest = {
-        entry.wanted->manifest, entry.wanted->manifest_size, entry.wanted->manifest_sha256,
-        part + u'/' + manifest_name};
+        addressBeside(entry.wanted->manifest, manifest_name), entry.wanted->manifest_size,
+        entry.wanted->manifest_sha256, part + u'/' + manifest_name};
     return ret;
 }
 
@@ -720,7 +743,8 @@ MapStore::Content MapStore::readContent(
                 .maker = ret.maker.name,
                 .key = ret.maker.key,
                 .manifest = wanted.manifest_sha256,
-                .was_other = !entry.active.isEmpty()};
+                .was_other = !entry.active.isEmpty(),
+                .is_file = wanted.manifest.isLocalFile()};
         }
     }
     if (!ret.package.package)
@@ -764,9 +788,8 @@ MapStore::Prepared MapStore::prepare(const QString &region, const QByteArray &ac
     if (const MapProblem problem = takeOver(region, part, files, watcher)) return {problem};
     Prepared ret;
     for (const PackageFile &file : files) {
-        /* The address of the manifest is a file, so this is beside it. The names are fixed ones. */
         ret.files.push_back(
-            {entry.wanted->manifest.resolved(QUrl(file.download)), file.download_size, file.download_sha256,
+            {addressBeside(entry.wanted->manifest, file.download), file.download_size, file.download_sha256,
              part + u'/' + file.name + download_suffix});
     }
     at("load the files");
@@ -831,6 +854,74 @@ MapProblem MapStore::takeOver(
         if (!DiskFiles::rename(copy.fileName(), target)) return writeError();
     }
     return {};
+}
+
+MapProblem MapStore::copyFile(const DownloadRequest &request, const MapWatcher &watcher) const {
+    if (QFileInfo(request.file).size() == request.size) {
+        /* it is there already since an earlier try, so the stick isn't needed for it */
+        ByteCounter counter(watcher, request.size);
+        PackageFile expected;
+        expected.size = request.size;
+        expected.sha256 = request.sha256;
+        if (read_file(request.file, expected, counter)) return {};
+        if (counter.isStopped()) return MapFailure::Stopped;
+        if (watcher.progress) watcher.progress(0, request.size);
+    }
+
+    const NoDiskDialogs quiet;
+    const WaypackFile source(WaypackFile::pathOf(request.url));
+    if (source.condition() == WaypackFile::Condition::Missing) return MapFailure::NoFile;
+    const WaypackFile::Entry *const entry = source.find(request.url.fragment());
+    if (!entry || entry->size != request.size) return MapFailure::DamagedFile;
+    if (request.size > largestFile()) return {MapFailure::TooLargeForDisk, request.url.fragment()};
+
+    const QString partial = request.file + QStringLiteral(".partial");
+    at("copy a file");
+    /* What is there of an earlier try can be damaged by a power loss, then it begins again */
+    for (bool goes_on = QFileInfo(partial).size() > 0;; goes_on = false) {
+        QFile file(source.path()), target(partial);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) return MapFailure::NoFile;
+        if (!goes_on && !DiskFiles::remove(partial)) return writeError();
+        if (!target.open(QIODevice::ReadWrite | QIODevice::Unbuffered)) return writeError(request.size);
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        QByteArray block(block_size, Qt::Uninitialized);
+        qint64 done = 0, flushed = 0;
+        const auto add = [&](qint64 size) {
+            hash.addData(QByteArrayView(block.constData(), size));
+            done += size;
+            if (watcher.progress) watcher.progress(done, request.size);
+        };
+        while (goes_on && done < request.size && !*watcher.stop) {
+            const qint64 size = target.read(block.data(), std::min<qint64>(block_size, request.size - done));
+            if (size <= 0) break;
+            add(size);
+        }
+        flushed = done;
+        if (!target.seek(done) || !file.seek(entry->position + done)) return writeError(request.size);
+        while (done < request.size) {
+            if (*watcher.stop) return MapFailure::Stopped;
+            const bool is_there = !m_options.before_read || m_options.before_read();
+            const qint64 size =
+                is_there ? file.read(block.data(), std::min<qint64>(block_size, request.size - done)) : -1;
+            /* nearly always somebody has pulled out the stick */
+            if (size <= 0) return size ? MapFailure::NoFile : MapFailure::DamagedFile;
+            if (m_options.before_write && !m_options.before_write()) return writeError(request.size - done);
+            if (target.write(block.constData(), size) != size) return writeError(request.size - done);
+            add(size);
+            /* at the end of a large file this would take a minute */
+            if (done - flushed >= m_options.flush_size && !DiskFiles::sync(target)) return writeError();
+            if (done - flushed >= m_options.flush_size) flushed = done;
+        }
+        if (hash.result().toHex() == request.sha256 && target.size() == request.size) {
+            if (!DiskFiles::sync(target)) return writeError();
+            target.close();
+            at("use a copied file");
+            return DiskFiles::rename(partial, request.file) ? MapProblem() : writeError();
+        }
+        target.close();
+        DiskFiles::remove(partial);
+        if (!goes_on) return {MapFailure::DamagedFile, request.url.fragment()};
+    }
 }
 
 MapProblem MapStore::finish(const QString &region, const MapWatcher &watcher) {

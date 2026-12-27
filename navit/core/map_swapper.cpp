@@ -100,6 +100,18 @@ void MapSwapper::setState(MapSwapState state) {
 
 void MapSwapper::request() { ask(false); }
 
+void MapSwapper::setFolder(const QString &folder) {
+    m_worker.start([this, folder] {
+        const QString last = QDir::cleanPath(NavitPaths::expand(m_sources.folder).value(0)) + u'/';
+        m_sources.folder = folder;
+        /* the maps on a card that was pulled out aren't expected any more */
+        std::erase_if(m_watched, [&](const Watched &map) { return map.is_gone && map.options.path.startsWith(last); });
+        m_places = m_sources.places();
+        for (MapSources::Place &place : m_places) place.look();
+    });
+    request();
+}
+
 void MapSwapper::ask(bool is_urgent) {
     if (!std::exchange(m_is_requested, true)) m_since_first.start();
     m_is_urgent |= is_urgent;
