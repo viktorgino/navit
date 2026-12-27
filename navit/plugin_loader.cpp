@@ -113,8 +113,11 @@ void PluginLoader::loadSpeech(NavitSpeechConfig &speech) {
     m_current_speech = std::make_unique<SpeechService>();
     m_current_speech->configure(speech);
     if (m_current_navigation) {
-        connect(
-            m_current_navigation.get(), &Navigation::announceRequested, m_current_speech.get(), &SpeechService::speak);
+        const Navigation *navigation = m_current_navigation.get();
+        SpeechService *service = m_current_speech.get();
+        connect(navigation, &Navigation::announceRequested, service, &SpeechService::speak);
+        connect(navigation, &Navigation::placeAhead, service, &SpeechService::setPlaceAhead);
+        connect(navigation, &Navigation::promptsOutdated, service, &SpeechService::discard);
     }
 }
 

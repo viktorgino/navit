@@ -103,6 +103,7 @@ add_library(
     core/position_vehicle.h
     core/position_vehicle.cpp
     core/prompt_builder.cpp
+    core/prompt_info.h
     core/prompt_parts.cpp
     core/indexed_heap.h
     core/graph_routing.h
@@ -159,6 +160,8 @@ add_library(
     core/vocabulary.cpp
     core/speech.h
     core/speech.cpp
+    core/speech_backends.h
+    core/speech_backends.cpp
     core/driving_monitor.h
     core/driving_monitor.cpp
     core/speed_monitor.h
@@ -186,6 +189,7 @@ add_library(
     core/geo_coord.h
     vehicle.cpp
     includes/NavitSignals.h
+    includes/NavitSpeechPlugin.h
     config_loader.cpp
     plugin_loader.cpp
     runtime_paths.cpp

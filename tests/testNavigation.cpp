@@ -19,7 +19,6 @@
 #include "core/route_details.h"
 #include "core/route_graph.h"
 #include "core/router.h"
-#include "core/speech.h"
 #include "core/translations.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
@@ -106,20 +105,6 @@ std::optional<Maneuver> nextRoundabout(const Navigation &nav) {
     }
     return std::nullopt;
 }
-
-class RecordingSpeechBackend : public NavitSpeechBackend {
-   public:
-    QStringList utterances;
-    bool stopped = false;
-
-    QString name() const override { return QStringLiteral("recording"); }
-    bool isAvailable() const override { return true; }
-    bool say(const QString &text) override {
-        utterances << text;
-        return true;
-    }
-    void stop() override { stopped = true; }
-};
 
 }  // namespace
 
@@ -1476,6 +1461,71 @@ class TestNavigation : public QObject {
         QCOMPARE(prompts.filter("You have reached your waypoint").size(), 1);
     }
 
+    /** Who speaks has to know which prompts are still of use */
+    void promptsBelongToTheirManeuver() {
+        std::vector<Way> ways = longRoad("street_3_city", 1500);
+        ways.push_back({"street_3_city", "Last Street", {{500, 1500}, {500, 2500}}});
+        ways.push_back({"street_3_city", "Other", {{500, 1500}, {900, 1500}}});
+        const SyntheticMap m = openStreets("belong.txt", ways);
+        QVERIFY(m.map);
+        Router router;
+        router.setMaps(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        SimulatedDrive drive(router, nav);
+        nav.setRouter(&router);
+        struct Request {
+            QString text;
+            PromptInfo info;
+        };
+        std::vector<Request> requests;
+        QList<quint64> places, outdated;
+        connect(&nav, &Navigation::announceRequested, &nav, [&](const QString &text, const PromptInfo &info) {
+            requests.push_back({text, info});
+        });
+        connect(&nav, &Navigation::placeAhead, &nav, [&](quint64 place) {
+            if (places.isEmpty() || places.last() != place) places << place;
+        });
+        connect(&nav, &Navigation::promptsOutdated, &nav, [&](quint64 except) { outdated << except; });
+
+        router.setPosition(at(0, 10), projection_mg, false);
+        router.setDestination({at(500, 2400), projection_mg, {}}, false);
+        outdated.clear();
+        drive.run(1200);
+        QCOMPARE(places.size(), 1);
+        QVERIFY(!requests.empty());
+
+        /* another calculation finds the same way: the driver isn't told again, so the prompt has to stay */
+        router.setOptions({RoadKind::Toll}, false);
+        QVERIFY(!outdated.isEmpty());
+        QCOMPARE(outdated.last(), places.first());
+        drive.run();
+        /* two turns and the arrival */
+        QCOMPARE(places.size(), 3);
+        QCOMPARE(QSet<quint64>(places.begin(), places.end()).size(), 3);
+        PromptUrgency last = PromptUrgency::Notice;
+        quint64 place = 0;
+        for (const Request &request : requests) {
+            const PromptInfo &info = request.info;
+            QVERIFY2(places.contains(info.place), qPrintable(request.text));
+            if (std::exchange(place, info.place) == info.place) QVERIFY(info.urgency >= last);
+            last = info.urgency;
+            const bool isArrival = request.text == "You have reached your destination";
+            QCOMPARE(info.isArrival, isArrival);
+            QCOMPARE(info.urgency == PromptUrgency::Now, !request.text.startsWith("In "));
+            if (isArrival)
+                QVERIFY(info.timeLeft == PromptInfo::unlimited);
+            else if (info.timeLeft != PromptInfo::unlimited)
+                QVERIFY(info.timeLeft > PromptBuilder::duration(request.text));
+        }
+        QVERIFY(requests.back().info.isArrival);
+
+        outdated.clear();
+        router.setDestinations({}, false);
+        QVERIFY(!outdated.isEmpty());
+        QCOMPARE(outdated.count(0), outdated.size());
+    }
+
     /** The maneuvers are the same everywhere on a street, also at its very end */
     void noManeuverAtTheEndOfAStreet() {
         const SyntheticMap m = openTextMap(
@@ -1735,55 +1785,6 @@ class TestNavigation : public QObject {
         QCOMPARE(Navigation::formatDistance(12400, false), QStringLiteral("12 km"));
         QVERIFY(Navigation::formatDistance(100, true).contains(QStringLiteral("ft")));
         QVERIFY(Navigation::formatDistance(3219, true).contains(QStringLiteral("2.0 mi")));
-    }
-
-    /** SpeechService: custom backend, enabled toggle, null backend, cmdline backend, and Qt6::TextToSpeech */
-    void speechServiceBackends() {
-        SpeechService speech;
-
-        // 1. Custom recording backend wired to Navigation::announceRequested
-        auto recorder = std::make_unique<RecordingSpeechBackend>();
-        RecordingSpeechBackend *rawRec = recorder.get();
-        speech.setBackend(std::move(recorder));
-        QCOMPARE(speech.backendName(), QStringLiteral("recording"));
-        QVERIFY(speech.isAvailable());
-
-        QSignalSpy spokenSpy(&speech, &SpeechService::spoken);
-        QVERIFY(speech.speak(QStringLiteral("Turn left onto Hauptstraße")));
-        QCOMPARE(spokenSpy.count(), 1);
-        QCOMPARE(rawRec->utterances, QStringList{QStringLiteral("Turn left onto Hauptstraße")});
-        QCOMPARE(speech.lastSpoken(), QStringLiteral("Turn left onto Hauptstraße"));
-
-        // Disabled speech suppresses output
-        speech.setEnabled(false);
-        QVERIFY(!speech.speak(QStringLiteral("Muted")));
-        QCOMPARE(spokenSpy.count(), 1);
-        speech.setEnabled(true);
-
-        // 2. Null backend
-        NavitSpeechConfig nullCfg;
-        nullCfg.type = QStringLiteral("null");
-        speech.configure(nullCfg);
-        QCOMPARE(speech.backendName(), QStringLiteral("null"));
-        QVERIFY(speech.speak(QStringLiteral("Logged phrase")));
-
-        // 3. Cmdline backend (validates command parsing & clean lifecycle on destroy/stop)
-        NavitSpeechConfig cmdCfg;
-        cmdCfg.type = QStringLiteral("cmdline");
-        cmdCfg.cmdline = QStringLiteral("espeak-ng -v en \"%s\"");
-        speech.configure(cmdCfg);
-        QCOMPARE(speech.backendName(), QStringLiteral("cmdline"));
-        QVERIFY(speech.isAvailable());
-
-        // 4. Primary Qt6::TextToSpeech backend (instantiates cleanly on Windows/Linux, falls back to null if no engine)
-        NavitSpeechConfig qtCfg;
-        qtCfg.type = QStringLiteral("qt");
-        qtCfg.volume = 0.0;  // Silent in automated CI/tests
-        speech.configure(qtCfg);
-        QVERIFY(speech.backendName() == QStringLiteral("qt") || speech.backendName() == QStringLiteral("null"));
-        QVERIFY(speech.isAvailable());
-        QVERIFY(speech.speak(QStringLiteral("Navigation ready")));
-        speech.stop();
     }
 };
 

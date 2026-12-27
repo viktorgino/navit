@@ -36,6 +36,8 @@ If you have changed the distances in your ``navit.json``, they stay valid like t
 
 An announcement is left out if it would only repeat the last one or if there is no time for it any more. This happens if the route begins just before one of the distances, or if another maneuver was directly before it. The one for the moment of the turn still comes.
 
+The voice says one announcement after the other, and the most urgent one first. The one for the moment of the turn interrupts everything else. What had to wait is dropped if it couldn't be finished before the vehicle is there. Another route or the end of the trip silences everything that belongs to the last one. If a voice doesn't answer any more, the next announcement is tried anyway.
+
 The distances for streets are meant for cars. A vehicle that isn't faster than 25 km/h uses the ones of ``cycleway`` there if they are shorter, and one that isn't faster than 10 km/h the ones of ``footway``. Only the distances are used as long as the receiver doesn't report a speed.
 
 The map drawn by the graphics hardware also comes closer to the maneuver from the distance ``level1`` on, if the automatic zoom is on.

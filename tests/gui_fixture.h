@@ -264,7 +264,7 @@ class GuiFixture {
         config["mapsets"] = QJsonArray{
             QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "binfile"}, {"data", "map.bin"}}}}},
         };
-        config["speech"] = QJsonObject{{"enabled", false}};
+        config["speech"] = QJsonObject{{"enabled", false}, {"type", "null"}}; /* nobody may hear a test */
         /* most tests use everything while the vehicle moves, see test_driving for the user interface of a driver */
         config["driving_restrictions"] = QJsonObject{{"enabled", false}};
         change(config);

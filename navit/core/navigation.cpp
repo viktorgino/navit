@@ -197,6 +197,7 @@ void Navigation::reset() {
     m_knownExit.reset();
     m_lanesAt.reset();
     m_next = {};
+    m_ahead.reset();
     {
         std::lock_guard lock(m_mutex);
         m_notice.clear();
@@ -204,6 +205,7 @@ void Navigation::reset() {
         m_place.announceAt.reset();
         m_place.lanes = nullptr;
     }
+    discardPrompts();
     emit maneuversChanged();
 }
 
@@ -419,6 +421,8 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
     m_tellAnyway = true;
     m_wasOnRoute = false;
     m_next = {};
+    keepPlaceAhead(*route, isElsewhere);
+    discardPrompts();
     if (changed) emit maneuversChanged();
     if (!notice.isEmpty()) say(notice);
 }
@@ -452,7 +456,7 @@ void Navigation::keepPrompts(const RouteResult &last, const RouteProgress &progr
             m_tellAnyway ? nullptr : findAgain(m_next.maneuver->position, m_next.maneuver->action);
         if (next) m_expected = {.position = next->position, .action = next->action};
     }
-    for (std::optional<Told> *told : {&m_told, &m_toldSecond}) {
+    for (std::optional<Told> *told : {&m_told, &m_toldSecond, &m_ahead}) {
         if (!*told) continue;
         if (const RouteManeuver *maneuver = findAgain((*told)->position, (*told)->action))
             (*told)->position = maneuver->position;
@@ -494,6 +498,7 @@ void Navigation::updateProgress(const RouteProgress &progress) {
         std::lock_guard lock(m_mutex);
         m_place.lanes = place.lanes;
     }
+    if (maneuver) tellPlaceAhead(*maneuver);
     m_wasOnRoute |= progress.onRoute;
     if (maneuver && !isLeavingRoundabout(m_next, progress) && (isEnd || !isTurning(m_next, driven)) &&
         (m_wasOnRoute || !announceBeginning()))
@@ -620,10 +625,37 @@ bool Navigation::isTurning(const Next &next, int driven) const {
     return next.maneuver->firstSegment > 0 || driven < turn->distanceTo + turn->lengthInside;
 }
 
-void Navigation::say(const QString &text) {
+void Navigation::say(const QString &text, const PromptInfo &info) {
     if (text.isEmpty()) return;
-    m_speakingUntil = std::max(m_speakingUntil, m_now) + PromptBuilder::duration(text);
-    emit announceRequested(text);
+    /* the most urgent ones don't wait for the end of the last one */
+    const Time begin = info.urgency == PromptUrgency::Now ? m_now : std::max(m_speakingUntil, m_now);
+    m_speakingUntil = begin + PromptBuilder::duration(text);
+    m_isArrivalTold = info.isArrival;
+    emit announceRequested(text, info);
+}
+
+/** @brief If another route has the same next maneuver, nobody would tell the driver about it again */
+void Navigation::keepPlaceAhead(const RouteResult &route, bool isElsewhere) {
+    if (!m_ahead) return;
+    const std::vector<const RouteManeuver *> ahead = route.maneuversAhead(route.start(), 1);
+    if (isElsewhere || ahead.empty() || !m_ahead->isAbout(*ahead.front())) m_ahead.reset();
+}
+
+/** @brief The prompts until now belong to the last route, except the ones for #m_ahead */
+void Navigation::discardPrompts() {
+    if (!m_ahead && !m_isArrivalTold) m_speakingUntil = m_now;
+    emit promptsOutdated(m_ahead ? m_ahead->number : 0);
+}
+
+/** @brief Tell who speaks which prompts are still of use */
+void Navigation::tellPlaceAhead(const Maneuver &next) {
+    if (!m_ahead || !m_ahead->isAbout(next))
+        m_ahead = {.position = next.position, .action = next.action, .number = ++m_places};
+    emit placeAhead(m_ahead->number, timeTo(next.distance));
+}
+
+PromptInfo::Time Navigation::timeTo(int distance) const {
+    return m_speed > 0 ? PromptInfo::Time(std::llround(1000 * std::max(distance, 0) / m_speed)) : PromptInfo::unlimited;
 }
 
 /**
@@ -718,7 +750,14 @@ void Navigation::announce(const Maneuver &next, bool imperial, bool isEnd) {
     m_toldSecond.reset();
     if (second) m_toldSecond = {.position = second->position, .action = second->action};
     m_tellAnyway = false;
-    say(text);
+    constexpr std::array urgencies{PromptUrgency::Now, PromptUrgency::Near, PromptUrgency::Early, PromptUrgency::Early};
+    const bool isArrival = level == 0 && isPlace(next);
+    say(text, {
+                  .urgency = urgencies[level],
+                  .place = m_ahead ? m_ahead->number : 0,
+                  .timeLeft = isArrival ? PromptInfo::unlimited : timeTo(next.distance),
+                  .isArrival = isArrival,
+              });
 }
 
 /** @brief How fast a vehicle is after it has driven off, in m/s */

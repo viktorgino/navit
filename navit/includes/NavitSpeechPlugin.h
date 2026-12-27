@@ -1,23 +1,39 @@
 #pragma once
 
+#include <QObject>
 #include <QString>
 #include <QtPlugin>
 #include <memory>
 
+#include "navit_core_export.h"
+
 /**
- * @brief Interface implemented by TTS speech output backends
+ * @brief A voice, it says one text at a time
+ *
+ * SpeechService decides what is said and when, so a backend must not have a queue. It is only used by the thread that
+ * it belongs to, and none of its functions may wait for a program or for the sound. Everything that happens later is
+ * told by a signal with the number of the text. It doesn't matter if one comes too late: the number is another one
+ * then.
  */
-class NavitSpeechBackend {
+class NAVIT_CORE_EXPORT NavitSpeechBackend : public QObject {
+    Q_OBJECT
+
    public:
-    virtual ~NavitSpeechBackend() = default;
+    using QObject::QObject;
 
     /** Short identifier of the backend (e.g. "qt", "cmdline", "null") */
     virtual QString name() const = 0;
-    /** Whether the underlying TTS engine is ready to speak */
+    /** Whether it could say something now, see availabilityChanged() */
     virtual bool isAvailable() const = 0;
-    /** Speak a localized phrase asynchronously; returns true if accepted */
-    virtual bool say(const QString &text) = 0;
-    /** Stop any currently playing utterance */
+    /**
+     * @brief Say something at once, instead of what is spoken now
+     *
+     * finished() or failed() has to follow, unless stop() or another text comes before that.
+     *
+     * @param number Of this text, for the signals
+     */
+    virtual void say(int number, const QString &text) = 0;
+    /** Be quiet at once, no signal is needed for the text that was spoken */
     virtual void stop() {}
     /** Speech rate in [-1.0, 1.0] (0.0 = default) */
     virtual void setRate(double) {}
@@ -25,6 +41,16 @@ class NavitSpeechBackend {
     virtual void setVolume(double) {}
     /** Optional preferred voice name */
     virtual void setVoice(const QString &) {}
+
+   signals:
+    /** The text can be heard now. A backend that doesn't know it leaves this out. */
+    void begun(int number);
+    /** All of the text was spoken */
+    void finished(int number);
+    /** The text wasn't spoken, or not all of it */
+    void failed(int number, const QString &reason);
+    /** See isAvailable() */
+    void availabilityChanged();
 };
 
 /** Optional Qt plugin factory for external speech backends, see PluginRegistry */
@@ -33,5 +59,5 @@ class NavitSpeechFactory {
     virtual ~NavitSpeechFactory() = default;
     virtual std::unique_ptr<NavitSpeechBackend> create(const QString &configData) = 0;
 };
-#define NavitSpeechFactory_iid "navit.NavitSpeechFactory"
+#define NavitSpeechFactory_iid "navit.NavitSpeechFactory/2"
 Q_DECLARE_INTERFACE(NavitSpeechFactory, NavitSpeechFactory_iid)

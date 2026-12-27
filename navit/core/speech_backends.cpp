@@ -1,0 +1,270 @@
+#include "core/speech_backends.h"
+
+#include <algorithm>
+#include <atomic>
+#include <optional>
+#include <utility>
+
+#include <QProcess>
+#include <QStringList>
+#include <QThread>
+#ifdef NAVIT_HAVE_QT_TTS
+#include <QTextToSpeech>
+#endif
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+#ifdef Q_OS_LINUX
+#include <csignal>
+#include <sys/prctl.h>
+#include <unistd.h>
+#endif
+
+#include "core/logging.h"
+
+namespace {
+
+class NullSpeechBackend : public NavitSpeechBackend {
+   public:
+    QString name() const override { return QStringLiteral("null"); }
+    bool isAvailable() const override { return true; }
+    void say(int number, const QString &text) override {
+        qCInfo(lcNavigation) << "Speech (null):" << text;
+        emit begun(number);
+        emit finished(number);
+    }
+};
+
+/** Starts a program for each text */
+class CommandSpeechBackend : public NavitSpeechBackend {
+   public:
+    explicit CommandSpeechBackend(const QString &command) : m_tokens(QProcess::splitCommand(command)) {}
+    ~CommandSpeechBackend() override { CommandSpeechBackend::stop(); }
+
+    QString name() const override { return QStringLiteral("cmdline"); }
+    bool isAvailable() const override { return !m_tokens.isEmpty(); }
+
+    void say(int number, const QString &text) override {
+        stop();
+        if (m_tokens.isEmpty()) {
+            emit failed(number, QStringLiteral("no command"));
+            return;
+        }
+        QStringList arguments = m_tokens.sliced(1);
+        const QString placeholder = QStringLiteral("%s");
+        if (std::ranges::any_of(arguments, [&](const QString &a) { return a.contains(placeholder); }))
+            arguments.replaceInStrings(placeholder, text);
+        else
+            arguments << text;
+
+        m_process = new QProcess(this);
+        m_process->setStandardInputFile(QProcess::nullDevice());
+        m_process->setStandardOutputFile(QProcess::nullDevice());
+        m_process->setStandardErrorFile(QProcess::nullDevice());
+        connect(m_process, &QProcess::started, this, [this, number] { emit begun(number); });
+        connect(m_process, &QProcess::finished, this, [this, number](int code, QProcess::ExitStatus status) {
+            const bool isFine = status == QProcess::NormalExit && code == 0;
+            const QString program = m_tokens.first();
+            forget();
+            if (isFine)
+                emit finished(number);
+            else
+                emit failed(number, QStringLiteral("%1 has ended with %2").arg(program).arg(code));
+        });
+        connect(m_process, &QProcess::errorOccurred, this, [this, number](QProcess::ProcessError error) {
+            if (error != QProcess::FailedToStart) return;
+            const QString reason = m_process->errorString();
+            forget();
+            emit failed(number, reason);
+        });
+        m_process->setProgram(m_tokens.first());
+        m_process->setArguments(arguments);
+        SpeechBackends::startWithNavit(*m_process);
+    }
+
+    void stop() override {
+        if (!m_process) return;
+        QProcess *const process = m_process;
+        disconnect(process, nullptr, this, nullptr);
+        connect(process, &QProcess::finished, process, &QObject::deleteLater);
+        m_process = nullptr;
+        process->kill();
+        if (process->state() == QProcess::NotRunning) process->deleteLater();
+    }
+
+   private:
+    const QStringList m_tokens;
+    QProcess *m_process = nullptr;
+
+    /** It has ended */
+    void forget() { std::exchange(m_process, nullptr)->deleteLater(); }
+};
+
+/** See SpeechBackends::onOwnThread() */
+class ThreadSpeechBackend : public NavitSpeechBackend {
+   public:
+    explicit ThreadSpeechBackend(std::unique_ptr<NavitSpeechBackend> backend)
+        : m_name(backend->name()), m_isAvailable(backend->isAvailable()), m_backend(backend.release()) {
+        m_backend->moveToThread(&m_thread);
+        /* they come from the other thread, so they are queued */
+        connect(m_backend, &NavitSpeechBackend::begun, this, &NavitSpeechBackend::begun);
+        connect(m_backend, &NavitSpeechBackend::finished, this, &NavitSpeechBackend::finished);
+        connect(m_backend, &NavitSpeechBackend::failed, this, &NavitSpeechBackend::failed);
+        connect(m_backend, &NavitSpeechBackend::availabilityChanged, m_backend, [this] {
+            m_isAvailable = m_backend->isAvailable();
+        });
+        connect(m_backend, &NavitSpeechBackend::availabilityChanged, this, &NavitSpeechBackend::availabilityChanged);
+        connect(&m_thread, &QThread::finished, m_backend, &QObject::deleteLater);
+        m_thread.setObjectName("speech");
+        m_thread.start();
+    }
+    ~ThreadSpeechBackend() override {
+        m_thread.quit();
+        m_thread.wait();
+    }
+
+    QString name() const override { return m_name; }
+    bool isAvailable() const override { return m_isAvailable; }
+    void say(int number, const QString &text) override {
+        call([=](NavitSpeechBackend &backend) { backend.say(number, text); });
+    }
+    void stop() override {
+        call([](NavitSpeechBackend &backend) { backend.stop(); });
+    }
+    void setRate(double rate) override {
+        call([=](NavitSpeechBackend &backend) { backend.setRate(rate); });
+    }
+    void setVolume(double volume) override {
+        call([=](NavitSpeechBackend &backend) { backend.setVolume(volume); });
+    }
+    void setVoice(const QString &voice) override {
+        call([=](NavitSpeechBackend &backend) { backend.setVoice(voice); });
+    }
+
+   private:
+    const QString m_name;
+    std::atomic<bool> m_isAvailable;
+    QThread m_thread;
+    NavitSpeechBackend *const m_backend; /**< Belongs to the thread, which deletes it at its end */
+
+    template <class Function>
+    void call(Function function) {
+        QMetaObject::invokeMethod(m_backend, [this, function] { function(*m_backend); }, Qt::QueuedConnection);
+    }
+};
+
+#ifdef NAVIT_HAVE_QT_TTS
+/** The voice of the operating system */
+class QtSpeechBackend : public NavitSpeechBackend {
+   public:
+    explicit QtSpeechBackend(const QString &engine) : m_tts(engine) {
+        connect(&m_tts, &QTextToSpeech::stateChanged, this, &QtSpeechBackend::showState);
+    }
+
+    QString name() const override { return QStringLiteral("qt"); }
+    bool isAvailable() const override { return m_tts.state() != QTextToSpeech::Error; }
+
+    void say(int number, const QString &text) override {
+        stop();
+        m_number = number;
+        m_tts.say(text);
+        /* its state doesn't change if it was still speaking a moment ago */
+        if (m_tts.state() == QTextToSpeech::Speaking) showState(QTextToSpeech::Speaking);
+    }
+    void stop() override {
+        m_number.reset();
+        m_isSpeaking = false;
+        m_tts.stop();
+    }
+
+    void setRate(double rate) override { m_tts.setRate(std::clamp(rate, -1.0, 1.0)); }
+    void setVolume(double volume) override { m_tts.setVolume(std::clamp(volume, 0.0, 1.0)); }
+    void setVoice(const QString &name) override {
+        for (const QVoice &voice : m_tts.availableVoices()) {
+            if (voice.name().compare(name, Qt::CaseInsensitive) != 0) continue;
+            m_tts.setVoice(voice);
+            return;
+        }
+        qCWarning(lcConfig) << "There is no voice" << name;
+    }
+
+   private:
+    QTextToSpeech m_tts;
+    std::optional<int> m_number; /**< Of what it says */
+    bool m_isSpeaking = false;   /**< It has begun with it, the states before that are the ones of another text */
+
+    void showState(QTextToSpeech::State state) {
+        if (!m_number) return;
+        if (state == QTextToSpeech::Speaking) {
+            if (!std::exchange(m_isSpeaking, true)) emit begun(*m_number);
+        }
+        else if (state == QTextToSpeech::Error) {
+            emit failed(*std::exchange(m_number, std::nullopt), m_tts.errorString());
+        }
+        else if (state == QTextToSpeech::Ready && m_isSpeaking) {
+            emit finished(*std::exchange(m_number, std::nullopt));
+        }
+    }
+};
+#endif
+
+#ifdef Q_OS_WIN
+/** What belongs to it is ended by Windows as soon as the handle is closed, so at the latest when Navit is gone */
+HANDLE job_of_navit() {
+    static const HANDLE job = [] {
+        const HANDLE ret = CreateJobObjectW(nullptr, nullptr);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (ret) SetInformationJobObject(ret, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+        return ret;
+    }();
+    return job;
+}
+#endif
+
+}  // namespace
+
+namespace SpeechBackends {
+
+std::unique_ptr<NavitSpeechBackend> createNull() { return std::make_unique<NullSpeechBackend>(); }
+
+std::unique_ptr<NavitSpeechBackend> createQt([[maybe_unused]] const QString &engine) {
+#ifdef NAVIT_HAVE_QT_TTS
+    auto backend = std::make_unique<QtSpeechBackend>(engine);
+    if (backend->isAvailable()) return backend;
+    qCWarning(lcNavigation) << "Qt6::TextToSpeech engine unavailable, falling back to null speech backend";
+#else
+    qCInfo(lcNavigation) << "Built without Qt6::TextToSpeech, falling back to null speech backend";
+#endif
+    return createNull();
+}
+
+std::unique_ptr<NavitSpeechBackend> createCommand(const QString &command) {
+    return onOwnThread(std::make_unique<CommandSpeechBackend>(command));
+}
+
+std::unique_ptr<NavitSpeechBackend> onOwnThread(std::unique_ptr<NavitSpeechBackend> backend) {
+    return std::make_unique<ThreadSpeechBackend>(std::move(backend));
+}
+
+void startWithNavit(QProcess &process) {
+#ifdef Q_OS_LINUX
+    /* It is ended with the thread that has started it. That is the one of the backend, which ends the process anyway.
+     */
+    process.setChildProcessModifier([navit = getpid()] {
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (getppid() != navit) _exit(1);
+    });
+#endif
+    process.start();
+#ifdef Q_OS_WIN
+    if (const HANDLE handle =
+            OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(process.processId()))) {
+        if (!AssignProcessToJobObject(job_of_navit(), handle))
+            qCWarning(lcNavigation) << process.program() << "may go on if Navit crashes";
+        CloseHandle(handle);
+    }
+#endif
+}
+
+}  // namespace SpeechBackends
