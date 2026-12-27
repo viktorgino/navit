@@ -93,13 +93,12 @@ install(
     FILES desktop_icons/256x256/navit.png
     DESTINATION share/icons/hicolor/256x256/apps
     RENAME ${PACKAGE}.png)
-# install(FILES  bench.xpm DESTINATION )
 
 if(USE_SVG OR SVG2PNG)
     file(
         GLOB SVG_FILES
         RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
-        "*.svg" "*.svgz")
+        CONFIGURE_DEPENDS "*.svg" "*.svgz")
 
     if(USE_SVG)
         list(APPEND IMAGES_TO_COPY ${SVG_FILES})
@@ -112,7 +111,7 @@ endif()
 file(
     GLOB XPM_FILES
     RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
-    "*.xpm")
+    CONFIGURE_DEPENDS "*.xpm")
 if(XPM2PNG)
     foreach(IMAGE_SRC ${SVG_FILES})
         string(REGEX REPLACE ".[a-z]*\$" "" IMAGE ${IMAGE_SRC})

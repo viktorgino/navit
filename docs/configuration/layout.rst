@@ -74,3 +74,5 @@ Layouts of older versions
 The XML layouts of older versions of Navit can be converted::
 
   python3 scripts/convert_layout.py navit_layout_mine.xml
+
+The pictures of places that these layouts name, like ``restaurant.png``, aren't a part of Navit any more. Remove the ``src`` of these icons to get the pins, or put your own pictures into the folder ``icons``.
