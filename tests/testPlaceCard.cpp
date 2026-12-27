@@ -367,12 +367,43 @@ class TestPlaceCard : public QObject {
         QVERIFY(!isShown("openingLine"));
         QCOMPARE(m_place->hoursTable().size(), 0);
 
-        /* everybody expects that of a charger, so there is more space for its plugs */
+        /* everybody expects that of a charger, so its plugs come first */
         open(Charger, "Alpha Charge");
         QTRY_VERIFY(findText("2 \u00d7 CCS 50 kW \u00b7 Fee"));
-        QVERIFY(!isShown("openingLine"));
+        QTRY_VERIFY(isShown("openingLine"));
+        const auto state = [&] { return child("openingLine")->property("text").toString(); };
+        QCOMPARE(state(), " \u00b7 Open"); /* the window is small */
+        const auto are_apart = [&](const char *left, const char *right) {
+            m_gui.window->grabWindow();
+            return rect(child(left)).right() <= rect(child(right)).left() + 1 &&
+                   rect(child(right)).right() <= rect(child("detailsArrow")).left() + 1 &&
+                   !child(right)->property("truncated").toBool();
+        };
+        QVERIFY(are_apart("summaryLine", "openingLine"));
+        /* the state is there instead of the position if all of the details are below it */
         tap(child("detailsArea"));
-        QTRY_VERIFY(findText("Open 24 hours"));
+        QTRY_VERIFY(isShown("placeDetails"));
+        QVERIFY(isShown("openingLine"));
+        QCOMPARE(rect(child("openingLine")).left(), rect(child("kindLine")).left());
+        if (isShown("summaryLine")) QVERIFY(are_apart("openingLine", "summaryLine"));
+        /* a long summary is cut, and not the state */
+        m_index->entries[Charger - 1].details.push_back(
+            {.poi = Charger, .key = "charge", .value = "some very long text about the price of this charger"});
+        open(Shop, "Alpha Market");
+        open(Charger, "Alpha Charge");
+        QTRY_VERIFY(m_place->summary().contains("very long"));
+        QTRY_VERIFY(isShown("openingLine"));
+        QCOMPARE(state(), " \u00b7 Open");
+        QVERIFY(child("summaryLine")->property("truncated").toBool() && are_apart("summaryLine", "openingLine"));
+        /* with enough space it is all of it */
+        const auto finished = qScopeGuard([&] { m_gui.window->resize(800, 480); });
+        m_gui.window->resize(480, 800);
+        m_index->entries[Charger - 1].details.pop_back();
+        open(Shop, "Alpha Market");
+        open(Charger, "Alpha Charge");
+        QTRY_COMPARE(state(), " \u00b7 Open 24 hours");
+        QVERIFY(!child("summaryLine")->property("truncated").toBool() && are_apart("summaryLine", "openingLine"));
+        m_gui.window->resize(800, 480);
         /* but not that it is closed */
         open(CarPark, "Harbour Car Park");
         QTRY_VERIFY(isShown("openingLine"));
@@ -718,6 +749,11 @@ class TestPlaceCard : public QObject {
             texts(), (QStringList{
                          "Alpha Market", "Supermarket \u00b7 " + m_place->distance(), "Open 24 hours (may differ)",
                          "Navigate", "Save"}));
+        addHours({{Charger, "0-10080"}});
+        open(Charger, "Alpha Charge");
+        QTRY_VERIFY(isShown("openingLine"));
+        QVERIFY(!isShown("summaryLine"));
+        QCOMPARE(texts().value(2), "Open 24 hours");
         /* a point on the map tells how far it is */
         open(Empty, "Somewhere");
         m_gui.window->grabWindow();

@@ -68,8 +68,8 @@ std::vector<DetailLine> detail_lines(
  */
 QString detail_summary(
     const QString &tag, std::span<const PlaceIndex::Detail> details, bool has_words = false, bool has_state = false);
-/** @brief Whether nobody has to know that the place is always open, because he expects that or needs the space for
- * something else */
+/** @brief Whether everybody expects that such a place is always open. Then its other details are more important, but
+ * somebody may still want to be sure. */
 bool is_usually_open(const QString &tag);
 
 /** @brief Read the detail `hours`

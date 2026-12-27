@@ -49,7 +49,7 @@ class PlaceController : public QObject {
     Q_PROPERTY(bool describedLater READ isDescribedLater NOTIFY describedLaterChanged)
     /** From the vehicle in a straight line, like "3.4 km". Empty if nobody knows where it is. */
     Q_PROPERTY(QString distance READ distance NOTIFY distanceChanged)
-    /** Whether it is open now, see opening_text(). Empty if that isn't known, or if nobody has to know it. */
+    /** Whether it is open now, see opening_text(). Empty if that isn't known. */
     Q_PROPERTY(QString opening READ opening NOTIFY openingChanged)
     /** The same without the time, for where there is no space for it */
     Q_PROPERTY(QString openingBrief READ openingBrief NOTIFY openingChanged)
@@ -57,6 +57,8 @@ class PlaceController : public QObject {
     Q_PROPERTY(QString openingTone READ openingTone NOTIFY openingChanged)
     /** All of its hours, see HoursRow. Each one has the properties `kind` (like "today"), `label` and `hours`. Empty if
      * the hours are only known as a text, which is one of the #details then. */
+    /** It is a car park or a charging station that is always open. The #summary is more important for these. */
+    Q_PROPERTY(bool openingExpected READ isOpeningExpected NOTIFY openingChanged)
     Q_PROPERTY(QVariantList hoursTable READ hoursTable NOTIFY openingChanged)
     /** Set this to the seconds that the vehicle needs to the place, negative if that isn't known */
     Q_PROPERTY(int secondsLeft READ secondsLeft WRITE setSecondsLeft NOTIFY secondsLeftChanged)
@@ -95,6 +97,7 @@ class PlaceController : public QObject {
     QString opening() const { return m_opening.text; }
     QString openingBrief() const { return m_opening.brief; }
     QString openingTone() const;
+    bool isOpeningExpected() const { return m_opening_is_expected; }
     QVariantList hoursTable() const { return m_hours_table; }
     int secondsLeft() const { return m_seconds_left; }
     void setSecondsLeft(int seconds);
@@ -171,6 +174,7 @@ class PlaceController : public QObject {
     PlaceHours m_hours;
     QString m_original_hours; /**< As in OpenStreetMap */
     OpeningText m_opening;
+    bool m_opening_is_expected = false;
     QVariantList m_hours_table;
     int m_seconds_left = -1;
     QString m_arrival_notice;

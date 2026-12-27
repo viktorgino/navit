@@ -1279,6 +1279,9 @@ class TestScreens : public QObject {
         add("amenity=fuel", "Mountain Pass Service Station", at(4), {fuels});
         add("amenity=fuel", "Always Fuel", at(5), {fuels, "hours=0-10080"});
         add("amenity=fuel", "Saturday Fuel", at(6), {fuels, "hours=7800-8160!"});
+        add("amenity=charging_station", "Alpha Charge", at(7),
+            {"socket:type2_combo=2", "socket:type2_combo:output=150 kW", "socket:chademo=2",
+             "socket:chademo:output=60 kW", "fee=yes", "motorcar=yes", "opening_hours=24/7", "hours=0-10080"});
         std::vector<Map> all(maps.all().begin(), maps.all().end());
         all.push_back(IndexedPackage::of(index, {{{.lat = 48, .lng = 11}, {.lat = 49, .lng = 12}}}));
         all.push_back(IndexedPackage::of(index, {{{.lat = 51, .lng = 1}, {.lat = 52, .lng = 3}}}, "Hills"));
@@ -1302,6 +1305,8 @@ class TestScreens : public QObject {
         show_card("shop", "Alpha Market", at(0));
         if (QTest::currentTestFailed()) return;
         show_card("season", "Alpha Castle", at(1));
+        if (QTest::currentTestFailed()) return;
+        show_card("charger", "Alpha Charge", at(7));
         if (QTest::currentTestFailed()) return;
         QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
 

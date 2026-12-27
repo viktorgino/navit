@@ -279,7 +279,8 @@ single days like Christmas, and the text of OpenStreetMap at the end. While driv
   holidays at all.
 * The time is written like in the settings of your system (18:00 or 6:00 PM). It is always the one at the place. The table says
   so if your device is in another time zone.
-* A car park or a charging station that is always open doesn't say so in that line, only in the table.
+* The plugs and the price of a car park or a charging station that is always open are before the state, which is only "Open" if
+  there is no space for "Open 24 hours".
 * If the vehicle arrives after the place has closed, or up to 30 minutes before that, the page with the routes says it instead
   of the arrival time: "Closed when you arrive (19:40)". That is only for the destination and not for stops.
 * The lists of places and the results of the search have the state in their second line. In the lists for what is needed at

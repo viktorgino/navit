@@ -9,9 +9,10 @@ import QtQuick.Layouts
  * page with its position among the others.
  *
  * If the map has details like the opening hours, the most important ones are below the address: whether it is open now
- * comes first. All of them are shown after a tap on the text. They are often found after the sheet has opened, and then
- * they get a line that was already there. If also the address comes later, it is shortened until the user opens the
- * sheet, so that it never grows by itself. It grows to the top, so the buttons below stay where they are.
+ * comes first. Only for a charging station or a car park that never closes the plugs and the price are before that. All
+ * of them are shown after a tap on the text. They are often found after the sheet has opened, and then they get a line
+ * that was already there. If also the address comes later, it is shortened until the user opens the sheet, so that it
+ * never grows by itself. It grows to the top, so the buttons below stay where they are.
  *
  * While driving there is only what can be used at a glance. What is needed less often is on a page of its own.
  */
@@ -311,7 +312,9 @@ Rectangle {
                     id: details
 
                     readonly property bool hasOpening: __root.place.opening !== "" && !__root.hasNumbers && !__root.place.withoutNumbers
-                    readonly property bool isLong: hasOpening && openingMetrics.advanceWidth > openingLine.space
+                    //* Nobody wonders about it, so it is behind the summary, and only a word if there is no space for more
+                    readonly property bool opensLast: hasOpening && __root.place.openingExpected && positionLine.isSummary && __root.place.summary !== "" && !__root.driving.reduced
+                    readonly property bool isLong: hasOpening && !opensLast && openingMetrics.advanceWidth > openingLine.space
                     //* The state has two lines, the one of the address is left out for it
                     readonly property bool wraps: isLong && titleLine.lineCount === 1 && !__root.showsDetails
 
@@ -324,7 +327,14 @@ Rectangle {
                         id: openingMetrics
 
                         font: openingLine.font
-                        text: __root.place.opening
+                        text: (details.opensLast ? " \u00b7 " : "") + __root.place.opening
+                    }
+
+                    TextMetrics {
+                        id: summaryMetrics
+
+                        font: positionLine.font
+                        text: __root.place.summary
                     }
 
                     Line {
@@ -333,11 +343,17 @@ Rectangle {
                         readonly property real space: parent.width - (arrow.visible ? arrow.width : 0)
 
                         objectName: "openingLine"
+                        x: details.opensLast ? positionLine.width : 0
                         width: details.isLong ? space : Math.min(implicitWidth, space)
                         visible: details.hasOpening
                         wrapMode: details.isLong ? Text.Wrap : Text.NoWrap
                         maximumLineCount: details.wraps || __root.showsDetails ? 2 : 1
-                        text: details.isLong && maximumLineCount === 1 ? __root.place.openingBrief : __root.place.opening
+                        text: {
+                            if (details.opensLast)
+                                return positionLine.fullWidth + Math.ceil(openingMetrics.advanceWidth) <= space ? openingMetrics.text : " \u00b7 " + __root.place.openingBrief;
+
+                            return details.isLong && maximumLineCount === 1 ? __root.place.openingBrief : __root.place.opening;
+                        }
                         color: Theme.openingColor(__root.place.openingTone)
                         font.bold: true
                     }
@@ -349,12 +365,15 @@ Rectangle {
                         readonly property bool isSummary: __root.hasDetails && !__root.opened
                         // it is already the label as long as there is no better one
                         readonly property string rest: isSummary ? __root.place.summary : (__root.place.label === __root.place.position ? "" : __root.place.position)
+                        readonly property bool isAfterState: openingLine.visible && !details.opensLast
+                        //* Of the summary, if nothing is cut
+                        readonly property real fullWidth: Math.ceil(summaryMetrics.advanceWidth) + 1
 
                         objectName: "summaryLine"
-                        x: openingLine.visible ? openingLine.width : 0
-                        width: openingLine.space - x
+                        x: isAfterState ? openingLine.width : 0
+                        width: details.opensLast ? Math.min(fullWidth, openingLine.space - openingLine.width) : openingLine.space - x
                         // A few letters behind the state are of no use, half of a position even less. A driver has no time for them.
-                        visible: !openingLine.visible || (!__root.driving.reduced && rest !== "" && width >= (isSummary ? Theme.smallTextSize * 4 : implicitWidth))
+                        visible: !isAfterState || (!__root.driving.reduced && rest !== "" && width >= (isSummary ? Theme.smallTextSize * 4 : implicitWidth))
                         wrapMode: Text.Wrap
                         maximumLineCount: __root.place.withoutNumbers && titleLine.lineCount === 1 ? 2 : 1
                         text: {
@@ -365,7 +384,7 @@ Rectangle {
                             if (__root.place.withoutNumbers)
                                 return qsTr("No house numbers in the map");
 
-                            return openingLine.visible && rest !== "" ? " \u00b7 " + rest : rest;
+                            return isAfterState && rest !== "" ? " \u00b7 " + rest : rest;
                         }
                         color: __root.hasNumbers ? Theme.accent : isSummary ? Theme.foreground : Theme.secondary
                     }

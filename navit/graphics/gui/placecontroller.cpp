@@ -261,10 +261,8 @@ void PlaceController::updateOpening() {
     const QDateTime now = Clock::now();
     OpeningTexts texts(now);
     const OpeningState state = texts.state(m_hours);
-    OpeningText opening;
-    /* a car park is always open, unless we say something else */
-    if (!is_always_open(state) || !m_found || !is_usually_open(m_found->tag))
-        opening = opening_text(state, texts.format());
+    const OpeningText opening = opening_text(state, texts.format());
+    const bool is_expected = is_always_open(state) && m_found && is_usually_open(m_found->tag);
 
     QVariantList table;
     for (const HoursRow &row : hours_table(m_hours, m_original_hours, texts)) {
@@ -283,8 +281,11 @@ void PlaceController::updateOpening() {
                      OpeningTexts(arrival, texts.format()).state(m_hours), arrival.toLocalTime().time(), texts.format())
                      .text;
     }
-    if (opening == m_opening && table == m_hours_table && notice == m_arrival_notice) return;
+    if (opening == m_opening && is_expected == m_opening_is_expected && table == m_hours_table &&
+        notice == m_arrival_notice)
+        return;
     m_opening = opening;
+    m_opening_is_expected = is_expected;
     m_hours_table = table;
     m_arrival_notice = notice;
     emit openingChanged();
