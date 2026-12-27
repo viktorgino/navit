@@ -159,6 +159,22 @@ class TestPausedTrip : public QObject {
         QCOMPARE(find({usual, other}, 11), std::nullopt);
         QCOMPARE(find({usual}, 11), std::nullopt);
         QCOMPARE(find({}, 0), std::nullopt);
+        /* the maps were replaced, so all streets have other numbers but are at the same places */
+        const auto line = [](uint64_t number, int first, std::vector<Point2i> points) {
+            std::vector<Street> ret;
+            for (std::size_t i = 1; i < points.size(); i++)
+                ret.push_back({first + static_cast<int>(i), points[i - 1], points[i]});
+            auto changed = std::make_shared<RouteResult>(*route(ret, {}, number));
+            for (RouteSegment &segment : changed->segments) segment.item.map = MapId{first / 10};
+            return std::shared_ptr<const RouteResult>(changed);
+        };
+        const auto hill = line(31, 30, {{0, 0}, {1000, 0}, {1500, 900}, {2000, 0}, {3000, 0}});
+        const auto new_hill = line(32, 40, {{800, 0}, {1000, 0}, {1500, 900}, {2000, 0}, {3000, 0}});
+        const auto new_usual = line(33, 40, {{800, 0}, {1000, 0}, {1500, 100}, {2000, 0}, {3000, 0}});
+        const std::vector<std::shared_ptr<const RouteResult>> new_routes{new_usual, new_hill};
+        QCOMPARE(find_same_way(new_routes, 33, *hill), std::optional<uint64_t>(32));
+        QCOMPARE(find_same_way(new_routes, 32, *hill), std::nullopt);
+        QCOMPARE(find_same_way(std::span(new_routes).first(1), 33, *hill), std::nullopt);
         /* two are as good, for example because only the end is left */
         QCOMPARE(find({way(21, {5}, 4000), way(22, {5}, 4000)}, 22), std::nullopt);
     }

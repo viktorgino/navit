@@ -54,7 +54,8 @@ class NAVIT_CORE_EXPORT PausedTrip {
  * @brief Find the route that goes the way that the driver had chosen before
  *
  * The router calculates all routes again after other destinations, and the vehicle has moved since then. So the numbers
- * and the starts are other ones, but it is the one on the same streets.
+ * and the starts are other ones, but it is the one on the same streets. If there are other maps now, these are the ones
+ * at the same places.
  *
  * @param routes See Router::routes()
  * @param current The number of the route that is used now

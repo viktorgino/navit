@@ -1,6 +1,9 @@
 #include "core/paused_trip.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
+#include <set>
 #include <unordered_set>
 #include <utility>
 
@@ -72,12 +75,33 @@ std::optional<uint64_t> find_same_way(
     constexpr double max_part = 0.1;
     constexpr int always_similar = 300; /* in meters */
 
+    /* the streets of a new version of a map have other numbers, but nearly all of them still have the same line */
+    using Line = std::array<int64_t, 3>;
+    const auto line_of = [](const RouteSegment &segment) {
+        /* it is the same in both directions */
+        Line ret{0, 0, static_cast<int64_t>(segment.coords.size())};
+        for (const Point2i &point : segment.coords) {
+            ret[0] += point.x;
+            ret[1] += point.y;
+        }
+        return ret;
+    };
     std::unordered_set<ItemRef, ItemRefHash> streets;
-    for (const RouteSegment &segment : chosen.segments) streets.insert(segment.item);
+    std::set<Line> lines;
+    std::set<MapId> maps;
+    for (const RouteSegment &segment : chosen.segments) {
+        streets.insert(segment.item);
+        maps.insert(segment.item.map);
+        lines.insert(line_of(segment));
+    }
+    const auto is_on_the_way = [&](const RouteSegment &segment, projection pro) {
+        if (maps.contains(segment.item.map)) return streets.contains(segment.item);
+        return pro == chosen.pro && lines.contains(line_of(segment));
+    };
     const auto get_other_streets = [&](const RouteResult &route) {
         int ret = 0;
         for (const RouteSegment &segment : route.segments) {
-            if (!streets.contains(segment.item)) ret += segment.length;
+            if (!is_on_the_way(segment, route.pro)) ret += segment.length;
         }
         return ret;
     };
