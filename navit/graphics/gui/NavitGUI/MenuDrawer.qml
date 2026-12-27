@@ -210,6 +210,13 @@ Item {
                     reduced: __root.driving.reduced
                     model: menuModel
 
+                    // if only complete entries are visible, nobody would know that there are more
+                    PlaceDetails.ScrollMark {
+                        objectName: "scrollMark"
+                        view: listView
+                        visible: !listView.reduced && listView.contentHeight > listView.height + 1
+                    }
+
                     delegate: Rectangle {
                         id: item1
 
@@ -336,6 +343,11 @@ Item {
                 spacing: 1
                 visible: !routeDetails.reduced
                 model: routeDetails.directions
+
+                PlaceDetails.ScrollMark {
+                    objectName: "scrollMark"
+                    view: directionsList
+                }
 
                 delegate: Rectangle {
                     required property string modelData
