@@ -111,6 +111,13 @@ if(NAVIT_USE_MAP_MANAGER)
     navit_add_test_executable(test_map_manager testMapManager.cpp published_package.h
                               ../navit/map/pmtiles/tile_address.cpp)
     navit_add_test_parts(test_map_manager 6)
+    if(NAVIT_STATIC_PLUGINS)
+        # Most of its packages have no real index and no real routes, the plugins for them would refuse the packages
+        get_target_property(LIBRARIES test_map_manager LINK_LIBRARIES)
+        list(REMOVE_ITEM LIBRARIES navit_plugins)
+        set_target_properties(test_map_manager PROPERTIES LINK_LIBRARIES "${LIBRARIES}")
+        target_link_libraries(test_map_manager PRIVATE map_binfile map_textfile map_pmtiles)
+    endif()
     foreach(TEST_NAME test_map_catalog test_map_manager)
         target_link_libraries(${TEST_NAME} PRIVATE Qt6::Network ZLIB::ZLIB)
         target_include_directories(${TEST_NAME} SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})

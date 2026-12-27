@@ -41,6 +41,14 @@
 #endif
 #include "test_parts.h"
 
+#ifdef NAVIT_TEST_STATIC_PLUGINS
+#include <QtPlugin>
+/* only these, see CMakeLists.txt */
+Q_IMPORT_PLUGIN(BinfileMapPlugin)
+Q_IMPORT_PLUGIN(TextfileMapPlugin)
+Q_IMPORT_PLUGIN(PmtilesMapPlugin)
+#endif
+
 using namespace Publishing;
 
 /** In ms, for what has to happen. It is only that long if something is wrong. */
@@ -1632,7 +1640,7 @@ class TestMapManager : public QObject {
         QCOMPARE(int(MapProblem::fromName("of a later version")), int(MapFailure::Unknown));
     }
 
-#ifdef NAVIT_ENABLE_PACKAGE_SEARCH
+#if defined(NAVIT_ENABLE_PACKAGE_SEARCH) && !defined(NAVIT_TEST_STATIC_PLUGINS)
     /**
      * All files have the right hashes, but they can't be used. The last map has to stay then.
      *
