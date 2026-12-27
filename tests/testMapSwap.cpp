@@ -61,6 +61,12 @@ class TestMapSwap : public QObject {
 
     /** Windows can't delete a file that is still open. Linux can, so there it has to be closed first. */
     static bool isDeleted(const MapOptions &map) {
+        /* the copies of all other tests are made from these */
+        const QString name = QFileInfo(map.path).fileName();
+        if (name == QLatin1String("map.bin") || name == QLatin1String("roads.txt")) {
+            qCritical() << "This isn't a copy:" << map.path;
+            return false;
+        }
 #ifdef Q_OS_LINUX
         const QFileInfoList files = QDir("/proc/self/fd").entryInfoList(QDir::Files | QDir::System | QDir::Hidden);
         if (std::ranges::any_of(files, [&](const QFileInfo &file) { return file.symLinkTarget() == map.path; }))
@@ -274,6 +280,11 @@ class TestMapSwap : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(paths(), before, timeout);
         QTRY_VERIFY_WITH_TIMEOUT(!notice->isVisible(), timeout);
         QCOMPARE(notices.size(), 1);
+        /* The manager sees it a bit later, and asks for other maps then. These would replace the ones of the next test.
+         */
+        const MapManager *const manager = m_navit->getMapManager();
+        QTRY_VERIFY_WITH_TIMEOUT(!manager->region("xx-card"), timeout);
+        QTRY_COMPARE_WITH_TIMEOUT(int(manager->swap()), int(MapSwapState::Done), timeout);
     }
 #endif
 
