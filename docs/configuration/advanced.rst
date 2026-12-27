@@ -40,6 +40,20 @@ The distances for streets are meant for cars. A vehicle that isn't faster than 2
 
 The map drawn by the graphics hardware also comes closer to the maneuver from the distance ``level1`` on, if the automatic zoom is on.
 
+Tunnels
+-------
+There is no position in a tunnel. If there is one on the route where the position gets lost, or up to 200 m ahead, the vehicle goes on along the route with its last speed. Without a route it goes on along the street, as long as there is no junction. The instructions go on, too. The arrow on the map is paler then, "Estimated position" is below the name of the street, and there is a dash instead of the speed:
+
+.. code-block:: json
+
+  "tracking": {"tunnels": true}
+
+* **tunnels**: ``false`` to show the last known position until there is another one. The default is ``true``.
+
+Nobody knows whether there is a traffic jam, so the vehicle gets slower towards the end of the tunnel and waits there for the first position. After 3 minutes the position is lost, like anywhere else. A trip is never finished by an estimated position. Nothing is estimated if the vehicle was slower than 10 km/h, or if the map has no tunnel there. The map has to know that a street is in a tunnel: map packages and binfile maps of OpenStreetMap do.
+
+The vehicle ``demo://`` has no position in the tunnels of its route, so that this can be tried out.
+
 Speed warning
 -------------
 Navit shows the speed limit of the street if it is on the map. If it isn't, there is no sign. The speed gets red if the vehicle is too fast:

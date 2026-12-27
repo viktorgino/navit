@@ -36,7 +36,8 @@ MapRenderer::Frame MapRhiItem::frame() const {
     frame.showBuildings = m_show_buildings;
     if (m_camera) {
         frame.camera = m_camera->camera();
-        if (m_camera->vehicleValid()) frame.vehicle = {m_camera->vehicleCoordinate(), m_camera->vehicleHeading()};
+        if (m_camera->vehicleValid())
+            frame.vehicle = {m_camera->vehicleCoordinate(), m_camera->vehicleHeading(), m_camera->vehicleEstimated()};
     }
     if (m_tiles) {
         frame.background = m_tiles->background();

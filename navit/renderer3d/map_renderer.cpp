@@ -444,8 +444,9 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
     QRhiResourceUpdateBatch *updates = rhi->nextResourceUpdateBatch();
     updateTiles(updates);
     updateRoutes(updates);
-    if (m_frame.vehicle && !m_vehicle.vertices) {
-        const MeshData marker = vehicle_marker();
+    if (m_frame.vehicle && (!m_vehicle.vertices || m_frame.vehicle->estimated != m_vehicle_estimated)) {
+        m_vehicle_estimated = m_frame.vehicle->estimated;
+        const MeshData marker = vehicle_marker(m_vehicle_estimated);
         m_vehicle = uploadMesh(marker.vertices, marker.indices, updates);
     }
 

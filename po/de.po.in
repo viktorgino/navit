@@ -3699,6 +3699,10 @@ msgstr "Lkw-Diesel"
 msgid "GTL diesel"
 msgstr "GTL-Diesel"
 
+#. Below the name of the street in a tunnel, where there are no signals from the satellites
+msgid "Estimated position"
+msgstr "Position geschätzt"
+
 msgid "Biodiesel"
 msgstr "Biodiesel"
 

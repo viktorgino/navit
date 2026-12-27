@@ -500,6 +500,15 @@ class TestMapRenderer : public QObject {
                 color_at(gpu->draw(renderer), camera.groundToScreen(position + QPointF(5 * camera.resolution(), 0)));
             QCOMPARE(color, hidden ? QColor(Qt::red) : right);
         }
+        /* in a tunnel it is only estimated where it is, and it is paler until there is a position again */
+        for (const bool estimated : {false, true, false}) {
+            const QPointF place = position + QPointF(5 * camera.resolution(), 0);
+            renderer.setFrame(
+                {.camera = camera, .background = Qt::gray, .vehicle = MapRenderer::Vehicle{position, 0, estimated}});
+            const QColor color = color_at(gpu->draw(renderer), camera.groundToScreen(place));
+            QCOMPARE(color == right, !estimated);
+            QVERIFY(!estimated || (color.saturation() < right.saturation() && color.lightness() > right.lightness()));
+        }
     }
 
     void whatIsFarAwayGetsTheColorOfTheHorizon_data() { Gpu::addApis(); }

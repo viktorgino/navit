@@ -298,6 +298,12 @@ if(TARGET graphics_qt)
     navit_add_test(test_along_route_gui testAlongRouteGui.cpp ../navit/navit.qrc)
     set_target_properties(test_along_route_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_along_route_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # A vehicle without a position in a tunnel, also if that is switched off
+    navit_add_test_executable(test_tunnel_gui testTunnelGui.cpp ../navit/navit.qrc)
+    navit_add_test_run(test_tunnel_gui test_tunnel_gui)
+    navit_add_test_run(test_tunnel_gui_off test_tunnel_gui --off)
+    set_target_properties(test_tunnel_gui PROPERTIES AUTORCC ON)
+    target_link_libraries(test_tunnel_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # The keys on the screen, for devices without a keyboard
     navit_add_test_executable(test_keyboard testKeyboard.cpp ../navit/navit.qrc)
     navit_add_test_parts(test_keyboard 3)

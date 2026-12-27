@@ -130,6 +130,7 @@ MapViewBase {
             receivesShadows: false
 
             geometry: VehicleMarkerGeometry {
+                estimated: root.controller.vehicleEstimated
             }
 
         }

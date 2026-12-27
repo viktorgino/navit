@@ -715,6 +715,10 @@ void MapCameraController::updateVehicle(const NavitVehicleState &state) {
     const bool jumps = m_motion.addFix(state);
     const double passed = std::chrono::duration<double>(state.time - m_fix_time).count();
     m_fix_time = state.time;
+    if (m_estimated != state.estimated) {
+        m_estimated = state.estimated;
+        emit vehicleChanged();
+    }
     if (jumps)
         m_director.resetSpeed(state.speed);
     else

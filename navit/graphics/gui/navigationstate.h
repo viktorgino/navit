@@ -34,6 +34,7 @@ struct NavigationSnapshot {
     QString routeNotice;
     bool imperial = false;
     QString street;
+    bool estimated = false; /**< See NavitVehicleState::estimated */
 };
 
 /**
@@ -112,6 +113,8 @@ class NavigationState : public QObject {
     /** Why there is another route than before, for example because a street ahead will be closed. Empty for others. */
     Q_PROPERTY(QString routeNotice READ routeNotice NOTIFY routeNoticeChanged)
     Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
+    /** The vehicle is in a tunnel without a position, the map and #currentStreet only show where it probably is */
+    Q_PROPERTY(bool positionEstimated READ isPositionEstimated NOTIFY positionEstimatedChanged)
 
    public:
     enum Status {
@@ -151,6 +154,7 @@ class NavigationState : public QObject {
     QString routeError() const { return m_state.routeError; }
     QString routeNotice() const { return m_state.routeNotice; }
     QString currentStreet() const { return m_state.street; }
+    bool isPositionEstimated() const { return m_state.estimated; }
 
     /** All instructions up to the destination, with the distances from the current position. This isn't a property,
      * because the whole list would have to be made again each time the vehicle moves. */
@@ -179,6 +183,7 @@ class NavigationState : public QObject {
     void routeErrorChanged();
     void routeNoticeChanged();
     void currentStreetChanged();
+    void positionEstimatedChanged();
     /** Something has happened that the driver should see for some seconds, see NavitSignals::noticed() */
     void noticed(const QString &text);
 

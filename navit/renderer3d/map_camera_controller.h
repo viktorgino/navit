@@ -75,6 +75,8 @@ class MapCameraController : public QObject {
     Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY settingsChanged)
 
     Q_PROPERTY(bool vehicleValid READ vehicleValid NOTIFY vehicleChanged)
+    /** The vehicle that is shown is only where it probably is, see NavitVehicleState::estimated */
+    Q_PROPERTY(bool vehicleEstimated READ vehicleEstimated NOTIFY vehicleChanged)
     Q_PROPERTY(QVector3D vehiclePosition READ vehiclePosition NOTIFY vehicleChanged)
     Q_PROPERTY(double vehicleHeading READ vehicleHeading NOTIFY vehicleChanged)
     Q_PROPERTY(bool animating READ animating NOTIFY animatingChanged)
@@ -123,6 +125,7 @@ class MapCameraController : public QObject {
     void setTracking(bool tracking);
 
     bool vehicleValid() const { return m_motion.isValid(); }
+    bool vehicleEstimated() const { return m_estimated; }
     /** The vehicle that is shown, see VehicleMotion */
     const VehicleMotion::Sample &vehicle() const { return m_vehicle; }
     QPointF vehicleCoordinate() const { return m_vehicle.position; }
@@ -253,7 +256,8 @@ class MapCameraController : public QObject {
 
     Clock m_clock = &std::chrono::steady_clock::now;
     VehicleMotion m_motion;
-    VehicleMotion::Sample m_vehicle;                  /**< For the current frame */
+    VehicleMotion::Sample m_vehicle; /**< For the current frame */
+    bool m_estimated = false;
     VehicleMotion::Time m_fix_time;                   /**< Of the last position */
     VehicleMotion::Time m_tick_time, m_frame_time;    /**< Of the last frame, see nextFrameTime() */
     std::chrono::duration<double> m_frame_interval{}; /**< Between two frames on average */

@@ -2056,6 +2056,57 @@ class TestScreens : public QObject {
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }
 
+    void tunnel_data() { placeDetails_data(); }
+    /** In a tunnel the driver sees that his position is only estimated, and no speed */
+    void tunnel() {
+        QFETCH(bool, german);
+        German translator({"StreetLabel"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            m_gui.engine->retranslate();
+        }
+        const auto finished = qScopeGuard([&] {
+            replace("StreetLabel", "estimated", false);
+            replace("SpeedGauge", "speedKnown", true);
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            m_gui.engine->retranslate();
+        });
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        replace("MapNavigationBar", "timeLeft", "1 h 22 min");
+        replace("MapNavigationBar", "distanceLeft", "105 km");
+        replace("Instructions", "distance", "350 m");
+        replace("Instructions", "street", "Hafenstraße");
+        replace("StreetLabel", "street", "Ringallee (B 1)");
+        const auto name = [&](const char *state) { return QByteArray(state) + (german ? "-german" : ""); };
+        replace("SpeedGauge", "speed", 0);
+        show(name("tunnel-before"));
+        if (QTest::currentTestFailed()) return;
+        const double height = item("StreetLabel")->height();
+        const QString text = german ? "Position geschätzt" : "Estimated position";
+        QVERIFY(findText("0") && !(findText(text) && findText(text)->isVisible()));
+
+        replace("StreetLabel", "estimated", true);
+        replace("SpeedGauge", "speedKnown", false);
+        show(name("tunnel"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(findText(text) && findText(text)->isVisible() && item("StreetLabel")->height() > height);
+        QVERIFY(findText("–"));
+
+        /* the street needs no name */
+        replace("StreetLabel", "street", "");
+        show(name("tunnel-without-name"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(findText(text) && findText(text)->isVisible());
+        replace("StreetLabel", "street", "Bürgermeister-Reuter-Straße");
+        show(name("tunnel-long-name"));
+        if (QTest::currentTestFailed()) return;
+        replace("StreetLabel", "street", "Ringallee (B 1)");
+        replace("SpeedGauge", "speed", 47);
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
+    }
+
     /** The text doesn't repeat what is on the sign, but the number of the next road is always somewhere */
     void textFitsTheSign() {
         const auto text = [](const QString &street, const QString &number, const Signpost &sign,

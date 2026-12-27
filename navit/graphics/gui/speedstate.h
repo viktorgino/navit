@@ -36,6 +36,8 @@ class SpeedState : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     /** In the unit of the user */
     Q_PROPERTY(int speed READ speed NOTIFY changed)
+    /** `false` in a tunnel, where nobody knows how fast the vehicle is */
+    Q_PROPERTY(bool speedKnown READ isSpeedKnown NOTIFY changed)
     /** In the unit of the user, negative if it isn't known */
     Q_PROPERTY(int limit READ limit NOTIFY changed)
     /** Whether the driver has to be warned */
@@ -51,6 +53,7 @@ class SpeedState : public QObject {
     void setNavit(NavitController *navit);
 
     int speed() const { return m_reading.speed; }
+    bool isSpeedKnown() const { return m_reading.known; }
     int limit() const { return m_reading.limit; }
     bool isTooFast() const { return m_reading.tooFast; }
     QString unit() const { return m_imperial ? tr("mph") : tr("km/h"); }

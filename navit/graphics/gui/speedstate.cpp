@@ -25,7 +25,8 @@ void SpeedReader::read() {
     /* the tracking keeps its last street if it isn't used or if there is no position any more */
     const Tracking *tracking = vehicle.valid && m_navit.isTracking() ? m_navit.get_tracking() : nullptr;
     m_monitor.setImperial(imperial);
-    emit speedRead(m_monitor.update(vehicle.speed, tracking ? tracking->current().speedLimit : -1), imperial);
+    const std::optional<double> speed = vehicle.estimated ? std::nullopt : std::optional(vehicle.speed);
+    emit speedRead(m_monitor.update(speed, tracking ? tracking->current().speedLimit : -1), imperial);
     if (m_monitor.needsSound(
             std::chrono::duration_cast<SpeedMonitor::Time>(std::chrono::steady_clock::now().time_since_epoch())))
         emit soundNeeded();
