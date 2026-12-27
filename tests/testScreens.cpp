@@ -1890,6 +1890,27 @@ class TestScreens : public QObject {
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }
 
+    /** The text doesn't repeat what is on the sign, and has no number that contradicts it */
+    void textFitsTheSign() {
+        const auto text = [](const QString &street, const QString &number, const Signpost &sign) {
+            Maneuver maneuver;
+            maneuver.streetName = street;
+            maneuver.streetNameSystematic = number;
+            maneuver.sign = sign;
+            maneuver.shortText = "Exit left";
+            return NavigationReader::describe(maneuver);
+        };
+        const RoadNumber number{"A7", RoadClass::Primary};
+        QCOMPARE(text("Harbour Road", "A7", {}), "Harbour Road (A7)");
+        QCOMPARE(text("Harbour Road", "A7", {.roads = {number}}), "Harbour Road");
+        QCOMPARE(text("", "M1", {.exit = "12", .roads = {number}}), "Exit left");
+        QCOMPARE(text("", "M1", {.exit = "12", .places = {"Harbour"}}), "Exit left");
+        /* it is all that is known */
+        QCOMPARE(text("", "M1", {.exit = "12"}), "M1");
+        QCOMPARE(text("", "M2", {.places = {"Southport"}}), "M2");
+        QCOMPARE(text("", "", {}), "Exit left");
+    }
+
     /** What the lanes look like depends on these names */
     void lanesHaveNames() {
         const auto names = [](const QByteArray &text) {

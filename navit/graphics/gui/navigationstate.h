@@ -49,6 +49,10 @@ class NavigationReader : public QObject {
     explicit NavigationReader(NavitInterface &navit);
     void read();
 
+    /** The street behind a maneuver, or what to do there if it has no name. Without the number if the sign beside it
+     * tells where the road leads to. */
+    static QString describe(const Maneuver &maneuver);
+
    signals:
     void snapshotRead(const NavigationSnapshot &snapshot);
 

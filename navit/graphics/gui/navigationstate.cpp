@@ -36,6 +36,14 @@ static bool turns_left(const RouteManeuver &maneuver) {
     }
 }
 
+QString NavigationReader::describe(const Maneuver &maneuver) {
+    const Signpost &sign = maneuver.sign;
+    /* The number of a slip road is often that of the road that the driver leaves */
+    const bool saysWhere = !sign.roads.isEmpty() || (!sign.exit.isEmpty() && !sign.places.isEmpty());
+    const QString ret = street_label(maneuver.streetName, saysWhere ? QString() : maneuver.streetNameSystematic);
+    return ret.isEmpty() ? maneuver.shortText : ret;
+}
+
 NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
     const NavitSignals *signal = &navit.getSignals();
     connect(signal, &NavitSignals::trackingChanged, this, &NavigationReader::read);
@@ -61,10 +69,7 @@ void NavigationReader::read() {
             ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
             ret.sign = next->sign;
             ret.isSignLeft = turns_left(*next);
-            /* the number is on the sign */
-            const bool hasNumber = !ret.sign.roads.isEmpty();
-            ret.nextTurn = street_label(next->streetName, hasNumber ? QString() : next->streetNameSystematic);
-            if (ret.nextTurn.isEmpty()) ret.nextTurn = next->shortText;
+            ret.nextTurn = describe(*next);
         }
     }
     if (const Router *router = m_navit.get_route()) {
