@@ -205,6 +205,34 @@ TWO MANEUVERS IN ONE PROMPT (voice)
   roundabout, then right                 | Au rond-point, prenez la deuxième sortie sur Rue de la Paix. Tout de suite après, tournez à droite
   exit, then keep left                   | Prenez la sortie à droite, direction Lyon. Tout de suite après, serrez à gauche
 
+EXITS WITH A NUMBER (voice | screen)
+  junction on the left, now              | Prenez la sortie 32 à gauche | Prenez la sortie à gauche
+  junction on the left, now, place       | Prenez la sortie 32 à gauche, direction Lyon | Prenez la sortie à gauche
+  junction on the left, 500 m            | Dans 500 mètres, prenez la sortie 32 à gauche | Dans 500 m, prenez la sortie à gauche
+  junction on the left, 500 m, place     | Dans 500 mètres, prenez la sortie 32 à gauche, direction Lyon | Dans 500 m, prenez la sortie à gauche
+  junction on the right, now             | Prenez la sortie 32 à droite | Prenez la sortie à droite
+  junction on the right, now, place      | Prenez la sortie 32 à droite, direction Lyon | Prenez la sortie à droite
+  junction on the right, 500 m           | Dans 500 mètres, prenez la sortie 32 à droite | Dans 500 m, prenez la sortie à droite
+  junction on the right, 500 m, place    | Dans 500 mètres, prenez la sortie 32 à droite, direction Lyon | Dans 500 m, prenez la sortie à droite
+  exit on the left, now                  | Prenez la sortie 32 à gauche | Prenez la sortie à gauche
+  exit on the left, now, place           | Prenez la sortie 32 à gauche, direction Lyon | Prenez la sortie à gauche
+  exit on the left, 500 m                | Dans 500 mètres, prenez la sortie 32 à gauche | Dans 500 m, prenez la sortie à gauche
+  exit on the left, 500 m, place         | Dans 500 mètres, prenez la sortie 32 à gauche, direction Lyon | Dans 500 m, prenez la sortie à gauche
+  exit on the right, now                 | Prenez la sortie 32 à droite | Prenez la sortie à droite
+  exit on the right, now, place          | Prenez la sortie 32 à droite, direction Lyon | Prenez la sortie à droite
+  exit on the right, 500 m               | Dans 500 mètres, prenez la sortie 32 à droite | Dans 500 m, prenez la sortie à droite
+  exit on the right, 500 m, place        | Dans 500 mètres, prenez la sortie 32 à droite, direction Lyon | Dans 500 m, prenez la sortie à droite
+
+LANES (after an instruction | where nobody turns)
+  *T|R|R                                 | Dans 200 mètres, tournez à droite. Utilisez la voie de gauche | Dans 500 mètres, restez sur la voie de gauche
+  *T|*T|R                                | Dans 200 mètres, tournez à droite. Utilisez les deux voies de gauche | Dans 500 mètres, restez sur les deux voies de gauche
+  *T|*T|*T|R                             | Dans 200 mètres, tournez à droite. Utilisez les trois voies de gauche | Dans 500 mètres, restez sur les trois voies de gauche
+  L|L|*T                                 | Dans 200 mètres, tournez à droite. Utilisez la voie de droite | Dans 500 mètres, restez sur la voie de droite
+  L|*T|*T                                | Dans 200 mètres, tournez à droite. Utilisez les deux voies de droite | Dans 500 mètres, restez sur les deux voies de droite
+  L|*T|*T|*T                             | Dans 200 mètres, tournez à droite. Utilisez les trois voies de droite | Dans 500 mètres, restez sur les trois voies de droite
+  L|*T|R                                 | Dans 200 mètres, tournez à droite. Utilisez la voie du milieu | Dans 500 mètres, restez sur la voie du milieu
+  L|*T|*T|R                              | Dans 200 mètres, tournez à droite. Utilisez les deux voies du milieu | Dans 500 mètres, restez sur les deux voies du milieu
+
 ROADS (name and number on the map | voice | screen)
   Av. Jean Jaurès                        | Tournez à gauche sur Avenue Jean Jaurès | Tournez à gauche sur Av. Jean Jaurès
   Rue de la Paix + D 906                 | Tournez à gauche sur Rue de la Paix | Tournez à gauche sur Rue de la Paix (D 906)

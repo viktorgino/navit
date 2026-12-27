@@ -3377,6 +3377,84 @@ msgstr "%1 múlva az útvonal %2 távolságra ér véget az úti céljától"
 msgid "The route begins %1 from here"
 msgstr "Az útvonal innen %1 távolságra kezdődik"
 
+msgid "Take the exit on the left, junction %1"
+msgstr "Hajtson ki a bal oldali, %1 számú kijáraton"
+
+msgid "Take the exit on the left, junction %1, towards %2"
+msgstr "Hajtson ki a bal oldali, %1 számú kijáraton, %2 felé"
+
+msgid "In %1, take the exit on the left, junction %2"
+msgstr "%1 múlva hajtson ki a bal oldali, %2 számú kijáraton"
+
+msgid "In %1, take the exit on the left, junction %2, towards %3"
+msgstr "%1 múlva hajtson ki a bal oldali, %2 számú kijáraton, %3 felé"
+
+msgid "Take the exit on the right, junction %1"
+msgstr "Hajtson ki a jobb oldali, %1 számú kijáraton"
+
+msgid "Take the exit on the right, junction %1, towards %2"
+msgstr "Hajtson ki a jobb oldali, %1 számú kijáraton, %2 felé"
+
+msgid "In %1, take the exit on the right, junction %2"
+msgstr "%1 múlva hajtson ki a jobb oldali, %2 számú kijáraton"
+
+msgid "In %1, take the exit on the right, junction %2, towards %3"
+msgstr "%1 múlva hajtson ki a jobb oldali, %2 számú kijáraton, %3 felé"
+
+msgid "Take exit %1 on the left"
+msgstr "Hajtson ki a bal oldali, %1 számú kijáraton"
+
+msgid "Take exit %1 on the left towards %2"
+msgstr "Hajtson ki a bal oldali, %1 számú kijáraton, %2 felé"
+
+msgid "In %1, take exit %2 on the left"
+msgstr "%1 múlva hajtson ki a bal oldali, %2 számú kijáraton"
+
+msgid "In %1, take exit %2 on the left towards %3"
+msgstr "%1 múlva hajtson ki a bal oldali, %2 számú kijáraton, %3 felé"
+
+msgid "Take exit %1 on the right"
+msgstr "Hajtson ki a jobb oldali, %1 számú kijáraton"
+
+msgid "Take exit %1 on the right towards %2"
+msgstr "Hajtson ki a jobb oldali, %1 számú kijáraton, %2 felé"
+
+msgid "In %1, take exit %2 on the right"
+msgstr "%1 múlva hajtson ki a jobb oldali, %2 számú kijáraton"
+
+msgid "In %1, take exit %2 on the right towards %3"
+msgstr "%1 múlva hajtson ki a jobb oldali, %2 számú kijáraton, %3 felé"
+
+msgid "Use %1"
+msgstr "Haladjon %1"
+
+msgid "In %1, keep in %2"
+msgstr "%1 múlva maradjon %2"
+
+msgid "the left lane"
+msgstr "a bal oldali sávban"
+
+msgid "the two left lanes"
+msgstr "a két bal oldali sávban"
+
+msgid "the three left lanes"
+msgstr "a három bal oldali sávban"
+
+msgid "the right lane"
+msgstr "a jobb oldali sávban"
+
+msgid "the two right lanes"
+msgstr "a két jobb oldali sávban"
+
+msgid "the three right lanes"
+msgstr "a három jobb oldali sávban"
+
+msgid "the middle lane"
+msgstr "a középső sávban"
+
+msgid "the two middle lanes"
+msgstr "a két középső sávban"
+
 msgid "the first exit"
 msgstr "az első kijáraton"
 

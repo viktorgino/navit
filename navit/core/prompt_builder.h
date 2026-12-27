@@ -2,10 +2,12 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QString>
 
+#include "core/lane_guidance.h"
 #include "core/maneuver.h"
 #include "navit_core_export.h"
 
@@ -47,7 +49,9 @@ struct Prompt {
  * maneuver and not one for each combination, and no language has to connect two sentences that were made for
  * themselves.
  *
- * To say more later: everything about a maneuver is in RouteManeuver, so lanes and signs get their own sentences here.
+ * An exit with a number is told with it, and where it leads to is what is on the sign: "Take the exit on the left,
+ * junction 32, towards Cardiff". The lanes are a sentence of their own, too: "Use the two right lanes". A language that
+ * has no translation of these sentences does without them.
  */
 class NAVIT_CORE_EXPORT PromptBuilder {
    public:
@@ -80,6 +84,16 @@ class NAVIT_CORE_EXPORT PromptBuilder {
         const RouteManeuver &maneuver, int distance, bool imperial, const RouteManeuver *second = nullptr) const;
     /** Whether the language has a sentence for a maneuver after another one. The old ones don't have it. */
     bool canFollow(const RouteManeuver &maneuver) const;
+    /**
+     * @brief Tell the driver which lanes are right
+     *
+     * @param distance To the junction in meters, if the driver only passes it: "In 500 meters, keep in the two right
+     * lanes". 0 for the sentence that follows the one for a maneuver, see withLanes().
+     * @return Nothing if the lanes have no name that is easy to understand, or if the language has no sentence for them
+     */
+    Prompt spokenLanes(const Lanes &lanes, int distance, bool imperial) const;
+    /** Add the lanes to the prompt for the maneuver there. Nothing if they can't be told. */
+    Prompt withLanes(Prompt prompt, const Lanes &lanes) const;
     /** Estimate how long the voice needs for a text. It isn't known, because it depends on the voice. */
     static std::chrono::milliseconds duration(const QString &text);
     /** What the voice says if the route begins somewhere else */
@@ -101,6 +115,9 @@ class NAVIT_CORE_EXPORT PromptBuilder {
     QString translate(const char *singular, const char *plural, int number) const;
     QString spokenDistance(int meters, bool imperial, bool afterIn) const;
     QString exitText(int number) const;
+    bool hasText(const char *text) const;
+    QString spokenNumber(const QString &road) const;
     QString spokenRoad(const RouteManeuver &maneuver) const;
+    std::optional<Prompt> spokenExit(const RouteManeuver &maneuver, int distance, bool imperial) const;
     Prompt sentence(const RouteManeuver &maneuver, int distance, bool imperial, bool isSpoken, bool withRoad) const;
 };

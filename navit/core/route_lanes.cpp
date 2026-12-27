@@ -30,6 +30,7 @@ struct Junction {
     int end;             /**< Where the driver has turned completely, from the start of the route in meters */
     Lanes lanes;
     bool isPassed = false; /**< There is no maneuver */
+    int length = 0;        /**< See RouteLanes */
 };
 
 class LaneFinder {
@@ -63,6 +64,7 @@ class LaneFinder {
             ret.isPassed = true;
         }
         if (ret.lanes.empty()) return std::nullopt;
+        ret.length = m_segments[last].distanceTo + m_segments[last].length - m_segments[beginOf(index)].distanceTo;
         return ret;
     }
 
@@ -96,6 +98,16 @@ class LaneFinder {
 
     static bool hasExit(const RouteSegment &segment) {
         return std::ranges::any_of(segment.branches, &RouteBranch::isDrivable);
+    }
+
+    /** @brief Get the first segment that has as many lanes, without another junction between them */
+    std::size_t beginOf(std::size_t index) const {
+        const std::vector<RouteLanes> &known = m_route.lanes;
+        while (index > 0 && known[index - 1].segment + 1 == known[index].segment &&
+               known[index - 1].lanes.size() == known[index].lanes.size() &&
+               !hasExit(m_segments[known[index - 1].segment]))
+            index--;
+        return known[index].segment;
     }
 
     /** The lanes can end some meters before the junction where the driver needs them */
@@ -275,7 +287,11 @@ std::vector<RouteLanes> find_route_lanes(const RouteResult &route) {
             else if (maneuver != route.maneuvers.end() && isSoon(maneuver->distanceTo))
                 prefer_lanes(junction->lanes, {.side = side_of(*maneuver)});
         }
-        ret.push_back({.segment = junction->segment, .lanes = junction->lanes, .isPassed = junction->isPassed});
+        ret.push_back(
+            {.segment = junction->segment,
+             .lanes = junction->lanes,
+             .isPassed = junction->isPassed,
+             .length = junction->length});
         next = std::move(junction);
     }
     std::ranges::reverse(ret);

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
 #include <utility>
 
 #include <QLocale>
@@ -99,6 +101,52 @@ constexpr Situation kSituations[] = {
      _n("In %1, the route ends %2 from your destination"), nullptr, nullptr},
 };
 
+/** The sentences for an exit that has a number */
+struct NumberedExit {
+    ManeuverAction action;
+    bool isJunction; /**< The number is the one of a junction */
+    const char *now, *nowTowards, *ahead, *aheadTowards;
+};
+
+constexpr NumberedExit kNumberedExits[] = {
+    /* TRANSLATORS: In the United Kingdom and Ireland the junctions of motorways have numbers, elsewhere the exits. Use
+     * the same words for both if your language has no difference. "towards" is followed by a place or the number of a
+     * road. The voice only uses these sentences if they are translated. */
+    {ManeuverAction::ExitLeft, true, _n("Take the exit on the left, junction %1"),
+     _n("Take the exit on the left, junction %1, towards %2"), _n("In %1, take the exit on the left, junction %2"),
+     _n("In %1, take the exit on the left, junction %2, towards %3")},
+    {ManeuverAction::ExitRight, true, _n("Take the exit on the right, junction %1"),
+     _n("Take the exit on the right, junction %1, towards %2"), _n("In %1, take the exit on the right, junction %2"),
+     _n("In %1, take the exit on the right, junction %2, towards %3")},
+    {ManeuverAction::ExitLeft, false, _n("Take exit %1 on the left"), _n("Take exit %1 on the left towards %2"),
+     _n("In %1, take exit %2 on the left"), _n("In %1, take exit %2 on the left towards %3")},
+    {ManeuverAction::ExitRight, false, _n("Take exit %1 on the right"), _n("Take exit %1 on the right towards %2"),
+     _n("In %1, take exit %2 on the right"), _n("In %1, take exit %2 on the right towards %3")},
+};
+
+/* TRANSLATORS: Which lanes the driver needs. The first one is the second sentence after an instruction: "In 400 meters,
+ * turn right. Use the two right lanes". The other one is for a junction where the driver only goes on, but one of the
+ * lanes leads away. The last argument is one of the texts below, they need the same form in both sentences. The voice
+ * only uses them if all are translated. */
+constexpr const char *kUseLanes = _n("Use %1");
+constexpr const char *kKeepInLanes = _n("In %1, keep in %2");
+
+constexpr const char *kLeftLanes[] = {
+    /* TRANSLATORS: used in "Use %1" and "In 500 meters, keep in %2", in the form that is needed there */
+    _n("the left lane"),
+    _n("the two left lanes"),
+    _n("the three left lanes"),
+};
+constexpr const char *kRightLanes[] = {
+    _n("the right lane"),
+    _n("the two right lanes"),
+    _n("the three right lanes"),
+};
+constexpr const char *kMiddleLanes[] = {
+    _n("the middle lane"),
+    _n("the two middle lanes"),
+};
+
 /* TRANSLATORS: the distance is some way from here to there, but not to a maneuver */
 constexpr const char *kBeginning = _n("The route begins %1 from here");
 
@@ -191,8 +239,9 @@ const Situation *situationOf(const RouteManeuver &maneuver) {
     return ret == std::end(kSituations) ? nullptr : ret;
 }
 
-/** Replace "%1" and so on by the arguments, @p name is the one that isn't a fixed text */
-Prompt fill(const QString &sentence, const QStringList &arguments, qsizetype name) {
+/** Replace "%1" and so on by the arguments. From @p names on they are names or numbers of roads, and no fixed texts. */
+Prompt fill(
+    const QString &sentence, const QStringList &arguments, qsizetype names = std::numeric_limits<qsizetype>::max()) {
     static const QRegularExpression placeholder(QStringLiteral("%([1-9])"));
     Prompt ret{{{}}};
     const auto add = [&](const QString &text, bool fixed) {
@@ -205,7 +254,7 @@ Prompt fill(const QString &sentence, const QStringList &arguments, qsizetype nam
     for (const QRegularExpressionMatch &match : placeholder.globalMatch(sentence)) {
         const qsizetype index = match.capturedView(1).toInt() - 1;
         add(sentence.mid(end, match.capturedStart() - end), true);
-        add(arguments.value(index), index != name);
+        add(arguments.value(index), index < names);
         end = match.capturedEnd();
     }
     add(sentence.mid(end), true);
@@ -360,6 +409,31 @@ QString motorwayInHungarian(const QString &number) {
 /** The maps have several numbers or places as "A 9;E 45", the driver has no time to listen to all of them */
 QString firstOf(const QString &list) { return list.section(QLatin1Char(';'), 0, 0).trimmed(); }
 
+/** Add another sentence */
+void append(Prompt &prompt, const Prompt &second) {
+    const QString end = QLatin1String(prompt.text().endsWith(QLatin1Char('.')) ? " " : ". ");
+    if (!prompt.pieces.back().fixed) prompt.pieces.push_back({});
+    prompt.pieces.back().text += end + second.pieces.front().text;
+}
+
+/** The number of an exit if there is only one, like "32" or "33A" */
+QString exitNumber(const RouteManeuver &maneuver) {
+    static const QRegularExpression regex(QStringLiteral("^\\d{1,3} ?[A-Za-z]?$"));
+    const QString &ret = maneuver.sign.exit;
+    return regex.match(ret).hasMatch() ? ret : QString();
+}
+
+/** @return How the recommended lanes are called, `nullptr` if they aren't side by side or have no simple name */
+const char *nameOf(const Lanes &lanes) {
+    const auto isRight = [](const Lane &lane) { return lane.advice == LaneAdvice::Recommended; };
+    const auto first = std::ranges::find_if(lanes, isRight), end = std::find_if_not(first, lanes.end(), isRight);
+    const std::ptrdiff_t left = first - lanes.begin(), right = lanes.end() - end, count = end - first;
+    if (count == 0 || std::any_of(end, lanes.end(), isRight) || (left == 0 && right == 0)) return nullptr;
+    if (left == 0) return count <= std::ssize(kLeftLanes) ? kLeftLanes[count - 1] : nullptr;
+    if (right == 0) return count <= std::ssize(kRightLanes) ? kRightLanes[count - 1] : nullptr;
+    return left == right && count <= std::ssize(kMiddleLanes) ? kMiddleLanes[count - 1] : nullptr;
+}
+
 QString shownRoad(const RouteManeuver &maneuver) {
     static const QRegularExpression separator(QStringLiteral("\\s*;\\s*"));
     const QString &name = maneuver.streetName, &number = maneuver.streetNameSystematic;
@@ -409,6 +483,11 @@ PromptBuilder::PromptBuilder() {
 }
 
 PromptBuilder::~PromptBuilder() = default;
+
+/** @brief Whether the language has one of the texts that may be missing. The old ones don't have any. */
+bool PromptBuilder::hasText(const char *text) const {
+    return !m_parts && (m_source != Source::Sentences || !Translations::find(text).isEmpty());
+}
 
 QString PromptBuilder::translate(const char *text) const {
     /* a few of the texts may have a translation, but they would be mixed with English ones then */
@@ -480,18 +559,23 @@ QString PromptBuilder::exitText(int number) const {
     return translate(kExitNumber).arg(number);
 }
 
-QString PromptBuilder::spokenRoad(const RouteManeuver &maneuver) const {
+QString PromptBuilder::spokenNumber(const QString &road) const {
     static const QRegularExpression letters(QStringLiteral("^(\\p{L}{1,3})[ -]?(?=\\d)"));
     static const QRegularExpression onlyDigits(QStringLiteral("^\\d+$"));
 
-    const QString name = withoutAbbreviations(firstOf(maneuver.streetName), m_language);
-    QString number = firstOf(maneuver.streetNameSystematic);
-    number.replace(letters, QStringLiteral("\\1"));
+    QString ret = road;
+    ret.replace(letters, QStringLiteral("\\1"));
     /* "A1(M)" */
-    number.replace(QLatin1Char('('), QLatin1Char(' ')).remove(QLatin1Char(')'));
-    if (!m_parts && onlyDigits.match(number).hasMatch()) number = translate(kRoadNumber).arg(number);
-    if (m_language == QLatin1String("en")) number = digitsInEnglish(number);
-    if (m_language == QLatin1String("hu")) number = motorwayInHungarian(number);
+    ret.replace(QLatin1Char('('), QLatin1Char(' ')).remove(QLatin1Char(')'));
+    if (!m_parts && onlyDigits.match(ret).hasMatch()) return translate(kRoadNumber).arg(ret);
+    if (m_language == QLatin1String("en")) return digitsInEnglish(ret);
+    if (m_language == QLatin1String("hu")) return motorwayInHungarian(ret);
+    return ret;
+}
+
+QString PromptBuilder::spokenRoad(const RouteManeuver &maneuver) const {
+    const QString name = withoutAbbreviations(firstOf(maneuver.streetName), m_language);
+    const QString number = spokenNumber(firstOf(maneuver.streetNameSystematic));
 
     /* The signs of motorways show the number, the ones of streets the name. Also a big road can be a street with a
      * name in a town, so only the type of the road counts. */
@@ -500,10 +584,45 @@ QString PromptBuilder::spokenRoad(const RouteManeuver &maneuver) const {
     return name.isEmpty() ? firstOf(maneuver.destination) : name;
 }
 
+/** @return Nothing if the exit has no number, or if there is no sentence for it */
+std::optional<Prompt> PromptBuilder::spokenExit(const RouteManeuver &maneuver, int distance, bool imperial) const {
+    constexpr int unitedKingdom = 826, ireland = 372;
+    const Signpost &sign = maneuver.sign;
+    const QString number = exitNumber(maneuver);
+    const bool isJunction = sign.country == unitedKingdom || sign.country == ireland;
+    const auto exit = std::ranges::find_if(kNumberedExits, [&](const NumberedExit &e) {
+        return e.action == maneuver.action && e.isJunction == isJunction;
+    });
+    if (number.isEmpty() || exit == std::end(kNumberedExits) || !hasText(exit->aheadTowards)) return std::nullopt;
+
+    /* where it leads to is on the same sign, the name of the slip road isn't */
+    QString target = firstOf(maneuver.destination);
+    if (!sign.places.isEmpty())
+        target = sign.places.first();
+    else if (!sign.roads.isEmpty())
+        target = spokenNumber(sign.roads.first().text);
+    else if (target.isEmpty())
+        target = spokenRoad(maneuver);
+    QStringList arguments;
+    if (distance > 0) arguments << spokenDistance(distance, imperial, true);
+    const qsizetype names = arguments.size();
+    arguments << number;
+    if (!target.isEmpty()) arguments << target;
+    const char *sentence = distance > 0 ? (target.isEmpty() ? exit->ahead : exit->aheadTowards)
+                                        : (target.isEmpty() ? exit->now : exit->nowTowards);
+    return fill(translate(sentence), arguments, names);
+}
+
 Prompt PromptBuilder::sentence(
     const RouteManeuver &maneuver, int distance, bool imperial, bool isSpoken, bool withRoad) const {
     const Situation *situation = situationOf(maneuver);
     if (!situation) return {};
+    if (isSpoken && withRoad) {
+        if (std::optional<Prompt> exit = spokenExit(maneuver, distance, imperial)) {
+            capitalize(exit->pieces.front().text, m_language);
+            return *exit;
+        }
+    }
     const bool isAhead = distance > 0;
     const bool isPlace = !maneuver.streetName.isEmpty() || !maneuver.streetNameSystematic.isEmpty();
     const auto distanceText = [&](int meters, bool afterIn) {
@@ -515,36 +634,53 @@ Prompt PromptBuilder::sentence(
     if (isAhead) arguments << distanceText(distance, true);
     if (maneuver.action == ManeuverAction::RoundaboutExit) arguments << exitText(maneuver.exitNumber);
     if (situation->isAway) arguments << distanceText(maneuver.distanceToPlace, false);
-    qsizetype name = -1;
+    qsizetype names = std::numeric_limits<qsizetype>::max();
     if (const QString road = isSpoken ? spokenRoad(maneuver) : shownRoad(maneuver);
         withRoad && situation->nowOnto && !road.isEmpty()) {
         if (isPlace)
             sentence = isAhead ? situation->aheadOnto : situation->nowOnto;
         else
             sentence = isAhead ? situation->aheadTowards : situation->nowTowards;
-        name = arguments.size();
+        names = arguments.size();
         arguments << road;
     }
-    Prompt ret = fill(translate(sentence), arguments, name);
+    Prompt ret = fill(translate(sentence), arguments, names);
     capitalize(ret.pieces.front().text, m_language);
     return ret;
 }
 
 bool PromptBuilder::canFollow(const RouteManeuver &maneuver) const {
     const Situation *situation = situationOf(maneuver);
-    if (!situation || !situation->then || m_parts) return false;
-    return m_source != Source::Sentences || !Translations::find(situation->then).isEmpty();
+    return situation && situation->then && hasText(situation->then);
+}
+
+Prompt PromptBuilder::spokenLanes(const Lanes &lanes, int distance, bool imperial) const {
+    const char *name = nameOf(lanes);
+    const auto has = [this](const char *text) { return hasText(text); };
+    if (!name || !has(kUseLanes) || !has(kKeepInLanes) || !std::ranges::all_of(kLeftLanes, has) ||
+        !std::ranges::all_of(kRightLanes, has) || !std::ranges::all_of(kMiddleLanes, has))
+        return {};
+    Prompt ret = distance > 0
+                     ? fill(translate(kKeepInLanes), {spokenDistance(distance, imperial, true), translate(name)})
+                     : fill(translate(kUseLanes), {translate(name)});
+    capitalize(ret.pieces.front().text, m_language);
+    return ret;
+}
+
+Prompt PromptBuilder::withLanes(Prompt prompt, const Lanes &lanes) const {
+    const Prompt second = prompt.pieces.empty() ? Prompt() : spokenLanes(lanes, 0, false);
+    if (second.pieces.empty()) return {};
+    append(prompt, second);
+    return prompt;
 }
 
 Prompt PromptBuilder::spoken(
     const RouteManeuver &maneuver, int distance, bool imperial, const RouteManeuver *second) const {
     if (second && canFollow(*second)) {
         Prompt ret = spoken(maneuver, distance, imperial);
-        Prompt then = fill(translate(situationOf(*second)->then), {exitText(second->exitNumber)}, -1);
+        Prompt then = fill(translate(situationOf(*second)->then), {exitText(second->exitNumber)});
         capitalize(then.pieces.front().text, m_language);
-        const QString end = QLatin1String(ret.text().endsWith(QLatin1Char('.')) ? " " : ". ");
-        if (!ret.pieces.back().fixed) ret.pieces.push_back({});
-        ret.pieces.back().text += end + then.pieces.front().text;
+        append(ret, then);
         return ret;
     }
     if (!m_parts) return sentence(maneuver, distance, imperial, true, true);
@@ -560,7 +696,7 @@ Prompt PromptBuilder::spokenBeginning(int distance, bool imperial) const {
     if (m_parts)
         ret.pieces.push_back({m_parts->spokenBeginning(distance, imperial)});
     else
-        ret = fill(translate(kBeginning), {spokenDistance(distance, imperial, false)}, -1);
+        ret = fill(translate(kBeginning), {spokenDistance(distance, imperial, false)});
     capitalize(ret.pieces.front().text, m_language);
     return ret;
 }

@@ -19,6 +19,7 @@
 #include "core/street_flags.h"
 #include "core/translations.h"
 #include "core/vehicle_profile.h"
+#include "lane_text.h"
 #include "map_fixture.h"
 #include "simulated_drive.h"
 
@@ -70,6 +71,26 @@ std::vector<RouteManeuver> allManeuvers(const Language &language) {
     for (const int exit : {1, 2, 3, 5, 6, 7, 10, 11}) add({.action = RoundaboutExit, .exitNumber = exit});
     for (const ManeuverAction action : {Waypoint, Arrive}) {
         for (const int away : {0, 160, 1100}) ret.push_back({.action = action, .distanceToPlace = away});
+    }
+    return ret;
+}
+
+struct LaneName {
+    int count, first, end; /**< How many there are, and which ones are right */
+};
+/** The ones that have a name */
+constexpr LaneName laneNames[] = {{3, 0, 1}, {3, 0, 2}, {4, 0, 3}, {3, 2, 3},
+                                  {3, 1, 3}, {4, 1, 4}, {3, 1, 2}, {4, 1, 3}};
+
+Lanes theLanes(int count, int first, int end) {
+    Lanes ret;
+    for (int i = 0; i < count; i++) {
+        const bool isRight = i >= first && i < end;
+        ret.push_back(
+            {.arrows = isRight     ? LaneArrow::Through
+                       : i < first ? LaneArrow::Left
+                                   : LaneArrow::Right,
+             .advice = isRight ? LaneAdvice::Recommended : LaneAdvice::Wrong});
     }
     return ret;
 }
@@ -238,6 +259,34 @@ class TestPrompts : public QObject {
             "roundabout, then right", {.action = RoundaboutExit, .streetName = language.street, .exitNumber = 2},
             {.action = Right}, 0);
         both("exit, then keep left", {.action = ExitRight, .destination = language.places}, {.action = KeepLeft}, 0);
+
+        ret += "\nEXITS WITH A NUMBER (voice | screen)\n";
+        for (const bool isJunction : {true, false}) {
+            for (const auto &[side, action] : {std::pair("left", ExitLeft), std::pair("right", ExitRight)}) {
+                const auto exit = [&, action = action](const QString &distance, int meters, const QStringList &places) {
+                    add(QStringLiteral("%1 on the %2%3%4")
+                            .arg(
+                                QLatin1String(isJunction ? "junction" : "exit"), QLatin1String(side), distance,
+                                QLatin1String(places.isEmpty() ? "" : ", place")),
+                        {.action = action, .sign = {.exit = "32", .places = places, .country = isJunction ? 826 : 0}},
+                        meters);
+                };
+                exit(", now", 0, {});
+                exit(", now", 0, {language.places.section(';', 0, 0)});
+                exit(", 500 m", 500, {});
+                exit(", 500 m", 500, {language.places.section(';', 0, 0)});
+            }
+        }
+
+        ret += "\nLANES (after an instruction | where nobody turns)\n";
+        for (const auto &[count, first, end] : laneNames) {
+            const Lanes lanes = theLanes(count, first, end);
+            ret += QStringLiteral("  %1 | %2 | %3\n")
+                       .arg(LaneText::of(lanes).constData(), -38)
+                       .arg(
+                           prompts.withLanes(prompts.spoken({.action = Right}, 200, false), lanes).text(),
+                           prompts.spokenLanes(lanes, 500, false).text());
+        }
 
         ret += "\nROADS (name and number on the map | voice | screen)\n";
         const auto road = [&](ManeuverAction action, const QString &name, const QString &number,
@@ -432,6 +481,72 @@ class TestPrompts : public QObject {
         /* a sentence of its own for each of them, and for 8 exits of a roundabout. Both ways to turn around are the
          * same. */
         if (!texts.isEmpty()) QCOMPARE(texts.size(), 12 + 1 + 8 + 2);
+    }
+
+    void exitsWithANumber() {
+        const PromptBuilder prompts;
+        const auto spoken = [&](const Signpost &sign, RouteManeuver maneuver = {.action = ExitLeft}, int distance = 0) {
+            maneuver.sign = sign;
+            return prompts.spoken(maneuver, distance, true).text();
+        };
+        QCOMPARE(
+            spoken({.exit = "32", .places = {"Cardiff", "Merthyr Tydfil"}, .country = 826}),
+            "Take the exit on the left, junction 32, towards Cardiff");
+        QCOMPARE(
+            spoken({.exit = "33A", .roads = {{.text = "A4232"}}, .country = 826}),
+            "Take the exit on the left, junction 33A, towards A4 2 3 2");
+        QCOMPARE(
+            spoken({.exit = "7", .country = 0}, {.action = ExitRight, .destination = "Lyon;Mâcon"}, 1609),
+            "In one mile, take exit 7 on the right towards Lyon");
+        QCOMPARE(
+            spoken({.exit = "7"}, {.action = ExitRight, .streetNameSystematic = "A 48"}),
+            "Take exit 7 on the right towards A48");
+        /* nobody wants to listen to several ones, and the lower half of the sign is better than nothing */
+        QCOMPARE(
+            spoken({.exit = "32/33", .places = {"Cardiff"}}, {.action = ExitLeft, .destination = "Cardiff"}),
+            "Take the exit on the left towards Cardiff");
+        QCOMPARE(spoken({.exit = "East"}), "Take the exit on the left");
+        QCOMPARE(spoken({.exit = "32"}, {.action = KeepLeft}), "Keep left");
+        /* the sign is beside the text on the screen */
+        const RouteManeuver exit{.action = ExitLeft, .destination = "Cardiff", .sign = {.exit = "32"}};
+        QCOMPARE(prompts.shown(exit, 0, true), "Take the exit on the left towards Cardiff");
+        /* it is said in the language of the user or not at all */
+        QVERIFY(load("es"));
+        QVERIFY(!PromptBuilder().spoken(exit, 0, false).text().contains("32"));
+    }
+
+    void namesOfLanes() {
+        const PromptBuilder prompts;
+        const Prompt right = prompts.spoken({.action = Right, .streetName = "Station Road"}, 400, false);
+        QCOMPARE(
+            prompts.withLanes(right, theLanes(4, 2, 4)).text(),
+            "In 400 meters, turn right onto Station Road. Use the two right lanes");
+        QCOMPARE(
+            prompts.spokenLanes(theLanes(4, 1, 3), 800, false).text(), "In 800 meters, keep in the two middle lanes");
+        /* all of them, or none that has a simple name */
+        for (const Lanes &lanes :
+             {Lanes(), theLanes(3, 0, 3), theLanes(3, 0, 0), theLanes(4, 1, 2), theLanes(5, 0, 4)}) {
+            QCOMPARE(prompts.spokenLanes(lanes, 800, false), Prompt());
+            QCOMPARE(prompts.withLanes(right, lanes), Prompt());
+        }
+        Lanes separated = theLanes(4, 0, 2);
+        separated[3].advice = LaneAdvice::Recommended;
+        QCOMPARE(prompts.spokenLanes(separated, 800, false), Prompt());
+        QCOMPARE(prompts.withLanes({}, theLanes(3, 0, 1)), Prompt());
+
+        for (const QString &language : allLanguages()) {
+            QVERIFY(load(language));
+            const PromptBuilder other;
+            const bool isOld = other.source() == PromptBuilder::Source::OldSentences;
+            QSet<QString> texts;
+            for (const auto &[count, first, end] : laneNames) {
+                const QString text = other.spokenLanes(theLanes(count, first, end), 800, false).text();
+                QVERIFY2(text.isEmpty() == isOld, qPrintable(language));
+                QVERIFY2(!text.contains('%'), qPrintable(text));
+                texts << text;
+            }
+            QCOMPARE(texts.size(), isOld ? 1 : std::ssize(laneNames));
+        }
     }
 
     void durations() {

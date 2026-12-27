@@ -35,6 +35,14 @@ bool isPlace(const RouteManeuver &maneuver) {
 /** In meters. Who is so much further away from a place than before has made a detour, and comes back to it. */
 constexpr int kDetour = 50;
 
+/** In meters. A lane that is at least so long isn't only there for an exit. */
+constexpr int kLongLane = 400;
+
+/** Whether a road has lanes that nobody can change in the last moment */
+bool isBigRoad(ItemType type) {
+    return type == type_highway_land || type == type_highway_city || type == type_street_n_lanes;
+}
+
 /** In meters. If a turn follows within this distance after a junction, the lanes there could be taken for the ones of
  * the turn. It is more if the driver is told about the turn even earlier. */
 constexpr int kSameGlance = 1000;
@@ -502,7 +510,8 @@ void Navigation::updateProgress(const RouteProgress &progress) {
     m_wasOnRoute |= progress.onRoute;
     if (maneuver && !isLeavingRoundabout(m_next, progress) && (isEnd || !isTurning(m_next, driven)) &&
         (m_wasOnRoute || !announceBeginning()))
-        announce(*maneuver, place.imperial, isEnd);
+        announce(*maneuver, place, isEnd);
+    if (maneuver && !isEnd) announceLanes(*maneuver, place);
     setStatus(NavigationStatus::Routing);
     if (maneuver) emit nextManeuverChanged(*maneuver);
 }
@@ -680,7 +689,8 @@ bool Navigation::announceBeginning() {
  * @brief Tell the driver about the next maneuver if it is time for it
  * @param isEnd The route ends now, so there is no other chance to say it
  */
-void Navigation::announce(const Maneuver &next, bool imperial, bool isEnd) {
+void Navigation::announce(const Maneuver &next, const Place &place, bool isEnd) {
+    const bool imperial = place.imperial;
     if (m_toldSecond && m_toldSecond->isAbout(next)) {
         m_told = {.position = next.position, .action = next.action, .level = 1, .distance = next.distance};
         m_toldSecond.reset();
@@ -712,8 +722,10 @@ void Navigation::announce(const Maneuver &next, bool imperial, bool isEnd) {
             /* the next one begins before the end of this one, and says the same */
             if (!isInTime(text, next.distance - distances[level - 1], m_speed, kPause[level])) return;
         }
-        if (level == 1 && m_next.second) {
-            const QString both = m_prompts.spoken(next, next.distance, imperial, m_next.second).text();
+        const QString both = level != 1      ? QString()
+                             : m_next.second ? m_prompts.spoken(next, next.distance, imperial, m_next.second).text()
+                                             : withLanes(next, place);
+        if (!both.isEmpty()) {
             /* the vehicle often gets faster after the last maneuver */
             const double speed = std::max(m_speed, std::min(m_speed + kAcceleration * duration(both), startSpeed()));
             if (isInTime(both, next.distance - distances[0], speed, kPause[1])) {
@@ -758,6 +770,44 @@ void Navigation::announce(const Maneuver &next, bool imperial, bool isEnd) {
                   .timeLeft = isArrival ? PromptInfo::unlimited : timeTo(next.distance),
                   .isArrival = isArrival,
               });
+}
+
+/**
+ * @brief Add the right lanes to the prompt for the next maneuver
+ * @return Empty if they aren't known, or if everybody would take them anyway
+ */
+QString Navigation::withLanes(const Maneuver &next, const Place &place) const {
+    if (!place.lanes || place.lanes->isPassed) return {};
+    const Lanes &lanes = place.lanes->lanes;
+    if (lanes.size() < 3 && !isBigRoad(place.route->segments[place.lanes->segment].item.type)) return {};
+    const auto count = std::ranges::count(lanes, LaneAdvice::Recommended, &Lane::advice);
+    const NextLanes::Side side = side_of(next);
+    if (count == 1 && ((side == NextLanes::Side::Left && lanes.front().advice == LaneAdvice::Recommended) ||
+                       (side == NextLanes::Side::Right && lanes.back().advice == LaneAdvice::Recommended)))
+        return {};
+    return m_prompts.withLanes(m_prompts.spoken(next, next.distance, place.imperial), lanes).text();
+}
+
+/**
+ * @brief Tell the driver that a lane of his road leads away, where he has nothing to do otherwise
+ *
+ * Only on a big road, where he may have been on this lane for a while. A lane that has just begun is only for those who
+ * want to leave the road. The prompts for the next maneuver are more important, none of them has to wait for this one.
+ */
+void Navigation::announceLanes(const Maneuver &next, const Place &place) {
+    if (!place.lanes || !place.lanes->isPassed || !m_lanesAt || m_lanesAt->isTold || m_speed <= 0) return;
+    const RouteResult &route = *place.route;
+    const RouteSegment &last = route.segments[place.lanes->segment];
+    if (!isBigRoad(last.item.type) || place.lanes->length < kLongLane || m_now < m_speakingUntil) return;
+    const int distance = last.distanceTo + last.length - (route.totalDistance - place.progress.remainingDistance);
+    if (distance > place.lanes->length) return;
+    const QString text = m_prompts.spokenLanes(place.lanes->lanes, distance, place.imperial).text();
+    if (text.isEmpty() || !isInTime(text, distance, m_speed, kPause[2])) return;
+    for (const int due : {lastPromptAt(next, next.announceAt), next.announceAt.level1, next.announceAt.level2}) {
+        if (next.distance > due && !isInTime(text, next.distance - due, m_speed, kPause[1])) return;
+    }
+    m_lanesAt->isTold = true;
+    say(text, {.urgency = PromptUrgency::Early, .timeLeft = timeTo(distance)});
 }
 
 /** @brief How fast a vehicle is after it has driven off, in m/s */

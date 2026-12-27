@@ -3407,6 +3407,84 @@ msgstr "Dans %1, l'itinéraire se terminera à %2 de votre destination"
 msgid "The route begins %1 from here"
 msgstr "L'itinéraire commence à %1 d'ici"
 
+msgid "Take the exit on the left, junction %1"
+msgstr "Prenez la sortie %1 à gauche"
+
+msgid "Take the exit on the left, junction %1, towards %2"
+msgstr "Prenez la sortie %1 à gauche, direction %2"
+
+msgid "In %1, take the exit on the left, junction %2"
+msgstr "Dans %1, prenez la sortie %2 à gauche"
+
+msgid "In %1, take the exit on the left, junction %2, towards %3"
+msgstr "Dans %1, prenez la sortie %2 à gauche, direction %3"
+
+msgid "Take the exit on the right, junction %1"
+msgstr "Prenez la sortie %1 à droite"
+
+msgid "Take the exit on the right, junction %1, towards %2"
+msgstr "Prenez la sortie %1 à droite, direction %2"
+
+msgid "In %1, take the exit on the right, junction %2"
+msgstr "Dans %1, prenez la sortie %2 à droite"
+
+msgid "In %1, take the exit on the right, junction %2, towards %3"
+msgstr "Dans %1, prenez la sortie %2 à droite, direction %3"
+
+msgid "Take exit %1 on the left"
+msgstr "Prenez la sortie %1 à gauche"
+
+msgid "Take exit %1 on the left towards %2"
+msgstr "Prenez la sortie %1 à gauche, direction %2"
+
+msgid "In %1, take exit %2 on the left"
+msgstr "Dans %1, prenez la sortie %2 à gauche"
+
+msgid "In %1, take exit %2 on the left towards %3"
+msgstr "Dans %1, prenez la sortie %2 à gauche, direction %3"
+
+msgid "Take exit %1 on the right"
+msgstr "Prenez la sortie %1 à droite"
+
+msgid "Take exit %1 on the right towards %2"
+msgstr "Prenez la sortie %1 à droite, direction %2"
+
+msgid "In %1, take exit %2 on the right"
+msgstr "Dans %1, prenez la sortie %2 à droite"
+
+msgid "In %1, take exit %2 on the right towards %3"
+msgstr "Dans %1, prenez la sortie %2 à droite, direction %3"
+
+msgid "Use %1"
+msgstr "Utilisez %1"
+
+msgid "In %1, keep in %2"
+msgstr "Dans %1, restez sur %2"
+
+msgid "the left lane"
+msgstr "la voie de gauche"
+
+msgid "the two left lanes"
+msgstr "les deux voies de gauche"
+
+msgid "the three left lanes"
+msgstr "les trois voies de gauche"
+
+msgid "the right lane"
+msgstr "la voie de droite"
+
+msgid "the two right lanes"
+msgstr "les deux voies de droite"
+
+msgid "the three right lanes"
+msgstr "les trois voies de droite"
+
+msgid "the middle lane"
+msgstr "la voie du milieu"
+
+msgid "the two middle lanes"
+msgstr "les deux voies du milieu"
+
 msgid "the first exit"
 msgstr "la première sortie"
 

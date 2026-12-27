@@ -205,6 +205,34 @@ TWO MANEUVERS IN ONE PROMPT (voice)
   roundabout, then right                 | A körforgalomban a második kijáraton hajtson ki, erre: Kossuth Lajos utca. Utána rögtön forduljon jobbra
   exit, then keep left                   | Hajtson ki a jobb oldali kijáraton, Budapest felé. Utána rögtön tartson balra
 
+EXITS WITH A NUMBER (voice | screen)
+  junction on the left, now              | Hajtson ki a bal oldali, 32 számú kijáraton | Hajtson ki a bal oldali kijáraton
+  junction on the left, now, place       | Hajtson ki a bal oldali, 32 számú kijáraton, Budapest felé | Hajtson ki a bal oldali kijáraton
+  junction on the left, 500 m            | 500 méter múlva hajtson ki a bal oldali, 32 számú kijáraton | 500 m múlva hajtson ki a bal oldali kijáraton
+  junction on the left, 500 m, place     | 500 méter múlva hajtson ki a bal oldali, 32 számú kijáraton, Budapest felé | 500 m múlva hajtson ki a bal oldali kijáraton
+  junction on the right, now             | Hajtson ki a jobb oldali, 32 számú kijáraton | Hajtson ki a jobb oldali kijáraton
+  junction on the right, now, place      | Hajtson ki a jobb oldali, 32 számú kijáraton, Budapest felé | Hajtson ki a jobb oldali kijáraton
+  junction on the right, 500 m           | 500 méter múlva hajtson ki a jobb oldali, 32 számú kijáraton | 500 m múlva hajtson ki a jobb oldali kijáraton
+  junction on the right, 500 m, place    | 500 méter múlva hajtson ki a jobb oldali, 32 számú kijáraton, Budapest felé | 500 m múlva hajtson ki a jobb oldali kijáraton
+  exit on the left, now                  | Hajtson ki a bal oldali, 32 számú kijáraton | Hajtson ki a bal oldali kijáraton
+  exit on the left, now, place           | Hajtson ki a bal oldali, 32 számú kijáraton, Budapest felé | Hajtson ki a bal oldali kijáraton
+  exit on the left, 500 m                | 500 méter múlva hajtson ki a bal oldali, 32 számú kijáraton | 500 m múlva hajtson ki a bal oldali kijáraton
+  exit on the left, 500 m, place         | 500 méter múlva hajtson ki a bal oldali, 32 számú kijáraton, Budapest felé | 500 m múlva hajtson ki a bal oldali kijáraton
+  exit on the right, now                 | Hajtson ki a jobb oldali, 32 számú kijáraton | Hajtson ki a jobb oldali kijáraton
+  exit on the right, now, place          | Hajtson ki a jobb oldali, 32 számú kijáraton, Budapest felé | Hajtson ki a jobb oldali kijáraton
+  exit on the right, 500 m               | 500 méter múlva hajtson ki a jobb oldali, 32 számú kijáraton | 500 m múlva hajtson ki a jobb oldali kijáraton
+  exit on the right, 500 m, place        | 500 méter múlva hajtson ki a jobb oldali, 32 számú kijáraton, Budapest felé | 500 m múlva hajtson ki a jobb oldali kijáraton
+
+LANES (after an instruction | where nobody turns)
+  *T|R|R                                 | 200 méter múlva forduljon jobbra. Haladjon a bal oldali sávban | 500 méter múlva maradjon a bal oldali sávban
+  *T|*T|R                                | 200 méter múlva forduljon jobbra. Haladjon a két bal oldali sávban | 500 méter múlva maradjon a két bal oldali sávban
+  *T|*T|*T|R                             | 200 méter múlva forduljon jobbra. Haladjon a három bal oldali sávban | 500 méter múlva maradjon a három bal oldali sávban
+  L|L|*T                                 | 200 méter múlva forduljon jobbra. Haladjon a jobb oldali sávban | 500 méter múlva maradjon a jobb oldali sávban
+  L|*T|*T                                | 200 méter múlva forduljon jobbra. Haladjon a két jobb oldali sávban | 500 méter múlva maradjon a két jobb oldali sávban
+  L|*T|*T|*T                             | 200 méter múlva forduljon jobbra. Haladjon a három jobb oldali sávban | 500 méter múlva maradjon a három jobb oldali sávban
+  L|*T|R                                 | 200 méter múlva forduljon jobbra. Haladjon a középső sávban | 500 méter múlva maradjon a középső sávban
+  L|*T|*T|R                              | 200 méter múlva forduljon jobbra. Haladjon a két középső sávban | 500 méter múlva maradjon a két középső sávban
+
 ROADS (name and number on the map | voice | screen)
   Szent István krt.                      | Forduljon balra, erre: Szent István körút | Forduljon balra, erre: Szent István krt.
   Kossuth Lajos utca + 81                | Forduljon balra, erre: Kossuth Lajos utca | Forduljon balra, erre: Kossuth Lajos utca (81)

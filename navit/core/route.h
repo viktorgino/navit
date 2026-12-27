@@ -95,6 +95,9 @@ struct RouteLanes {
     std::size_t segment = 0; /**< The last one before the junction, index into RouteResult::segments */
     Lanes lanes;
     bool isPassed = false; /**< The driver only goes on there, so they belong to none of the maneuvers */
+    /** In meters, how long there are as many lanes before the junction. An additional lane for an exit is short, and
+     * who stays where he is isn't on it. */
+    int length = 0;
 };
 
 /**
