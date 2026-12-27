@@ -219,6 +219,7 @@ set(NAVIT_GUI_QML_FILES
     SearchSteps.qml
     SpeedGauge.qml
     StreetLabel.qml
+    SwitchRow.qml
     Theme.qml
     ThemeButton.qml
     ${NAVIT_RENDERER3D_QML_FILES})
