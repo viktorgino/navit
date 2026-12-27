@@ -23,9 +23,9 @@ A ROUTE
    2278 m  Egy kilométer múlva forduljon jobbra, Budapest felé
    2881 m  400 méter múlva forduljon jobbra, Budapest felé
    3192 m  Forduljon jobbra, Budapest felé
-   3982 m  500 méter múlva soroljon be balra, erre: M1
-   4287 m  200 méter múlva soroljon be balra, erre: M1
-   4412 m  Soroljon be balra, erre: M1
+   3982 m  500 méter múlva soroljon be balra, erre: M1-es
+   4287 m  200 méter múlva soroljon be balra, erre: M1-es
+   4412 m  Soroljon be balra, erre: M1-es
    6929 m  2 kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    7929 m  Egy kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    8629 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
@@ -62,9 +62,9 @@ THE SAME ROUTE WITH MILES
    2278 m  Kétharmad mérföld múlva forduljon jobbra, Budapest felé
    2881 m  Negyed mérföld múlva forduljon jobbra, Budapest felé
    3192 m  Forduljon jobbra, Budapest felé
-   3982 m  Harmad mérföld múlva soroljon be balra, erre: M1
-   4287 m  600 láb múlva soroljon be balra, erre: M1
-   4412 m  Soroljon be balra, erre: M1
+   3982 m  Harmad mérföld múlva soroljon be balra, erre: M1-es
+   4287 m  600 láb múlva soroljon be balra, erre: M1-es
+   4412 m  Soroljon be balra, erre: M1-es
    6929 m  Egy és negyed mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    7929 m  Kétharmad mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    8629 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
@@ -209,8 +209,8 @@ ROADS (name and number on the map | voice | screen)
   Szent István krt.                      | Forduljon balra, erre: Szent István körút | Forduljon balra, erre: Szent István krt.
   Kossuth Lajos utca + 81                | Forduljon balra, erre: Kossuth Lajos utca | Forduljon balra, erre: Kossuth Lajos utca (81)
   Kossuth Lajos utca + 81                | Tartson balra, erre: Kossuth Lajos utca | Tartson balra, erre: Kossuth Lajos utca (81)
-  Kossuth Lajos utca + M1                | Soroljon be balra, erre: M1 | Soroljon be balra, erre: Kossuth Lajos utca (M1)
-  M1;E 45                                | Forduljon balra, erre: M1 | Forduljon balra, erre: M1, E 45
+  Kossuth Lajos utca + M1                | Soroljon be balra, erre: M1-es | Soroljon be balra, erre: Kossuth Lajos utca (M1)
+  M1;E 45                                | Forduljon balra, erre: M1-es | Forduljon balra, erre: M1, E 45
   81                                     | Forduljon balra, erre: 81 számú út | Forduljon balra, erre: 81
 
 DISTANCES (voice | screen)

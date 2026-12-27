@@ -38,8 +38,9 @@ struct Prompt {
  * Navit, see PromptParts. If it doesn't have these either, everything is in English.
  *
  * The voice gets the units as words, distances without decimals, only one name of a road and no abbreviations. A road
- * number is written in one word ("A9"), voices then read the letter as a letter and not as the word "a". It isn't
- * spelled out, because they know the numbers of their language.
+ * number is written in one word ("A9"), voices then read the letter as a letter and not as the word "a". They know the
+ * numbers of their language, so it only looks different where people say it in another way than the voice would:
+ * "A4 2 3 2" for the A4232 in English, and "M7-es" for the M7 in Hungarian.
  *
  * Two maneuvers that follow in quick succession are two sentences in one prompt: "Turn left onto High Street. Then
  * immediately turn right." The second one is a complete sentence, too. This way there is only one more for each kind of

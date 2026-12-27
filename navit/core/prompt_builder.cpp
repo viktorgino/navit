@@ -247,6 +247,11 @@ constexpr Abbreviation kAbbreviations[] = {
     {"en", "Ct", "Court"},
     {"en", "Cres", "Crescent"},
     {"en", "Hwy", "Highway"},
+    {"en", "Gdns", "Gardens"},
+    {"en", "Tce", "Terrace"},
+    {"en", "Pde", "Parade"},
+    {"en", "Cl", "Close", Abbreviation::Suffix},
+    {"en", "Gt", "Great", Abbreviation::Title},
     {"de", "Str", "Straße"},
     {"de", "str", "straße", Abbreviation::Ending},
     {"de", "St", "Sankt"},
@@ -257,6 +262,7 @@ constexpr Abbreviation kAbbreviations[] = {
     {"fr", "Bd", "Boulevard"},
     {"fr", "Bvd", "Boulevard"},
     {"fr", "Pl", "Place"},
+    {"fr", "Fg", "Faubourg"},
     {"fr", "Rte", "Route"},
     {"fr", "Imp", "Impasse"},
     {"fr", "St", "Saint"},
@@ -265,6 +271,7 @@ constexpr Abbreviation kAbbreviations[] = {
     {"hu", "u", "utca", Abbreviation::Suffix},
     {"hu", "krt", "körút"},
     {"hu", "rkp", "rakpart"},
+    {"hu", "sgt", "sugárút"},
     {"hu", "Szt", "Szent"},
     {"hu", "Dr", "Doktor"},
     {"hu", "dr", "doktor"},
@@ -311,6 +318,43 @@ QString withoutAbbreviations(const QString &name, const QString &language) {
     }
     ret += QStringView(name).mid(end);
     return ret;
+}
+
+/**
+ * @brief The number of a road the way people say it in English
+ *
+ * Up to two digits are one number. With three it is "A four seventy", "A three oh three" and "A five hundred", longer
+ * ones are read digit by digit: "A four one four two". The first digit stays in one word with the letter, a voice
+ * reads "A 4" with the article otherwise.
+ */
+QString digitsInEnglish(const QString &number) {
+    static const QRegularExpression regex(QStringLiteral("^(\\p{L}{1,3}\\d)(\\d{2,})(?= |$)"));
+    const QRegularExpressionMatch match = regex.match(number);
+    const QString digits = match.captured(2);
+    if (!match.hasMatch() || digits.count(QLatin1Char('0')) == digits.size()) return number;
+    QString ret = match.captured(1);
+    if (digits.size() == 2 && !digits.startsWith(QLatin1Char('0')) && digits.endsWith(QLatin1Char('0'))) {
+        ret += QLatin1Char(' ') + digits;
+    }
+    else {
+        for (const QChar digit : digits) {
+            ret += QLatin1Char(' ');
+            ret += digit == QLatin1Char('0') ? QStringLiteral("oh") : QString(digit);
+        }
+    }
+    return ret + QStringView(number).mid(match.capturedEnd()).toString();
+}
+
+/** The number of a motorway in Hungarian is an adjective: "M7-es" is read as "M hetes" */
+QString motorwayInHungarian(const QString &number) {
+    static const QRegularExpression regex(QStringLiteral("^M(\\d{1,3})$"));
+    static constexpr const char *ones[] = {"", "es", "es", "as", "es", "ös", "os", "es", "as", "es"};
+    static constexpr const char *tens[] = {"as", "es", "as", "as", "es", "es", "as", "es", "as", "es"};
+    const QRegularExpressionMatch match = regex.match(number);
+    if (!match.hasMatch()) return number;
+    const int value = match.capturedView(1).toInt();
+    const char *ending = value == 0 ? "s" : value % 10 ? ones[value % 10] : tens[value / 10 % 10];
+    return number + QLatin1Char('-') + QString::fromUtf8(ending);
 }
 
 /** The maps have several numbers or places as "A 9;E 45", the driver has no time to listen to all of them */
@@ -446,6 +490,8 @@ QString PromptBuilder::spokenRoad(const RouteManeuver &maneuver) const {
     /* "A1(M)" */
     number.replace(QLatin1Char('('), QLatin1Char(' ')).remove(QLatin1Char(')'));
     if (!m_parts && onlyDigits.match(number).hasMatch()) number = translate(kRoadNumber).arg(number);
+    if (m_language == QLatin1String("en")) number = digitsInEnglish(number);
+    if (m_language == QLatin1String("hu")) number = motorwayInHungarian(number);
 
     /* The signs of motorways show the number, the ones of streets the name. Also a big road can be a street with a
      * name in a town, so only the type of the road counts. */

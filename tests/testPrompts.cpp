@@ -574,6 +574,28 @@ class TestPrompts : public QObject {
         row("en", number("A1(M)"), "A1 M");
         row("en", number("81"), "road 81");
         row("en", number("SS 16 bis"), "SS16 bis");
+        /* the way people say it: "A four two three two" */
+        row("en", number("M4"), "M4");
+        row("en", number("A48"), "A48");
+        row("en", number("A48(M)"), "A48 M");
+        row("en", number("A470"), "A4 70");
+        row("en", number("A303"), "A3 oh 3");
+        row("en", number("A465"), "A4 6 5");
+        row("en", number("A500"), "A500");
+        row("en", number("A4232"), "A4 2 3 2");
+        row("en", number("B5009"), "B5 oh oh 9");
+        row("en", number("A5000"), "A5000");
+        row("en", number("A627(M)"), "A6 2 7 M");
+        row("en", number("I-405"), "I4 oh 5");
+        row("en", number("SS 125var"), "SS125var");
+        row("en", name("Cathedral Gdns"), "Cathedral Gardens");
+        row("en", name("Gt Western Tce"), "Great Western Terrace");
+        row("en", name("Abbey Cl"), "Abbey Close");
+        row("en", name("Cl Taf"), "Cl Taf"); /* it isn't an English name */
+        row("de", number("A 7"), "A7");
+        row("de", number("L 1234"), "L1234");
+        row("fr", number("A 7"), "A7");
+        row("fr", number("D 906"), "D906");
         row("en", name("St John's Rd"), "Saint John's Road");
         row("en", name("Baker St."), "Baker Street");
         row("en", name("Dr. Martin Luther King Jr Dr"), "Doctor Martin Luther King Jr Drive");
@@ -600,6 +622,15 @@ class TestPrompts : public QObject {
         row("hu", name("Petőfi Sándor u."), "Petőfi Sándor utca");
         row("hu", name("Szent István krt."), "Szent István körút");
         row("hu", number("81"), "81 számú út");
+        /* "M hetes" */
+        for (const char *text :
+             {"M0-s", "M1-es", "M2-es", "M3-as", "M4-es", "M5-ös", "M6-os", "M7-es", "M8-as", "M9-es", "M15-ös",
+              "M30-as", "M44-es", "M60-as", "M70-es", "M100-as"}) {
+            const QString road = QString::fromUtf8(text);
+            row("hu", number(road.section('-', 0, 0)), road);
+        }
+        row("hu", number("E 75"), "E75");
+        row("hu", name("Nyugati sgt."), "Nyugati sugárút");
         /* the sign shows the number on a motorway, and the name in a town */
         for (const ManeuverAction action : {Left, KeepLeft, ExitLeft, MergeLeft}) {
             RouteManeuver maneuver{
