@@ -94,6 +94,14 @@ bool isRunning(qint64 process) {
     const bool ret = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
     CloseHandle(handle);
     return ret;
+#elif defined(Q_OS_LINUX)
+    /* In a container there may be nobody who collects a process after its end if the one that has started it is gone.
+     * It stays in the list then, as a zombie. */
+    QFile file(QStringLiteral("/proc/%1/stat").arg(process));
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    const QByteArray text = file.readAll(); /* number (name) state ... */
+    const char state = text.mid(text.lastIndexOf(')') + 2, 1).append(' ').front();
+    return state != 'Z' && state != 'X' && state != ' ';
 #else
     return kill(static_cast<pid_t>(process), 0) == 0;
 #endif
