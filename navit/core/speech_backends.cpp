@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <optional>
 #include <utility>
 
@@ -9,7 +10,9 @@
 #include <QStringList>
 #include <QThread>
 #ifdef NAVIT_HAVE_QT_TTS
+#include <QLocale>
 #include <QTextToSpeech>
+#include <QTimer>
 #endif
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -162,54 +165,131 @@ class ThreadSpeechBackend : public NavitSpeechBackend {
 };
 
 #ifdef NAVIT_HAVE_QT_TTS
-/** The voice of the operating system */
+/**
+ * @brief The voice of the operating system
+ *
+ * Some engines only stop a moment after they were asked to, for example the one of speech-dispatcher on Linux. They
+ * tell then that they are ready. That isn't the end of the next text, so the engine only gets that one afterwards.
+ */
 class QtSpeechBackend : public NavitSpeechBackend {
+    using Time = std::chrono::milliseconds;
+    /** An engine that hasn't told until then that it has stopped doesn't do it at all */
+    static constexpr Time kLongestStop{1000};
+    /** The same if it hadn't begun to speak yet. It may have nothing to tell then, so somebody waits in vain. */
+    static constexpr Time kStopBeforeBegin{200};
+
+    enum class Phase {
+        Quiet,
+        Begins, /**< The engine has a text, but doesn't speak yet */
+        Speaks,
+        Stops, /**< It was asked to, its states still belong to the last text */
+    };
+
    public:
-    explicit QtSpeechBackend(const QString &engine) : m_tts(engine) {
+    explicit QtSpeechBackend(const QString &engine) : m_tts(engine), m_firstLocale(m_tts.locale()) {
+        m_wait.setSingleShot(true);
+        connect(&m_wait, &QTimer::timeout, this, &QtSpeechBackend::endStop);
         connect(&m_tts, &QTextToSpeech::stateChanged, this, &QtSpeechBackend::showState);
     }
 
     QString name() const override { return QStringLiteral("qt"); }
-    bool isAvailable() const override { return m_tts.state() != QTextToSpeech::Error; }
+    bool isAvailable() const override { return m_knowsLanguage && m_tts.state() != QTextToSpeech::Error; }
 
     void say(int number, const QString &text) override {
         stop();
         m_number = number;
-        m_tts.say(text);
-        /* its state doesn't change if it was still speaking a moment ago */
-        if (m_tts.state() == QTextToSpeech::Speaking) showState(QTextToSpeech::Speaking);
+        m_text = text;
+        if (m_phase == Phase::Quiet) begin();
     }
     void stop() override {
         m_number.reset();
-        m_isSpeaking = false;
+        const Phase last = m_phase;
+        if (last == Phase::Begins || last == Phase::Speaks) m_phase = Phase::Stops;
+        /* most engines tell at once that they are ready */
         m_tts.stop();
+        if (m_phase == Phase::Stops && last != Phase::Stops)
+            m_wait.start(last == Phase::Speaks ? kLongestStop : kStopBeforeBegin);
     }
 
     void setRate(double rate) override { m_tts.setRate(std::clamp(rate, -1.0, 1.0)); }
     void setVolume(double volume) override { m_tts.setVolume(std::clamp(volume, 0.0, 1.0)); }
+
+    /** The voice of the system stays if it has the right language */
+    void setLanguage(const QString &language) override {
+        const auto isRight = [wanted = QLocale(language).language()](const QLocale &locale) {
+            return locale.language() == wanted;
+        };
+        const QList<QLocale> locales = m_tts.availableLocales();
+        const bool isKnown = !language.isEmpty() && QLocale(language).language() != QLocale::C && !locales.isEmpty();
+        m_knowsLanguage = true;
+        if (!isKnown || isRight(m_tts.locale())) return;
+        auto found = std::ranges::find(locales, QLocale::system());
+        if (found == locales.end() || !isRight(*found)) found = std::ranges::find_if(locales, isRight);
+        m_knowsLanguage = found != locales.end();
+        if (m_knowsLanguage)
+            m_tts.setLocale(*found);
+        else
+            qCInfo(lcNavigation) << "The system has no voice for the language" << language;
+    }
+
+    /** Somebody has chosen it, so it doesn't matter which language it has */
     void setVoice(const QString &name) override {
-        for (const QVoice &voice : m_tts.availableVoices()) {
-            if (voice.name().compare(name, Qt::CaseInsensitive) != 0) continue;
-            m_tts.setVoice(voice);
-            return;
+        const QLocale locale = m_tts.locale();
+        for (const QLocale &place : {locale, m_firstLocale}) {
+            if (place != m_tts.locale()) m_tts.setLocale(place);
+            for (const QVoice &voice : m_tts.availableVoices()) {
+                if (voice.name().compare(name, Qt::CaseInsensitive) != 0) continue;
+                m_tts.setVoice(voice);
+                m_knowsLanguage = true;
+                return;
+            }
         }
+        if (locale != m_tts.locale()) m_tts.setLocale(locale);
         qCWarning(lcConfig) << "There is no voice" << name;
     }
 
    private:
+    std::optional<int> m_number; /**< Of what should be heard now */
+    QString m_text;
+    Phase m_phase = Phase::Quiet;
+    bool m_knowsLanguage = true;
+    QTimer m_wait; /**< For the end of Phase::Stops */
     QTextToSpeech m_tts;
-    std::optional<int> m_number; /**< Of what it says */
-    bool m_isSpeaking = false;   /**< It has begun with it, the states before that are the ones of another text */
+    const QLocale m_firstLocale; /**< The one of the system */
+
+    void begin() {
+        if (!m_number || m_phase != Phase::Quiet) return;
+        m_phase = Phase::Begins;
+        m_tts.say(m_text);
+        /* it hasn't told its stop, so its state doesn't change now */
+        if (m_tts.state() == QTextToSpeech::Speaking) showState(QTextToSpeech::Speaking);
+    }
+
+    void endStop() {
+        m_phase = Phase::Quiet;
+        m_wait.stop();
+        /* this is still inside of a signal of the engine */
+        if (m_number) QMetaObject::invokeMethod(this, &QtSpeechBackend::begin, Qt::QueuedConnection);
+    }
 
     void showState(QTextToSpeech::State state) {
-        if (!m_number) return;
+        if (m_phase == Phase::Stops) {
+            if (state == QTextToSpeech::Ready || state == QTextToSpeech::Error)
+                endStop();
+            else if (state == QTextToSpeech::Speaking)
+                m_wait.start(kLongestStop); /* it had begun before it knew that it should stop */
+            return;
+        }
+        if (!m_number || m_phase == Phase::Quiet) return;
         if (state == QTextToSpeech::Speaking) {
-            if (!std::exchange(m_isSpeaking, true)) emit begun(*m_number);
+            if (std::exchange(m_phase, Phase::Speaks) == Phase::Begins) emit begun(*m_number);
         }
         else if (state == QTextToSpeech::Error) {
+            m_phase = Phase::Quiet;
             emit failed(*std::exchange(m_number, std::nullopt), m_tts.errorString());
         }
-        else if (state == QTextToSpeech::Ready && m_isSpeaking) {
+        else if (state == QTextToSpeech::Ready && m_phase == Phase::Speaks) {
+            m_phase = Phase::Quiet;
             emit finished(*std::exchange(m_number, std::nullopt));
         }
     }

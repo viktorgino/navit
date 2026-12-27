@@ -12,6 +12,10 @@
 #include <vector>
 #ifdef NAVIT_HAVE_QT_TTS
 #include <QTextToSpeech>
+#include <QtPlugin>
+
+#include "late_speech_engine.h"
+Q_IMPORT_PLUGIN(LateSpeechPlugin)
 #endif
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -938,6 +942,89 @@ class TestSpeech : public QObject {
         QSKIP("Built without Qt TextToSpeech");
 #endif
     }
+
+#ifdef NAVIT_HAVE_QT_TTS
+    /** The voice only stops a moment after it was asked to. That isn't the end of the next text. */
+    void qtVoiceThatStopsLate_data() {
+        QTest::addColumn<int>("stopDelay");
+        QTest::newRow("a moment later") << 20;
+        QTest::newRow("at once") << 0;
+    }
+    void qtVoiceThatStopsLate() {
+        QFETCH(int, stopDelay);
+        LateSpeechEngine::log.clear();
+        LateSpeechEngine::stopDelay = stopDelay;
+        LateSpeechEngine::duration = 3600000;
+        m_speech->setBackend(SpeechBackends::createQt("late"));
+        QCOMPARE(m_speech->backendName(), "qt");
+        QSignalSpy ended(m_speech.get(), &SpeechService::speakingEnded);
+        const auto log = [] { return LateSpeechEngine::log; };
+        m_speech->speak("early", {.urgency = Early, .place = 1});
+        m_speech->speak("notice");
+        QTRY_COMPARE_WITH_TIMEOUT(log(), QStringList{"+early"}, timeout);
+        LateSpeechEngine::duration = 50; /* the next ones */
+        m_speech->speak("now", {.urgency = Now, .place = 1});
+        QTRY_VERIFY_WITH_TIMEOUT(ended.size() == 1, timeout);
+        QCOMPARE(log(), (QStringList{"+early", "-", "+now", ".", "+notice", "."}));
+
+        /* it is also quiet at once if that is the text after an interrupted one */
+        LateSpeechEngine::duration = 3600000;
+        LateSpeechEngine::log.clear();
+        m_speech->speak("early", {.urgency = Early, .place = 2});
+        QTRY_COMPARE_WITH_TIMEOUT(log().size(), 1, timeout);
+        m_speech->speak("now", {.urgency = Now, .place = 2});
+        QTRY_COMPARE_WITH_TIMEOUT(log().size(), 3, timeout);
+        QTest::qWait(3 * stopDelay);
+        QVERIFY(m_speech->isSpeaking());
+        m_speech->setMuted(true);
+        QCOMPARE(log(), (QStringList{"+early", "-", "+now", "-"}));
+        QCOMPARE(ended.size(), 2);
+        /* a text that waits for the end of the last one is forgotten */
+        m_speech->setMuted(false);
+        m_speech->speak("a");
+        m_speech->setMuted(true);
+        QTest::qWait(500);
+        QCOMPARE(log().size(), 4);
+    }
+
+    /** The engine has a text, but doesn't speak yet. It may not tell that it has stopped then. */
+    void qtVoiceIsStoppedBeforeItBegins() {
+        LateSpeechEngine::log.clear();
+        LateSpeechEngine::stopDelay = 20;
+        LateSpeechEngine::duration = 10;
+        const auto voice = SpeechBackends::createQt("late");
+        QSignalSpy finished(voice.get(), &NavitSpeechBackend::finished), begun(voice.get(), &NavitSpeechBackend::begun);
+        voice->say(1, "a");
+        voice->say(2, "b");
+        voice->say(3, "c");
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, timeout);
+        QCOMPARE(finished.first().first().toInt(), 3);
+        QCOMPARE(begun.size(), 1);
+        QCOMPARE(LateSpeechEngine::log, (QStringList{"+c", "."}));
+    }
+
+    /** A voice for another language would be hard to understand. It is only used if there is no other one at all. */
+    void qtVoiceForALanguage() {
+        const auto voice = SpeechBackends::createQt("late");
+        LateSpeechEngine::log.clear();
+        voice->setLanguage("en"); /* it has this one already */
+        QVERIFY(LateSpeechEngine::log.isEmpty() && voice->isAvailable());
+        voice->setLanguage("de");
+        QCOMPARE(LateSpeechEngine::log, QStringList{"locale de_AT"});
+        QVERIFY(voice->isAvailable());
+        voice->setLanguage("hu");
+        QVERIFY(!voice->isAvailable());
+        voice->setLanguage({});
+        QVERIFY(voice->isAvailable());
+        voice->setLanguage("hu");
+        /* the user has chosen this one, he will know why */
+        voice->setVoice("nobody");
+        QVERIFY(!voice->isAvailable());
+        voice->setVoice("alice");
+        QVERIFY(voice->isAvailable());
+        QCOMPARE(LateSpeechEngine::log.last(), "locale en_GB");
+    }
+#endif
 };
 
 int main(int argc, char *argv[]) {

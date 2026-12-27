@@ -34,7 +34,7 @@ class NAVIT_CORE_EXPORT NavitSpeechBackend : public QObject {
      * @param number Of this text, for the signals
      */
     virtual void say(int number, const QString &text) = 0;
-    /** Be quiet at once, no signal is needed for the text that was spoken */
+    /** Be quiet at once, no signal is needed for the text that was spoken. Can also be called if nothing is spoken. */
     virtual void stop() {}
     /**
      * @brief These will probably be said soon, the first one before the others
@@ -42,7 +42,8 @@ class NAVIT_CORE_EXPORT NavitSpeechBackend : public QObject {
      * A backend that needs time to make the sound can do it now. The ones of the last call don't matter any more.
      */
     virtual void prepare(const QStringList &) {}
-    /** The language of the texts, like "de". A backend that can only read another one shouldn't be available. */
+    /** The language of the texts, like "de". A backend that can only read another one shouldn't be available. Empty if
+     * nobody knows it, or if any voice is better than none. */
     virtual void setLanguage(const QString &) {}
     /** Speech rate in [-1.0, 1.0] (0.0 = default) */
     virtual void setRate(double) {}

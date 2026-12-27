@@ -68,12 +68,16 @@ void SpeechService::configure(const NavitSpeechConfig &config, const QString &la
     setBackends(std::move(backends));
     setEnabled(config.enabled);
     if (config.process.max_delay > 0) setMaxDelay(Time(std::llround(1000 * config.process.max_delay)));
+    const bool isReady = isAvailable();
     for (const Voice &voice : m_voices) {
         voice.backend->setLanguage(language);
         voice.backend->setRate(config.rate);
         voice.backend->setVolume(config.volume);
         if (!config.voice.isEmpty()) voice.backend->setVoice(config.voice);
     }
+    /* If the only voice is for another language, it is still better than none. A program doesn't get here, because it
+     * hasn't loaded its voice yet. */
+    if (m_voices.size() == 1 && isReady && !isAvailable()) m_voices.front().backend->setLanguage({});
     qCInfo(lcNavigation) << "SpeechService configured with backend:" << backendName() << "enabled:" << m_enabled;
 }
 
