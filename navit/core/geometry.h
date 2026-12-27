@@ -21,6 +21,13 @@ bool is_inside(std::span<const Point2i> area, Point2i p);
 /** Direction from one point to another in degrees, 0 is north and 90 is east */
 int bearing(Point2i from, Point2i to);
 
+/** Get the same angle in degrees between -180 and 180 */
+int normalize_angle(int angle);
+
+/** Direction in which a line begins, or in which it ends, like bearing(). 0 if it has no length. */
+int bearing_at_begin(std::span<const Point2i> line);
+int bearing_at_end(std::span<const Point2i> line);
+
 /** Get the point (projection_mg) in a distance in meters and a direction in degrees */
 Point2i point_in_direction(Point2i from, double distance, double direction);
 

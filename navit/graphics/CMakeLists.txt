@@ -194,7 +194,9 @@ set(NAVIT_GUI_QML_FILES
     DrivingNotice.qml
     GlanceList.qml
     Instructions.qml
+    JunctionInfo.qml
     KeyPad.qml
+    LaneBar.qml
     MainLayout.qml
     MapControls.qml
     MapHint.qml
@@ -211,6 +213,8 @@ set(NAVIT_GUI_QML_FILES
     PlaceRow.qml
     PlaceSheet.qml
     PlainText.qml
+    RoadShield.qml
+    RoadSign.qml
     RouteLabel.qml
     RoutePreview.qml
     RouteTimes.qml

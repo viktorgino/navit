@@ -264,6 +264,13 @@ class ValhallaRoutingData : public NavitRoutingData {
         return StreetHours{edge.closure->active, edge.closure->from, edge.closure->to, edge.closure->opened};
     }
 
+    static Signpost sign(const RouteEngine::Sign &sign) {
+        Signpost ret{.exit = QString::fromStdString(sign.exit)};
+        for (const std::string &number : sign.roads) ret.roads.push_back({.text = QString::fromStdString(number)});
+        for (const std::string &place : sign.places) ret.places.push_back(QString::fromStdString(place));
+        return ret;
+    }
+
     RoutingAnswer answer(const RouteEngine::Result &result) const {
         RoutingAnswer ret;
         switch (result.status) {
@@ -302,7 +309,9 @@ class ValhallaRoutingData : public NavitRoutingData {
                  .waiting = edge.waiting,
                  .cost = edge.cost,
                  .destination = QString::fromStdString(edge.towards),
-                 .hours = hours(edge)});
+                 .hours = hours(edge),
+                 .sign = sign(edge.sign),
+                 .lanes = edge.lanes});
         }
         return ret;
     }

@@ -170,20 +170,25 @@ class TestNavigation : public QObject {
         QByteArray type, name;
         std::vector<std::pair<double, double>> points;
         int flags = 0;
+        QByteArray attributes = {}; /**< More of them, as in the file */
     };
 
-    SyntheticMap openStreets(const QString &filename, const std::vector<Way> &ways) {
+    static QByteArray textOf(const std::vector<Way> &ways) {
         QByteArray text;
         for (const Way &way : ways) {
             text += "type=" + way.type + " flags=" + QByteArray::number(AF_ALL | way.flags);
             if (!way.name.isEmpty()) text += " street_name=\"" + way.name + '"';
+            if (!way.attributes.isEmpty()) text += ' ' + way.attributes;
             text += '\n';
             for (const auto &[x, y] : way.points) {
                 const GeoCoord place = geo(x, y);
                 text += QByteArray::number(place.lng, 'f', 7) + ' ' + QByteArray::number(place.lat, 'f', 7) + '\n';
             }
         }
-        return openTextMap(filename, text);
+        return text;
+    }
+    SyntheticMap openStreets(const QString &filename, const std::vector<Way> &ways) {
+        return openTextMap(filename, textOf(ways));
     }
     static GeoCoord geo(double x, double y) {
         const double degree = 111195;
@@ -613,6 +618,40 @@ class TestNavigation : public QObject {
         }
         QVERIFY(find_maneuvers(*route) == route->maneuvers);
         QCOMPARE(route->maneuvers[1].streetName, "Road 270");
+    }
+
+    /** These maps have the number of an exit in a point beside the streets, and the towns in the slip road */
+    void theRouteKnowsItsSigns() {
+        const auto point = [](const QByteArray &type, const QByteArray &attributes, double x, double y) {
+            const GeoCoord place = geo(x, y);
+            return "type=" + type + ' ' + attributes + '\n' + QByteArray::number(place.lng, 'f', 7) + ' ' +
+                   QByteArray::number(place.lat, 'f', 7) + '\n';
+        };
+        const std::vector<Way> ways{
+            {"highway_land", "Sea Motorway", {{0, 0}, {1000, 0}}, AF_ONEWAY},
+            {"highway_land", "Sea Motorway", {{1000, 0}, {2000, 0}}, AF_ONEWAY},
+            {"ramp",
+             "",
+             {{1000, 0}, {1300, -150}},
+             AF_ONEWAY,
+             "street_name_systematic=\"A7\" street_destination=\"Harbour;Old Town\""},
+            {"street_4_land", "Harbour Road", {{1300, -150}, {1300, -1000}}}};
+        QByteArray text = textOf(ways);
+        text +=
+            point("highway_exit", "ref=\"11\"", 0, 0) + point("highway_exit", "ref=\"12\" label=\"Harbour\"", 1000, 0);
+        const SyntheticMap m = openTextMap("signs.txt", text);
+        QVERIFY(m.map);
+        Router router;
+        router.setMaps(m.mapset);
+        router.setProfile(profile("car"));
+        router.setPosition(at(100, 0), projection_mg, false);
+        router.setDestination({at(1300, -900), projection_mg, {}}, false);
+        const std::vector<RouteManeuver> &maneuvers = router.result()->maneuvers;
+        QCOMPARE(maneuvers.size(), std::size_t(3)); /* the first one is only for who stands in the wrong direction */
+        QCOMPARE(
+            maneuvers[1].sign,
+            Signpost({.exit = "12", .roads = {}, .places = {"Harbour", "Old Town"}, .road = RoadClass::Motorway}));
+        QVERIFY(maneuvers[0].sign.isEmpty() && maneuvers[2].sign.isEmpty());
     }
 
     /** Both ends of a close meet at the road that leads to it. The way from one end to the other isn't a turn. */

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 64">
+  <!-- The arrows of the lanes all have their shaft in the same place, so that they can be drawn above each other. The ones to the left are the mirror image. -->
+  <path d="M24 62V18" fill="none" stroke="#000" stroke-width="7"/>
+  <path d="M24 2L35 20H13Z"/>
+</svg>

@@ -1,4 +1,5 @@
 #include "core/package_routing.h"
+#include "core/route_lanes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -103,6 +104,8 @@ class RouteBuilder {
             if (m_route.segments.size() > used.size()) {
                 used.push_back({street.street, street.begin <= 0, street.end >= 1});
                 if (street.hours) m_route.closures.push_back({used.size() - 1, closure(*street.hours)});
+                if (!street.sign.isEmpty()) addSign(used.size() - 1, street.sign);
+                if (!street.lanes.empty()) addLanes(used.size() - 1, street.lanes);
             }
         }
         if (m_route.segments.empty()) return false;
@@ -116,7 +119,7 @@ class RouteBuilder {
             if (segments[i - 1].isRoundabout() || !segments[i].isRoundabout()) continue;
             std::size_t end = i;
             while (end < segments.size() && segments[end].isRoundabout()) end++;
-            m_route.roundabouts.push_back({.firstSegment = i, .line = wholeRoundabout(i, end, used[end - 1].street)});
+            m_route.roundabouts.push_back(wholeRoundabout(i, end, used[end - 1].street));
         }
         return true;
     }
@@ -214,6 +217,34 @@ class RouteBuilder {
         return true;
     }
 
+    void addSign(std::size_t segment, const Signpost &sign) {
+        Signpost ret = sign;
+        ret.country = m_item.number(attr_country_id).value_or(0);
+        /* the pieces of a street have the same one, they share it like the names */
+        if (!m_route.signs.empty()) {
+            const Signpost &last = m_route.signs.back().sign;
+            if (ret == last) ret = last;
+        }
+        m_route.signs.push_back({segment, std::move(ret)});
+    }
+
+    void addLanes(std::size_t segment, const std::vector<LaneArrows> &arrows) {
+        RouteLanes ret{.segment = segment, .lanes = {}};
+        ret.lanes.reserve(arrows.size());
+        for (const LaneArrows lane : arrows) ret.lanes.push_back({.arrows = lane});
+        m_route.lanes.push_back(std::move(ret));
+    }
+
+    /** Whether the current street is a road for this kind of vehicle, perhaps only in the other direction */
+    bool isForVehicle(int flags) {
+        const VehicleProfile &profile = m_request.profile;
+        return (flags & profile.flags) && profile.road(m_item.type());
+    }
+
+    static bool isExit(const RouteBranch &branch) {
+        return branch.isDrivable && !branch.isRoundabout && !is_minor_road(branch.type);
+    }
+
     /** The roads for this kind of vehicle that begin where a segment ends */
     std::vector<RouteBranch> branches(
         const RouteSegment &segment, const DirectedStreet &street, const DirectedStreet &next) {
@@ -222,7 +253,7 @@ class RouteBuilder {
             if (other.street == street.street || other.street == next.street || !open(other)) continue;
             const int flags = this->flags();
             const VehicleProfile &profile = m_request.profile;
-            if (!(flags & profile.flags) || !profile.road(m_item.type())) continue;
+            if (!isForVehicle(flags)) continue;
             const std::span<const Point2i> coords = m_item.coords();
             ret.push_back(
                 {.type = m_item.type(),
@@ -236,11 +267,16 @@ class RouteBuilder {
     }
 
     /** @param last The street of the last segment in it */
-    PointList wholeRoundabout(std::size_t begin, std::size_t end, DirectedStreet last) {
-        PointList ret;
+    RouteRoundabout wholeRoundabout(std::size_t begin, std::size_t end, DirectedStreet last) {
+        RouteRoundabout roundabout{.firstSegment = begin, .line = {}};
+        PointList &ret = roundabout.line;
+        const auto addExit = [&] {
+            roundabout.exits.push_back(static_cast<int>(std::lround(polyline_length(m_request.pro, ret))));
+        };
         for (std::size_t i = begin; i + 1 < end; i++) {
-            const PointList &coords = m_route.segments[i].coords;
-            ret.insert(ret.end(), coords.begin(), coords.end());
+            const RouteSegment &segment = m_route.segments[i];
+            ret.insert(ret.end(), segment.coords.begin(), segment.coords.end());
+            if (std::ranges::any_of(segment.branches, isExit)) addExit();
         }
         const Point2i entry = m_route.segments[begin].coords.front();
         const auto add = [&](const DirectedStreet &street) {
@@ -252,16 +288,23 @@ class RouteBuilder {
         constexpr int max_streets = 100; /* several roundabouts that are connected may never lead back to the entry */
         for (int i = 0; i < max_streets && !ret.empty() && ret.back() != entry; i++) {
             const std::vector<DirectedStreet> streets = m_data.streetsAfter(last);
-            const auto next = std::ranges::find_if(streets, [&](const DirectedStreet &street) {
-                if (street.street == last.street || !open(street)) return false;
+            std::optional<DirectedStreet> next;
+            bool hasExit = false;
+            for (const DirectedStreet &street : streets) {
+                if (street.street == last.street || !open(street)) continue;
                 const int flags = this->flags();
-                return (flags & AF_ROUNDABOUT) && m_request.profile.allows(flags, street.direction > 0);
-            });
-            if (next == streets.end()) break;
+                if (!m_request.profile.allows(flags, street.direction > 0)) continue;
+                if (!(flags & AF_ROUNDABOUT))
+                    hasExit |= isForVehicle(flags) && !is_minor_road(m_item.type());
+                else if (!next)
+                    next = street;
+            }
+            if (hasExit) addExit();
+            if (!next) break;
             last = *next;
             add(last);
         }
-        return ret;
+        return roundabout;
     }
 };
 
@@ -421,6 +464,8 @@ class PackageTrip {
             route.segments.clear();
             route.roundabouts.clear();
             route.closures.clear();
+            route.signs.clear();
+            route.lanes.clear();
             route.cost = 0;
             route.startReverse = false;
             route.error = error;

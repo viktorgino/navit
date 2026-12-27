@@ -27,6 +27,7 @@
 #include "core/street_flags.h"
 #include "core/tracking.h"
 #include "core/vehicle_profile.h"
+#include "lane_text.h"
 #include "map_fixture.h"
 #include "package_folder.h"
 #include "street_network.h"
@@ -40,6 +41,11 @@ RouteWaypoint stop(const GeoCoord &place) { return {at(place), projection_mg, {}
 constexpr GeoCoord south{45.2970, -29.9000}, east{45.3000, -29.8950}, north{45.3035, -29.9000}, west{45.3000, -29.9050},
     hill{45.3080, -29.9000}, back{45.3100, -29.9050}, high{45.3050, -29.9080}, market{45.3050, -29.8980},
     ring{45.3050, -29.8870}, long_road{45.2950, -29.9050}, far_road{45.3000, -29.8810}, west_of_town{45.3000, -29.9065};
+
+/* Places in data/routing/signs.osm */
+constexpr GeoCoord on_motorway{45.5000, -29.9340}, fish_lane{45.4960, -29.9050}, hill_motorway{45.4994, -29.8940},
+    mill_street{45.4985, -29.9100}, on_link{45.4980, -29.9150}, sea_motorway{45.5006, -29.8940},
+    quay_road{45.4930, -29.8880}, dock_street{45.4938, -29.8850};
 
 bool is_same(const RouteResult &a, const RouteResult &b) {
     return std::ranges::equal(a.segments, b.segments, [](const RouteSegment &x, const RouteSegment &y) {
@@ -68,6 +74,16 @@ class TestPackageRouting : public QObject {
             PackageFolder::area({{-29.92, 45.29}, {-29.88, 45.29}, {-29.88, 45.32}, {-29.92, 45.32}, {-29.92, 45.29}}));
         ret.describeFiles();
         return ret;
+    }
+    Map openSigns() {
+        const QString folder = m_dir.filePath("signs");
+        PackageFolder signs("xx-three", "Signs");
+        signs.routing = PackageFolder::dataOf("signs.tar");
+        signs.set(
+            "area",
+            PackageFolder::area({{-29.95, 45.48}, {-29.88, 45.48}, {-29.88, 45.51}, {-29.95, 45.51}, {-29.95, 45.48}}));
+        signs.describeFiles();
+        return QDir(folder).exists() || signs.write(folder) ? openPackage(folder) : Map();
     }
     static Map openPackage(const QString &path) { return Map::open({.type = "package", .path = path}); }
 
@@ -236,6 +252,41 @@ class TestPackageRouting : public QObject {
         QString street() const { return tracking.current().streetName; }
     };
 
+    struct ShownLanes {
+        QByteArray lanes;
+        int distance; /**< To the next junction with lanes when they have changed, in meters */
+    };
+    /** Drive the whole way, without a speed: only the distances decide when something is shown */
+    static std::vector<ShownLanes> drive(Car &car, const Navigation &navigation, const RouteResult &way) {
+        std::vector<ShownLanes> ret;
+        for (const RouteSegment &segment : way.segments) {
+            for (std::size_t i = 1; i < segment.coords.size(); i++) {
+                const Point2i a = segment.coords[i - 1], b = segment.coords[i];
+                const double length = map_distance(projection_mg, a, b);
+                for (double done = 0; done < length; done += 10) {
+                    const double part = done / length;
+                    car.router.setPosition(
+                        {a.x + static_cast<int>((b.x - a.x) * part), a.y + static_cast<int>((b.y - a.y) * part)},
+                        projection_mg, false);
+                    const QByteArray now = LaneText::of(navigation.lanes());
+                    if (!ret.empty() && ret.back().lanes == now) continue;
+                    const RouteState state = car.state();
+                    const RouteResult &route = *state.route;
+                    const auto next =
+                        std::ranges::lower_bound(route.lanes, state.progress.segment, {}, &RouteLanes::segment);
+                    int distance = 0;
+                    if (next != route.lanes.end()) {
+                        const RouteSegment &last = route.segments[next->segment];
+                        distance =
+                            last.distanceTo + last.length - (route.totalDistance - state.progress.remainingDistance);
+                    }
+                    ret.push_back({.lanes = now, .distance = distance});
+                }
+            }
+        }
+        return ret;
+    }
+
    private slots:
     void initTestCase() {
         QVERIFY(m_dir.isValid() && MapFixture::init());
@@ -331,6 +382,180 @@ class TestPackageRouting : public QObject {
             QCOMPARE(route.segments[route.roundabouts.front().firstSegment].names.name, "Round Square");
             QCOMPARE(line.front(), line.back());
             QCOMPARE_LE(std::abs(length_of(line) - 183), 3.);
+        }
+    }
+
+    void knowsTheSigns() {
+        const Map map = openSigns();
+        QVERIFY(map);
+        const auto calculate = [&](const GeoCoord &to) {
+            return PackageRouting(map).calculate({.request = request(on_motorway, {to})}, nullptr).route;
+        };
+        /* the first three places and all numbers, the route uses the first one */
+        const std::vector<RouteManeuver> exit = maneuvers(calculate(fish_lane));
+        QCOMPARE(exit.size(), std::size_t(5));
+        QCOMPARE(exit[0].action, ManeuverAction::ExitRight);
+        const Signpost &sign = exit[0].sign;
+        QCOMPARE(sign.exit, "12");
+        QCOMPARE(sign.places, QStringList({"Harbour", "Old Town", "Airport"}));
+        QCOMPARE(sign.roads, QList<RoadNumber>({{"A7", RoadClass::Primary}, {"B12", RoadClass::Unknown}}));
+        QCOMPARE(sign.road, RoadClass::Motorway);
+        for (std::size_t i = 1; i < exit.size(); i++) QVERIFY(exit[i].sign.isEmpty());
+
+        const std::vector<RouteManeuver> split = maneuvers(calculate(hill_motorway));
+        QCOMPARE(split.size(), std::size_t(2));
+        QCOMPARE(split[0].sign.exit, QString());
+        QCOMPARE(split[0].sign.places, QStringList({"Southport", "Lighthouse"}));
+        QCOMPARE(split[0].sign.roads, QList<RoadNumber>({{"M2", RoadClass::Motorway}}));
+    }
+
+    void knowsTheLanes_data() {
+        QTest::addColumn<GeoCoord>("from");
+        QTest::addColumn<GeoCoord>("to");
+        QTest::addColumn<QByteArrayList>("lanes");
+        QTest::newRow("an exit, then to the left and to the right at once")
+            << on_motorway << fish_lane << QByteArrayList{"T|*T;sr|*sr", "?L|*L|R", "L;T|*R"};
+        QTest::newRow("a motorway that splits")
+            << on_motorway << hill_motorway << QByteArrayList{"*T|*T;sr|sr", "sl|sl|*sr|*sr"};
+        QTest::newRow("no arrow leads to the right") << mill_street << fish_lane << QByteArrayList();
+        QTest::newRow("the way back has the same arrows")
+            << quay_road << dock_street << QByteArrayList{"*L|*L|R|R|R|R|R|R|R|R"};
+    }
+    void knowsTheLanes() {
+        QFETCH(GeoCoord, from);
+        QFETCH(GeoCoord, to);
+        QFETCH(QByteArrayList, lanes);
+        const Map map = openSigns();
+        QVERIFY(map);
+        Car car(MapCollection({map}), m_car);
+        car.start(from, 90, {to});
+        QByteArrayList found;
+        for (const RouteLanes &junction : car.router.result()->lanes) found << LaneText::of(junction.lanes);
+        QCOMPARE(found, lanes);
+    }
+
+    /** They come in time and are gone behind the junction, also if the maps are replaced on the way */
+    void showsTheLanesOnTheWay() {
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        Car car(maps, m_car);
+        Navigation navigation;
+        navigation.setRouter(&car.router);
+        car.start(on_motorway, 90, {fish_lane});
+        QVERIFY(navigation.lanes().empty()); /* 1100 m before the exit */
+        const RouteResult way = *car.router.result();
+        QByteArrayList shown;
+        const int metersToExit = way.segments[0].length + way.segments[1].length;
+        int driven = 0, first = 0;
+        for (const RouteSegment &segment : way.segments) {
+            for (std::size_t i = 1; i < segment.coords.size(); i++) {
+                const Point2i a = segment.coords[i - 1], b = segment.coords[i];
+                const double length = map_distance(projection_mg, a, b);
+                for (double done = 0; done < length; done += 10) {
+                    const double part = done / length;
+                    car.router.setPosition(
+                        {a.x + static_cast<int>((b.x - a.x) * part), a.y + static_cast<int>((b.y - a.y) * part)},
+                        projection_mg, false);
+                    const QByteArray now = LaneText::of(navigation.lanes());
+                    if (!shown.isEmpty() && shown.back() == now) continue;
+                    shown << now;
+                    if (shown.size() == 2) first = metersToExit - driven - static_cast<int>(done);
+                    /* they are the same after a new calculation and with a new edition of the map */
+                    car.router.computeSync();
+                    QCOMPARE(LaneText::of(navigation.lanes()), now);
+                    car.use(maps);
+                    car.router.computeSync();
+                    QCOMPARE(LaneText::of(navigation.lanes()), now);
+                }
+            }
+            driven += segment.length;
+        }
+        QCOMPARE(shown, QByteArrayList({"", "T|*T;sr|*sr", "", "?L|*L|R", "L;T|*R", ""}));
+        QCOMPARE_GE(first, 500);
+
+        /* nobody drives on the road any more that they belong to */
+        car.router.setPosition(at(on_link), projection_mg, false);
+        QVERIFY(!navigation.lanes().empty());
+        car.router.setPosition(at({45.4960, -29.9400}), projection_mg, false);
+        QVERIFY(navigation.lanes().empty());
+        navigation.setRouter(nullptr);
+        QVERIFY(navigation.lanes().empty());
+    }
+
+    /** The driver comes to the same junction twice. The lanes were shown there, but that is long ago. */
+    void showsTheLanesInTimeAgain_data() {
+        QTest::addColumn<bool>("misses");
+        QTest::newRow("after a missed exit") << true;
+        QTest::newRow("after a stop") << false;
+    }
+    void showsTheLanesInTimeAgain() {
+        QFETCH(bool, misses);
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        Car car(maps, m_car);
+        Navigation navigation;
+        navigation.setRouter(&car.router);
+        car.start(on_motorway, 90, misses ? std::vector{on_link} : std::vector{sea_motorway, on_link});
+        if (misses) {
+            car.router.setPosition(at({45.5000, -29.9210}), projection_mg, false);
+            QCOMPARE(LaneText::of(navigation.lanes()), "T|*T;sr|*sr");
+            car.router.setPosition(at({45.4930, -29.9100}), projection_mg, false); /* some km further on */
+            car.router.computeSync();
+        }
+        std::vector<int> distances;
+        for (const ShownLanes &shown : drive(car, navigation, *car.router.result())) {
+            if (!shown.lanes.isEmpty()) distances.push_back(shown.distance);
+        }
+        QCOMPARE(distances.size(), std::size_t(misses ? 1 : 2));
+        const int limit = navigation.announceThreshold(type_highway_land).level1;
+        for (const int distance : distances) QVERIFY2(distance <= limit, QByteArray::number(distance));
+        QCOMPARE_GE(distances.back(), limit - 50);
+    }
+
+    /** Nobody knows that the wrong lanes at the exit before are something else than those for the next instruction */
+    void hasNoLanesThatContradictTheInstruction_data() {
+        QTest::addColumn<GeoCoord>("to");
+        QTest::addColumn<int>(
+            "early"); /**< The distance of the first prompt, the motorway splits 1560 m behind exit 12 */
+        QTest::addColumn<QByteArrayList>("lanes");
+        QTest::newRow("to the right, but the right lane leaves before")
+            << hill_motorway << 2000 << QByteArrayList{"", "sl|sl|*sr|*sr", ""};
+        QTest::newRow("there is still time")
+            << hill_motorway << 1200 << QByteArrayList{"", "*T|*T;sr|sr", "", "sl|sl|*sr|*sr", ""};
+        QTest::newRow("no other instruction") << sea_motorway << 2000 << QByteArrayList{"", "*T|*T;sr|sr", ""};
+    }
+    void hasNoLanesThatContradictTheInstruction() {
+        QFETCH(GeoCoord, to);
+        QFETCH(int, early);
+        QFETCH(QByteArrayList, lanes);
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        Car car(maps, m_car);
+        Navigation navigation;
+        navigation.setAnnounceThreshold(type_highway_land, {300, 1000, early});
+        navigation.setRouter(&car.router);
+        car.start(on_motorway, 90, {to});
+        const RouteResult way = *car.router.result();
+        QCOMPARE(LaneText::of(way.lanes.at(0).lanes), "*T|*T;sr|sr");
+        QByteArrayList found;
+        for (const ShownLanes &shown : drive(car, navigation, way)) found << shown.lanes;
+        QCOMPARE(found, lanes);
+    }
+
+    /** Below an instruction they would be taken for the lanes of that one */
+    void hasNoLanesBeforeAnotherManeuver() {
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        const GeoCoord harbour_road{45.4972, -29.9130}, shop{45.4980, -29.9130};
+        for (const bool stops : {false, true}) {
+            Car car(maps, m_car);
+            Navigation navigation;
+            navigation.setRouter(&car.router);
+            car.start(harbour_road, 0, stops ? std::vector{shop, mill_street} : std::vector{mill_street});
+            const RouteResult &route = *car.router.result();
+            QCOMPARE(route.lanes.size(), std::size_t(1));
+            QCOMPARE(LaneText::of(route.lanes.front().lanes), "L;T|*R");
+            QCOMPARE(LaneText::of(navigation.lanes()), stops ? "" : "L;T|*R");
         }
     }
 

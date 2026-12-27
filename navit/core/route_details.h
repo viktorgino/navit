@@ -8,8 +8,8 @@ struct RouteGraph;
 struct RouteResult;
 
 /**
- * @brief Add to a route what is told to the driver: the names of its streets, the other roads at the junctions and the
- * whole roundabouts
+ * @brief Add to a route what is told to the driver: the names of its streets, the signs, the other roads at the
+ * junctions and the whole roundabouts
  *
  * They are copied, so that the route needs neither the graph nor the maps for it any more. The names are read from the
  * maps, this takes a while. So it is only done for a route that is really used, and where it is calculated.

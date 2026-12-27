@@ -86,6 +86,25 @@ int bearing(Point2i from, Point2i to) {
     return static_cast<int>(degrees < 0 ? degrees + 360 : degrees);
 }
 
+int normalize_angle(int angle) {
+    angle %= 360;
+    if (angle > 180) angle -= 360;
+    if (angle < -180) angle += 360;
+    return angle;
+}
+
+int bearing_at_begin(std::span<const Point2i> line) {
+    if (line.empty()) return 0;
+    const auto next = std::ranges::find_if(line, [&](Point2i p) { return p != line.front(); });
+    return next == line.end() ? 0 : bearing(line.front(), *next);
+}
+
+int bearing_at_end(std::span<const Point2i> line) {
+    if (line.empty()) return 0;
+    const auto last = std::find_if(line.rbegin(), line.rend(), [&](Point2i p) { return p != line.back(); });
+    return last == line.rend() ? 0 : bearing(*last, line.back());
+}
+
 Point2i point_in_direction(Point2i from, double distance, double direction) {
     const double scale = mercator_scale(from.y), angle = direction * std::numbers::pi / 180;
     return {

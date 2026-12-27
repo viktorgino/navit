@@ -105,10 +105,14 @@ add_library(
     core/indexed_heap.h
     core/graph_routing.h
     core/graph_routing.cpp
+    core/lane_guidance.h
+    core/lane_guidance.cpp
     core/known_routes.h
     core/known_routes.cpp
     core/package_routing.h
     core/package_routing.cpp
+    core/road_signs.h
+    core/road_signs.cpp
     core/route.h
     core/route.cpp
     core/route_alternatives.h
@@ -119,8 +123,12 @@ add_library(
     core/route_follower.cpp
     core/route_graph.h
     core/route_graph.cpp
+    core/route_lanes.h
+    core/route_lanes.cpp
     core/route_options.h
     core/route_options.cpp
+    core/route_signs.h
+    core/route_signs.cpp
     core/route_solver.h
     core/route_solver.cpp
     core/water_areas.h

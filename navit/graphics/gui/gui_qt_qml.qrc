@@ -705,6 +705,13 @@
         <file>NavitGUI/assets/compass-face.svg</file>
         <file>NavitGUI/assets/compass-north.svg</file>
         <file>NavitGUI/assets/compass-south.svg</file>
+        <file>NavitGUI/assets/lane-merge.svg</file>
+        <file>NavitGUI/assets/lane-none.svg</file>
+        <file>NavitGUI/assets/lane-reverse.svg</file>
+        <file>NavitGUI/assets/lane-sharp.svg</file>
+        <file>NavitGUI/assets/lane-slight.svg</file>
+        <file>NavitGUI/assets/lane-through.svg</file>
+        <file>NavitGUI/assets/lane-turn.svg</file>
         <file>NavitGUI/assets/map-pin.svg</file>
         <file>NavitGUI/assets/wheelchair.svg</file>
         <file>NavitGUI/assets/corner-arrow-left.svg</file>

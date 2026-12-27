@@ -17,6 +17,7 @@
 #include "core/graph_routing.h"
 #include "core/maneuver.h"
 #include "core/package_routing.h"
+#include "core/route_lanes.h"
 #include "core/tracking.h"
 
 namespace {
@@ -659,6 +660,7 @@ void Router::triggerUpdate(Reason reason, bool startOver, bool async) {
 std::shared_ptr<const RouteLocator> Router::prepare(RouteResult route) {
     route.number = ++m_lastNumber;
     route.maneuvers = find_maneuvers(route);
+    route.lanes = find_route_lanes(route);
     return std::make_shared<const RouteLocator>(std::make_shared<const RouteResult>(std::move(route)));
 }
 

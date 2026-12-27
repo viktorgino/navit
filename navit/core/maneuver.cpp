@@ -9,37 +9,17 @@
 
 #include "core/geometry.h"
 #include "core/route.h"
+#include "core/route_signs.h"
 #include "core/street_flags.h"
 
 namespace {
-
-int normalizeAngle180(int delta) {
-    delta %= 360;
-    if (delta > 180) delta -= 360;
-    if (delta < -180) delta += 360;
-    return delta;
-}
 
 bool isMotorwayLike(ItemType type) {
     return type == type_highway_land || type == type_highway_city || type == type_street_n_lanes;
 }
 
-int segmentEntryBearing(const RouteSegment &seg) {
-    if (seg.coords.size() < 2) return 0;
-    for (std::size_t i = 1; i < seg.coords.size(); ++i) {
-        if (seg.coords[i] != seg.coords[0]) return bearing(seg.coords[0], seg.coords[i]);
-    }
-    return 0;
-}
-
-int segmentExitBearing(const RouteSegment &seg) {
-    if (seg.coords.size() < 2) return 0;
-    const Point2i end = seg.coords.back();
-    for (int i = static_cast<int>(seg.coords.size()) - 2; i >= 0; --i) {
-        if (seg.coords[i] != end) return bearing(seg.coords[i], end);
-    }
-    return 0;
-}
+int segmentEntryBearing(const RouteSegment &segment) { return bearing_at_begin(segment.coords); }
+int segmentExitBearing(const RouteSegment &segment) { return bearing_at_end(segment.coords); }
 
 bool isUnnamed(const StreetNames &names) { return names.name.isEmpty() && names.systematic.isEmpty(); }
 
@@ -58,7 +38,7 @@ bool isJunction(const RouteSegment &prev, const RouteSegment &next) {
 
 /** Get the bend from the end of a segment to the start of the next one in degrees, positive to the right */
 int bendBetween(const RouteSegment &prev, const RouteSegment &next) {
-    return normalizeAngle180(segmentEntryBearing(next) - segmentExitBearing(prev));
+    return normalize_angle(segmentEntryBearing(next) - segmentExitBearing(prev));
 }
 
 /**
@@ -69,13 +49,13 @@ int bendBetween(const RouteSegment &prev, const RouteSegment &next) {
  */
 bool hasOtherWay(const RouteSegment &prev, const RouteSegment &next) {
     const int before = segmentExitBearing(prev), after = segmentEntryBearing(next);
-    const int bend = std::abs(normalizeAngle180(after - before));
+    const int bend = std::abs(normalize_angle(after - before));
     const bool isJoin = isOneway(prev) && !isOneway(next), isSplit = !isOneway(prev) && isOneway(next);
     for (const RouteBranch &branch : prev.branches) {
         if (!branch.isDrivable) continue;
         if (!isJoin && !isSplit) return true;
-        const int fromAhead = std::abs(normalizeAngle180(branch.bearing - before));
-        const int fromRoute = std::abs(normalizeAngle180(branch.bearing - after));
+        const int fromAhead = std::abs(normalize_angle(branch.bearing - before));
+        const int fromRoute = std::abs(normalize_angle(branch.bearing - after));
         const bool isOtherCarriageway = isJoin && branch.isOneway && branch.type == next.item.type && fromRoute > 90;
         if (isOtherCarriageway) continue;
         if (fromAhead <= 45 || fromRoute <= 45) return true;
@@ -92,7 +72,7 @@ int bendOf(std::span<const Point2i> line) {
     for (std::size_t i = 1; i < line.size(); ++i) {
         if (line[i] == line[i - 1]) continue;
         const int current = bearing(line[i - 1], line[i]);
-        if (last) ret += normalizeAngle180(current - *last);
+        if (last) ret += normalize_angle(current - *last);
         last = current;
     }
     return ret;
@@ -193,7 +173,7 @@ void setRoundaboutDirection(RouteManeuver &maneuver, const RouteResult &route, s
     const double used =
         closed && length > 0 ? 360 * polyline_length(route.pro, inside) / length : sign * bendOf(inside);
     const int expected = qRound(used) - 120, limit = closed ? 60 : 180;
-    const int turn = expected + std::clamp(normalizeAngle180(sign * (after - before) - expected), -limit, limit);
+    const int turn = expected + std::clamp(normalize_angle(sign * (after - before) - expected), -limit, limit);
     maneuver.roundaboutTurn = sign * std::clamp(turn, -180, 180);
 }
 
@@ -322,7 +302,7 @@ std::vector<Carriageway> carriagewaysAt(const RouteSegment &segment, const Route
 
     const auto hasPartner = [](const Carriageway &road, const std::vector<Carriageway> &others) {
         return std::ranges::any_of(others, [&road](const Carriageway &other) {
-            return std::abs(normalizeAngle180(other.bearing - road.bearing)) <= maxJunctionBend;
+            return std::abs(normalize_angle(other.bearing - road.bearing)) <= maxJunctionBend;
         });
     };
     std::vector<Carriageway> ret;
@@ -350,7 +330,7 @@ bool isSameRoad(const RouteSegment &a, const RouteSegment &b, int fromOpposite) 
 bool goesOn(const RouteSegment &prev, const RouteSegment &link, const RouteSegment &next) {
     const auto isAhead = [](const RouteSegment &segment, int angle) {
         return std::ranges::any_of(segment.branches, [angle](const RouteBranch &branch) {
-            return std::abs(normalizeAngle180(branch.bearing - angle)) <= maxCarriagewayAngle;
+            return std::abs(normalize_angle(branch.bearing - angle)) <= maxCarriagewayAngle;
         });
     };
     return isAhead(prev, segmentExitBearing(prev)) || isAhead(link, segmentEntryBearing(next) + 180);
@@ -409,13 +389,13 @@ std::optional<WholeTurn> findWholeTurn(const RouteResult &route, std::size_t fir
 
         const int across = bearing(prev.coords.back(), link.coords.back());
         const auto isAcross = [across](const Carriageway &road) {
-            const int angle = std::abs(normalizeAngle180(road.bearing - across));
+            const int angle = std::abs(normalize_angle(road.bearing - across));
             return angle >= minLinkAngle && angle <= 180 - minLinkAngle;
         };
         const std::vector<Carriageway> far = carriagewaysAt(link, next, false);
         const bool isBetweenCarriageways = std::ranges::any_of(near, [&](const Carriageway &a) {
             return isAcross(a) && std::ranges::any_of(far, [&](const Carriageway &b) {
-                       const int angle = std::abs(normalizeAngle180(a.bearing - b.bearing));
+                       const int angle = std::abs(normalize_angle(a.bearing - b.bearing));
                        return a.kind == b.kind && isAcross(b) && angle >= 180 - maxCarriagewayAngle;
                    });
         });
@@ -426,7 +406,7 @@ std::optional<WholeTurn> findWholeTurn(const RouteResult &route, std::size_t fir
         int turn = bend;
         const std::optional<int> back = roadBearing(route, first, -1, maxLink, false),
                                  ahead = roadBearing(route, i + 1, 1, maxLink, false);
-        if (back && ahead) turn += normalizeAngle180(*ahead - *back - 180 - bend);
+        if (back && ahead) turn += normalize_angle(*ahead - *back - 180 - bend);
         const int fromOpposite = std::abs(180 - std::abs(turn));
 
         /* From one carriageway into the other one */
@@ -456,12 +436,14 @@ std::optional<WholeTurn> findWholeTurn(const RouteResult &route, std::size_t fir
 }
 
 /** What the driver sees after the maneuver */
-void setTarget(RouteManeuver &maneuver, const RouteSegment &segment) {
+void setTarget(RouteManeuver &maneuver, const RouteResult &route, const SignFinder &signs, std::size_t target) {
+    const RouteSegment &segment = route.segments[target];
     maneuver.segmentLength = segment.length;
     maneuver.streetName = segment.names.name;
     maneuver.streetNameSystematic = segment.names.systematic;
     maneuver.destination = segment.names.destination;
     maneuver.nextRoadType = segment.item.type;
+    maneuver.sign = signs.find(maneuver.segment, target);
 }
 
 }  // namespace
@@ -469,6 +451,7 @@ void setTarget(RouteManeuver &maneuver, const RouteSegment &segment) {
 std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
     const std::vector<RouteSegment> &segments = route.segments;
     if (segments.empty()) return {};
+    const SignFinder signs(route);
     std::vector<RouteManeuver> ret;
 
     /* the street next to a waypoint can be some way from it */
@@ -483,8 +466,9 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
         .onlyTurnAround = true,
         .position = route.startPos,
         .roadType = segments.front().item.type};
-    setTarget(turnAround, segments[0]);
+    setTarget(turnAround, route, signs, 0);
     turnAround.destination.clear();
+    turnAround.sign = {};
     ret.push_back(turnAround);
 
     /* The segments of the last roundabout that was entered on the way, or between the bends of the last whole turn */
@@ -524,7 +508,7 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
             maneuver.exitNumber = exitCount;
             setRoundaboutDirection(maneuver, route, i + 1, j);
             maneuver.roadType = type_roundabout;
-            if (j < segments.size()) setTarget(maneuver, segments[j]);
+            if (j < segments.size()) setTarget(maneuver, route, signs, j);
             maneuver.lengthInside =
                 (j < segments.size() ? segments[j].distanceTo : route.totalDistance) - next.distanceTo;
             maneuver.durationInside =
@@ -545,13 +529,13 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
             maneuver.action = turn->action;
             maneuver.lengthInside = target.distanceTo - next.distanceTo;
             maneuver.durationInside = target.durationTo - next.durationTo;
-            setTarget(maneuver, target);
+            setTarget(maneuver, route, signs, turn->next);
             ret.push_back(std::move(maneuver));
             insideBegin = i + 1;
             insideEnd = turn->next;
             continue;
         }
-        setTarget(maneuver, next);
+        setTarget(maneuver, route, signs, i + 1);
         ret.push_back(std::move(maneuver));
     }
 
@@ -585,6 +569,6 @@ RouteResult skip_waypoint(const RouteResult &route) {
     }
     waypoint->action = classifyTurn(delta, true, false, false, false);
     waypoint->distanceToPlace = 0;
-    setTarget(*waypoint, next);
+    setTarget(*waypoint, ret, SignFinder(ret), waypoint->segment + 1);
     return ret;
 }

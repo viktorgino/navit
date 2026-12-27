@@ -10,6 +10,7 @@
 #include "config_loader_navit.h"
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/route_lanes.h"
 
 namespace {
 
@@ -30,6 +31,13 @@ double duration(const QString &text) { return Seconds(PromptBuilder::duration(te
 bool isPlace(const RouteManeuver &maneuver) {
     return maneuver.action == ManeuverAction::Waypoint || maneuver.action == ManeuverAction::Arrive;
 }
+
+/** In meters. Who is so much further away from a place than before has made a detour, and comes back to it. */
+constexpr int kDetour = 50;
+
+/** In meters. If a turn follows within this distance after a junction, the lanes there could be taken for the ones of
+ * the turn. It is more if the driver is told about the turn even earlier. */
+constexpr int kSameGlance = 1000;
 
 /** Whether something is at the same place on another version of a map */
 bool isSamePlace(projection pro, Point2i a, Point2i b) { return map_distance(pro, a, b) < 50; }
@@ -187,12 +195,14 @@ void Navigation::reset() {
     m_beginningIsKnown = false;
     m_expected.reset();
     m_knownExit.reset();
+    m_lanesAt.reset();
     m_next = {};
     {
         std::lock_guard lock(m_mutex);
         m_notice.clear();
         m_place.route.reset();
         m_place.announceAt.reset();
+        m_place.lanes = nullptr;
     }
     emit maneuversChanged();
 }
@@ -232,6 +242,11 @@ std::optional<Maneuver> Navigation::nextManeuver() const {
 QString Navigation::routeNotice() const {
     std::lock_guard lock(m_mutex);
     return m_notice;
+}
+
+Lanes Navigation::lanes() const {
+    std::lock_guard lock(m_mutex);
+    return m_place.lanes ? m_place.lanes->lanes : Lanes();
 }
 
 std::vector<ManeuverPlace> Navigation::placesAhead(const RouteResult &route, const RouteProgress &progress) const {
@@ -383,6 +398,7 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
         m_place.route = route;
         m_place.progress = route->start();
         m_place.announceAt.reset();
+        m_place.lanes = nullptr;
         m_place.slowWays = fastest <= 0 || fastest > 25 ? type_none : fastest > 10 ? type_cycleway : type_footway;
     }
     /* Another route to the same place often has the same next maneuver, for example if there is a traffic jam. The
@@ -390,6 +406,7 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
     if (isElsewhere) {
         m_told.reset();
         m_toldSecond.reset();
+        m_lanesAt.reset();
     }
     if (!isElsewhere && last.route->maps != route->maps) {
         keepPrompts(*last.route, last.progress, *route);
@@ -472,6 +489,11 @@ void Navigation::updateProgress(const RouteProgress &progress) {
         }
         maneuver = present(*next.maneuver, place, true);
     }
+    place.lanes = findLanes(place);
+    {
+        std::lock_guard lock(m_mutex);
+        m_place.lanes = place.lanes;
+    }
     m_wasOnRoute |= progress.onRoute;
     if (maneuver && !isLeavingRoundabout(m_next, progress) && (isEnd || !isTurning(m_next, driven)) &&
         (m_wasOnRoute || !announceBeginning()))
@@ -527,6 +549,38 @@ AnnounceThreshold Navigation::announceAt(const Next &next, const Place &place) c
     if (m_times.level2 > 0)
         ret.level2 = std::max({ret.level2, way(m_times.level2), std::max(last, ret.level1) + way(early)});
     return ret;
+}
+
+/** @return The lanes that the driver should see now, `nullptr` if there are none */
+const RouteLanes *Navigation::findLanes(const Place &place) {
+    if (!place.progress.onRoute) return nullptr;
+    const RouteResult &route = *place.route;
+    const auto next = std::ranges::lower_bound(route.lanes, place.progress.segment, {}, &RouteLanes::segment);
+    if (next == route.lanes.end()) return nullptr;
+    /* Below the instruction for a turn everybody would take them for its lanes. They come when it is done. */
+    if (m_next.maneuver && m_next.maneuver->segment < next->segment) return nullptr;
+    const RouteSegment &last = route.segments[next->segment];
+    if (last.coords.empty()) return nullptr;
+    const Point2i junction = last.coords.back();
+    const int end = last.distanceTo + last.length;
+    if (next->isPassed && m_next.maneuver && place.announceAt &&
+        m_next.maneuver->distanceTo - end <= std::max(kSameGlance, place.announceAt->level2) &&
+        is_side_wrong(next->lanes, side_of(*m_next.maneuver)))
+        return nullptr;
+    const int distance = end - (route.totalDistance - place.progress.remainingDistance);
+    if (m_lanesAt && distance <= m_lanesAt->distance + kDetour &&
+        isSamePlace(route.pro, m_lanesAt->junction, junction)) {
+        m_lanesAt->distance = std::min(m_lanesAt->distance, distance);
+    }
+    else {
+        int near = std::max(distancesOf(last.item.type, place.slowWays).level1, qRound(m_speed * m_times.level1));
+        /* they come together with the prompt for the same place */
+        if (m_next.maneuver && m_next.maneuver->segment == next->segment && place.announceAt)
+            near = std::max(near, place.announceAt->level1);
+        if (distance > near) return nullptr;
+        m_lanesAt = {.junction = junction, .distance = distance};
+    }
+    return &*next;
 }
 
 /**
@@ -600,8 +654,7 @@ void Navigation::announce(const Maneuver &next, bool imperial, bool isEnd) {
         m_toldSecond.reset();
     }
     /* somebody who comes back to it after a detour wants to hear it again */
-    constexpr int detour = 50;
-    const bool isTold = m_told && m_told->isAbout(next) && next.distance <= m_told->distance + detour;
+    const bool isTold = m_told && m_told->isAbout(next) && next.distance <= m_told->distance + kDetour;
     if (isTold) m_tellAnyway = false;
     int level = next.announceLevel >= 0 ? next.announceLevel : 3;
     if ((level == 3 && !m_tellAnyway) || (isTold && level >= m_told->level)) return;

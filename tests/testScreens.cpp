@@ -30,6 +30,7 @@
 #include "gui_fixture.h"
 #include "index_map.h"
 #include "indexed_package.h"
+#include "lane_text.h"
 #include "test_parts.h"
 #ifdef NAVIT_USE_MAP_MANAGER
 #include "graphics/gui/mapscontroller.h"
@@ -111,6 +112,8 @@ class TestScreens : public QObject {
         {{720, 1280}, 5.7},
     };
 
+    static constexpr int united_kingdom = 826, germany = 276; /* ISO 3166-1 */
+
     GuiFixture m_gui;
     ManualAnimations m_animations;
     QQuickItem *m_layout = nullptr;
@@ -121,6 +124,12 @@ class TestScreens : public QObject {
 
     /** Has the popups and menus */
     QQuickItem *overlay() const { return GuiFixture::findItems(m_gui.window->contentItem(), "QQuickOverlay").value(0); }
+
+    /** Give everything in a row or a column its place, the window only does this for a picture */
+    static void arrange(QQuickItem *item) {
+        for (QQuickItem *child : item->childItems()) arrange(child);
+        item->ensurePolished();
+    }
 
     void finishAnimations() {
         CoreThread::run([] {}, true); /* it tells the interface what has changed */
@@ -316,6 +325,7 @@ class TestScreens : public QObject {
             for (const char *layout : layouts) {
                 m_gui.navit->set_layout_by_name(layout);
                 finishAnimations();
+                arrange(m_gui.window->contentItem());
                 const QImage picture = display.size == displays[0].size ? m_gui.window->grabWindow() : QImage();
                 check(top ? top : m_gui.window->contentItem(), picture);
                 if (QTest::currentTestFailed()) {
@@ -1898,15 +1908,167 @@ class TestScreens : public QObject {
             {"street-long", "Bürgermeister-Reuter-Straße", "Donaudampfschifffahrtsweg (B 1)"},
             {"street-unknown", "", "Turn left"},
         };
+        double height = 0;
         for (const auto &[name, current, next] : streets) {
             replace("StreetLabel", "street", current);
             replace("Instructions", "street", next);
             show(name);
             if (QTest::currentTestFailed()) return;
             QCOMPARE(item("StreetLabel")->isVisible(), *current != 0);
+            /* what is below it stays there with any text, which depends on whether there is space for a sign */
+            if (height == 0) height = item("Instructions")->height();
+            QCOMPARE(item("Instructions")->height(), height);
         }
         replace("StreetLabel", "street", "Ringallee (B 1)");
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+    }
+
+    /** The text doesn't repeat what is on the sign, but the number of the next road is always somewhere */
+    void textFitsTheSign() {
+        const auto text = [](const QString &street, const QString &number, const Signpost &sign,
+                             ItemType road = type_street_3_city, bool hasSign = true) {
+            Maneuver maneuver;
+            maneuver.nextRoadType = road;
+            maneuver.streetName = street;
+            maneuver.streetNameSystematic = number;
+            maneuver.sign = sign;
+            maneuver.shortText = "Exit left";
+            return NavigationReader::describe(maneuver, hasSign);
+        };
+        const RoadNumber number{"A7", RoadClass::Primary};
+        QCOMPARE(text("Harbour Road", "A7", {}), "Harbour Road (A7)");
+        QCOMPARE(text("Harbour Road", "A7", {.roads = {number}}), "Harbour Road");
+        QCOMPARE(text("", "A7", {.roads = {number}}), "Exit left");
+        /* this one is for a road that is further away */
+        QCOMPARE(text("Harbour Road", "A944", {.roads = {number}}), "Harbour Road (A944)");
+        QCOMPARE(text("", "A944", {.exit = "12", .roads = {number}, .places = {"Harbour"}}), "A944");
+        QCOMPARE(text("", "A48;A7", {.roads = {number}}), "A48");
+        /* it is all that is known */
+        QCOMPARE(text("", "M1", {.exit = "12"}, type_ramp), "M1");
+        QCOMPARE(text("", "M2", {.places = {"Southport"}}), "M2");
+        QCOMPARE(text("", "", {}), "Exit left");
+        /* a slip road can have the number of the road that it leaves */
+        const Signpost exit{.exit = "12", .roads = {number}};
+        QCOMPARE(text("", "M1", exit, type_ramp), "Exit left");
+        QCOMPARE(text("", "M1", {.exit = "12", .places = {"Harbour"}}, type_ramp), "Exit left");
+        /* there is no space for the sign */
+        QCOMPARE(text("", "M1", exit, type_ramp, false), "A7");
+        QCOMPARE(text("Harbour Road", "A7", {.roads = {number}}, type_street_3_city, false), "Harbour Road (A7)");
+    }
+
+    /** What the lanes look like depends on these names */
+    void lanesHaveNames() {
+        const auto names = [](const QByteArray &text) {
+            const Lanes lanes = LaneText::lanes(text);
+            QStringList ret;
+            for (const QVariant &lane : NavigationState::describe(lanes, {.first = 0, .count = lanes.size()})) {
+                const QVariantMap map = lane.toMap();
+                ret << map["advice"].toString() + ' ' + map["used"].toString() + ' ' +
+                           map["arrows"].toStringList().join('+');
+            }
+            return ret;
+        };
+        QCOMPARE(
+            names("SL;T|?sl||*R"), QStringList(
+                                       {"wrong  sharp-left+through", "possible slight-left slight-left", "wrong  ",
+                                        "recommended turn-right turn-right"}));
+        /* on the left with right-hand traffic, and on the right otherwise */
+        QCOMPARE(names("*U|T"), QStringList({"recommended reverse-left reverse-left", "wrong  through"}));
+        QCOMPARE(names("T|*U"), QStringList({"wrong  through", "recommended reverse-right reverse-right"}));
+        /* there is a picture for each of them */
+        for (const QByteArray &arrow : LaneText::names) {
+            const QString name = NavigationState::describe(LaneText::lanes(arrow), {.first = 0, .count = 1})
+                                     .value(0)
+                                     .toMap()["arrows"]
+                                     .toStringList()
+                                     .value(0);
+            const QString file = QString(name).remove(QRegularExpression("-(left|right)$"));
+            QVERIFY2(QFile::exists(":/NavitGUI/assets/lane-" + file + ".svg"), qPrintable(name));
+        }
+        QVERIFY(NavigationState::describe(Signpost(), false).isEmpty());
+    }
+
+    void signsAndLanes_data() {
+        QTest::addColumn<Signpost>("sign");
+        QTest::addColumn<QByteArray>("lanes");
+        QTest::addColumn<int>("places"); /**< At least, there isn't enough space for all on every screen */
+        QTest::newRow("exit")
+            << Signpost{.exit = "33", .roads = {{"A4232", RoadClass::Trunk}}, .places = {"Cardiff West", "Barry", "Penarth"},
+                        .road = RoadClass::Motorway, .country = united_kingdom}
+            << QByteArray("*sl|?sl|T|T") << 2;
+        QTest::newRow("exit-german")
+            << Signpost{.exit = "118b", .roads = {{"A 5", RoadClass::Motorway}, {"B 505", RoadClass::Unknown}},
+                        .places = {"Neustadt an der Weinstraße", "Garmisch-Partenkirchen", "Hohenstein-Ernstthal"},
+                        .road = RoadClass::Motorway, .country = germany}
+            << QByteArray("T|T|*T;sr|*sr") << 2;
+        QTest::newRow("roundabout")
+            << Signpost{.exit = {}, .roads = {{"A46", RoadClass::Trunk}, {"A15", RoadClass::Other}},
+                        .places = {"Lincoln", "Newark"}, .road = RoadClass::Trunk, .country = united_kingdom}
+            << QByteArray("U|L|L;T|*T|*T|T;R|R|R;U|ml") << 2;
+        QTest::newRow("place")
+            << Signpost{.exit = {}, .roads = {}, .places = {"Llanfairpwllgwyngyll"}, .road = RoadClass::Other, .country = united_kingdom}
+            << QByteArray("L|*T||R") << 1;
+        QTest::newRow("number")
+            << Signpost{.exit = "7", .roads = {}, .places = {}, .road = RoadClass::Trunk, .country = 0} << QByteArray()
+            << 0;
+    }
+    /** What is on them can be read in all sizes, and nothing moves when the lanes appear */
+    void signsAndLanes() {
+        QFETCH(Signpost, sign);
+        QFETCH(QByteArray, lanes);
+        QFETCH(int, places);
+        QQuickItem *info = item("JunctionInfo"), *bar = item("LaneBar"), *board = item("RoadSign");
+        QVERIFY(info && bar && board);
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        replace("Instructions", "distance", "600 m");
+        replace("Instructions", "street", "Take the exit to the left");
+        const Lanes all = lanes.isEmpty() ? Lanes() : LaneText::lanes(lanes);
+        const LaneRange visible = visible_lanes(all, NavigationState::maxLanes);
+        replace("JunctionInfo", "sign", NavigationState::describe(sign, sign.country == united_kingdom));
+        replace("JunctionInfo", "hasLanes", true);
+        replace("JunctionInfo", "lanesLeft", static_cast<int>(visible.first));
+        replace("JunctionInfo", "lanesRight", static_cast<int>(all.size() - visible.first - visible.count));
+        const auto finished = qScopeGuard([&] {
+            replace("JunctionInfo", "sign", QVariantMap());
+            replace("JunctionInfo", "lanes", QVariantList());
+            replace("JunctionInfo", "hasLanes", false);
+            QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState");
+        });
+        replace("JunctionInfo", "lanes", NavigationState::describe(all, visible));
+        show(qPrintable(QString("junction-") + QTest::currentDataTag()));
+        if (QTest::currentTestFailed()) return;
+
+        for (const Display &display : displays) {
+            setSize(display);
+            replace("JunctionInfo", "lanes", QVariantList());
+            finishAnimations();
+            arrange(info);
+            const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+            const QRectF before = rect(info), sign_before = rect(board);
+            QVERIFY(board->isVisible() && !bar->isVisible());
+            replace("JunctionInfo", "lanes", NavigationState::describe(all, visible));
+            finishAnimations();
+            arrange(info);
+            QCOMPARE(bar->isVisible(), !all.empty());
+            QCOMPARE(rect(info), before);
+            QCOMPARE(rect(board), sign_before);
+            QCOMPARE_GE(board->property("lines").toInt(), places);
+            QList<const QQuickItem *> shown{board};
+            if (!all.empty()) shown << bar;
+            for (const QQuickItem *part : std::as_const(shown)) {
+                QVERIFY(rect(m_layout).contains(rect(part)));
+                for (const char *other : {"Instructions", "SpeedGauge", "MapNavigationBar"})
+                    QVERIFY2(!rect(part).intersects(rect(item(other))), other);
+            }
+            QVERIFY(!rect(board).intersects(rect(bar)) || all.empty());
+            /* the lanes are side by side from left to right */
+            QList<QQuickItem *> cells = GuiFixture::findItems(bar, "QQuickItem");
+            erase_if(cells, [](const QQuickItem *i) { return i->objectName() != "lane"; });
+            QCOMPARE(cells.size(), static_cast<qsizetype>(visible.count));
+            for (qsizetype i = 1; i < cells.size(); i++)
+                QCOMPARE_GE(cells[i]->x(), cells[i - 1]->x() + cells[i - 1]->width() - 0.5);
+        }
+        setSize(displays[0]);
     }
 
     void calculatingRoute() {

@@ -1,12 +1,16 @@
 #include "navigationstate.h"
 
+#include <algorithm>
+#include <array>
 #include <tuple>
 
+#include <QColor>
 #include <QDateTime>
 
 #include "core/clock.h"
 #include "core/logging.h"
 #include "core/opening_texts.h"
+#include "core/road_signs.h"
 #include "core/router.h"
 #include "core/tracking.h"
 #include "graphics.h"
@@ -14,6 +18,41 @@
 /** Like "First Street (A 1)" */
 static QString street_label(const QString &name, const QString &number) {
     return name.isEmpty() || number.isEmpty() ? name + number : QString("%1 (%2)").arg(name, number);
+}
+
+static bool turns_left(const RouteManeuver &maneuver) {
+    using enum ManeuverAction;
+    switch (maneuver.action) {
+        case SlightLeft:
+        case Left:
+        case SharpLeft:
+        case KeepLeft:
+        case ExitLeft:
+        case MergeLeft:
+            return true;
+        case RoundaboutExit:
+            return maneuver.roundaboutTurn < 0;
+        default:
+            return false;
+    }
+}
+
+QString NavigationReader::describe(const Maneuver &maneuver, bool hasSign) {
+    const Signpost &sign = maneuver.sign;
+    const auto isOnSign = [&](const QString &number) {
+        return std::ranges::find(sign.roads, number, &RoadNumber::text) != sign.roads.end();
+    };
+    QStringList numbers = maneuver.streetNameSystematic.split(';', Qt::SkipEmptyParts);
+    if (maneuver.nextRoadType == type_ramp && !sign.roads.isEmpty()) {
+        /* the number of a slip road is often that of the road that the driver leaves */
+        numbers = hasSign ? QStringList() : QStringList{sign.roads.first().text};
+    }
+    else if (hasSign) {
+        if (maneuver.nextRoadType == type_ramp && !sign.exit.isEmpty() && !sign.places.isEmpty()) numbers.clear();
+        numbers.removeIf(isOnSign);
+    }
+    const QString ret = street_label(maneuver.streetName, numbers.join(';'));
+    return ret.isEmpty() ? maneuver.shortText : ret;
 }
 
 NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
@@ -35,11 +74,14 @@ void NavigationReader::read() {
         ret.status = navigation->status();
         ret.imperial = navigation->isImperial();
         ret.routeNotice = navigation->routeNotice();
+        ret.lanes = navigation->lanes();
         if (const std::optional<Maneuver> next = navigation->nextManeuver()) {
             if (!next->iconId.isEmpty()) ret.nextTurnIcon = Graphics::icon_path(next->iconId);
             ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
-            ret.nextTurn = street_label(next->streetName, next->streetNameSystematic);
-            if (ret.nextTurn.isEmpty()) ret.nextTurn = next->shortText;
+            ret.sign = next->sign;
+            ret.isSignLeft = turns_left(*next);
+            ret.nextTurn = describe(*next, false);
+            ret.nextTurnBesideSign = describe(*next, true);
         }
     }
     if (const Router *router = m_navit.get_route()) {
@@ -51,6 +93,7 @@ void NavigationReader::read() {
             ret.distance = state.progress.remainingDistance;
             ret.seconds = state.progress.remainingTime / 10;
             ret.routeOutdated = state.outdated;
+            ret.routeHasLanes = !state.route->lanes.empty();
         }
         ret.routeError = state.error;
     }
@@ -94,10 +137,16 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (m_state.status == NavigationStatus::Recalculating) m_state.status = NavigationStatus::Routing;
 
     const auto turn = [](const NavigationSnapshot &s) {
-        return std::tie(s.nextTurn, s.nextTurnDistance, s.nextTurnIcon);
+        return std::tie(s.nextTurn, s.nextTurnBesideSign, s.nextTurnDistance, s.nextTurnIcon);
     };
     const auto progress = [](const NavigationSnapshot &s) { return std::tie(s.distance, s.seconds, s.imperial); };
     if (turn(old) != turn(m_state)) emit nextTurnChanged();
+    if (old.sign != m_state.sign || old.isSignLeft != m_state.isSignLeft) emit signChanged();
+    if (old.lanes != m_state.lanes) {
+        m_visibleLanes = visible_lanes(m_state.lanes, maxLanes);
+        emit lanesChanged();
+    }
+    if (old.routeHasLanes != m_state.routeHasLanes) emit routeHasLanesChanged();
     /* the time of arrival also changes while the vehicle stands still */
     if (progress(old) != progress(m_state) || m_state.seconds >= 0) emit progressChanged();
     if (old.routeOutdated != m_state.routeOutdated) emit routeOutdatedChanged();
@@ -124,6 +173,55 @@ QStringList NavigationState::directions() const {
 QUrl NavigationState::nextTurnIcon() const {
     if (m_state.nextTurnIcon.isEmpty()) return {};
     return QUrl::fromLocalFile(m_state.nextTurnIcon + (m_dark ? "_wh.svg" : "_bk.svg"));
+}
+
+QVariantMap NavigationState::describe(const Signpost &sign, bool isLeft) {
+    if (sign.isEmpty()) return {};
+    const auto addColors = [](QVariantMap &map, const SignColors &colors) {
+        map["background"] = QColor(colors.background);
+        map["foreground"] = QColor(colors.text);
+    };
+    QVariantList roads;
+    for (const RoadNumber &number : sign.roads) {
+        QVariantMap road{{"text", number.text}};
+        if (const auto colors = shield_colors(sign.country, number.road)) addColors(road, *colors);
+        roads << road;
+    }
+    QVariantMap ret{{"exit", sign.exit}, {"left", isLeft}, {"roads", roads}, {"places", sign.places}};
+    addColors(ret, sign_colors(sign.country, sign.road));
+    return ret;
+}
+
+QVariantList NavigationState::describe(const Lanes &lanes, const LaneRange &visible) {
+    /* in the order of LaneArrow::Bit, which is from left to right */
+    static constexpr std::array<const char *, LaneArrow::count> names{
+        "sharp-left", "turn-left",   "slight-left", "through",    "slight-right",
+        "turn-right", "sharp-right", "reverse",     "merge-left", "merge-right"};
+    QVariantList ret;
+    for (std::size_t i = visible.first; i < visible.first + visible.count; i++) {
+        const Lane &lane = lanes[i];
+        const auto nameOf = [&](std::size_t arrow) {
+            QString name = QString::fromLatin1(names[arrow]);
+            /* one turns around over the other half of the road, which is beside the nearest edge */
+            if ((1 << arrow) == LaneArrow::Reverse) name += i < lanes.size() / 2 ? "-left" : "-right";
+            return name;
+        };
+        QStringList arrows;
+        QString used;
+        for (std::size_t arrow = 0; arrow < names.size(); arrow++) {
+            if (lane.arrows & (1 << arrow)) arrows << nameOf(arrow);
+            if (lane.used & (1 << arrow)) used = nameOf(arrow);
+        }
+        const char *advice = lane.advice == LaneAdvice::Recommended ? "recommended"
+                             : lane.advice == LaneAdvice::Possible  ? "possible"
+                                                                    : "wrong";
+        ret << QVariantMap{{"arrows", arrows}, {"used", used}, {"advice", advice}};
+    }
+    return ret;
+}
+
+int NavigationState::lanesRight() const {
+    return static_cast<int>(m_state.lanes.size() - m_visibleLanes.first - m_visibleLanes.count);
 }
 
 QString NavigationState::distance() const {
