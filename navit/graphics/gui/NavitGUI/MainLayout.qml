@@ -900,9 +900,15 @@ Item {
             property string news: ""
 
             objectName: "noRoute"
-            width: Math.min(Math.ceil(noRouteText.implicitWidth) + 2 * radius, instructions.maximumWidth)
+            // the overview has its panel and its buttons beside it
+            width: Math.min(Math.ceil(noRouteText.implicitWidth) + 2 * radius, __root.overview ? controls.freeArea.width - 2 * Theme.spacing : instructions.maximumWidth)
             height: noRouteText.implicitHeight + Theme.spacing * 2
-            x: instructions.x + (instructions.atLeft ? 0 : instructions.width - width)
+            x: {
+                if (__root.overview)
+                    return controls.freeArea.x - controls.x + controls.freeArea.width - Theme.spacing - width;
+
+                return instructions.x + (instructions.atLeft ? 0 : instructions.width - width);
+            }
             y: instructions.y + (lost || !instructions.driving ? 0 : instructions.height + Theme.spacing)
             visible: newsTimer.running || instructions.driving && (lost || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
             color: Theme.surface
