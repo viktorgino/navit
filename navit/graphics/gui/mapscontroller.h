@@ -81,13 +81,15 @@ class MapsController : public QObject {
      * @param action `install`, `resume`, `pause`, `cancel`, `remove` or `downloadAnyway` for a region, and `updateAll`,
      * `loadList`, `useOlderList`, `check`, `stopChecking` and `lookForFiles` for all of them. For `installFile` the
      * region is the path of a file. `checkUpdates`, `ignoreUpdates`, `needWifi` and `ignoreWifi` are settings.
-     * `moveMaps` has the folder of one of the MapManager::places() as the region, and `cancelMove` ends that.
+     * `moveMaps` has the folder of one of the MapManager::places() as the region, and `cancelMove` ends that. Maps of
+     * others that are there already are only accepted if confirmation() has just named them. `useEmptyStorage` goes on
+     * without the maps that were there.
      */
     Q_INVOKABLE void run(const QString &action, const QString &region = QString());
     /** @param key The one of the question(). Nothing happens if there is another question now. */
     Q_INVOKABLE void answer(const QString &key, bool is_accepted);
     /** @return A question like question(), to ask it before run(). It tells what is lost then. Empty if nothing is. */
-    Q_INVOKABLE QVariantMap confirmation(const QString &action, const QString &region) const;
+    Q_INVOKABLE QVariantMap confirmation(const QString &action, const QString &region);
     /** The user has looked at the maps, so nothing has to tell him any more what is ready or that there are updates */
     Q_INVOKABLE void seen();
 
@@ -102,8 +104,9 @@ class MapsController : public QObject {
         QString text, advice;
     };
     static Problem describe(const MapProblem &problem);
-    /** @brief Why the maps are still where they were, after MapManager::moveTo() */
-    static Problem describeMove(const MapProblem &problem);
+    /** @brief Why the maps are still where they were, after MapManager::moveTo()
+     * @param region_name Of the region in MapProblem::detail */
+    static Problem describeMove(const MapProblem &problem, const QString &region_name = {});
     /** @brief The same for the list of all maps */
     static Problem describeList(const MapProblem &problem);
     /** @return Like "161 MB", with a space where no line can end */
@@ -137,6 +140,8 @@ class MapsController : public QObject {
     QString m_status;
     bool m_is_status_problem = false, m_is_busy = false, m_has_new_updates = false;
     bool m_is_moving = false, m_move_has_failed = false; /**< The second one since seen() */
+    /** The place and the maps in the last confirmation() to move there, see MapManager::unknownMapsAt() */
+    std::pair<QString, QByteArrayList> m_named_maps;
     bool m_was_checked_well = false, m_was_check_stopped = false;
     QVariantMap m_question;
     QTimer m_empty_timer; /**< Until there really are no maps */

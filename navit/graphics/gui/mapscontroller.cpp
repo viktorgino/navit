@@ -118,7 +118,7 @@ void MapsController::update() {
     else if (m_move_has_failed)
         place = tr("The maps weren't moved");
     else if (m_manager && m_manager->isStorageMissing())
-        place = tr("The card with the maps is missing");
+        place = m_manager->isStorageEmpty() ? tr("The maps are gone") : tr("The card with the maps is missing");
     if (!place.isEmpty() && !move) m_is_status_problem = true;
 #endif
     if (!place.isEmpty())
@@ -163,6 +163,7 @@ void MapsController::setManager(MapManager *manager) {
         connect(manager, &MapManager::spaceChanged, this, tell);
         connect(manager, &MapManager::filesChanged, this, tell);
         connect(manager, &MapManager::settingsChanged, this, tell);
+        connect(manager, &MapManager::placesChanged, this, tell);
         connect(manager, &MapManager::moveChanged, this, [this] {
             const std::optional<MapMove> move = m_manager->move();
             const bool is_progress = move && !move->is_ending && m_is_moving;
@@ -313,8 +314,12 @@ void MapsController::run(const QString &action, const QString &region) {
         m_manager->setNeedsWifi(action == "needWifi"_L1);
     else if (action == "downloadAnyway"_L1)
         m_manager->downloadAnyway(region);
-    else if (action == "moveMaps"_L1)
-        m_manager->moveTo(region);
+    else if (action == "moveMaps"_L1) {
+        const auto [place, maps] = std::exchange(m_named_maps, {});
+        m_manager->moveTo(region, place == region ? maps : QByteArrayList());
+    }
+    else if (action == "useEmptyStorage"_L1)
+        m_manager->useEmptyStorage();
     else if (action == "cancelMove"_L1)
         m_manager->cancelMove();
     else if (action == "stopChecking"_L1) {
@@ -403,14 +408,31 @@ QString MapsController::placeName(const MapPlace &place) {
     return place.is_inside ? tr("This device") : QDir::toNativeSeparators(place.folder);
 }
 
-MapsController::Problem MapsController::describeMove(const MapProblem &problem) {
+MapsController::Problem MapsController::describeMove(const MapProblem &problem, const QString &region_name) {
     if (!problem) return {};
     Problem ret = describe(problem);
     if (problem.failure == MapFailure::NoStorage)
         ret.text = tr("The card or the disk was removed.");
+    else if (problem.failure == MapFailure::NotUsable && !region_name.isEmpty())
+        ret.text = tr("The map of %1 can't be opened any more. Repair or delete it first.").arg(region_name);
+    else if (problem.failure == MapFailure::OtherMaps)
+        ret.text = tr("Somebody else has put maps there. Choose this place again to see which ones.");
     else if (problem.failure == MapFailure::Damaged || problem.failure == MapFailure::NotUsable)
         ret.text = tr("One of the maps can't be read completely. \"Check\" finds out which one it is.");
     return {tr("The maps weren't moved. All of them are still where they were."), ret.text};
+}
+
+/** @return The names of the regions, not all of them if there are many */
+static QString names_of(const std::vector<PlacedMap> &maps) {
+    constexpr qsizetype most = 5;
+    QStringList names;
+    for (const PlacedMap &map : maps)
+        names << MapsController::nameOf(CatalogRegion{.id = map.region, .names = map.names});
+    names.removeDuplicates();
+    names.sort(Qt::CaseInsensitive);
+    if (names.size() <= most) return names.join(u", "_s);
+    return MapsController::tr("%1 and %2 more")
+        .arg(names.first(most).join(u", "_s), QString::number(names.size() - most));
 }
 
 /** What changes when the maps get another place */
@@ -443,17 +465,51 @@ static QVariantMap confirm_move(const MapManager &manager, const QString &folder
                     .arg(MapsController::sizeText(size));
         text << MapsController::tr("Your maps stay here until all of them have been copied.");
     }
+    const std::vector<PlacedMap> unknown = manager.unknownMapsAt(folder), known = manager.mapsAt(folder);
+    QStringList details;
+    if (!unknown.empty()) {
+        text << MapsController::tr("There are maps already that somebody else has put there: %1.")
+                    .arg(names_of(unknown));
+        text << MapsController::tr(
+            "They are used too then, and instead of yours if they are newer. Only go on if you trust whoever has given "
+            "you the card or the disk.");
+        for (const PlacedMap &map : unknown) {
+            QStringList lines{MapsController::nameOf(CatalogRegion{.id = map.region, .names = map.names})};
+            lines
+                << (map.maker.isEmpty() ? MapsController::tr("The maker doesn't say who he is.")
+                                        : MapsController::tr("The maker uses the name \"%1\". Nobody has checked that.")
+                                              .arg(map.maker));
+            lines
+                << (map.key.isEmpty() ? MapsController::tr("Checksum: %1").arg(fingerprint(map.manifest))
+                                      : MapsController::tr("Key of the maker: %1").arg(fingerprint(map.key)));
+            details << lines.join(u'\n');
+        }
+    }
+    else if (!known.empty()) {
+        text << MapsController::tr(
+                    "These maps are there already: %1. If you have one of them too, the newer one is used.")
+                    .arg(names_of(known));
+    }
     if (!place->is_inside)
         text << MapsController::tr("Leave the card or the disk in from then on: without it there are no maps.");
     return {
-        {u"key"_s, folder},        {u"title"_s, title},   {u"text"_s, text.join(u"\n\n"_s)},
-        {u"details"_s, QString()}, {u"accept"_s, accept}, {u"reject"_s, reject},
-        {u"warning"_s, false},
+        {u"key"_s, folder},
+        {u"title"_s, title},
+        {u"text"_s, text.join(u"\n\n"_s)},
+        {u"details"_s, details.join(u"\n\n"_s)},
+        {u"accept"_s, accept},
+        {u"reject"_s, reject},
+        {u"warning"_s, !unknown.empty()},
     };
 }
 
-QVariantMap MapsController::confirmation(const QString &action, const QString &region) const {
-    if (m_manager && action == "moveMaps"_L1) return confirm_move(*m_manager, region);
+QVariantMap MapsController::confirmation(const QString &action, const QString &region) {
+    m_named_maps = {};
+    if (m_manager && action == "moveMaps"_L1) {
+        m_named_maps.first = region;
+        for (const PlacedMap &map : m_manager->unknownMapsAt(region)) m_named_maps.second << map.manifest;
+        return confirm_move(*m_manager, region);
+    }
     const auto found = m_regions.find(region);
     if (!m_manager || found == m_regions.end()) return {};
     const MapRegion &map = found->second;
@@ -591,7 +647,7 @@ void MapsController::readRegion(const QString &) {}
 void MapsController::run(const QString &, const QString &) {}
 void MapsController::answer(const QString &, bool) {}
 QVariantMap MapsController::findQuestion() const { return {}; }
-QVariantMap MapsController::confirmation(const QString &, const QString &) const { return {}; }
+QVariantMap MapsController::confirmation(const QString &, const QString &) { return {}; }
 MapsController::Problem MapsController::describe(const MapProblem &) { return {}; }
 MapsController::Problem MapsController::describeList(const MapProblem &) { return {}; }
 QString MapsController::nameOf(const CatalogRegion &) { return {}; }

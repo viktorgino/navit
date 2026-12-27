@@ -5392,11 +5392,53 @@ msgstr "%1 werden kopiert, das kann eine Weile dauern. Sie können die Karten w�
 msgid "Your maps stay here until all of them have been copied."
 msgstr "Ihre Karten bleiben hier, bis alle kopiert sind."
 
+msgid "There are maps already that somebody else has put there: %1."
+msgstr "Dort sind schon Karten, die jemand anderes dort gespeichert hat: %1."
+
+msgid "They are used too then, and instead of yours if they are newer. Only go on if you trust whoever has given you the card or the disk."
+msgstr "Sie werden dann auch benutzt, und anstelle Ihrer Karten, wenn sie neuer sind. Machen Sie nur weiter, wenn Sie dem vertrauen, von dem Sie die Speicherkarte oder den Datenträger haben."
+
+msgid "These maps are there already: %1. If you have one of them too, the newer one is used."
+msgstr "Diese Karten sind schon dort: %1. Wenn Sie eine davon auch haben, wird die neuere benutzt."
+
+msgid "%1 and %2 more"
+msgstr "%1 und %2 weitere"
+
 msgid "Leave the card or the disk in from then on: without it there are no maps."
 msgstr "Lassen Sie die Speicherkarte oder den Datenträger ab dann eingesteckt: Ohne gibt es keine Karten."
 
+msgid "The map of %1 can't be opened any more. Repair or delete it first."
+msgstr "Die Karte von %1 lässt sich nicht mehr öffnen. Reparieren oder löschen Sie sie zuerst."
+
+msgid "Somebody else has put maps there. Choose this place again to see which ones."
+msgstr "Jemand anderes hat dort Karten gespeichert. Wählen Sie den Ort noch einmal, um zu sehen, welche."
+
+msgid "The maps are gone"
+msgstr "Die Karten sind weg"
+
 msgid "Only use them if you know who has made them."
 msgstr "Benutzen Sie sie nur, wenn Sie wissen, von wem sie sind."
+
+msgid "Your maps aren't there any more, the place for them is empty."
+msgstr "Ihre Karten sind nicht mehr da, ihr Speicherort ist leer."
+
+msgid "If this is another card, put the right one in. Otherwise begin again without these maps."
+msgstr "Wenn das eine andere Speicherkarte ist, stecken Sie die richtige ein. Fangen Sie sonst ohne diese Karten neu an."
+
+msgid "Begin again"
+msgstr "Neu anfangen"
+
+msgid "This map isn't there any more."
+msgstr "Diese Karte ist nicht mehr da."
+
+msgid "There is no place for it yet, the answer to that is at the top."
+msgstr "Es gibt noch keinen Platz dafür, die Antwort dazu geben Sie ganz oben."
+
+msgid "First put the card with your maps back in."
+msgstr "Stecken Sie zuerst die Speicherkarte mit Ihren Karten wieder ein."
+
+msgid "First put the card with your maps back in, or choose another place at \"Where the maps are\"."
+msgstr "Stecken Sie zuerst die Speicherkarte mit Ihren Karten wieder ein, oder wählen Sie bei \"Speicherort der Karten\" einen anderen Ort."
 
 msgid "The card with this map is missing."
 msgstr "Die Speicherkarte mit dieser Karte fehlt."

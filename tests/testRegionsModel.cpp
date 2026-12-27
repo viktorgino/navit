@@ -639,6 +639,65 @@ class TestRegionsModel : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(m_manager->hasLookedForFiles() && m_model->rowOf(wales) > 0, long_time);
         QVERIFY(m_manager->isStorageMissing());
         QVERIFY(action(wales).isEmpty() && !m_manager->installFile(path));
+        QVERIFY(text(wales, NavitRegionsModel::AdviceRole).contains("put the card with your maps back in"));
+
+        /* it is there, but there is nothing on it */
+        QVERIFY(QDir().mkpath(m_dir->filePath("maps")));
+        m_manager->lookForFiles(false);
+        QTRY_COMPARE_WITH_TIMEOUT(action("problem"), "useEmptyStorage", long_time);
+        QCOMPARE(m_model->rowOf("problem"), 0);
+        QCOMPARE(m_maps->status(), "The maps are gone");
+        QVERIFY(text(wales, NavitRegionsModel::AdviceRole).contains("at the top"));
+        QCOMPARE(text("own/gb-wls", NavitRegionsModel::ProblemRole), "This map isn't there any more.");
+        tap("problem");
+        QTRY_COMPARE_WITH_TIMEOUT(action(wales), "installFile", long_time);
+        QCOMPARE(m_model->rowOf("problem"), -1);
+        QCOMPARE(m_model->rowOf("own/gb-wls"), -1);
+    }
+
+    /** The user knows what he gets there before he says yes */
+    void namesMapsThatAreThereAlready() {
+        const QString card = m_dir->filePath("card"), on_card = card + "/navit-maps";
+        const auto write = [&](const char *region, const char *name) {
+            return PackageFolder(region, name, second_build).write(on_card + '/' + region + "/2026120101-car");
+        };
+        QVERIFY(write("gb-sct", "Scotland") && write("gb-wls", "Wales"));
+        MapManagerOptions options = m_offer->options();
+        options.settings_file = m_dir->filePath("settings.json");
+        options.inner_folder = m_dir->filePath("maps");
+        options.drives = [card] {
+            return std::vector<StorageDrive>{
+                {.folder = card, .name = "CARD", .free = 32'000'000'000, .size = 64'000'000'000}};
+        };
+        startWithList(options);
+        install("gb-wls");
+        toggle("place");
+        const QString key = "place/" + on_card;
+        QTRY_COMPARE_WITH_TIMEOUT(action(key), "moveMaps", long_time);
+        QVariantMap question = m_maps->confirmation("moveMaps", on_card);
+        QVERIFY(question["warning"].toBool());
+        QVERIFY2(question["text"].toString().contains("Scotland, Wales"), qPrintable(question["text"].toString()));
+        QCOMPARE(question["details"].toString().count("Checksum: "), 2);
+
+        /* another question was asked after that */
+        m_maps->confirmation("remove", "gb-wls");
+        m_maps->run("moveMaps", on_card);
+        QTRY_VERIFY_WITH_TIMEOUT(!text("place", NavitRegionsModel::ProblemRole).isEmpty(), long_time);
+        QVERIFY(text("place", NavitRegionsModel::AdviceRole).contains("Somebody else has put maps there"));
+        QCOMPARE(m_manager->folder(), options.inner_folder);
+
+        QTRY_COMPARE_WITH_TIMEOUT(action(key), "moveMaps", long_time);
+        m_maps->confirmation("moveMaps", on_card);
+        m_maps->run("moveMaps", on_card);
+        QTRY_COMPARE_WITH_TIMEOUT(text("place"), "CARD", long_time);
+        QCOMPARE(m_manager->region("gb-wls")->installed_build, second_build);
+        QVERIFY(m_model->rowOf("own/gb-sct") > 0);
+    }
+
+    /** It is named, so that the user knows which one he has to repair */
+    void namesAMapThatCannotBeMoved() {
+        const auto words = MapsController::describeMove({MapFailure::NotUsable, "gb-wls"}, "Wales");
+        QVERIFY(words.advice.contains("Wales") && words.advice.contains("Repair or delete"));
     }
 
     /** To another drive, which isn't there one day */

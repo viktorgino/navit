@@ -411,6 +411,9 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
         case MapState::Missing:
             row.detail = joined({row.note, installed()});
             row.problem = tr("The card with this map is missing.");
+#ifdef NAVIT_USE_MAP_MANAGER
+            if (m_maps->manager()->isStorageEmpty()) row.problem = tr("This map isn't there any more.");
+#endif
             /* it can't even be deleted */
             return;
         case MapState::Paused:
@@ -599,7 +602,8 @@ void NavitRegionsModel::addPlaces(std::vector<Row> &rows) const {
     if (now == places.end() || manager.move()) return;
     Row row{.key = u"place"_s, .name = tr("Where the maps are"), .detail = MapsController::placeName(*now)};
     if (!now->is_there) row.detail = tr("%1, it isn't there now").arg(row.detail);
-    const MapsController::Problem problem = MapsController::describeMove(manager.moveProblem());
+    const MapsController::Problem problem =
+        MapsController::describeMove(manager.moveProblem(), m_maps->nameOf(manager.moveProblem().detail));
     row.problem = problem.text;
     row.advice = problem.advice;
     row.is_open = m_open.contains(row.key);
@@ -683,6 +687,15 @@ void NavitRegionsModel::addFiles(std::vector<Row> &rows) const {
         row.advice = problem.advice;
         switch (manager.useOf(file)) {
             case MapFileUse::None:
+                if (!row.problem.isEmpty() || !manager.isStorageMissing()) break;
+                if (manager.isStorageEmpty())
+                    row.advice = tr("There is no place for it yet, the answer to that is at the top.");
+                else if (manager.places().empty())
+                    row.advice = tr("First put the card with your maps back in.");
+                else
+                    row.advice =
+                        tr("First put the card with your maps back in, or choose another place at \"Where the maps "
+                           "are\".");
                 break;
             case MapFileUse::New:
                 row.action = {u"installFile"_s, tr("Install")};
@@ -857,7 +870,13 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
     const auto add_heading = [&](const char *key, const QString &name) {
         ret.push_back({.kind = Kind::Heading, .key = QString::fromLatin1(key), .name = name});
     };
-    if (const MapProblem problem = m_maps->manager()->problem()) {
+    if (m_maps->manager()->isStorageEmpty() && !m_maps->manager()->move())
+        ret.push_back(
+            {.key = u"problem"_s,
+             .problem = tr("Your maps aren't there any more, the place for them is empty."),
+             .advice = tr("If this is another card, put the right one in. Otherwise begin again without these maps."),
+             .action = {u"useEmptyStorage"_s, tr("Begin again")}});
+    else if (const MapProblem problem = m_maps->manager()->problem()) {
         const MapsController::Problem known = MapsController::describe(problem);
         ret.push_back({.key = u"problem"_s, .problem = known.text, .advice = known.advice});
     }

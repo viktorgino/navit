@@ -2669,11 +2669,25 @@ class TestScreens : public QObject {
         page.model()->toggle(page.model()->rowOf("place"));
         SHOW("maps-places");
 
+        const auto look = [&] {
+            page.manager->lookForFiles(true);
+            return QTest::qWaitFor([&] { return !page.manager->isLookingForFiles(); }, page.long_time);
+        };
+        /* somebody else has used the card before */
+        const QString others = card + "/navit-maps";
+        for (const auto &[region, name] : {std::pair("gb-sct", "Scotland"), std::pair("gb-wls", "Wales")})
+            QVERIFY(PackageFolder(region, name, 2026120101).write(others + '/' + region + "/2026120101-car"));
+        QVERIFY(look());
         const auto to_places = [&] {
             QVERIFY(QMetaObject::invokeMethod(
                 m_layout->findChild<QQuickItem *>("mapRegions"), "positionViewAtIndex",
                 Q_ARG(int, page.model()->rowOf("place")), Q_ARG(int, 0)));
         };
+        to_places();
+        page.tap("moveMaps");
+        SHOW("maps-others-question");
+        QVERIFY(item("MapRegions")->setProperty("confirmation", QVariantMap()));
+        QVERIFY(QDir(others).removeRecursively() && look());
         to_places();
         page.tap("moveMaps");
         SHOW("maps-move-question");
@@ -2717,6 +2731,16 @@ class TestScreens : public QObject {
         to_places();
         page.tap("moveMaps");
         SHOW("maps-without-card-question");
+        QVERIFY(item("MapRegions")->setProperty("confirmation", QVariantMap()));
+
+        /* there is a card again, but an empty one. The file on the stick has to wait for it. */
+        QVERIFY(QDir().mkpath(card));
+        QVERIFY(VectorMap::Archive::writeFile(usb + "/a.waypack", offer.file(regions[3], 2026110101)));
+        has_card = true;
+        QVERIFY(look());
+        QVERIFY(page.manager->isStorageEmpty());
+        QVERIFY(QMetaObject::invokeMethod(m_layout->findChild<QQuickItem *>("mapRegions"), "positionViewAtBeginning"));
+        SHOW("maps-empty-card");
         QVERIFY2(page.german.missing().isEmpty(), qPrintable(page.german.missing()));
     }
 #undef SHOW
