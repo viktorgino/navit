@@ -104,6 +104,8 @@ class TestScreens : public QObject {
         {{720, 1280}, 5.7},
     };
 
+    static constexpr int united_kingdom = 826, germany = 276; /* ISO 3166-1 */
+
     GuiFixture m_gui;
     ManualAnimations m_animations;
     QQuickItem *m_layout = nullptr;
@@ -1917,14 +1919,13 @@ class TestScreens : public QObject {
             const QString file = QString(name).remove(QRegularExpression("-(left|right)$"));
             QVERIFY2(QFile::exists(":/NavitGUI/assets/lane-" + file + ".svg"), qPrintable(name));
         }
-        QVERIFY(NavigationState::describe(Signpost()).isEmpty());
+        QVERIFY(NavigationState::describe(Signpost(), false).isEmpty());
     }
 
     void signsAndLanes_data() {
         QTest::addColumn<Signpost>("sign");
         QTest::addColumn<QByteArray>("lanes");
         QTest::addColumn<int>("places"); /**< At least, there isn't enough space for all on every screen */
-        constexpr int united_kingdom = 826, germany = 276;
         QTest::newRow("exit")
             << Signpost{.exit = "33", .roads = {{"A4232", RoadClass::Trunk}}, .places = {"Cardiff West", "Barry", "Penarth"},
                         .road = RoadClass::Motorway, .country = united_kingdom}
@@ -1957,7 +1958,7 @@ class TestScreens : public QObject {
         replace("Instructions", "street", "Take the exit to the left");
         const Lanes all = lanes.isEmpty() ? Lanes() : LaneText::lanes(lanes);
         const LaneRange visible = visible_lanes(all, NavigationState::maxLanes);
-        replace("JunctionInfo", "sign", NavigationState::describe(sign));
+        replace("JunctionInfo", "sign", NavigationState::describe(sign, sign.country == united_kingdom));
         replace("JunctionInfo", "hasLanes", true);
         replace("JunctionInfo", "lanesLeft", static_cast<int>(visible.first));
         replace("JunctionInfo", "lanesRight", static_cast<int>(all.size() - visible.first - visible.count));

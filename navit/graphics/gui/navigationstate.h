@@ -22,6 +22,7 @@ struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;
     QString nextTurn, nextTurnDistance;
     Signpost sign;              /**< At the next maneuver */
+    bool isSignLeft = false;    /**< The road that it is for turns off to the left */
     Lanes lanes;                /**< That the driver needs now */
     bool routeHasLanes = false; /**< Some of the junctions have them */
     QString nextTurnIcon;       /**< The file without the end of its name, see NavigationState::setDark() */
@@ -69,8 +70,9 @@ class NavigationState : public QObject {
     /**
      * What is on the signs at the next maneuver, and not in #nextTurn then. Empty if nothing is known.
      *
-     * "exit" is the number of the exit or the junction, "places" are names. "roads" are numbers, each one has a "text".
-     * The sign and each road have "background" and "foreground" for their colours, a road only if they are known.
+     * "exit" is the number of the exit or the junction, "left" whether one leaves there. "places" are names. "roads"
+     * are numbers, each one has a "text". The sign and each road have "background" and "foreground" for their colours,
+     * a road only if they are known.
      */
     Q_PROPERTY(QVariantMap sign READ sign NOTIFY signChanged)
     /**
@@ -125,7 +127,7 @@ class NavigationState : public QObject {
     QString nextTurn() const { return m_state.nextTurn; }
     QString nextTurnDistance() const { return m_state.nextTurnDistance; }
     QUrl nextTurnIcon() const;
-    QVariantMap sign() const { return describe(m_state.sign); }
+    QVariantMap sign() const { return describe(m_state.sign, m_state.isSignLeft); }
     QVariantList lanes() const { return describe(m_state.lanes, m_visibleLanes); }
     int lanesLeft() const { return static_cast<int>(m_visibleLanes.first); }
     int lanesRight() const;
@@ -146,7 +148,7 @@ class NavigationState : public QObject {
 
     static QString formatDuration(int seconds);
     /** What #sign has */
-    static QVariantMap describe(const Signpost &sign);
+    static QVariantMap describe(const Signpost &sign, bool isLeft);
     /** What #lanes has, only these ones */
     static QVariantList describe(const Lanes &lanes, const LaneRange &visible);
 

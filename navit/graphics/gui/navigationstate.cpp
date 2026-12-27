@@ -19,6 +19,23 @@ static QString street_label(const QString &name, const QString &number) {
     return name.isEmpty() || number.isEmpty() ? name + number : QString("%1 (%2)").arg(name, number);
 }
 
+static bool turns_left(const RouteManeuver &maneuver) {
+    using enum ManeuverAction;
+    switch (maneuver.action) {
+        case SlightLeft:
+        case Left:
+        case SharpLeft:
+        case KeepLeft:
+        case ExitLeft:
+        case MergeLeft:
+            return true;
+        case RoundaboutExit:
+            return maneuver.roundaboutTurn < 0;
+        default:
+            return false;
+    }
+}
+
 NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
     const NavitSignals *signal = &navit.getSignals();
     connect(signal, &NavitSignals::trackingChanged, this, &NavigationReader::read);
@@ -43,6 +60,7 @@ void NavigationReader::read() {
             if (!next->iconId.isEmpty()) ret.nextTurnIcon = Graphics::icon_path(next->iconId);
             ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
             ret.sign = next->sign;
+            ret.isSignLeft = turns_left(*next);
             /* the number is on the sign */
             const bool hasNumber = !ret.sign.roads.isEmpty();
             ret.nextTurn = street_label(next->streetName, hasNumber ? QString() : next->streetNameSystematic);
@@ -106,7 +124,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     };
     const auto progress = [](const NavigationSnapshot &s) { return std::tie(s.distance, s.seconds, s.imperial); };
     if (turn(old) != turn(m_state)) emit nextTurnChanged();
-    if (old.sign != m_state.sign) emit signChanged();
+    if (old.sign != m_state.sign || old.isSignLeft != m_state.isSignLeft) emit signChanged();
     if (old.lanes != m_state.lanes) {
         m_visibleLanes = visible_lanes(m_state.lanes, maxLanes);
         emit lanesChanged();
@@ -140,7 +158,7 @@ QUrl NavigationState::nextTurnIcon() const {
     return QUrl::fromLocalFile(m_state.nextTurnIcon + (m_dark ? "_wh.svg" : "_bk.svg"));
 }
 
-QVariantMap NavigationState::describe(const Signpost &sign) {
+QVariantMap NavigationState::describe(const Signpost &sign, bool isLeft) {
     if (sign.isEmpty()) return {};
     const auto addColors = [](QVariantMap &map, const SignColors &colors) {
         map["background"] = QColor(colors.background);
@@ -152,7 +170,7 @@ QVariantMap NavigationState::describe(const Signpost &sign) {
         if (const auto colors = shield_colors(sign.country, number.road)) addColors(road, *colors);
         roads << road;
     }
-    QVariantMap ret{{"exit", sign.exit}, {"roads", roads}, {"places", sign.places}};
+    QVariantMap ret{{"exit", sign.exit}, {"left", isLeft}, {"roads", roads}, {"places", sign.places}};
     addColors(ret, sign_colors(sign.country, sign.road));
     return ret;
 }

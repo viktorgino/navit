@@ -70,11 +70,19 @@ Rectangle {
                     spacing: exit.height * 0.15
 
                     Icon {
+                        id: exitArrow
+
                         anchors.verticalCenter: parent.verticalCenter
                         width: height * 0.75
                         height: exit.height * 0.75
                         source: "assets/lane-slight.svg"
                         color: __root.color
+
+                        transform: Scale {
+                            origin.x: exitArrow.width / 2
+                            xScale: __root.hasExit && __root.sign.left ? -1 : 1
+                        }
+
                     }
 
                     PlainText {
