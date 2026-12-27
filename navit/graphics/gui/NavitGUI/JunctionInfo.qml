@@ -19,6 +19,8 @@ Item {
     property real maximumHeight: 1000
     //* On this side of its place
     property bool atLeft: false
+    //* There isn't always enough space for it
+    readonly property bool signShown: visible && roadSign.visible
     readonly property real laneSpace: hasLanes ? laneBar.height + Theme.spacing : 0
     readonly property real signSpace: roadSign.visible ? roadSign.height + Theme.spacing : 0
 

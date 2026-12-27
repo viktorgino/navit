@@ -20,7 +20,7 @@
 /** @brief What NavigationState shows. It doesn't point to anything of the core. */
 struct NavigationSnapshot {
     NavigationStatus status = NavigationStatus::Invalid;
-    QString nextTurn, nextTurnDistance;
+    QString nextTurn, nextTurnBesideSign, nextTurnDistance;
     Signpost sign;              /**< At the next maneuver */
     bool isSignLeft = false;    /**< The road that it is for turns off to the left */
     Lanes lanes;                /**< That the driver needs now */
@@ -49,9 +49,12 @@ class NavigationReader : public QObject {
     explicit NavigationReader(NavitInterface &navit);
     void read();
 
-    /** The street behind a maneuver, or what to do there if it has no name. Without the number if the sign beside it
-     * tells where the road leads to. */
-    static QString describe(const Maneuver &maneuver);
+    /**
+     * @brief Get the street behind a maneuver, or what to do there if nothing is known about it
+     *
+     * @param hasSign Without the numbers that are on Maneuver::sign, the driver sees it beside the text
+     */
+    static QString describe(const Maneuver &maneuver, bool hasSign);
 
    signals:
     void snapshotRead(const NavigationSnapshot &snapshot);
@@ -67,12 +70,14 @@ class NavigationState : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString nextTurn READ nextTurn NOTIFY nextTurnChanged)
+    /** The same if #sign can be seen, only without what the sign says already */
+    Q_PROPERTY(QString nextTurnBesideSign READ nextTurnBesideSign NOTIFY nextTurnChanged)
     Q_PROPERTY(QString nextTurnDistance READ nextTurnDistance NOTIFY nextTurnChanged)
     /** Whether the background of the interface is dark, there is another nextTurnIcon for it */
     Q_PROPERTY(bool dark READ isDark WRITE setDark NOTIFY darkChanged)
     Q_PROPERTY(QUrl nextTurnIcon READ nextTurnIcon NOTIFY nextTurnChanged)
     /**
-     * What is on the signs at the next maneuver, and not in #nextTurn then. Empty if nothing is known.
+     * What is on the signs at the next maneuver. Empty if nothing is known.
      *
      * "exit" is the number of the exit or the junction, "left" whether one leaves there. "places" are names. "roads"
      * are numbers, each one has a "text". The sign and each road have "background" and "foreground" for their colours,
@@ -129,6 +134,7 @@ class NavigationState : public QObject {
 
     Status status() const { return static_cast<Status>(m_state.status); }
     QString nextTurn() const { return m_state.nextTurn; }
+    QString nextTurnBesideSign() const { return m_state.nextTurnBesideSign; }
     QString nextTurnDistance() const { return m_state.nextTurnDistance; }
     QUrl nextTurnIcon() const;
     QVariantMap sign() const { return describe(m_state.sign, m_state.isSignLeft); }

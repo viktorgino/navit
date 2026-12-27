@@ -1879,36 +1879,52 @@ class TestScreens : public QObject {
             {"street-long", "Bürgermeister-Reuter-Straße", "Donaudampfschifffahrtsweg (B 1)"},
             {"street-unknown", "", "Turn left"},
         };
+        double height = 0;
         for (const auto &[name, current, next] : streets) {
             replace("StreetLabel", "street", current);
             replace("Instructions", "street", next);
             show(name);
             if (QTest::currentTestFailed()) return;
             QCOMPARE(item("StreetLabel")->isVisible(), *current != 0);
+            /* what is below it stays there with any text, which depends on whether there is space for a sign */
+            if (height == 0) height = item("Instructions")->height();
+            QCOMPARE(item("Instructions")->height(), height);
         }
         replace("StreetLabel", "street", "Ringallee (B 1)");
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }
 
-    /** The text doesn't repeat what is on the sign, and has no number that contradicts it */
+    /** The text doesn't repeat what is on the sign, but the number of the next road is always somewhere */
     void textFitsTheSign() {
-        const auto text = [](const QString &street, const QString &number, const Signpost &sign) {
+        const auto text = [](const QString &street, const QString &number, const Signpost &sign,
+                             ItemType road = type_street_3_city, bool hasSign = true) {
             Maneuver maneuver;
+            maneuver.nextRoadType = road;
             maneuver.streetName = street;
             maneuver.streetNameSystematic = number;
             maneuver.sign = sign;
             maneuver.shortText = "Exit left";
-            return NavigationReader::describe(maneuver);
+            return NavigationReader::describe(maneuver, hasSign);
         };
         const RoadNumber number{"A7", RoadClass::Primary};
         QCOMPARE(text("Harbour Road", "A7", {}), "Harbour Road (A7)");
         QCOMPARE(text("Harbour Road", "A7", {.roads = {number}}), "Harbour Road");
-        QCOMPARE(text("", "M1", {.exit = "12", .roads = {number}}), "Exit left");
-        QCOMPARE(text("", "M1", {.exit = "12", .places = {"Harbour"}}), "Exit left");
+        QCOMPARE(text("", "A7", {.roads = {number}}), "Exit left");
+        /* this one is for a road that is further away */
+        QCOMPARE(text("Harbour Road", "A944", {.roads = {number}}), "Harbour Road (A944)");
+        QCOMPARE(text("", "A944", {.exit = "12", .roads = {number}, .places = {"Harbour"}}), "A944");
+        QCOMPARE(text("", "A48;A7", {.roads = {number}}), "A48");
         /* it is all that is known */
-        QCOMPARE(text("", "M1", {.exit = "12"}), "M1");
+        QCOMPARE(text("", "M1", {.exit = "12"}, type_ramp), "M1");
         QCOMPARE(text("", "M2", {.places = {"Southport"}}), "M2");
         QCOMPARE(text("", "", {}), "Exit left");
+        /* a slip road can have the number of the road that it leaves */
+        const Signpost exit{.exit = "12", .roads = {number}};
+        QCOMPARE(text("", "M1", exit, type_ramp), "Exit left");
+        QCOMPARE(text("", "M1", {.exit = "12", .places = {"Harbour"}}, type_ramp), "Exit left");
+        /* there is no space for the sign */
+        QCOMPARE(text("", "M1", exit, type_ramp, false), "A7");
+        QCOMPARE(text("Harbour Road", "A7", {.roads = {number}}, type_street_3_city, false), "Harbour Road (A7)");
     }
 
     /** What the lanes look like depends on these names */

@@ -886,7 +886,7 @@ Item {
             y: besideDrawer && __root.portrait ? __root.drawerHeight + usualY : usualY
             icon: navigationState.nextTurnIcon
             distance: navigationState.nextTurnDistance
-            street: navigationState.nextTurn
+            street: junctionInfo.signShown ? navigationState.nextTurnBesideSign : navigationState.nextTurn
         }
 
         JunctionInfo {

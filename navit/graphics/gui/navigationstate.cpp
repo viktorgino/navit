@@ -1,5 +1,6 @@
 #include "navigationstate.h"
 
+#include <algorithm>
 #include <array>
 #include <tuple>
 
@@ -36,11 +37,21 @@ static bool turns_left(const RouteManeuver &maneuver) {
     }
 }
 
-QString NavigationReader::describe(const Maneuver &maneuver) {
+QString NavigationReader::describe(const Maneuver &maneuver, bool hasSign) {
     const Signpost &sign = maneuver.sign;
-    /* The number of a slip road is often that of the road that the driver leaves */
-    const bool saysWhere = !sign.roads.isEmpty() || (!sign.exit.isEmpty() && !sign.places.isEmpty());
-    const QString ret = street_label(maneuver.streetName, saysWhere ? QString() : maneuver.streetNameSystematic);
+    const auto isOnSign = [&](const QString &number) {
+        return std::ranges::find(sign.roads, number, &RoadNumber::text) != sign.roads.end();
+    };
+    QStringList numbers = maneuver.streetNameSystematic.split(';', Qt::SkipEmptyParts);
+    if (maneuver.nextRoadType == type_ramp && !sign.roads.isEmpty()) {
+        /* the number of a slip road is often that of the road that the driver leaves */
+        numbers = hasSign ? QStringList() : QStringList{sign.roads.first().text};
+    }
+    else if (hasSign) {
+        if (maneuver.nextRoadType == type_ramp && !sign.exit.isEmpty() && !sign.places.isEmpty()) numbers.clear();
+        numbers.removeIf(isOnSign);
+    }
+    const QString ret = street_label(maneuver.streetName, numbers.join(';'));
     return ret.isEmpty() ? maneuver.shortText : ret;
 }
 
@@ -69,7 +80,8 @@ void NavigationReader::read() {
             ret.nextTurnDistance = Navigation::formatDistance(next->distance, ret.imperial);
             ret.sign = next->sign;
             ret.isSignLeft = turns_left(*next);
-            ret.nextTurn = describe(*next);
+            ret.nextTurn = describe(*next, false);
+            ret.nextTurnBesideSign = describe(*next, true);
         }
     }
     if (const Router *router = m_navit.get_route()) {
@@ -125,7 +137,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (m_state.status == NavigationStatus::Recalculating) m_state.status = NavigationStatus::Routing;
 
     const auto turn = [](const NavigationSnapshot &s) {
-        return std::tie(s.nextTurn, s.nextTurnDistance, s.nextTurnIcon);
+        return std::tie(s.nextTurn, s.nextTurnBesideSign, s.nextTurnDistance, s.nextTurnIcon);
     };
     const auto progress = [](const NavigationSnapshot &s) { return std::tie(s.distance, s.seconds, s.imperial); };
     if (turn(old) != turn(m_state)) emit nextTurnChanged();
