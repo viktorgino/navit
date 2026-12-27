@@ -549,6 +549,8 @@ const RouteLanes *Navigation::findLanes(const Place &place) {
     const RouteResult &route = *place.route;
     const auto next = std::ranges::lower_bound(route.lanes, place.progress.segment, {}, &RouteLanes::segment);
     if (next == route.lanes.end()) return nullptr;
+    /* Below the instruction for a turn everybody would take them for its lanes. They come when it is done. */
+    if (m_next.maneuver && m_next.maneuver->segment < next->segment) return nullptr;
     const RouteSegment &last = route.segments[next->segment];
     if (last.coords.empty()) return nullptr;
     const Point2i junction = last.coords.back();

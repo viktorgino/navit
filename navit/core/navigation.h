@@ -156,7 +156,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      * @brief Get the lanes of the next junction, as soon as the driver has to choose one
      *
      * It doesn't have to be the one of the next maneuver, see find_route_lanes(). They come at the time of the prompt
-     * that is near (level 1), and stay until the vehicle is behind the junction.
+     * that is near (level 1), and stay until the vehicle is behind the junction. There are none as long as another
+     * maneuver comes first.
      *
      * @return Empty if there is nothing to choose now, if the lanes aren't known or if the vehicle isn't on the route
      */

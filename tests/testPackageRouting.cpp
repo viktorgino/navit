@@ -444,6 +444,23 @@ class TestPackageRouting : public QObject {
         QVERIFY(navigation.lanes().empty());
     }
 
+    /** Below an instruction they would be taken for the lanes of that one */
+    void hasNoLanesBeforeAnotherManeuver() {
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        const GeoCoord harbour_road{45.4972, -29.9130}, shop{45.4980, -29.9130};
+        for (const bool stops : {false, true}) {
+            Car car(maps, m_car);
+            Navigation navigation;
+            navigation.setRouter(&car.router);
+            car.start(harbour_road, 0, stops ? std::vector{shop, mill_street} : std::vector{mill_street});
+            const RouteResult &route = *car.router.result();
+            QCOMPARE(route.lanes.size(), std::size_t(1));
+            QCOMPARE(LaneText::of(route.lanes.front().lanes), "L;T|*R");
+            QCOMPARE(LaneText::of(navigation.lanes()), stops ? "" : "L;T|*R");
+        }
+    }
+
     /** They decide whether there is an instruction */
     void knowsTheOtherRoads() {
         const RouteResult route = calculate(request(high, {market}));
