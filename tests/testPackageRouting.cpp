@@ -44,7 +44,8 @@ constexpr GeoCoord south{45.2970, -29.9000}, east{45.3000, -29.8950}, north{45.3
 
 /* Places in data/routing/signs.osm */
 constexpr GeoCoord on_motorway{45.5000, -29.9340}, fish_lane{45.4960, -29.9050}, hill_motorway{45.4994, -29.8940},
-    mill_street{45.4985, -29.9100}, on_link{45.4980, -29.9150};
+    mill_street{45.4985, -29.9100}, on_link{45.4980, -29.9150}, quay_road{45.4930, -29.8880},
+    dock_street{45.4938, -29.8850};
 
 bool is_same(const RouteResult &a, const RouteResult &b) {
     return std::ranges::equal(a.segments, b.segments, [](const RouteSegment &x, const RouteSegment &y) {
@@ -382,6 +383,8 @@ class TestPackageRouting : public QObject {
         QTest::newRow("a motorway that splits")
             << on_motorway << hill_motorway << QByteArrayList{"*T|*T;sr|sr", "sl|sl|*sr|*sr"};
         QTest::newRow("no arrow leads to the right") << mill_street << fish_lane << QByteArrayList();
+        QTest::newRow("the way back has the same arrows")
+            << quay_road << dock_street << QByteArrayList{"*L|*L|R|R|R|R|R|R|R|R"};
     }
     void knowsTheLanes() {
         QFETCH(GeoCoord, from);

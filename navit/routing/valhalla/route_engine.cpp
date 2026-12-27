@@ -803,6 +803,7 @@ std::vector<LaneArrows> read_lanes(valhalla::baldr::GraphReader &reader, valhall
         return {};
 
     const auto way = tile->edgeinfo(road).wayid();
+    const GraphId back = reader.GetOpposingEdgeId(id); /* often has the same arrows, but nobody goes on there */
     const auto goes_on = [&](GraphId place) {
         const graph_tile_ptr there = reader.GetGraphTile(place);
         if (!there) return false;
@@ -811,7 +812,7 @@ std::vector<LaneArrows> read_lanes(valhalla::baldr::GraphReader &reader, valhall
             GraphId next = place;
             next.set_id(node->edge_index() + i);
             const DirectedEdge *edge = there->directededge(next);
-            if (!edge->is_shortcut() && edge->turnlanes() && there->edgeinfo(edge).wayid() == way &&
+            if (next != back && !edge->is_shortcut() && edge->turnlanes() && there->edgeinfo(edge).wayid() == way &&
                 there->turnlanes(next.id()) == lanes)
                 return true;
         }

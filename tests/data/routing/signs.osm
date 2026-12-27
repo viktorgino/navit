@@ -12,7 +12,10 @@
      45.493         +========= Ring Road (A1) =======+====================+======= to the end of the motorways
                  29.94                      29.92  29.913               29.905   29.90 W
 
-     Both motorways only lead to the east. The arrows at the end of Mill Street are wrong, there is none to the right. -->
+     Both motorways only lead to the east. The arrows at the end of Mill Street are wrong, there is none to the right.
+
+     Quay Road goes on from the end of Ring Road at 29.89 W, up to the middle of Dock Street at 29.885 W. It has ten
+     lanes to the ferries, with the same arrows in both directions. -->
 <osm version="0.6" generator="navit-test">
   <node id="1" lat="45.5000" lon="-29.9400"/>
   <node id="2" lat="45.5000" lon="-29.9300"/>
@@ -33,6 +36,9 @@
   <node id="14" lat="45.4930" lon="-29.9050"/>
   <node id="15" lat="45.4930" lon="-29.9400"/>
   <node id="16" lat="45.4930" lon="-29.8900"/>
+  <node id="17" lat="45.4930" lon="-29.8850"/>
+  <node id="18" lat="45.4940" lon="-29.8850"/>
+  <node id="19" lat="45.4920" lon="-29.8850"/>
   <way id="1">
     <nd ref="1"/>
     <nd ref="2"/>
@@ -159,5 +165,23 @@
     <tag k="highway" v="primary"/>
     <tag k="name" v="Ring Road"/>
     <tag k="ref" v="A1"/>
+  </way>
+  <way id="15">
+    <nd ref="16"/>
+    <nd ref="17"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="name" v="Quay Road"/>
+    <tag k="lanes" v="20"/>
+    <tag k="lanes:forward" v="10"/>
+    <tag k="lanes:backward" v="10"/>
+    <tag k="turn:lanes:forward" v="left|left|right|right|right|right|right|right|right|right"/>
+    <tag k="turn:lanes:backward" v="left|left|right|right|right|right|right|right|right|right"/>
+  </way>
+  <way id="16">
+    <nd ref="18"/>
+    <nd ref="17"/>
+    <nd ref="19"/>
+    <tag k="highway" v="tertiary"/>
+    <tag k="name" v="Dock Street"/>
   </way>
 </osm>

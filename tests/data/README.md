@@ -46,7 +46,7 @@
 
 - **License:** CC0-1.0, the streets are invented and in the Atlantic, like the town
 - **Source:** `routing/signs.osm`, which has a drawing of them. `routing/make_town.py` makes this file too.
-- **Content:** A motorway with an exit and a place where it splits, both with signs and with arrows on the lanes. Behind the exit are two turns shortly after each other, and a junction whose arrows are wrong.
+- **Content:** A motorway with an exit and a place where it splits, both with signs and with arrows on the lanes. Behind the exit are two turns shortly after each other, and a junction whose arrows are wrong. One road has ten lanes, with the same arrows in both directions.
 - **Purpose:** `test_package_routing` checks which signs and lanes a route has.
 
 ## `routing/choices.tar`
