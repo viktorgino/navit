@@ -48,6 +48,10 @@ MapManager::MapManager(const QString &folder, MapManagerOptions options, QObject
             m_is_loaded = true;
             emit regionsChanged();
             startNext();
+            /* how much of them is there already */
+            if (std::ranges::any_of(
+                    m_store.installed().regions, [](const auto &entry) { return entry.second.wanted.has_value(); }))
+                measureSpace();
         });
 }
 
@@ -219,6 +223,7 @@ std::vector<MapRegion> MapManager::regions() const {
     for (const auto &[id, entry] : m_store.installed().regions) {
         if (entry.wanted) ids.insert(id);
     }
+    if (m_job && !m_job->is_ending) ids.insert(m_job->region);
     std::vector<MapRegion> ret;
     for (const QString &id : ids) {
         if (std::optional<MapRegion> known = region(id)) ret.push_back(std::move(*known));
@@ -237,7 +242,8 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
     const auto found = m_found.find(id);
     const InstalledRegion entry = m_store.region(id);
     const MapStore::Broken *const broken = brokenBuild(id);
-    if (!offered && found == m_found.end() && !entry.wanted && !broken) return std::nullopt;
+    const bool is_working = m_job && m_job->region == id && !m_job->is_ending;
+    if (!offered && found == m_found.end() && !entry.wanted && !broken && !is_working) return std::nullopt;
     MapRegion ret;
     ret.id = id;
     if (offered) {
@@ -249,7 +255,14 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         if (ret.is_group) return ret;
         if (const QVersionNumber &needed = offered->min_navit; m_options.store.reader.navit.normalized() < needed)
             ret.problem = {MapFailure::NotUsable, QStringLiteral("Navit ") + needed.toString()};
+        const CatalogKind *const kind = offered->kind(kindFor(id, *offered));
+        ret.new_download = kind->download;
+        ret.new_size = kind->installed;
+        ret.can_install = !ret.problem && hasBetter(id, *offered, kind->name);
     }
+    /* At the end of an installation nothing is wanted any more, but the new map wasn't found yet */
+    ret.is_wanted = entry.wanted || is_working;
+    if (const auto loaded = m_loaded.find(id); entry.wanted && loaded != m_loaded.end()) ret.loaded = loaded->second;
     if (found != m_found.end()) {
         const RegionPackage &package = *found->second.package;
         if (!offered) ret.names = package.names;
@@ -278,7 +291,6 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
             if (ret.names.empty()) ret.names[QStringLiteral("en")] = id;
         }
     }
-    const bool is_working = m_job && m_job->region == id && !m_job->is_ending;
     const auto problem = m_problems.find(id);
     if (!entry.wanted && !is_working) {
         /* the folder couldn't even be opened */
@@ -288,8 +300,8 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         return ret;
     }
     ret.problem = {};
+    if (!offered && found == m_found.end()) ret.names = entry.wanted ? entry.wanted->names : m_job->names;
     if (entry.wanted) {
-        if (!offered && found == m_found.end()) ret.names = entry.wanted->names;
         ret.build = entry.wanted->build;
         if (entry.wanted->state == WantedState::Paused) {
             ret.state = MapState::Paused;
@@ -316,6 +328,7 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         const DownloadStatus &status = m_downloader->status();
         if (m_job->step == Step::Files) {
             ret.done = m_job->loaded + status.received;
+            ret.loaded = std::max(ret.loaded, ret.done);
             ret.speed = m_job->speed.speed();
             ret.seconds_left = m_job->speed.secondsLeft(ret.total - ret.done);
         }
@@ -348,6 +361,59 @@ QString MapManager::kindFor(const QString &region, const CatalogRegion &offered)
     else if (const QString kind = InstalledMaps::kindOf(m_store.region(region).active); offered.kind(kind))
         return kind;
     return offered.kind(QStringLiteral("car")) ? QStringLiteral("car") : offered.kinds.front().name;
+}
+
+void MapManager::measureSpace() {
+    if (std::exchange(m_is_measuring, true)) {
+        /* something can have changed since the disk was asked */
+        m_measures_again = true;
+        return;
+    }
+    struct Space {
+        qint64 free = -1;
+        std::map<QString, qint64> loaded = {};
+    };
+    work(
+        [this] {
+            Space ret;
+            for (const auto &[region, entry] : m_store.installed().regions) {
+                if (entry.wanted) ret.loaded[region] = m_store.loadedSize(region);
+            }
+            ret.free = m_store.freeSpace();
+            return ret;
+        },
+        [this](const Space &space) {
+            m_is_measuring = false;
+            const std::map<QString, qint64> last = std::exchange(m_loaded, space.loaded);
+            const bool is_other = std::exchange(m_free_space, space.free) != space.free || last != m_loaded;
+            QStringList others;
+            for (const auto &[region, loaded] : m_loaded) {
+                const auto before = last.find(region);
+                if (before == last.end() || before->second != loaded) others << region;
+            }
+            for (const QString &region : std::as_const(others)) emit regionChanged(region);
+            if (is_other) emit spaceChanged();
+            if (std::exchange(m_measures_again, false)) measureSpace();
+        });
+}
+
+std::optional<qint64> MapManager::availableSpace() const {
+    if (m_free_space < 0) return std::nullopt;
+    qint64 ret = m_free_space - m_store.reserve();
+    for (const auto &[id, entry] : m_store.installed().regions) {
+        if (!entry.wanted) continue;
+        const std::optional<MapRegion> map = region(id);
+        /* what is there already isn't free any more */
+        if (map && !map->installed_build && map->state != MapState::Failed)
+            ret -= std::max<qint64>(map->new_size - map->loaded, 0);
+    }
+    return ret;
+}
+
+qint64 MapManager::missingSpace(const MapRegion &region, const std::optional<qint64> &available) {
+    /* nobody knows how much of an update is the same as before */
+    if (!available || !region.new_size || region.installed_build || region.is_wanted) return 0;
+    return std::max<qint64>(std::max(region.new_size, region.new_download) - *available, 0);
 }
 
 #pragma endregion
@@ -400,6 +466,7 @@ void MapManager::drop(const QString &region) {
     m_problems.erase(region);
     m_questions.erase(region);
     if (m_job && m_job->region == region) stopJob();
+    m_loaded.erase(region);
     changeRegion(region, [](InstalledRegion &entry) {
         if (entry.wanted && !entry.wanted->folder.isEmpty()) entry.garbage << entry.wanted->folder;
         entry.wanted.reset();
@@ -460,6 +527,7 @@ void MapManager::cancel(const QString &region) {
     whenOpen(region, [this, region] {
         drop(region);
         refresh();
+        measureSpace();
         startNext();
     });
 }
@@ -483,6 +551,7 @@ bool MapManager::remove(const QString &region) {
         if (const auto found = m_found.find(region); found != m_found.end() && found->second.is_own)
             m_found.erase(found);
         refresh();
+        measureSpace();
         startNext();
     });
     return true;
@@ -532,6 +601,7 @@ void MapManager::startNext() {
     m_job = Job();
     m_job->number = ++m_last_job;
     m_job->region = next;
+    m_job->names = m_store.region(next).wanted.value_or(WantedMap()).names;
     updateTick();
     emit regionChanged(next);
     work(
@@ -549,6 +619,8 @@ void MapManager::startNext() {
 /** Whoever uses the files is told to stop. The answer of the last step then ends the job. */
 void MapManager::stopJob() {
     if (m_job->is_ending) return;
+    if (m_job->step == Step::Files)
+        m_loaded[m_job->region] = std::max(m_loaded[m_job->region], m_job->loaded + m_downloader->status().received);
     m_job->is_ending = true;
     m_job->progress->stop = true;
     if (m_job->step == Step::Manifest || m_job->step == Step::Files) m_downloader->pause();
@@ -560,6 +632,7 @@ void MapManager::endJob() {
     updateTick();
     emit regionChanged(region);
     if (std::exchange(m_cleans_later, false)) refresh();
+    measureSpace();
     startNext();
 }
 

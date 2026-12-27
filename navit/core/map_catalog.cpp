@@ -22,6 +22,27 @@ const CatalogKind *CatalogRegion::kind(const QString &name) const {
     return found == kinds.end() ? nullptr : &*found;
 }
 
+bool CatalogRegion::isAround(const GeoCoord &position) const {
+    if (isGroup() || position.lat < south || position.lat > north) return false;
+    return west <= east ? position.lng >= west && position.lng <= east : position.lng >= west || position.lng <= east;
+}
+
+QStringList MapCatalog::regionsAround(const GeoCoord &position) const {
+    const auto area = [](const CatalogRegion *region) {
+        /* a degree of the longitude is shorter in the north, but all of these are at the same place */
+        const double width = region->east - region->west;
+        return (width < 0 ? width + 360 : width) * (region->north - region->south);
+    };
+    std::vector<const CatalogRegion *> found;
+    for (const auto &[id, region] : regions) {
+        if (region.isAround(position)) found.push_back(&region);
+    }
+    std::ranges::stable_sort(found, {}, area);
+    QStringList ret;
+    for (const CatalogRegion *region : found) ret << region->id;
+    return ret;
+}
+
 const CatalogRegion *MapCatalog::region(const QString &id) const {
     const auto found = regions.find(id);
     return found == regions.end() ? nullptr : &found->second;

@@ -9,6 +9,7 @@ Item {
     required property NavigationState route
     required property DrivingState driving
     required property SavedPlaces places
+    required property MapsController maps
 
     signal closeMenu()
     signal routeOverview()
@@ -16,9 +17,17 @@ Item {
     //* The user wants to tell where "home" or "work" is
     signal choiceRequested(string kind)
     signal removeRequested(string kind)
+    //* Something else may be at the place where a finger is about to touch the page
+    signal entriesMoved()
 
     function close() {
         while (menuStack.depth > 1)menuStack.pop()
+    }
+
+    //* The page where maps can be installed
+    function openMaps() {
+        close();
+        menuStack.push(regionsView);
     }
 
     function isAvailable(action) {
@@ -33,6 +42,7 @@ Item {
         case "mapRules":
         case "settings":
         case "layers":
+        case "regions":
             return !driving.reduced;
         case "deleteHome":
             return places.home.isSet && !places.home.saving;
@@ -61,6 +71,9 @@ Item {
             });
             break;
         case "heightProfile":
+            break;
+        case "regions":
+            __root.openMaps();
             break;
         case "mapRules":
             menuStack.push(menuListView, {
@@ -149,6 +162,16 @@ Item {
     onCloseMenu: {
         close();
     }
+    Component.onCompleted: {
+        if (maps.available)
+            return ;
+
+        for (let i = menuModel.count - 1; i >= 0; i--) {
+            if (menuModel.get(i).action === "regions")
+                menuModel.remove(i);
+
+        }
+    }
 
     Component {
         id: menuListView
@@ -166,6 +189,10 @@ Item {
 
                 title: menuListViewComponent.menuName
                 hasBack: menuListViewComponent.StackView.index > 0
+                anchors.left: parent.left
+                anchors.right: parent.right
+                onBackRequested: menuStack.pop()
+                onCloseRequested: __root.closeMenu()
             }
 
             Item {
@@ -182,6 +209,13 @@ Item {
 
                     reduced: __root.driving.reduced
                     model: menuModel
+
+                    // if only complete entries are visible, nobody would know that there are more
+                    PlaceDetails.ScrollMark {
+                        objectName: "scrollMark"
+                        view: listView
+                        visible: !listView.reduced && listView.contentHeight > listView.height + 1
+                    }
 
                     delegate: Rectangle {
                         id: item1
@@ -205,6 +239,8 @@ Item {
                         }
 
                         PlainText {
+                            id: itemName
+
                             text: name
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                             font.pixelSize: Theme.textSize
@@ -217,6 +253,22 @@ Item {
                             anchors.right: parent.right
                             anchors.rightMargin: Theme.spacing
                             anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: itemStatus.visible ? -itemStatus.height / 2 : 0
+                        }
+
+                        // a map can be loaded while nobody looks at the page for it
+                        PlainText {
+                            id: itemStatus
+
+                            objectName: "itemStatus"
+                            visible: text !== ""
+                            text: action === "regions" ? __root.maps.status : ""
+                            color: !item1.enabled ? Theme.disabled : __root.maps.statusIsProblem ? Theme.warning : Theme.secondary
+                            font.pixelSize: Theme.smallTextSize
+                            elide: Text.ElideRight
+                            anchors.left: itemName.left
+                            anchors.right: itemName.right
+                            anchors.top: itemName.bottom
                         }
 
                         MouseArea {
@@ -273,7 +325,10 @@ Item {
                 id: routeHeader
 
                 title: qsTr("Route Details")
-                hasBack: true
+                anchors.left: parent.left
+                anchors.right: parent.right
+                onBackRequested: menuStack.pop()
+                onCloseRequested: __root.closeMenu()
             }
 
             ListView {
@@ -288,6 +343,11 @@ Item {
                 spacing: 1
                 visible: !routeDetails.reduced
                 model: routeDetails.directions
+
+                PlaceDetails.ScrollMark {
+                    objectName: "scrollMark"
+                    view: directionsList
+                }
 
                 delegate: Rectangle {
                     required property string modelData
@@ -321,6 +381,19 @@ Item {
                 driving: __root.driving
             }
 
+        }
+
+    }
+
+    Component {
+        id: regionsView
+
+        MapRegions {
+            maps: __root.maps
+            driving: __root.driving
+            onBackRequested: menuStack.pop()
+            onCloseRequested: __root.closeMenu()
+            onEntriesMoved: __root.entriesMoved()
         }
 
     }
@@ -363,6 +436,12 @@ Item {
             name: qsTr("Map Rules")
             action: "mapRules"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-map.svg"
+        }
+
+        ListElement {
+            name: qsTr("Maps")
+            action: "regions"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-cloud-download.svg"
         }
 
         ListElement {
@@ -430,7 +509,7 @@ Item {
         id: menuSettingsModel
 
         ListElement {
-            name: qsTr("Maps")
+            name: qsTr("Maps in use")
             action: "maps"
             imageUrl: ""
         }
@@ -544,45 +623,6 @@ Item {
                 initialItem: menuListView
             }
 
-        }
-
-    }
-
-    component PageHeader: Item {
-        property alias title: titleText.text
-        property alias hasBack: backButton.visible
-
-        height: Theme.touchSize
-        anchors.left: parent.left
-        anchors.right: parent.right
-
-        ThemeButton {
-            id: backButton
-
-            anchors.left: parent.left
-            icon: "assets/ionicons/md-arrow-back.svg"
-            onClicked: menuStack.pop()
-        }
-
-        PlainText {
-            id: titleText
-
-            color: Theme.foreground
-            font.pixelSize: Theme.largeTextSize
-            elide: Text.ElideRight
-            anchors.leftMargin: Theme.spacing * 2
-            anchors.left: backButton.right
-            anchors.rightMargin: Theme.spacing
-            anchors.right: closeButton.left
-            anchors.verticalCenter: parent.verticalCenter
-        }
-
-        ThemeButton {
-            id: closeButton
-
-            anchors.right: parent.right
-            icon: "assets/ionicons/md-close.svg"
-            onClicked: __root.closeMenu()
         }
 
     }

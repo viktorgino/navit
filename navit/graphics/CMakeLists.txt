@@ -25,6 +25,8 @@ navit_add_plugin(
     gui/icon.cpp
     gui/keyboardlayout.h
     gui/keyboardlayout.cpp
+    gui/mapscontroller.h
+    gui/mapscontroller.cpp
     gui/navigationstate.h
     gui/navigationstate.cpp
     gui/navitfavouritesmodel.h
@@ -41,6 +43,8 @@ navit_add_plugin(
     gui/navitpoimodel.h
     gui/navitpoimodel.cpp
     gui/navitrecentsmodel.h
+    gui/navitregionsmodel.h
+    gui/navitregionsmodel.cpp
     gui/navitresultsmodel.h
     gui/navitresultsmodel.cpp
     gui/navitsearchmodel.h
@@ -196,8 +200,12 @@ set(NAVIT_GUI_QML_FILES
     MapHint.qml
     MapNavigationBar.qml
     MapPin.qml
+    MapRegions.qml
+    MapsQuestion.qml
     MapView2D.qml
     MenuDrawer.qml
+    NoMapHint.qml
+    PageHeader.qml
     PlaceDetails.qml
     PlaceIcon.qml
     PlaceRow.qml

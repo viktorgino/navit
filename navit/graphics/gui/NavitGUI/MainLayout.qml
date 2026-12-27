@@ -515,6 +515,12 @@ Item {
         navit: NavitController
     }
 
+    MapsController {
+        id: mapsController
+
+        navit: NavitController
+    }
+
     Timer {
         id: settling
 
@@ -1215,6 +1221,20 @@ Item {
             }
         }
 
+        NoMapHint {
+            anchors.centerIn: parent
+            maximumWidth: parent.width - 2 * (Theme.touchSize + 2 * instructions.margin)
+            maximumHeight: mapNavigationBar.y - 2 * instructions.usualY
+            visible: mapsController.noMaps && !placeSheet.visible && !__root.overview && __root.choosingOnMap === ""
+            maps: mapsController
+            driving: drivingState
+            onMapsRequested: {
+                __root.prevState = "";
+                __root.state = "menuDrawerOpen";
+                menuDrawer.openMaps();
+            }
+        }
+
         Rectangle {
             id: overlay
 
@@ -1296,9 +1316,12 @@ Item {
             x: parent.width
             y: 0
             width: __root.drawerWidth
-            height: __root.drawerHeight
+            // a region can be searched, the last rows would be below the keyboard
+            height: __root.keyboard.height > 0 ? Math.min(__root.drawerHeight, Math.max(Theme.touchSize * 3, __root.keyboard.y - controls.y)) : __root.drawerHeight
             visible: false
             route: navigationState
+            maps: mapsController
+            onEntriesMoved: settling.restart()
             driving: drivingState
             places: savedPlaces
             onChoiceRequested: (kind) => {

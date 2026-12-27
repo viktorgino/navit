@@ -77,7 +77,7 @@ QString MapProblem::text() const {
             status.failure = download;
             status.missing = missing;
             ret = status.text();
-            if (ret.isEmpty()) ret = translate("The map couldn't be loaded.");
+            if (ret.isEmpty()) ret = translate("The map couldn't be downloaded.");
             break;
         }
         case MapFailure::NoSpace:
@@ -541,7 +541,32 @@ bool MapStore::deleteFolder(const QString &region, const QString &folder) {
 #pragma region Space
 
 qint64 MapStore::freeSpace() const {
-    return m_options.free_space ? m_options.free_space() : QStorageInfo(m_folder).bytesAvailable();
+    if (m_options.free_space) return m_options.free_space();
+    QString folder = m_folder;
+    /* it is made together with the first map */
+    while (m_options.may_create_folder && !QFileInfo::exists(folder)) {
+        const QString parent = QFileInfo(folder).path();
+        if (parent == folder) break;
+        folder = parent;
+    }
+    return QStorageInfo(folder).bytesAvailable();
+}
+
+qint64 MapStore::loadedSize(const QString &region) const {
+    const InstalledRegion entry = this->region(region);
+    if (!entry.wanted || entry.wanted->folder.isEmpty()) return 0;
+    const QString part = path(region, entry.wanted->folder) + part_suffix;
+    qint64 ret = 0;
+    for (const char *part_name : part_names) {
+        const QString name = QString::fromLatin1(part_name), file = part + u'/' + name;
+        /* the same file has two names after takeOver(), so it doesn't need any space */
+        const qint64 finished = QFileInfo(file).size();
+        if (entry.active.isEmpty() || finished != QFileInfo(path(region, entry.active) + u'/' + name).size())
+            ret += finished;
+        ret += QFileInfo(file + download_suffix).size() + QFileInfo(file + unpacking_suffix).size() +
+               QFileInfo(file + download_suffix + QStringLiteral(".partial")).size();
+    }
+    return ret;
 }
 
 qint64 MapStore::largestFile() const {

@@ -121,6 +121,7 @@ class Navit : public QObject, public NavitInterface {
     void setLayerActive(const QString &name, bool active) override;
     MapCollection getMaps() const override { return m_plugins.getMaps(); }
     void setMapActive(Map map, bool active) override;
+    MapManager *getMapManager() const override;
 
     bool setVehicle(const QString &name) override;
     QString getVehicleName() const override;
@@ -149,10 +150,6 @@ class Navit : public QObject, public NavitInterface {
      * before Navit is destroyed.
      */
     void setMaps(const MapCollection &maps);
-#ifdef NAVIT_USE_MAP_MANAGER
-    /** Only for the thread of the interface. @return `nullptr` if no folder is set, and after shutdown() */
-    MapManager *getMapManager() const { return m_map_manager.get(); }
-#endif
     void draw_async(int async);
     int get_ready();
     void draw_displaylist();

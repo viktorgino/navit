@@ -321,6 +321,27 @@ class TestMapCatalog : public QObject {
         QCOMPARE(read->region("e")->parent, "d");
     }
 
+    void findsRegionsAroundAPlace() {
+        const auto entry = [](const char *id, const QJsonArray &bounds) {
+            QJsonObject ret = Package(PackageFolder(id)).entry(nullptr);
+            ret["bounds"] = bounds;
+            return ret;
+        };
+        QJsonObject group{{"region", "group"}, {"name", QJsonObject{{"en", "All"}}}};
+        const std::optional<MapCatalog> read = readCatalog(catalog(
+            {group, entry("large", {-10, 40, 20, 60}), entry("exact", {11, 48, 12, 49}),
+             entry("pacific", {170, -50, -170, -30})}));
+        QVERIFY(read);
+        QCOMPARE(read->regions.size(), 4u);
+        QCOMPARE(read->regionsAround({48.5, 11.5}), (QStringList{"exact", "large"}));
+        QCOMPARE(read->regionsAround({50, 11.5}), QStringList("large"));
+        /* on both sides of the date line */
+        QCOMPARE(read->regionsAround({-40, 179}), QStringList("pacific"));
+        QCOMPARE(read->regionsAround({-40, -179}), QStringList("pacific"));
+        QCOMPARE(read->regionsAround({-40, 0}), QStringList());
+        QCOMPARE(read->regionsAround({-20, 179}), QStringList());
+    }
+
     /** What has to be loaded for a kind of routes */
     void describesAPackage() {
         Package package;

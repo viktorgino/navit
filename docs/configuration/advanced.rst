@@ -90,7 +90,7 @@ Navit can load maps from the internet and update them, see :ref:`maps`:
 
   "map_manager": {"catalog": "", "folder": "$NAVIT_MAPS_DIR"}
 
-* **catalog**: the address of a list of maps, only with ``https``. It is empty by default, because Navit has no maps of its own there yet. Without it there is nothing to install, and nothing is loaded.
+* **catalog**: the address of a list of maps, only with ``https``. It is empty by default, because Navit has no maps of its own there yet. Without it there is nothing to install, and nothing is loaded. With it the list is only loaded when you tap on **Show maps** on the page for maps.
 * **folder**: where the maps are. The default is ``~/.navit/maps``. All map packages in it are used, they don't need an entry in ``mapsets``. An entry with ``"enabled": false`` switches one of them off, for example ``{"type": "package", "data": "$NAVIT_MAPS_DIR/gb-wls/*", "enabled": false}``. A folder outside of your home, for example on a memory card, has to exist: Navit doesn't make it, because the card could be missing. If this is empty, only the maps in ``mapsets`` are used, and none can be installed.
 
 This needs a Navit that was built with libzstd, see ``NAVIT_ENABLE_DOWNLOADS`` in :doc:`/development/building`.

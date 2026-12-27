@@ -155,6 +155,14 @@ class NAVIT_CORE_EXPORT MapStore {
         bool uses_others = false;
         bool knows_use = false; /**< setInUse() was called, otherwise nothing is known about that */
     };
+    /** @return How many bytes can be written before the disk is full, -1 if it isn't known */
+    qint64 freeSpace() const;
+    /** @return How many bytes an installation that isn't finished has on the disk already. Without the files that it
+     * has taken over from the map before. */
+    qint64 loadedSize(const QString &region) const;
+    /** @return Bytes that stay free for the rest of the system */
+    qint64 reserve() const { return m_options.reserve; }
+
     /** @return Also what the user has put there. This only reads, and only the beginning of each file. */
     Maps findAll() const;
 
@@ -242,7 +250,6 @@ class NAVIT_CORE_EXPORT MapStore {
     bool isSameStorage() const;
     MapFailure closeOther();
     MapProblem writeError(qint64 needed = 0) const;
-    qint64 freeSpace() const;
     qint64 largestFile() const;
     bool isInUse(const QString &path) const;
     QStringList wrongSizes(const QString &folder) const;
