@@ -775,6 +775,7 @@ Item {
         Timer {
             id: mapControlsTimer
 
+            objectName: "mapControlsTimer"
             interval: 10000
             running: false
             repeat: false

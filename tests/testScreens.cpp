@@ -587,6 +587,10 @@ class TestScreens : public QObject {
 
     void mapControls() {
         QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
+        /* they would disappear by themselves before all sizes are done */
+        auto *hides = m_layout->findChild<QObject *>("mapControlsTimer");
+        QVERIFY(hides && hides->property("running").toBool());
+        hides->setProperty("running", false);
         show("map-controls");
 
         /* the user has zoomed, and it takes a while until the map goes back */
@@ -607,6 +611,7 @@ class TestScreens : public QObject {
         QVERIFY(std::abs(timer->remaining() - 0.65) < 0.01);
         show("map-returns");
         QCOMPARE(map->property("away").toBool(), true);
+        QCOMPARE(m_layout->state(), "mapControlsVisible");
         timer->setClock(&std::chrono::steady_clock::now);
         timer->setDelay(m_gui.navit->getCenterTimeout());
         QVERIFY(QMetaObject::invokeMethod(map, "returnToVehicle"));
