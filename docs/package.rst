@@ -134,6 +134,30 @@ Some streets are closed at certain hours, or only open for residents, for destin
 * The package doesn't tell public holidays, one-way streets that change their direction at certain hours, or why a street is
   closed. So the note doesn't say whether it is about a permit.
 
+Signs and lanes
+~~~~~~~~~~~~~~~
+Below the next instruction is what the sign at this place says, if ``routing.tar`` has it: the number of the exit or the
+junction, up to two road numbers and up to three towns. If there are more on the sign, the ones that you get to later on the
+route come first, then those that are first on the sign. They are shown as they are in OpenStreetMap, also if somebody has
+written a road number into the name of a town. The colours are the ones of the country for that kind of road. The table is
+in ``navit/core/road_signs.cpp``, and has 11 countries so far. Signs in others are dark grey.
+
+Below it are the lanes, from left to right. The right ones have a coloured field with a line below it. If more than one is right,
+only the ones that also suit the next junction have that, the others only have a bright arrow.
+
+* They come at the same time as the announcement that is near, see ``announce_times`` in :doc:`configuration/index`, and are
+  gone behind the junction. If there is another turn before it, they come after that one.
+* They are also shown where you only go on, if one of the lanes leads somewhere else there.
+* **If the arrows in the map don't fit the roads, there are no lanes.** For example if you have to turn right and no arrow
+  points there, or if there are more arrows than lanes. A wrong lane would be worse than none.
+* Many junctions have no lanes in OpenStreetMap, above all exits of motorways. Navit doesn't guess them.
+* Up to 8 lanes are shown, a number beside them tells how many are left out. The right ones are always there.
+* Lanes that are only for buses can't be told from others, ``routing.tar`` doesn't say so.
+* There are none for bicycles and pedestrians.
+
+A binfile knows less. There is only the number of an exit if it is exactly where the slip road begins, and the towns, all
+in dark grey. It has no lanes, and the numbers of the roads on the sign can't be told from the one of the slip road.
+
 The current street
 ~~~~~~~~~~~~~~~~~~
 The name of the current street, its speed limit and the traffic information need the streets of ``routing.tar``, and
