@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -12,6 +13,7 @@
 #include <QThreadPool>
 
 #include "core/found_place.h"
+#include "core/map_search.h"
 #include "core/map_set.h"
 #include "core/place_search.h"
 #include "core/region_package.h"
@@ -82,6 +84,18 @@ class TextSearch {
     /** @return Nothing if it was canceled. See find_street_houses() */
     StreetHouses findHouses(
         std::span<const Map> maps, const StreetHousesRequest &request, const std::atomic<bool> &canceled);
+    /**
+     * @brief Search for one step of an address, in the maps with an index and in the others
+     *
+     * The ones with an index are first, see find_step(). A town in their area is only searched there: they know more
+     * about it, and the user would see it twice. The streets of a town and the houses of a street come from where that
+     * one was found.
+     *
+     * @param found, progress See search_maps()
+     */
+    StepSummary findStep(
+        std::span<const Map> maps, const SearchRequest &request, const std::function<void(SearchResult)> &found,
+        const SearchProgress &progress, const std::atomic<bool> &canceled);
     /** Read everything that the first find() would have to wait for */
     void prepare(std::span<const Map> maps, const std::atomic<bool> &canceled);
     /** Forget the words of the maps, they need the most memory. This doesn't wait for anything. */

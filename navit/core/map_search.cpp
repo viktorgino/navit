@@ -45,6 +45,7 @@ QString format_address(const std::vector<SearchResult> &path) {
                 break;
             case SearchLevel::Street:
                 parts << (house.isEmpty() ? place.name : QString("%1 %2").arg(place.name, house));
+                if (!place.municipality.isEmpty()) parts << place.municipality;
                 break;
             case SearchLevel::Town:
                 parts

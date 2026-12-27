@@ -158,6 +158,8 @@ add_library(
     core/shop_search.cpp
     core/spelling.h
     core/spelling.cpp
+    core/step_search.h
+    core/step_search.cpp
     core/street_houses.h
     core/street_houses.cpp
     core/text_search.h

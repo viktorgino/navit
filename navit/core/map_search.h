@@ -20,12 +20,16 @@ struct SearchResult {
     SearchLevel level = SearchLevel::Country;
     ItemRef item;
     std::optional<MapCoord> position; /**< Not known for countries */
-    QString name;                     /**< Of a house this is the number */
+    /** Only from a map with a PlaceIndex. What is in a town or a street of such a map is searched there, and not with
+     * the #item. */
+    std::optional<FoundPlace> place = {};
+    QString name; /**< Of a house this is the number */
 
-    /* only for towns */
-    QString district;
-    QString postal;
+    QString district; /**< Of a town. A street or a house only has it if there is another one with the same name. */
+    QString postal;   /**< Only of a town */
+    /** What a town belongs to. Of a street it is the village or district in the town where it was searched. */
     QString municipality;
+    /* only for towns */
     QString county;
     QString state;
 
@@ -47,6 +51,20 @@ struct SearchRequest {
     bool partial = true; /**< The text may be just the beginning of a name */
     /** The country of the town, the town of the street, or the street of the house number */
     std::optional<SearchResult> parent;
+    /* only for the maps with a PlaceIndex */
+    GeoCoord center = {};            /**< Towns that are closer to it are better */
+    QStringList failed_regions = {}; /**< See TextRequest::failed_regions */
+};
+
+/** @brief What there is to know about all results of one step */
+struct StepSummary {
+    /** What was searched instead of the text, because nothing is called like it. Empty if nothing was corrected. */
+    QString corrected_text;
+    /** `false` if there are others: a short text fits to too many names, or there was not enough time */
+    bool is_complete = true;
+    QStringList failed; /**< The regions that can't be searched (now), so something may be missing */
+
+    bool operator==(const StepSummary &) const = default;
 };
 
 /**
@@ -57,7 +75,9 @@ struct SearchRequest {
 using SearchProgress = std::function<bool()>;
 
 /**
- * @brief Search in maps
+ * @brief Search in the maps that don't have a PlaceIndex, and for countries
+ *
+ * TextSearch::findStep() searches in all maps.
  *
  * @param maps They can be read by several threads, see MapCollection::maps()
  * @param found Is called with each result, before others are searched
