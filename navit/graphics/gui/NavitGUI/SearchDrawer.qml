@@ -56,6 +56,8 @@ Item {
     property bool oneField: false
     //* See SearchResults
     property bool otherMapsFirst: false
+    //* The list was opened with the button of the overview of the route, and its arrow leads back there
+    property bool fromOverview: false
     //* Most of the screen is needed for the keys, so there is no space for a frame
     property bool compact: false
 
@@ -259,6 +261,8 @@ Item {
             entriesMoved();
             state = "resultsOpen";
             forgetList();
+        } else if (fromOverview) {
+            closeDrawer();
         } else {
             closeSearch();
         }
@@ -857,7 +861,7 @@ Item {
                             // between the buttons
                             anchors.fill: parent
                             anchors.leftMargin: height + Theme.spacing
-                            anchors.rightMargin: height + Theme.spacing
+                            anchors.rightMargin: height * (toField.visible ? 2 : 1) + Theme.spacing
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
@@ -878,7 +882,26 @@ Item {
                         onClicked: __root.goBack()
                     }
 
+                    // Somebody who plans a trip may also want to type the name of a stop
                     ThemeButton {
+                        id: toField
+
+                        objectName: "toField"
+                        width: height
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: closeList.left
+                        visible: __root.fromOverview
+                        icon: "assets/ionicons/md-search.svg"
+                        onClicked: {
+                            __root.entriesMoved();
+                            __root.closeSearch();
+                        }
+                    }
+
+                    ThemeButton {
+                        id: closeList
+
                         width: height
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom

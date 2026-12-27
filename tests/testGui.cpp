@@ -1764,6 +1764,30 @@ class TestGui : public QObject {
         QCOMPARE(routes->currentRow(), 0);
         QVERIFY(shows_all());
 
+        /* the arrow above the places leads back to this page, with the same route, and the trip hasn't started */
+        m_gui.click(rows()[2]);
+        QTRY_COMPARE(routes->currentRow(), 2);
+        QTRY_VERIFY(rows()[2]->property("current").toBool());
+        QTRY_VERIFY(!m_gui.isSettling());
+        m_gui.click(m_gui.findButton("md-pin.svg"));
+        QTRY_COMPARE(m_layout->state(), "routeOverviewPOIs");
+        QTRY_COMPARE(findItem("SearchDrawer")->x(), 0);
+        QTRY_VERIFY(!m_gui.isSettling() && m_gui.findButton("md-arrow-back.svg"));
+        m_gui.click(m_gui.findButton("md-arrow-back.svg"));
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        /* a second tap on the arrow would hit something of the overview */
+        QVERIFY(m_gui.isSettling());
+        QTRY_VERIFY(!findItem("SearchDrawer")->isVisible() && preview->opacity() == 1);
+        QCOMPARE(m_gui.destinationCount(), 1);
+        QCOMPARE(routes->count(), 3);
+        QCOMPARE(routes->currentRow(), 2);
+        QVERIFY(rows()[2]->property("current").toBool());
+        QVERIFY(m_gui.findButton("Cancel") && m_gui.findButton("Start"));
+        QTRY_VERIFY(!m_gui.isSettling());
+        QTRY_VERIFY(shows_all());
+        m_gui.click(rows()[0]);
+        QTRY_COMPARE(routes->currentRow(), 0);
+
         /* nothing moves while they are calculated again without the toll road */
         std::vector<QRectF> before;
         const auto places = [&] {

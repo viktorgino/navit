@@ -1322,7 +1322,14 @@ Item {
             onCloseSearch: {
                 __root.state = "searchDrawerOpen";
             }
-            onCloseDrawer: __root.closeDrawer()
+            fromOverview: __root.state === "routeOverviewPOIs"
+            onCloseDrawer: {
+                // the panel of the overview is where the drawer was
+                if (fromOverview)
+                    settlingEverywhere.restart();
+
+                __root.closeDrawer();
+            }
             onEntriesMoved: settling.restart()
             onPlaceRequested: (coordinate, label) => {
                 closeDrawer();

@@ -1179,7 +1179,7 @@ class TestSearchField : public QObject {
             /* the search is above the overview now */
             clickButton("md-pin.svg");
             QTRY_COMPARE(m_drawer->x(), 0);
-            clickButton("md-arrow-back.svg");
+            click([&] { return m_drawer->findChild<QQuickItem *>("toField"); }, "search");
             click([&] { return m_field; }, "field");
             QTRY_VERIFY(m_field->hasActiveFocus());
         }
