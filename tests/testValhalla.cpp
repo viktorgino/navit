@@ -17,6 +17,8 @@
 #include "core/geometry.h"
 #include "core/map_set.h"
 #include "core/plugin_registry.h"
+#include "sanitizers.h"
+#include "unreadable_file.h"
 
 namespace {
 
@@ -163,6 +165,9 @@ class TestValhalla : public QObject {
     void refusesDamagedFiles_data();
     void refusesDamagedFiles();
     void refusesOtherFiles();
+    void losesItsFile();
+    void losesItsFileWhileItIsRead();
+    void startsNothingWithoutItsFile();
     void realData_data();
     void realData();
 };
@@ -469,6 +474,87 @@ void TestValhalla::refusesOtherFiles() {
 }
 
 /** Routes in a real file, see tests/data/README.md. Run it with the name of one route to measure the first one. */
+/** A card was pulled out. This program would be over without MappedFile. */
+void TestValhalla::losesItsFile() {
+    const QString path = m_dir.filePath("vanishes.tar");
+    QFile::remove(path);
+    QVERIFY(QFile::copy(town_path, path) && QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+    const auto data = m_factory->open({path, town_dataset}, nullptr);
+    const RoutingQuery query{{harbour_west, church_north}};
+    const RoutingAnswer before = data->calculate(query);
+    QCOMPARE(before.status, Status::Done);
+    const auto reader = data->streets()->read(std::nullopt);
+    QVERIFY(reader->find(before.streets[0].street.street));
+
+    QVERIFY(makeUnreadable(path) > 0);
+    QVERIFY(!reader->find(before.streets[0].street.street));
+    MapItem(*reader).text(attr_street_name);
+    QVERIFY(names(*data, before) != names(*m_town, before));
+    for (int i = 0; i < 2; i++) {
+        const RoutingAnswer answer = data->calculate(query);
+        QCOMPARE(answer.status, Status::Failed);
+        QCOMPARE(answer.error, "The routing data can't be read any more.");
+        QVERIFY(answer.streets.empty());
+    }
+    data->streetsAfter(before.streets[0].street);
+    QCOMPARE(m_town->calculate(query).length, before.length);
+}
+
+/** Not while a route is calculated, because Valhalla can't cope with that in all of its parts, see docs/package.rst */
+void TestValhalla::losesItsFileWhileItIsRead() {
+    const QString path = m_dir.filePath("vanishes.tar");
+    const auto streets = [](const NavitRoutingData &data) {
+        int ret = 0;
+        const auto reader = data.streets()->read(std::nullopt);
+        for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;) {
+            if (step == ItemReader::Step::Item) ret += !MapItem(*reader).text(attr_street_name).isEmpty();
+        }
+        return ret;
+    };
+    const int all = streets(*m_town);
+    QCOMPARE_GT(all, 0);
+    for (int round = 0; round < 200 / slower; round++) {
+        QFile::remove(path);
+        QVERIFY(QFile::copy(town_path, path) && QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+        const auto data = m_factory->open({path, town_dataset}, nullptr);
+        std::atomic<int> errors = 0, started = 0;
+        std::atomic<bool> is_gone = false;
+        std::vector<std::thread> threads;
+        for (int i = 0; i < 2; i++) {
+            threads.emplace_back([&] {
+                started++;
+                while (!is_gone) {
+                    if (streets(*data) > all) errors++;
+                }
+                if (streets(*data) >= all) errors++;
+            });
+        }
+        while (started < 2) std::this_thread::yield();
+        QTest::qSleep(round % 3);
+        const bool is_done = makeUnreadable(path) > 0;
+        is_gone = true;
+        for (std::thread &thread : threads) thread.join();
+        QVERIFY(is_done);
+        QCOMPARE(errors.load(), 0);
+        QCOMPARE(data->calculate({{harbour_west, church_north}}).status, Status::Failed);
+    }
+}
+
+/** Nothing has noticed yet that the file is gone, for example because the system still has all of it in its memory */
+void TestValhalla::startsNothingWithoutItsFile() {
+#ifdef Q_OS_WIN
+    QSKIP("Windows doesn't delete a file that is open");
+#endif
+    const QString path = m_dir.filePath("vanishes.tar");
+    QFile::remove(path);
+    QVERIFY(QFile::copy(town_path, path));
+    const auto data = m_factory->open({path, town_dataset}, nullptr);
+    QVERIFY(QFile::remove(path));
+    const RoutingAnswer answer = data->calculate({{harbour_west, church_north}});
+    QCOMPARE(answer.status, Status::Failed);
+    QCOMPARE(answer.error, "The routing data can't be read any more.");
+}
+
 void TestValhalla::realData_data() {
     QTest::addColumn<GeoCoord>("start");
     QTest::addColumn<GeoCoord>("destination");

@@ -6,17 +6,20 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
 
+#include "NavitRoutingPlugin.h"
 #include "core/map_swapper.h"
 #include "core/read_failures.h"
 #include "core/region_package.h"
 #include "map_fixture.h"
 #include "package_folder.h"
 #include "sanitizers.h"
+#include "unreadable_file.h"
 
 using namespace std::chrono_literals;
 
@@ -334,6 +337,41 @@ class TestMapSwapper : public QObject {
 
         QVERIFY(unmount(card) && mount(disk, card));
         QTRY_COMPARE_WITH_TIMEOUT(program.names(), QStringList("xx-one"), long_time);
+    }
+
+    /** The routing data is in the memory, so nobody gets an error from the system. It is empty until it is opened
+     * again. */
+    void opensLostRoutingDataAgain() {
+        if (!PluginRegistry::instance().add("routing_valhalla")) QSKIP("Navit is built without routing");
+        QVERIFY(write("xx-one"));
+        Program program({.folder = m_maps}, fast());
+        const auto last = program.current().all()[0].routing();
+        QVERIFY(last);
+        const auto streets = [](const NavitRoutingData &data) {
+            int ret = 0;
+            const auto reader = data.streets()->read(std::nullopt);
+            for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;)
+                ret += step == ItemReader::Step::Item;
+            return ret;
+        };
+        const int all = streets(*last);
+        QCOMPARE_GT(all, 0);
+        const QString path = program.current().all()[0].package()->routing->path;
+        QVERIFY(QFile::copy(path, path + ".copy"));
+        QVERIFY(makeUnreadable(path) > 0);
+#ifndef Q_OS_WIN
+        /* The open one is really empty there. This happens before it is noticed. */
+        QCOMPARE(std::rename(QFile::encodeName(path + ".copy"), QFile::encodeName(path)), 0);
+#endif
+        QCOMPARE(streets(*last), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(program.current().all()[0].routing() != last, long_time);
+        QCOMPARE(streets(*program.current().all()[0].routing()), all);
+        QTRY_VERIFY_WITH_TIMEOUT(program.isDone(), long_time);
+        QVERIFY(program.notices.isEmpty());
+        /* the last one is still open and empty, but that doesn't matter */
+        const int uses = program.uses;
+        QTest::qWait(200);
+        QCOMPARE(program.uses, uses);
     }
 
     /** One bad place in a file isn't a reason to open the map again and again */

@@ -14,7 +14,10 @@
 
 #include "config.h"
 #include "core/cached_file.h"
+#include "core/mapped_file.h"
+#include "core/read_failures.h"
 #include "sparse_file.h"
+#include "unreadable_file.h"
 
 #ifdef HAVE_LZMA
 #include <lzma.h>
@@ -285,6 +288,109 @@ class TestFile : public QObject {
         }
         for (std::thread &thread : threads) thread.join();
         QCOMPARE(errors.load(), 0);
+    }
+
+    void mapsFiles() {
+        QString error;
+        QVERIFY(!MappedFile::open(path("missing"), &error));
+        QVERIFY(!error.isEmpty());
+        error.clear();
+        QVERIFY(!MappedFile::open(write("empty", {}), &error));
+        QVERIFY(!error.isEmpty());
+
+        for (const int size : {1, 4096, 100'000}) {
+            const QByteArray content = numbers(size);
+            const auto file = MappedFile::open(write(QString("mapped%1").arg(size), content), &error);
+            QVERIFY2(file, qPrintable(error));
+            QCOMPARE(QByteArray(QByteArrayView(file->data())), content);
+            QVERIFY(!file->hasFailed());
+        }
+        /* they are closed, so these places are free again */
+        for (int i = 0; i < 1000; i++) QVERIFY(MappedFile::open(path("mapped4096")));
+        QCOMPARE(MappedFile::failures(), QStringList());
+    }
+
+    /** The disk is pulled out while several threads read. Without MappedFile, the program is over. */
+    void survivesWithoutTheDisk() {
+        const QByteArray content = numbers(3'000'000);
+        const QString name = write("vanishes", content);
+        for (int round = 0; round < 20; round++) {
+            write("vanishes", content);
+            const auto file = MappedFile::open(name);
+            const auto other = MappedFile::open(write("stays", content));
+            QVERIFY(file && other);
+            std::atomic<int> errors = 0, started = 0;
+            std::vector<std::thread> threads;
+            for (int thread = 0; thread < 4; thread++) {
+                threads.emplace_back([&, thread] {
+                    started++;
+                    for (std::size_t i = static_cast<std::size_t>(thread) * 1000; !file->hasFailed();
+                         i = (i + 4099) % file->data().size()) {
+                        const auto byte = static_cast<char>(file->data()[i]);
+                        /* zero, but never something else, and then it is known */
+                        if (byte != content[static_cast<qsizetype>(i)] && (byte || !file->hasFailed())) errors++;
+                    }
+                });
+            }
+            while (started < 4) std::this_thread::yield();
+            QVERIFY(makeUnreadable(name) > 0);
+            for (std::thread &thread : threads) thread.join();
+            QCOMPARE(errors.load(), 0);
+            QCOMPARE(QByteArray(QByteArrayView(file->data())), QByteArray(content.size(), '\0'));
+            QCOMPARE(QByteArray(QByteArrayView(other->data())), content);
+            QVERIFY(!other->hasFailed());
+        }
+    }
+
+    /** It is told until it is closed or opened again, because the content doesn't come back */
+    void tellsWhatCanNotBeRead() {
+        const QString name = write("told", numbers(10'000));
+        auto last = MappedFile::open(name);
+        makeUnreadable(name);
+        QCOMPARE(static_cast<int>(last->data()[5000]), 0);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Can't read .*told.* any more"));
+        for (int i = 0; i < 3; i++) QCOMPARE(ReadFailures::take(), QStringList(name));
+        write("told", numbers(10'000));
+        {
+            const auto next = MappedFile::open(name);
+            QCOMPARE(QByteArray(QByteArrayView(next->data())), numbers(10'000));
+            QCOMPARE(ReadFailures::take(), QStringList());
+        }
+        QCOMPARE(ReadFailures::take(), QStringList(name));
+        last.reset();
+        QCOMPARE(ReadFailures::take(), QStringList());
+    }
+
+    void readsNothingWithoutTheDisk() {
+        const QString name = write("cached", numbers(10'000));
+        const auto file = CachedFile::open(name);
+        QVERIFY(file->map());
+        QCOMPARE(read(*file, 5000, 100), numbers(10'000).mid(5000, 100));
+        makeUnreadable(name);
+        file->read(5000, 100); /* who has it already finds zeros */
+        for (int i = 0; i < 2; i++) read(*file, 5000, 100);
+        QVERIFY(!file->read(5000, 100));
+        QVERIFY(!file->read(0, 1));
+    }
+
+#ifdef Q_OS_WIN
+    /** The real error of Windows, but it is only told, because a disk can't be pulled out by a test */
+    void understandsTheErrorOfADisk() {
+        const auto file = MappedFile::open(write("error", numbers(10'000)));
+        const std::byte *place = file->data().data() + 5000;
+        const ULONG_PTR details[] = {EXCEPTION_READ_FAULT, reinterpret_cast<ULONG_PTR>(place), 0xC000000E};
+        RaiseException(static_cast<DWORD>(EXCEPTION_IN_PAGE_ERROR), 0, 3, details);
+        QVERIFY(file->hasFailed());
+        QCOMPARE(static_cast<int>(*place), 0);
+    }
+#endif
+
+   private:
+    /** Never zero */
+    static QByteArray numbers(int size) {
+        QByteArray ret(size, '\0');
+        for (int i = 0; i < size; i++) ret[i] = static_cast<char>(i % 251 + 1);
+        return ret;
     }
 };
 

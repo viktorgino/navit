@@ -90,6 +90,8 @@ add_library(
     core/query_parser.h
     core/query_parser.cpp
     core/region_package.h
+    core/mapped_file.h
+    core/mapped_file.cpp
     core/read_failures.h
     core/read_failures.cpp
     core/region_package.cpp

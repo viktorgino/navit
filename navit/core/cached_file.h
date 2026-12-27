@@ -14,6 +14,7 @@
 #include <QString>
 
 #include "core/lru_cache.h"
+#include "core/mapped_file.h"
 
 /**
  * @brief The data that was read from the files last
@@ -127,7 +128,7 @@ class CachedFile {
      */
     bool map();
 
-    /** @return Nothing if the file doesn't have that much data */
+    /** @return Nothing if the file doesn't have that much data, or if it can't be read any more */
     Data read(qint64 offset, int size) const;
 
     /**
@@ -167,7 +168,7 @@ class CachedFile {
     mutable std::mutex m_mutex; /**< Protects the position of #m_file */
     mutable QFile m_file;
     qint64 m_size = 0;
-    const unsigned char *m_mapped = nullptr;
+    std::unique_ptr<MappedFile> m_mapped;
     int m_id = 0;
     /** Who makes something locks one of them, which one depends on the offset. Others are rarely in the way. */
     mutable std::array<std::mutex, 16> m_makers;

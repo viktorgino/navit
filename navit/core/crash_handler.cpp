@@ -25,6 +25,7 @@ constexpr int stderr_file = 2;
 std::atomic<int> log_file = -1;
 std::atomic<bool> is_enabled = false;
 std::atomic_flag is_written; /**< Aborting can end up here a second time */
+std::atomic<CrashHandler::Repair> the_repair = nullptr;
 
 void write_text(const char *text) {
     for (const int file : {stderr_file, log_file.load()}) {
@@ -116,6 +117,21 @@ void CrashHandler::setEnabled(bool enabled) {
     signal(SIGABRT, enabled ? handle_abort : SIG_DFL);
 }
 
+/** Is called before all other handlers, for each exception of any thread */
+static LONG WINAPI handle_first(EXCEPTION_POINTERS *exception) {
+    const EXCEPTION_RECORD &record = *exception->ExceptionRecord;
+    /* the second one is for a thread that reads the file while another one repairs it */
+    if ((record.ExceptionCode != static_cast<DWORD>(EXCEPTION_IN_PAGE_ERROR) &&
+         record.ExceptionCode != static_cast<DWORD>(EXCEPTION_ACCESS_VIOLATION)) ||
+        record.NumberParameters < 2 || record.ExceptionInformation[0] != EXCEPTION_READ_FAULT)
+        return EXCEPTION_CONTINUE_SEARCH;
+    return the_repair.load()(record.ExceptionInformation[1]) ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
+}
+
+void CrashHandler::setRepair(Repair repair) {
+    if (!the_repair.exchange(repair)) AddVectoredExceptionHandler(1, handle_first);
+}
+
 #else
 
 static constexpr int crash_signals[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
@@ -145,6 +161,27 @@ static void handle_signal(int number) {
     raise(number);
 }
 
+/** Of the signal for mapped files, for the crashes that can't be repaired */
+static struct sigaction action_after_repair;
+
+static void handle_bus_error(int number, siginfo_t *info, void *) {
+    const CrashHandler::Repair repair = the_repair.load();
+    /* not if another program has sent the signal */
+    if (repair && info->si_code > 0 && repair(reinterpret_cast<std::uintptr_t>(info->si_addr))) return;
+    /* what caused it is done again after this, with the other handler */
+    sigaction(number, &action_after_repair, nullptr);
+    if (info->si_code <= 0) raise(number);
+}
+
+void CrashHandler::setRepair(Repair repair) {
+    if (the_repair.exchange(repair)) return;
+    struct sigaction action{};
+    action.sa_sigaction = handle_bus_error;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGBUS, &action, &action_after_repair);
+}
+
 void CrashHandler::setEnabled(bool enabled) {
     is_enabled = enabled;
     if (enabled) {
@@ -164,7 +201,12 @@ void CrashHandler::setEnabled(bool enabled) {
     action.sa_handler = enabled ? handle_signal : SIG_DFL;
     action.sa_flags = enabled ? SA_ONSTACK | SA_RESETHAND | SA_NODEFER : 0;
     sigemptyset(&action.sa_mask);
-    for (const int number : crash_signals) sigaction(number, &action, nullptr);
+    for (const int number : crash_signals) {
+        if (number == SIGBUS && the_repair.load())
+            action_after_repair = action;
+        else
+            sigaction(number, &action, nullptr);
+    }
 }
 
 #endif

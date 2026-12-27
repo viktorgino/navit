@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "core/logging.h"
+#include "core/mapped_file.h"
 
 static std::mutex failures_mutex;
 static QStringList failures;
@@ -18,6 +19,7 @@ void ReadFailures::report(const QString &file) {
 }
 
 QStringList ReadFailures::take() {
+    QStringList ret = MappedFile::failures();
     const std::lock_guard lock(failures_mutex);
-    return std::exchange(failures, {});
+    return ret + std::exchange(failures, {});
 }

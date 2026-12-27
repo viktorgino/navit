@@ -8,12 +8,12 @@
 #include <tuple>
 #include <utility>
 
-#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/mapped_file.h"
 #include "core/translations.h"
 #include "route_engine.h"
 #include "street_driver.h"
@@ -51,7 +51,7 @@ RoutingAnswer failed(const QString &error) {
 
 class ValhallaRoutingData : public NavitRoutingData {
    public:
-    ValhallaRoutingData(std::unique_ptr<QFile> file, TileIndex index, QStringList profiles)
+    ValhallaRoutingData(std::unique_ptr<MappedFile> file, TileIndex index, QStringList profiles)
         : m_file(std::move(file)),
           m_index(std::move(index)),
           m_profiles(std::move(profiles)),
@@ -75,6 +75,10 @@ class ValhallaRoutingData : public NavitRoutingData {
             return failed(Translations::translate("There is no routing data for this vehicle."));
         if (query.places.size() < 2)
             return failed(Translations::translate("The route needs a start and a destination."));
+        /* Valhalla ends with an error if the file vanishes while it searches. But a moment later, when it reads the
+         * lines of the streets for its answer, it can crash. So it must not start without the file. */
+        const auto gone = [] { return failed(Translations::translate("The routing data can't be read any more.")); };
+        if (m_file->hasFailed() || !QFileInfo::exists(m_file->path())) return gone();
 
         try {
             const bool has_engine = query.profile != "bicycle" && query.profile != "pedestrian";
@@ -95,13 +99,19 @@ class ValhallaRoutingData : public NavitRoutingData {
              * route */
             for (const bool allow_unpaved : {has_engine || !query.avoid.testFlag(RoadKind::Unpaved), true}) {
                 request.options = options(query, allow_unpaved);
-                result = engine->calculate(
-                    request, [canceled] { return canceled && canceled->load(std::memory_order_relaxed); });
+                result = engine->calculate(request, [this, canceled] {
+                    /* without its data it would look for a way through zeros */
+                    return m_file->hasFailed() || (canceled && canceled->load(std::memory_order_relaxed));
+                });
                 using enum RouteEngine::Status;
-                if (allow_unpaved || (result.status != NoRoute && result.status != NoStreet)) break;
+                if (m_file->hasFailed() || allow_unpaved || (result.status != NoRoute && result.status != NoStreet))
+                    break;
             }
             giveBack(std::move(engine));
-            return answer(result);
+            RoutingAnswer ret = answer(result);
+            /* the router and the interface must not get something that was made of it */
+            if (m_file->hasFailed()) return gone();
+            return ret;
         } catch (const std::exception &error) {
             /* when the engine is created, or there isn't enough memory */
             qCWarning(lcRoute) << "Valhalla:" << error.what();
@@ -110,7 +120,7 @@ class ValhallaRoutingData : public NavitRoutingData {
     }
 
    private:
-    std::unique_ptr<QFile> m_file; /**< The tiles are in its memory, so it has to be destroyed last */
+    std::unique_ptr<MappedFile> m_file; /**< The tiles are in its memory, so it has to be destroyed last */
     const TileIndex m_index;
     const QStringList m_profiles;
     const StreetDriver m_streets;
@@ -308,17 +318,14 @@ std::unique_ptr<NavitRoutingData> ValhallaRoutingPlugin::open(const RoutingDataO
     };
     if (!QFileInfo(options.path).isFile())
         return fail(Translations::translate("The file with the routing data is missing."));
-    auto file = std::make_unique<QFile>(options.path);
-    if (!file->open(QIODevice::ReadOnly)) return fail(file->errorString());
-    const qint64 size = file->size();
-    if (size == 0) return fail(message(TileIndexError::NoIndex));
-    const uchar *data = file->map(0, size);
-    if (!data) return fail(file->errorString());
+    if (QFileInfo(options.path).size() == 0) return fail(message(TileIndexError::NoIndex));
+    QString problem;
+    std::unique_ptr<MappedFile> file = MappedFile::open(options.path, &problem);
+    if (!file) return fail(problem);
 
     try {
-        TileIndex index = read_tile_index(
-            {reinterpret_cast<const std::byte *>(data), static_cast<std::size_t>(size)},
-            options.dataset ? std::optional<uint64_t>(*options.dataset) : std::nullopt);
+        TileIndex index =
+            read_tile_index(file->data(), options.dataset ? std::optional<uint64_t>(*options.dataset) : std::nullopt);
         if (index.error) return fail(message(*index.error));
         return std::make_unique<ValhallaRoutingData>(std::move(file), std::move(index), options.profiles);
     } catch (const std::runtime_error &exception) {

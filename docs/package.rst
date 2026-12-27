@@ -427,7 +427,10 @@ one ends with ``-r2``.
 * If a disk or a card with maps is taken out, Navit says once which maps are gone, and goes on with the others. It looks every
   10 seconds whether all files are still there, without reading them. When the maps are there again they are used again.
 
-Take out a card only while Navit doesn't run if you can. The system may refuse to eject it because its files are open.
+Take out a card only while Navit doesn't run if you can. The system may refuse to eject it because its files are open. Navit
+goes on in nearly all cases: the parts of ``routing.tar`` that can't be read any more count as empty, and all other files are
+only read by functions that can fail. There is one exception. If the card is taken out in the few milliseconds in which Valhalla
+puts a new route together, the program can crash.
 
 What was interrupted goes on at the next start. Only one Navit can change the maps in a folder, another one still uses them.
 If the folder was on a card that isn't there any more, nothing is written, and no new folder is made in its place. A single
