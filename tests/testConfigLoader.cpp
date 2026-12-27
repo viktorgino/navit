@@ -46,6 +46,9 @@ class TestConfigLoader : public QObject {
         /* nothing is loaded from the internet unless somebody wants it */
         QCOMPARE(cfg.map_manager.catalog, QString());
         QCOMPARE(cfg.map_manager.folder, "$NAVIT_MAPS_DIR");
+        /* Navit doesn't connect to the internet without being asked */
+        QVERIFY(!cfg.map_manager.check_updates);
+        QVERIFY(cfg.map_manager.wifi_only);
         // "center": "4808 N 1134 E" -> ~48.1333 N, 11.5667 E
         QVERIFY(qAbs(cfg.center.lat - 48.1333) < 0.05);
         QVERIFY(qAbs(cfg.center.lng - 11.5667) < 0.05);
@@ -482,13 +485,16 @@ class TestConfigLoader : public QObject {
         QVERIFY(file.open());
         file.write(
             "{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1,\"map_manager\":"
-            "{\"catalog\":\"https://example.org/catalog.json\",\"folder\":\"/media/card/maps\"}}");
+            "{\"catalog\":\"https://example.org/catalog.json\",\"folder\":\"/media/card/maps\","
+            "\"check_updates\":true,\"wifi_only\":false}}");
         file.flush();
         NavitConfig config;
         QString error;
         QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
         QCOMPARE(config.map_manager.catalog, "https://example.org/catalog.json");
         QCOMPARE(config.map_manager.folder, "/media/card/maps");
+        QVERIFY(config.map_manager.check_updates);
+        QVERIFY(!config.map_manager.wifi_only);
     }
 
     /** Nobody but a developer sees what is only for them */

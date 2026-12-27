@@ -12,6 +12,8 @@ Item {
     //* Nobody knows them if there is no route. The buttons are like without a destination then.
     readonly property bool hasRest: timeLeft.text !== ""
     readonly property bool hasArrival: arrivingTime.text !== ""
+    //* There is something new in the menu
+    property bool menuMarked: false
 
     signal searchButtonClicked()
     signal menuButtonClicked()
@@ -250,6 +252,20 @@ Item {
             height: parent.height * 0.5
             source: "assets/ionicons/md-menu.svg"
             color: Theme.foreground
+
+            Rectangle {
+                objectName: "menuMark"
+                anchors.horizontalCenter: parent.right
+                anchors.verticalCenter: parent.top
+                width: Math.round(parent.width * 0.4)
+                height: width
+                visible: __root.menuMarked
+                radius: width / 2
+                color: Theme.accent
+                border.color: Theme.surface
+                border.width: Math.max(1, Math.round(width * 0.12))
+            }
+
         }
 
         MouseArea {

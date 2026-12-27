@@ -148,8 +148,12 @@ void Navit::startMapManager() {
         }
     }
     options.catalog_file = QFileInfo(BookmarksStore::defaultFile()).dir().filePath("catalog.json");
-    /* Anywhere else it could be a card that isn't there now. A new folder would be on the wrong disk then. */
+    options.settings_file = QFileInfo(BookmarksStore::defaultFile()).dir().filePath("map_settings.json");
+    options.check_updates = config.check_updates;
+    options.wifi_only = config.wifi_only;
+    options.network = std::make_shared<SystemNetwork>();
     options.drives = find_drives;
+    /* Anywhere else it could be a card that isn't there now. A new folder would be on the wrong disk then. */
     options.store.may_create_folder = folder.startsWith(QDir::homePath() + u'/');
     m_map_manager = std::make_unique<MapManager>(folder, std::move(options));
 #else

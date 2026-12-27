@@ -215,7 +215,9 @@
     },
     "map_manager": {
         "catalog": "",
-        "folder": "$NAVIT_MAPS_DIR"
+        "folder": "$NAVIT_MAPS_DIR",
+        "check_updates": false,
+        "wifi_only": true
     },
     "mapsets": [
         {

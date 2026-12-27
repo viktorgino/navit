@@ -8,8 +8,8 @@ Open the menu and tap **Maps**. The page has three parts:
 * **Suggestions**: maps for the place where you are and for your destination, if you have none there. Navit only knows
   roughly where the borders are, so there can be two for the same place.
 * **All maps**: what the server offers, in groups like countries. **Show maps** downloads this list, and **Refresh** looks whether
-  there are newer maps. Navit never does either of them by itself. The button with the magnifying glass finds a region by its
-  name, in all languages that the list has and also without accents.
+  there are newer maps. Navit only does this by itself if you want that, see `Updates`_. The button with the magnifying glass
+  finds a region by its name, in all languages that the list has and also without accents.
 
 **Download** gets a map. You can use Navit in the meantime: the entry in the menu tells how far it is and when it is ready,
 and what was interrupted goes on at the next start of Navit. **Pause** keeps what is there already, so that **Continue** only
@@ -23,6 +23,20 @@ set**, your Navit doesn't have an address to download maps from. Navit has no se
 menu, this Navit was built without downloads or has no folder for maps.
 
 To hide a map without deleting it, use **Settings**, **Maps in use**.
+
+Updates
+~~~~~~~
+**Look for updates every day** lets Navit ask the server for its list once a day. It is off until you switch it on, and after
+the first download Navit asks you once whether you want it. Only the small list is loaded, never a map: you decide about each
+update. If there is one, a dot at the button for the menu shows it until you have looked at the page. There is no message, and
+nothing at all while you drive.
+
+If the clock of your device is wrong, Navit waits until it is right or until the program has run for a day.
+
+**Download only with Wi-Fi** keeps Navit from loading maps with mobile data, or in a Wi-Fi with a limit like the one of a phone.
+It is on from the beginning. A download waits then, its row says so, and **Download anyway** loads this one map now. If the
+Wi-Fi is gone in the middle, it goes on later where it was. The switch is only there if your system tells Navit what kind of
+network it uses, which Android and most Linux systems with NetworkManager do. Without it nothing waits.
 
 Maps from a USB stick
 ~~~~~~~~~~~~~~~~~~~~~

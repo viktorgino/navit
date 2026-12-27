@@ -88,10 +88,12 @@ Navit can load maps from the internet and update them, see :ref:`maps`:
 
 .. code-block:: json
 
-  "map_manager": {"catalog": "", "folder": "$NAVIT_MAPS_DIR"}
+  "map_manager": {"catalog": "", "folder": "$NAVIT_MAPS_DIR", "check_updates": false, "wifi_only": true}
 
-* **catalog**: the address of a list of maps, only with ``https``. It is empty by default, because Navit has no maps of its own there yet. Without it there is nothing to install, and nothing is loaded. With it the list is only loaded when you tap on **Show maps** on the page for maps.
+* **catalog**: the address of a list of maps, only with ``https``. It is empty by default, because Navit has no maps of its own there yet. Without it there is nothing to download, and nothing is loaded. With it the list is only loaded when you tap on **Show maps** on the page for maps, or if you want Navit to look for updates.
 * **folder**: where the maps are. The default is ``~/.navit/maps``. All map packages in it are used, they don't need an entry in ``mapsets``. An entry with ``"enabled": false`` switches one of them off, for example ``{"type": "package", "data": "$NAVIT_MAPS_DIR/gb-wls/*", "enabled": false}``. A folder outside of your home, for example on a memory card, has to exist: Navit doesn't make it, because the card could be missing. If this is empty, only the maps in ``mapsets`` are used, and none can be installed.
+* **check_updates**: whether Navit asks the server for the list once a day. The default is ``false``. This and the next one are only used until somebody chooses something else on the page for maps. That is kept in ``map_settings.json``, beside the file with the saved places.
+* **wifi_only**: whether downloads wait while the device uses mobile data or a network with a limit. The default is ``true``. It does nothing if the system doesn't tell what kind of network it is.
 
 This needs a Navit that was built with libzstd, see ``NAVIT_ENABLE_DOWNLOADS`` in :doc:`/development/building`.
 

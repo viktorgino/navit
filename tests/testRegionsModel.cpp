@@ -123,7 +123,8 @@ class TestRegionsModel : public QObject {
     /** To look at the screen isn't a reason to ask a server */
     void loadsNothingByItself() {
         start();
-        QCOMPARE(keys(), (QStringList{"own", "none", "space", "all", "server"}));
+        QCOMPARE(keys(), (QStringList{"own", "none", "space", "all", "server", "switch/updates"}));
+        QCOMPARE(get("switch/updates", NavitRegionsModel::ActiveRole), false);
         QTest::qWait(100);
         QVERIFY(m_offer->server.http.requests.isEmpty());
         QVERIFY(text("server").contains("127.0.0.1"));
@@ -142,6 +143,25 @@ class TestRegionsModel : public QObject {
         QVERIFY(text("server", NavitRegionsModel::ProblemRole).isEmpty());
         QVERIFY(m_maps->status().isEmpty());
         QCOMPARE(keys(), (QStringList{"own", "none", "space", "all", "server"}));
+    }
+
+    /** Once, when there is a map that can have updates. The answer can be changed later. */
+    void offersToLookForUpdates() {
+        startWithList();
+        QCOMPARE(m_model->rowOf("offer"), -1);
+        install("gb-wls");
+        QVERIFY(text("offer").contains("127.0.0.1"));
+        QCOMPARE(moreActions("offer"), (QStringList{"checkUpdates", "ignoreUpdates"}));
+        m_maps->run("ignoreUpdates");
+        QCOMPARE(m_model->rowOf("offer"), -1);
+        QCOMPARE(get("switch/updates", NavitRegionsModel::ActiveRole), false);
+        tap("switch/updates");
+        QCOMPARE(get("switch/updates", NavitRegionsModel::ActiveRole), true);
+        QVERIFY(text("server").contains("last looked for updates"));
+        tap("switch/updates");
+        QCOMPARE(get("switch/updates", NavitRegionsModel::ActiveRole), false);
+        /* nobody knows the network here */
+        QCOMPARE(m_model->rowOf("switch/wifi"), -1);
     }
 
     /** There is no manager without a folder for maps */
@@ -224,6 +244,7 @@ class TestRegionsModel : public QObject {
     /** Nobody loses his place in the list because something is loaded */
     void rowsStayWhileAMapIsLoaded() {
         startWithList();
+        m_manager->setChecksUpdates(false); /* so that it isn't offered */
         toggle("all/gb");
         const QPersistentModelIndex wales = m_model->index(m_model->rowOf("all/gb-wls"));
         QSignalSpy reset(m_model.get(), &QAbstractItemModel::modelReset);
@@ -281,6 +302,7 @@ class TestRegionsModel : public QObject {
             stop();
         });
         startWithList(options);
+        m_manager->setChecksUpdates(false);
         m_model->setPlaces({GeoCoord{.lat = 51.48, .lng = -3.18}}, {});
         tap("suggested/gb-wls");
         QTRY_VERIFY_WITH_TIMEOUT(is_waiting, long_time);

@@ -76,12 +76,13 @@ QHash<int, QByteArray> NavitRegionsModel::roleNames() const {
         {MoreRole, "more"},       {ProgressRole, "progress"},
         {OpenRole, "open"},       {CanOpenRole, "canOpen"},
         {ActionRole, "action"},   {MoreActionsRole, "moreActions"},
+        {ActiveRole, "active"},
     };
 }
 
 QVariant NavitRegionsModel::data(const QModelIndex &index, int role) const {
     if (!checkIndex(index, CheckIndexOption::IndexIsValid)) return {};
-    static const char *const kinds[] = {"heading", "group", "region", "file", "message"};
+    static const char *const kinds[] = {"heading", "group", "region", "file", "switch", "message"};
     const Row &row = m_rows[index.row()];
     const auto to_map = [](const Action &action) {
         return QVariantMap{{u"action"_s, action.action}, {u"text"_s, action.text}};
@@ -118,6 +119,8 @@ QVariant NavitRegionsModel::data(const QModelIndex &index, int role) const {
             for (const Action &action : row.more_actions) ret << to_map(action);
             return ret;
         }
+        case ActiveRole:
+            return row.is_active;
         default:
             return {};
     }
@@ -362,8 +365,13 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
                 more << tr("It needs %1 on this device.").arg(MapsController::sizeText(region.new_size));
             break;
         case MapState::Queued:
-            row.detail = joined({tr("Waits for its turn"), begun()});
+            row.detail = joined({region.waits_for_wifi ? tr("Waits for Wi-Fi") : tr("Waits for its turn"), begun()});
             row.action = pause;
+            if (region.waits_for_wifi) {
+                row.advice = tr("The network uses mobile data now, or it has a limit.");
+                row.action = {u"downloadAnyway"_s, tr("Download anyway")};
+                if (row.is_open) row.more_actions.push_back(pause);
+            }
             break;
         case MapState::Downloading:
             row.progress = progress(region);
@@ -617,6 +625,20 @@ void NavitRegionsModel::addFiles(std::vector<Row> &rows) const {
     }
 }
 
+/** What is loaded without a tap. Nothing is if there is no server. */
+void NavitRegionsModel::addUpdateSettings(std::vector<Row> &rows) const {
+    const MapManager &manager = *m_maps->manager();
+    if (manager.catalogAddress().isEmpty()) return;
+    const bool checks = manager.checksUpdates(), needs_wifi = manager.needsWifi();
+    const auto add = [&](const QString &key, const QString &name, bool is_active, const QString &action) {
+        rows.push_back(
+            {.kind = Kind::Switch, .key = key, .name = name, .is_active = is_active, .action = {action, name}});
+    };
+    add(u"switch/updates"_s, tr("Look for updates every day"), checks, checks ? u"ignoreUpdates"_s : u"checkUpdates"_s);
+    if (manager.knowsNetwork())
+        add(u"switch/wifi"_s, tr("Download only with Wi-Fi"), needs_wifi, needs_wifi ? u"ignoreWifi"_s : u"needWifi"_s);
+}
+
 /** Where the list of all maps comes from. It is only loaded if the user wants that. */
 void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
     const MapManager &manager = *m_maps->manager();
@@ -632,7 +654,12 @@ void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
     if (catalog && catalog->created.isValid())
         row.detail = tr("The list of maps is from %1.")
                          .arg(date_text(catalog->created.date().toString(u"yyyyMMdd"_s).toLongLong() * 100));
-    else if (!catalog)
+    if (catalog && manager.checksUpdates() && manager.lastCheck().isValid())
+        row.detail +=
+            u' ' +
+            tr("Navit last looked for updates on %1.")
+                .arg(date_text(manager.lastCheck().toLocalTime().date().toString(u"yyyyMMdd"_s).toLongLong() * 100));
+    if (!catalog)
         row.detail =
             tr("The list of all maps is on the server %1. Navit only connects to it if you want that.").arg(server);
     row.action = {u"loadList"_s, catalog ? tr("Refresh") : tr("Show maps")};
@@ -755,6 +782,14 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
                            ? tr("Navit uses maps from its configuration. None was downloaded here yet.")
                            : tr("There is no map yet.")});
     addStorage(ret, own);
+    if (m_maps->manager()->offersUpdateCheck())
+        ret.push_back(
+            {.key = u"offer"_s,
+             .detail =
+                 tr("Shall Navit look for newer maps every day? It asks the server %1 for its list then, and never "
+                    "downloads a map by itself.")
+                     .arg(m_maps->manager()->catalogAddress().host()),
+             .more_actions = {{u"checkUpdates"_s, tr("Yes")}, {u"ignoreUpdates"_s, tr("No")}}});
 
     const std::vector<Suggestion> suggested = suggestions();
     if (!suggested.empty()) add_heading("suggestions", tr("Suggestions"));
@@ -764,6 +799,7 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
 
     add_heading("all", tr("All maps"));
     addServer(ret);
+    addUpdateSettings(ret);
     addTree(ret, QString(), 0);
 #endif
     return ret;

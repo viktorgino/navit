@@ -5305,6 +5305,30 @@ msgstr "Karten auf USB-Sticks und Speicherkarten werden gesucht"
 msgid "There is no map on a USB stick or a card now. Navit looks for files that end with .waypack, at the top and in the folder \"maps\"."
 msgstr "Auf einem USB-Stick oder einer Speicherkarte ist gerade keine Karte. Navit sucht Dateien mit der Endung .waypack, ganz oben und im Ordner \"maps\"."
 
+msgid "Waits for Wi-Fi"
+msgstr "Wartet auf WLAN"
+
+msgid "Waits for Wi-Fi: %1"
+msgstr "Wartet auf WLAN: %1"
+
+msgid "The network uses mobile data now, or it has a limit."
+msgstr "Das Netz verwendet gerade mobile Daten oder ist begrenzt."
+
+msgid "Download anyway"
+msgstr "Trotzdem laden"
+
+msgid "Look for updates every day"
+msgstr "Täglich nach Updates suchen"
+
+msgid "Download only with Wi-Fi"
+msgstr "Nur über WLAN laden"
+
+msgid "Navit last looked for updates on %1."
+msgstr "Navit hat zuletzt am %1 nach Updates gesucht."
+
+msgid "Shall Navit look for newer maps every day? It asks the server %1 for its list then, and never downloads a map by itself."
+msgstr "Soll Navit jeden Tag nach neueren Karten suchen? Es fragt dann den Server %1 nach seiner Liste und lädt nie von selbst eine Karte."
+
 msgid "Search again"
 msgstr "Erneut suchen"
 

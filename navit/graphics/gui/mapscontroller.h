@@ -17,7 +17,7 @@
  * @brief What the whole user interface needs to know about the installation of maps, for QML
  *
  * It only tells what the MapManager knows, in words, and passes on what the user wants. The rows of the screen are in
- * NavitRegionsModel. Nothing is ever loaded without run() or answer(), so without a tap of the user.
+ * NavitRegionsModel. No map is ever loaded without run() or answer(), so without a tap of the user.
  */
 class MapsController : public QObject {
     Q_OBJECT
@@ -31,6 +31,8 @@ class MapsController : public QObject {
     Q_PROPERTY(bool statusIsProblem READ isStatusProblem NOTIFY statusChanged)
     /** A map is being installed, or waits for that */
     Q_PROPERTY(bool busy READ isBusy NOTIFY statusChanged)
+    /** There are updates that the user hasn't seen yet, see seen() */
+    Q_PROPERTY(bool newUpdates READ hasNewUpdates NOTIFY statusChanged)
     /** Nothing can be shown, because there is no map at all. Only after that has been so for a moment: at each start it
      * takes a while until everything is known. */
     Q_PROPERTY(bool noMaps READ hasNoMaps NOTIFY noMapsChanged)
@@ -57,6 +59,7 @@ class MapsController : public QObject {
     QString status() const { return m_status; }
     bool isStatusProblem() const { return m_is_status_problem; }
     bool isBusy() const { return m_is_busy; }
+    bool hasNewUpdates() const { return m_has_new_updates; }
     bool hasNoMaps() const { return m_has_no_maps; }
     QString noMapsReason() const { return m_no_maps_reason; }
     QVariantMap question() const { return m_question; }
@@ -75,16 +78,16 @@ class MapsController : public QObject {
     /**
      * @brief Do what an entry of the NavitRegionsModel offers
      *
-     * @param action `install`, `resume`, `pause`, `cancel` or `remove` for a region, and `updateAll`, `loadList`,
-     * `useOlderList`, `check`, `stopChecking` and `lookForFiles` for all of them. For `installFile` the region is the
-     * path of a file.
+     * @param action `install`, `resume`, `pause`, `cancel`, `remove` or `downloadAnyway` for a region, and `updateAll`,
+     * `loadList`, `useOlderList`, `check`, `stopChecking` and `lookForFiles` for all of them. For `installFile` the
+     * region is the path of a file. `checkUpdates`, `ignoreUpdates`, `needWifi` and `ignoreWifi` are settings.
      */
     Q_INVOKABLE void run(const QString &action, const QString &region = QString());
     /** @param key The one of the question(). Nothing happens if there is another question now. */
     Q_INVOKABLE void answer(const QString &key, bool is_accepted);
     /** @return A question like question(), to ask it before run(). It tells what is lost then. Empty if nothing is. */
     Q_INVOKABLE QVariantMap confirmation(const QString &action, const QString &region) const;
-    /** The user has looked at the maps, so the #status doesn't have to tell any more what is ready */
+    /** The user has looked at the maps, so nothing has to tell him any more what is ready or that there are updates */
     Q_INVOKABLE void seen();
 
     /** The last check of all files has found nothing wrong */
@@ -124,7 +127,7 @@ class MapsController : public QObject {
     bool m_has_other_maps = false;
     QStringList m_ready; /**< Regions that were installed since seen() */
     QString m_status;
-    bool m_is_status_problem = false, m_is_busy = false;
+    bool m_is_status_problem = false, m_is_busy = false, m_has_new_updates = false;
     bool m_was_checked_well = false, m_was_check_stopped = false;
     QVariantMap m_question;
     QTimer m_empty_timer; /**< Until there really are no maps */

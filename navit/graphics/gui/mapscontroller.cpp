@@ -40,16 +40,22 @@ QString MapsController::sizeText(qint64 bytes) {
 
 void MapsController::seen() {
     m_ready.clear();
+#ifdef NAVIT_USE_MAP_MANAGER
+    if (m_manager) m_manager->markUpdatesSeen();
+#endif
     update();
 }
 
 /** Tells what has changed of everything that doesn't belong to a single row */
 void MapsController::update() {
-    const auto last = std::tuple(m_status, m_is_status_problem, m_is_busy);
+    const auto last = std::tuple(m_status, m_is_status_problem, m_is_busy, m_has_new_updates);
     m_status.clear();
     m_is_status_problem = false;
     m_is_busy = false;
-    QStringList failed, paused;
+#ifdef NAVIT_USE_MAP_MANAGER
+    m_has_new_updates = m_manager && m_manager->hasNewUpdates();
+#endif
+    QStringList failed, paused, waiting;
     QString running;
     int updates = 0;
     for (const auto &[id, region] : m_regions) {
@@ -74,6 +80,7 @@ void MapsController::update() {
             }
             case MapState::Queued:
                 m_is_busy = true;
+                if (region.waits_for_wifi) waiting << nameOf(id);
                 break;
             case MapState::Failed:
                 failed << nameOf(id);
@@ -111,11 +118,13 @@ void MapsController::update() {
     }
     else if (!ready.isEmpty())
         m_status = tr("Ready: %1").arg(ready.join(u", "_s));
+    else if (!waiting.isEmpty())
+        m_status = tr("Waits for Wi-Fi: %1").arg(waiting.join(u", "_s));
     else if (!paused.isEmpty())
         m_status = tr("Paused: %1").arg(paused.join(u", "_s));
     else if (updates)
         m_status = tr("Updates: %1").arg(updates);
-    if (last != std::tuple(m_status, m_is_status_problem, m_is_busy)) emit statusChanged();
+    if (last != std::tuple(m_status, m_is_status_problem, m_is_busy, m_has_new_updates)) emit statusChanged();
 }
 
 #ifdef NAVIT_USE_MAP_MANAGER
@@ -136,6 +145,7 @@ void MapsController::setManager(MapManager *manager) {
         connect(manager, &MapManager::catalogChanged, this, tell);
         connect(manager, &MapManager::spaceChanged, this, tell);
         connect(manager, &MapManager::filesChanged, this, tell);
+        connect(manager, &MapManager::settingsChanged, this, tell);
         connect(manager, &MapManager::questionAsked, this, &MapsController::readRegion);
         connect(manager, &MapManager::installed, this, [this](const QString &region) {
             if (!m_ready.contains(region)) m_ready << region;
@@ -187,7 +197,7 @@ static bool is_same_but_progress(const MapRegion &a, const MapRegion &b) {
         return std::tie(
             region.state, region.build, region.can_install, region.new_download, region.new_size, region.is_wanted,
             region.installed_build, region.installed_size, region.is_by_hand, region.is_used, region.is_broken,
-            region.damaged, region.is_checking);
+            region.damaged, region.is_checking, region.waits_for_wifi);
     };
     return rest(a) == rest(b);
 }
@@ -268,6 +278,12 @@ void MapsController::run(const QString &action, const QString &region) {
         m_manager->lookForFiles(true);
     else if (action == "installFile"_L1)
         m_manager->installFile(region);
+    else if (action == "checkUpdates"_L1 || action == "ignoreUpdates"_L1)
+        m_manager->setChecksUpdates(action == "checkUpdates"_L1);
+    else if (action == "needWifi"_L1 || action == "ignoreWifi"_L1)
+        m_manager->setNeedsWifi(action == "needWifi"_L1);
+    else if (action == "downloadAnyway"_L1)
+        m_manager->downloadAnyway(region);
     else if (action == "stopChecking"_L1) {
         m_was_check_stopped = m_manager->isChecking();
         m_manager->stopChecking();
