@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -9,9 +10,12 @@
 #include <QObject>
 #include <QThreadPool>
 
+#include "core/along_route.h"
 #include "core/found_place.h"
 #include "core/map_search.h"
 #include "core/place_details.h"
+#include "core/route_plan.h"
+#include "core/stop_detour.h"
 #include "core/street_houses.h"
 #include "navit_core_export.h"
 
@@ -36,6 +40,24 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     /** @param maps The ones to search in, see MapCollection::maps() */
     void search(std::vector<Map> maps, SearchRequest request);
     void searchPois(MapCollection maps, PoiRequest request);
+    /**
+     * @brief Find places along a route, and then the detour to each of them
+     *
+     * There is one alongFound(), and then a detourFound() for each place as soon as it is known. If the streets of the
+     * route are slow to read some of them can be missing, see #max_detour_time.
+     *
+     * @param plan See Router::plan()
+     */
+    void searchAlong(MapCollection maps, AlongRequest request, RoutePlan plan);
+    /** No other detour is begun after this time. With routing data all of them need less than a second. */
+    static constexpr std::chrono::seconds max_detour_time{15};
+    /**
+     * @brief Find where a place would be a stop of the trip, and how much longer that takes
+     *
+     * There is a stopFound() at once, and a second one with the detour. Nothing comes if the place is too far away from
+     * the route, see RouteCorridor::kWidth.
+     */
+    void findStop(RoutePlan plan, GeoCoord place);
     /** Get the address of a place, see find_address() */
     void findAddress(std::vector<Map> maps, MapCoord place);
     /** Get the kinds of places that the maps have, see find_categories() */
@@ -86,6 +108,12 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     void poisFound(const QList<PoiResult> &results);
     /** All results of searchPois() were there */
     void poisComplete(const PoiSummary &summary);
+    /** The first result of searchAlong(), also if there are no places */
+    void alongFound(const AlongResults &results);
+    /** @param index Of AlongResults::places */
+    void detourFound(int index, const StopDetour &detour);
+    /** See findStop() */
+    void stopFound(const StopOnRoute &stop);
     /** The only result of findAddress(), everything is empty if nothing is known about the place */
     void addressFound(const Address &address);
     /** The only result of findCategories() */

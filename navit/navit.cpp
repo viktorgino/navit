@@ -563,9 +563,11 @@ void Navit::add_stop(const MapCoord &place, const QString &name, std::optional<i
         Router *router = m_plugins.getRoute();
         if (!router) return;
         std::vector<RouteWaypoint> stops = router->destinations();
-        const int index = position ? *position : best_stop_position(getVehicleState().knownPosition(), stops, place);
+        std::optional<int> index = position;
+        if (const auto plan = index ? std::nullopt : router->plan()) index = best_stop_position(*plan, place);
+        if (!index) index = best_stop_position(getVehicleState().knownPosition(), stops, place);
         stops.insert(
-            stops.begin() + std::clamp(index, 0, static_cast<int>(stops.size())), {place.point, place.pro, name});
+            stops.begin() + std::clamp(*index, 0, static_cast<int>(stops.size())), {place.point, place.pro, name});
         m_bookmarks.addRecent({name, to_geo(place.pro, place.point)});
         setDestinations(stops);
     });

@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include <QString>
@@ -176,6 +177,32 @@ class PlaceIndex {
     };
     /** @return The closest ones first */
     virtual Rows nearest(const Nearest &query, const SearchStop &stop) const = 0;
+    /** @brief What is around a long way, for example a route. It is made for hundreds of kilometers. */
+    struct Along {
+        /** The south-west and the north-east corner of each area. Usually they are small, and one after the other. */
+        std::vector<std::pair<GeoCoord, GeoCoord>> areas;
+        QStringList tags = {}; /**< Any of these, see Nearest::tags. Not all if it is empty, unless there are #words. */
+        std::vector<std::vector<Word>> words = {}; /**< See Query::words */
+    };
+    /** @brief A point of interest without what is known about it, to look at thousands of them */
+    struct Spot {
+        qint64 id = 0; /**< Of its row, see rows() */
+        GeoCoord position;
+        bool has_name = false; /**< Most car parks have none */
+
+        bool operator==(const Spot &) const = default;
+    };
+    struct Spots {
+        std::vector<Spot> spots;
+        /** `false` if there may be more, because of a stop, an error or because there are too many of them */
+        bool complete = true;
+    };
+    /** @return All in the areas in any order, and some that are a bit further away. Without what isn't for everybody.
+     */
+    virtual Spots along(const Along &query, const SearchStop &stop) const = 0;
+    /** @param ids Of rows, others are ignored. Up to some hundred.
+     * @return In any order */
+    virtual Rows rows(std::span<const qint64> ids, const SearchStop &stop) const = 0;
     /**
      * @brief Get the streets that have a house around a position, to look for that house
      *

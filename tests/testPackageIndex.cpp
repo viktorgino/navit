@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <array>
 #include <atomic>
 #include <functional>
 #include <mutex>
@@ -207,6 +208,22 @@ Answers askAll(const PlaceIndex &index, const SearchStop &stop, const QString &t
     for (const PlaceIndex::Rows &rows : ret.rows) {
         for (const Row &row : rows.rows) found.push_back(row.id);
     }
+    for (const std::vector<std::vector<PlaceIndex::Word>> &words : {query("").words, query(text).words}) {
+        PlaceIndex::Spots spots = index.along(
+            {.areas = {{{50.4, 8.4}, {50.6, 8.6}}, {{52.4, 10.4}, {52.6, 10.6}}},
+             .tags = {"amenity=fuel", text},
+             .words = words},
+            stop);
+        std::ranges::sort(spots.spots, {}, &PlaceIndex::Spot::id);
+        PlaceIndex::Rows rows{.rows = {}, .complete = spots.complete};
+        for (const PlaceIndex::Spot &spot : spots.spots) {
+            Row &row = rows.rows.emplace_back();
+            row.id = spot.id;
+            row.position = spot.position;
+        }
+        add(std::move(rows));
+    }
+    add(index.rows(std::array{poi(5), place(1), street(1), poi(77)}, stop));
     ret.houses = index.houses(found, stop);
     ret.details = index.details(found, stop);
     if (const auto postcode = index.postcode("NP1", 6, stop)) ret.postcode = postcode->name + postcode->town;
@@ -591,6 +608,75 @@ class TestPackageIndex : public QObject {
         QCOMPARE(takeLog(), QStringList());
     }
 
+    /** What the search along a route looks for: only what is in the areas and in the ones of the grid that they touch
+     */
+    void along() {
+        using Areas = std::vector<std::pair<GeoCoord, GeoCoord>>;
+        const auto along = [&](PlaceIndex::Along query) {
+            const PlaceIndex::Spots spots = m_index->along(query, SearchStop());
+            QList<qint64> ret;
+            for (const PlaceIndex::Spot &spot : spots.spots) ret += spot.id;
+            std::ranges::sort(ret);
+            return spots.complete ? ret : QList<qint64>{-1};
+        };
+        const Areas around_newport{{{50.49, 8.49}, {50.505, 8.505}}, {{50.5, 8.5}, {50.515, 8.515}}};
+        QCOMPARE(along({.areas = around_newport, .tags = {"amenity=fuel"}}), (QList<qint64>{poi(1), poi(2)}));
+        /* without the private one */
+        QCOMPARE(along({.areas = around_newport, .tags = {"amenity=parking"}}), QList<qint64>{poi(5)});
+        QCOMPARE(
+            along({.areas = around_newport, .tags = {"amenity=parking", "amenity=fuel", "amenity=dentist"}}),
+            (QList<qint64>{poi(1), poi(2), poi(5)}));
+        /* a long way with the other town at its end, and nothing between them */
+        Areas way;
+        for (int i = 0; i <= 200; i++)
+            way.push_back({{50.5 + 0.01 * i, 8.5 + 0.01 * i}, {50.51 + 0.01 * i, 8.51 + 0.01 * i}});
+        QCOMPARE(
+            along({.areas = way, .tags = {"amenity=dentist", "amenity=fuel"}}),
+            (QList<qint64>{poi(1), poi(2), poi(3)}));
+        QCOMPARE(
+            along({.areas = way, .words = query("newport").words}), (QList<qint64>{poi(2), poi(3), poi(5), poi(6)}));
+        QCOMPARE(along({.areas = way, .words = query("gar*").words}), QList<qint64>{poi(2)});
+        QCOMPARE(along({.areas = {way.back()}, .words = query("newport").words}), QList<qint64>{poi(3)});
+        QCOMPARE(along({.areas = {{{40, 1}, {41, 2}}}, .tags = {"amenity=fuel"}}), QList<qint64>());
+
+        const PlaceIndex::Spots named = m_index->along({.areas = way, .tags = {"amenity=fuel"}}, SearchStop());
+        QCOMPARE(named.spots.size(), std::size_t(2));
+        for (const PlaceIndex::Spot &spot : named.spots) {
+            QCOMPARE(spot.has_name, spot.id == poi(2)); /* the other one only has a brand */
+            const PlaceIndex::Rows row = m_index->rows(std::array{spot.id}, SearchStop());
+            QCOMPARE(row.rows.size(), std::size_t(1));
+            QCOMPARE(row.rows[0].position, spot.position);
+        }
+
+        QCOMPARE(along({.areas = way}), QList<qint64>());
+        QCOMPARE(along({.tags = {"amenity=fuel"}}), QList<qint64>());
+        QCOMPARE(
+            along({.areas = {{{NAN, 0}, {50, 10}}, {{50, 8}, {INFINITY, 9}}}, .tags = {"amenity=fuel"}}),
+            QList<qint64>());
+        QCOMPARE(takeLog(), QStringList());
+    }
+
+    void rowsWithIds() {
+        const auto rows = [&](const std::vector<qint64> &ids) {
+            PlaceIndex::Rows ret = m_index->rows(ids, SearchStop());
+            if (ret.complete) std::ranges::sort(ret.rows, {}, &Row::id);
+            return ret.rows;
+        };
+        const std::vector<Row> three = rows({poi(2), place(1), street(1)});
+        QCOMPARE(three.size(), std::size_t(3));
+        QCOMPARE(three[0].id, place(1));
+        QCOMPARE(three[2].names.value(0), "Newport Garage");
+        /* the same as from the other questions */
+        QVERIFY(std::ranges::count(m_index->find(query("garage"), SearchStop()).rows, three[2]) == 1);
+        QVERIFY(rows({}).empty());
+        QVERIFY(rows({poi(1000), -5, 3}).empty());
+        /* more than there are in one question */
+        std::vector<qint64> many;
+        for (int i = 1; i <= 700; i++) many.push_back(poi(i));
+        QCOMPARE(rows(many).size(), std::size_t(7));
+        QCOMPARE(takeLog(), QStringList());
+    }
+
     void streetsAround() {
         const auto streets = [&](double lat, double lng, double distance) {
             return ids(m_index->streetsAround({lat, lng}, distance, SearchStop()));
@@ -898,6 +984,9 @@ class TestPackageIndex : public QObject {
         QVERIFY(rows.rows.empty() && !rows.complete && !index.failed());
         QVERIFY(!index.nearest({.center = {50.5, 8.5}}, SearchStop()).complete);
         QVERIFY(!index.streetsAround({50.511, 8.511}, 50, SearchStop()).complete);
+        QVERIFY(!index.rows(std::array{poi(1)}, SearchStop()).complete);
+        const PlaceIndex::Along fuel{.areas = {{{50, 8}, {51, 9}}}, .tags = {"amenity=fuel"}};
+        QVERIFY(!index.along(fuel, SearchStop()).complete);
         QVERIFY(!index.failed());
         QCOMPARE(takeLog(), QStringList());
 

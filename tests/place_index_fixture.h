@@ -52,17 +52,7 @@ class MemoryPlaceIndex : public PlaceIndex {
             if (query.type && *query.type != entry.row.type) return false;
             if (query.town && std::ranges::find(entry.towns, *query.town) == entry.towns.end()) return false;
             if (query.around && distance(*query.around, entry.row.position) > 20'000) return false;
-            const QStringList words = wordsOf(entry.row);
-            return std::ranges::all_of(query.words, [&](const std::vector<Word> &alternatives) {
-                return std::ranges::any_of(alternatives, [&](const Word &alternative) {
-                    const QStringList parts = alternative.text.split(' ', Qt::SkipEmptyParts);
-                    return !parts.isEmpty() && std::ranges::all_of(parts, [&](const QString &part) {
-                        return std::ranges::any_of(words, [&](const QString &word) {
-                            return alternative.open && &part == &parts.back() ? word.startsWith(part) : word == part;
-                        });
-                    });
-                });
-            });
+            return hasWords(entry.row, query.words);
         });
     }
 
@@ -82,6 +72,31 @@ class MemoryPlaceIndex : public PlaceIndex {
             ret.complete = false;
         }
         return ret;
+    }
+
+    Spots along(const Along &query, const SearchStop &stop) const override {
+        asked();
+        const auto is_private = [](const Detail &detail) {
+            return detail.key == "access" && QStringList{"private", "permit", "no"}.contains(detail.value);
+        };
+        const Rows found = collect(entries.size(), stop, [&](const Entry &entry) {
+            const GeoCoord &at = entry.row.position;
+            if (entry.row.type != Type::Poi || std::ranges::any_of(entry.details, is_private)) return false;
+            if (query.words.empty() ? !query.tags.contains(entry.row.tag) : !hasWords(entry.row, query.words))
+                return false;
+            return std::ranges::any_of(query.areas, [&](const auto &area) {
+                const auto &[low, high] = area;
+                return at.lat >= low.lat && at.lat <= high.lat && at.lng >= low.lng && at.lng <= high.lng;
+            });
+        });
+        Spots ret{.spots = {}, .complete = found.complete};
+        for (const Row &row : found.rows) ret.spots.push_back({row.id, row.position, !row.names.isEmpty()});
+        return ret;
+    }
+    Rows rows(std::span<const qint64> ids, const SearchStop &stop) const override {
+        return collect(entries.size(), stop, [&](const Entry &entry) {
+            return std::ranges::find(ids, entry.row.id) != ids.end();
+        });
     }
 
     Rows streetsAround(const GeoCoord &center, double max_distance, const SearchStop &stop) const override {
@@ -151,6 +166,20 @@ class MemoryPlaceIndex : public PlaceIndex {
         QStringList ret;
         for (const QString &name : row.names + row.context + QStringList{row.brand}) ret += normalised_words(name);
         return ret;
+    }
+
+    static bool hasWords(const Row &row, const std::vector<std::vector<Word>> &wanted) {
+        const QStringList words = wordsOf(row);
+        return std::ranges::all_of(wanted, [&](const std::vector<Word> &alternatives) {
+            return std::ranges::any_of(alternatives, [&](const Word &alternative) {
+                const QStringList parts = alternative.text.split(' ', Qt::SkipEmptyParts);
+                return !parts.isEmpty() && std::ranges::all_of(parts, [&](const QString &part) {
+                    return std::ranges::any_of(words, [&](const QString &word) {
+                        return alternative.open && &part == &parts.back() ? word.startsWith(part) : word == part;
+                    });
+                });
+            });
+        });
     }
 
     template <class Predicate>

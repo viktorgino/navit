@@ -137,8 +137,9 @@ class NavitInterface {
     /**
      * @brief Add a stop to the route, or a destination if there is none
      *
-     * @param position Index of the stop among the destinations, the first one is 0. The one with the shortest detour is
-     * used if there is none, see best_stop_position().
+     * @param position Index of the stop among the destinations, the first one is 0. If there is none, the stop comes
+     * where the detour is the shortest: on the streets of the route if it is near them, otherwise in straight lines.
+     * See best_stop_position().
      */
     virtual void add_stop(const MapCoord &place, const QString &name, std::optional<int> position) = 0;
     virtual void drag_map(struct point *origin, struct point *destination) = 0;

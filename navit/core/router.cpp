@@ -960,6 +960,40 @@ void Router::addAlternative(std::shared_ptr<const RouteLocator> locator) {
     if (updateRoutes()) emit routesChanged();
 }
 
+bool Router::hasPlan() const {
+    const RouteState current = state();
+    return m_pending != Reason::Request && !current.route->segments.empty() &&
+           current.route->waypoints == m_waypoints && m_position && m_profile && !current.outdated;
+}
+
+std::optional<RoutePlan> Router::plan() const {
+    if (!hasPlan()) return std::nullopt;
+    const RouteState current = state();
+    RoutePlan ret{
+        .route = current.route,
+        .progress = current.progress,
+        .request =
+            {.pro = m_pro,
+             .start = *m_position,
+             .waypoints = m_waypoints,
+             .profile = *m_profile,
+             .options = m_options,
+             .penalties = m_penalties,
+             .departure = Clock::now()},
+        .backend = nullptr};
+    const auto street = std::ranges::find_if(
+        ret.route->segments, [](const RouteSegment &segment) { return segment.item.map != MapId::None; });
+    if (street == ret.route->segments.end()) return std::nullopt;
+    const auto maker = std::ranges::find_if(m_backends, [&](const std::shared_ptr<RoutingBackend> &backend) {
+        return backend->hasProfile(*m_profile) && backend->hasStreet(street->item);
+    });
+    if (maker != m_backends.end())
+        ret.backend = *maker;
+    else
+        ret.backend = std::make_shared<GraphRouting>(ret.route->maps);
+    return ret;
+}
+
 void Router::followAlternatives(const RoutePosition &position) {
     const std::size_t left = std::erase_if(m_others, [&](AlternativeRoute &alternative) {
         return alternative.follower.update(position) == RouteFollower::State::Left;

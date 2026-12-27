@@ -19,6 +19,7 @@
 #include "core/route.h"
 #include "core/route_follower.h"
 #include "core/route_options.h"
+#include "core/route_plan.h"
 #include "core/routing_backend.h"
 #include "core/vehicle_profile.h"
 #include "navit_core_export.h"
@@ -203,6 +204,17 @@ class NAVIT_CORE_EXPORT Router : public QObject {
      * called from any thread, see routesChanged().
      */
     std::vector<std::shared_ptr<const RouteResult>> routes() const;
+    /**
+     * @brief Get what is needed to calculate how a stop would change the current route, on any thread
+     *
+     * Whatever is calculated with it doesn't change anything here.
+     *
+     * @return Nothing if there is no route to the current destinations
+     */
+    std::optional<RoutePlan> plan() const;
+    /** Whether there is a plan(), without making it */
+    bool hasPlan() const;
+
     /**
      * @brief Use another one of routes(), without a new calculation
      *

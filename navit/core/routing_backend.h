@@ -62,7 +62,8 @@ struct RouteRequest {
  *
  * The router calls covers() and hasProfile() on its own thread, also while another thread is in calculate(). It only
  * calculates one route at a time, with calculate() or MoreRoutes::next(): the next calculation waits until the last one
- * has ended because it was canceled.
+ * has ended because it was canceled. But the search along the route calculates the detours at the same time, see
+ * calculate_detour(). So several threads can be in calculate().
  *
  * A backend exists as long as somebody calculates with it or has its MoreRoutes, also if the router has got other maps
  * in the meantime. So it has to keep the maps open that it reads. The last one who has it destroys it, on any thread.
