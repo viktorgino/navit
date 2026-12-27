@@ -6,6 +6,7 @@
 #include <span>
 #include <utility>
 
+#include "core/clock.h"
 #include "core/place_questions.h"
 #include "core/place_texts.h"
 #include "core/region_package.h"
@@ -328,7 +329,7 @@ void NavitResultsModel::clear() {
 void NavitResultsModel::setResults(Results results) {
     const bool was_cut = isCut();
     m_results = std::move(results);
-    for (Row &row : m_results.rows) describe(row);
+    describeRows();
     updateRows();
     emit resultsChanged();
     emit titlesChanged();
@@ -343,7 +344,7 @@ void NavitResultsModel::setReduced(bool reduced) {
         setHeld(false);       /* its row may be one that is removed now */
         m_opens_best = false; /* no route begins by itself */
     }
-    for (Row &row : m_results.rows) describe(row);
+    describeRows();
     updateRows();
     emit reducedChanged();
     if (isCut() != was_cut) emit cutChanged();
@@ -352,7 +353,7 @@ void NavitResultsModel::setReduced(bool reduced) {
 void NavitResultsModel::updateTexts() {
     if (!m_navit || m_results.text.isEmpty()) return;
     m_vehicle = geo_of(NavitHelper::vehiclePlace(m_navit->getNavit()));
-    for (Row &row : m_results.rows) describe(row);
+    describeRows();
     updateRows();
     emit titlesChanged();
 
@@ -381,8 +382,13 @@ QString NavitResultsModel::correctionTitle() const {
 
 #pragma region Rows
 
+void NavitResultsModel::describeRows() {
+    OpeningTexts texts(Clock::now());
+    for (Row &row : m_results.rows) describe(row, texts);
+}
+
 /** Everything that can change while the place is the same, so that replaceRow() can compare it */
-void NavitResultsModel::describe(Row &row) const {
+void NavitResultsModel::describe(Row &row, OpeningTexts &texts) const {
     row.icon = iconOf(row);
     if (!row.place) {
         row.name = category();
@@ -391,6 +397,7 @@ void NavitResultsModel::describe(Row &row) const {
     const FoundPlace &place = *row.place;
     row.name = place_name(place);
     row.detail = place_detail(place);
+    row.opening = texts.text(place.hours);
     row.can_navigate = !m_reduced && point_of(place.position);
     row.distance.clear();
     if (!m_navit) return;
@@ -475,7 +482,8 @@ void NavitResultsModel::updateRows() {
 void NavitResultsModel::replaceRow(std::size_t index, const Row &row) {
     const Row old = std::exchange(m_rows[index], row);
     QList<int> roles;
-    for (const int role : {KindRole, IconRole, NameRole, DetailRole, DistanceRole, CanNavigateRole}) {
+    for (const int role :
+         {KindRole, IconRole, NameRole, DetailRole, OpeningRole, ToneRole, DistanceRole, CanNavigateRole}) {
         if (value(old, role) != value(row, role)) roles += role;
     }
     const QModelIndex changed = this->index(static_cast<int>(index));
@@ -487,14 +495,9 @@ int NavitResultsModel::rowCount(const QModelIndex &parent) const {
 }
 
 QHash<int, QByteArray> NavitResultsModel::roleNames() const {
-    return {
-        {IdRole, "rowId"},
-        {KindRole, "kind"},
-        {IconRole, "icon"},
-        {NameRole, "name"},
-        {DetailRole, "detail"},
-        {DistanceRole, "distance"},
-        {CanNavigateRole, "canNavigate"}};
+    return {{IdRole, "rowId"},         {KindRole, "kind"},         {IconRole, "icon"},
+            {NameRole, "name"},        {DetailRole, "detail"},     {OpeningRole, "opening"},
+            {ToneRole, "openingTone"}, {DistanceRole, "distance"}, {CanNavigateRole, "canNavigate"}};
 }
 
 QVariant NavitResultsModel::data(const QModelIndex &index, int role) const {
@@ -514,6 +517,10 @@ QVariant NavitResultsModel::value(const Row &row, int role) {
             return row.name;
         case DetailRole:
             return row.detail;
+        case OpeningRole:
+            return row.opening.text;
+        case ToneRole:
+            return NavitHelper::toneName(row.opening.tone);
         case DistanceRole:
             return row.distance;
         case CanNavigateRole:

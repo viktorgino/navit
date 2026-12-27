@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+#include "core/opening_texts.h"
 #include "navitcontroller.h"
 #include "placechoice.h"
 #include "resultsfinder.h"
@@ -75,6 +76,8 @@ class NavitResultsModel : public QAbstractListModel {
         IconRole,
         NameRole,
         DetailRole,     /**< The second line, see place_detail() */
+        OpeningRole,    /**< Whether it is open now, see opening_text(). Empty if that isn't known. */
+        ToneRole,       /**< For Theme.openingColor() */
         DistanceRole,   /**< Like "3.4 km", empty if it isn't known */
         CanNavigateRole /**< Whether there should be a button for navigate() beside the row */
     };
@@ -128,8 +131,9 @@ class NavitResultsModel : public QAbstractListModel {
     void release();
     /** Forget the text and the results */
     void reset();
-    /** The vehicle moves, so somebody has to ask for this again, like for NavitPlacesModel::updateDistances(). It also
-     * uses another language and other units. What is nearby is searched again if the vehicle is somewhere else now. */
+    /** The vehicle and the clock move, so somebody has to ask for this again, like for
+     * NavitPlacesModel::updateDistances(). It also uses another language and other units. What is nearby is searched
+     * again if the vehicle is somewhere else now. */
     void updateTexts();
     /** Search for the #text without waiting, for example once more if there was not enough time */
     void search();
@@ -204,6 +208,7 @@ class NavitResultsModel : public QAbstractListModel {
         QUrl icon;
         QString name;
         QString detail;
+        OpeningText opening;
         QString distance;
         bool can_navigate = false;
 
@@ -278,7 +283,8 @@ class NavitResultsModel : public QAbstractListModel {
     void setSearching(bool searching);
     void setResults(Results results);
 
-    void describe(Row &row) const;
+    void describeRows();
+    void describe(Row &row, OpeningTexts &texts) const;
     QUrl iconOf(const Row &row) const;
     static bool isSamePlace(const Row &a, const Row &b);
     void updateRows();

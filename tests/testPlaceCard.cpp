@@ -5,6 +5,7 @@
  * What is made of the values of the map is in testPlaceDetails.cpp, and the pictures are in testScreens.cpp.
  */
 
+#include <QAbstractItemModelTester>
 #include <QDesktopServices>
 #include <QSignalSpy>
 #include <algorithm>
@@ -836,6 +837,100 @@ class TestPlaceCard : public QObject {
         QCOMPARE(m_place->summary(), "2 \u00d7 CCS 50 kW \u00b7 Fee");
         /* its name for the route doesn't change */
         QCOMPARE(m_place->label(), "Alpha Charge, Near Hafenweg, Alphastadt");
+    }
+
+    /** The switch in the lists. What nobody knows isn't hidden, but it doesn't look like an open place either. */
+    void openOnly() {
+        Clock::setLocale(QLocale("en_GB"));
+        const auto finished = qScopeGuard([] { Clock::setLocale(std::nullopt); });
+        m_index = std::make_shared<SlowPlaceIndex>();
+        m_index->may_go_on = true;
+        const char *day = "540-1080,1980-2520,3420-3960,4860-5400,6300-6840,7740-8280,9180-9720";
+        /* the first page has nothing that is open at night */
+        for (int i = 0; i < 130; i++) {
+            PlaceIndex::Row place;
+            place.type = PlaceIndex::Type::Poi;
+            place.tag = "amenity=fuel";
+            place.names = {QString::number(i)};
+            place.position = {.lat = 48.1 + 0.0002 * i, .lng = 11.501};
+            const char *hours = i % 10 == 3 ? "" : i < 60 || i % 2 ? day : "0-10080";
+            MemoryPlaceIndex::Entry &entry = m_index->add(std::move(place));
+            if (*hours) entry.details.push_back({.poi = 0, .key = "hours", .value = hours});
+        }
+        setMaps({package()});
+        Clock::set(QDateTime::fromString("2026-11-18T12:00:00Z", Qt::ISODate));
+        NavitPOIModel *pois = m_layout->findChild<SearchController *>()->pois();
+        QAbstractItemModelTester tester(pois, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        const auto column = [&](int role) {
+            QStringList ret;
+            for (int i = 0; i < pois->rowCount(); i++) ret << pois->index(i, 0).data(role).toString();
+            return ret;
+        };
+        const auto names = [&] { return column(NavitPOIModel::NameRole); };
+        const auto search = [&] {
+            pois->searchNearby({"fuel"});
+            QTRY_VERIFY(pois->isComplete());
+        };
+        search();
+        QCOMPARE(pois->rowCount(), 50);
+        QVERIFY(pois->hasHours() && !pois->isOpenOnly());
+        QCOMPARE(names().first(4), (QStringList{"0", "1", "2", "3"}));
+        QCOMPARE(
+            column(NavitPOIModel::OpeningRole).first(4),
+            (QStringList{"Open until 18:00", "Open until 18:00", "Open until 18:00", ""}));
+
+        /* all are open, only the ones that nobody knows go to the end */
+        pois->setOpenOnly(true);
+        QCOMPARE(pois->rowCount(), 50);
+        QCOMPARE(names().mid(2, 2), (QStringList{"2", "4"}));
+        QCOMPARE(names().last(5), (QStringList{"3", "13", "23", "33", "43"}));
+        QCOMPARE(column(NavitPOIModel::OpeningRole).last(), "Hours unknown");
+        QCOMPARE(column(NavitPOIModel::ToneRole).last(), "");
+        /* the next page comes between them */
+        pois->fetchMore({});
+        QTRY_COMPARE(pois->rowCount(), 100);
+        QCOMPARE(names().mid(44, 3), (QStringList{"49", "50", "51"}));
+        QCOMPARE(names().last(2), (QStringList{"83", "93"}));
+        /* a place on the screen that closes says so and stays */
+        const QStringList before = names();
+        Clock::set(QDateTime::fromString("2026-11-18T18:00:00Z", Qt::ISODate));
+        for (MinuteTimer *timer : pois->findChildren<MinuteTimer *>()) {
+            QVERIFY(timer->isActive());
+            timer->setInterval(0);
+        }
+        QTRY_COMPARE(column(NavitPOIModel::OpeningRole).first(), "Closed, opens tomorrow at 09:00");
+        QCOMPARE(names(), before);
+        /* the row is the place, whatever was left out */
+        QCOMPARE(pois->reference(0).row, 1);
+        pois->setOpenOnly(false);
+        QCOMPARE(names()[3], "3");
+        pois->setOpenOnly(true);
+        QVERIFY(!names().contains("0"));
+
+        /* it looks further on its own if it hasn't found enough */
+        search();
+        QVERIFY(!pois->isOpenOnly()); /* it is for one list */
+        QCOMPARE(pois->rowCount(), 50);
+        pois->setOpenOnly(true);
+        QCOMPARE(names(), (QStringList{"3", "13", "23", "33", "43"}));
+        QTRY_VERIFY(names().contains("78"));
+        QCOMPARE(names().first(3), (QStringList{"60", "62", "64"}));
+        QCOMPARE(names().last(), "93");
+        const PlaceRef first = pois->reference(0);
+        QCOMPARE(first.row, 61);
+
+        /* nobody knows whether something is open */
+        Clock::set(QDateTime::fromString("1970-01-01T18:00:00Z", Qt::ISODate));
+        search();
+        QVERIFY(!pois->hasHours());
+        m_index = places();
+        m_index->may_go_on = true;
+        setMaps({package()});
+        Clock::set({});
+        search();
+        QVERIFY(!pois->hasHours());
+        for (const MinuteTimer *timer : pois->findChildren<MinuteTimer *>()) QVERIFY(!timer->isActive());
+        pois->reset();
     }
 
     /** With its reference, so it is known at once what it is */

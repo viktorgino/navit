@@ -7,6 +7,7 @@
 #include <QSignalSpy>
 
 #include "core/bookmarks_store.h"
+#include "core/clock.h"
 #include "core/core_thread.h"
 #include "core/navigation.h"
 #include "core/place_texts.h"
@@ -138,8 +139,11 @@ Window {
         delegate: PlaceRow {
             required property int rowId
             required property bool canNavigate
+            required property var model
 
             objectName: name
+            opening: model.opening
+            openingTone: model.openingTone
             width: ListView.view.width
             buttonIcon: canNavigate ? "assets/ionicons/md-arrow-forward.svg" : ""
             onPressedChanged: results.held = pressed
@@ -1515,6 +1519,51 @@ class TestResultsModel : public QObject {
         QVERIFY(Translations::load("de", NAVIT_TEST_LOCALE_DIR));
         m_model->updateTexts();
         save("results-480x800-german.png");
+    }
+
+    /** They stay right while the results are on the screen, and nothing moves */
+    void openingHours() {
+        const auto finished = qScopeGuard([] {
+            Clock::set({});
+            Clock::setLocale(std::nullopt);
+        });
+        Clock::setLocale(QLocale("en_GB"));
+        Clock::set(QDateTime::fromString("2026-11-18T12:00:00Z", Qt::ISODate));
+        PlaceResults results = shops({"Tesco", "Lidl", "Aldi"});
+        const auto hours = [](const char *text) {
+            return PlaceHours{
+                .hours = OpeningHours::parse(QString(text)), .timezone = "Europe/London", .build = 2026110101};
+        };
+        results.places[0].hours = hours("540-1080,1980-2520,3420-3960,4860-5400");
+        results.places[1].hours = hours("0101-1231:");
+        find("shop", results);
+        QCOMPARE(names(), (QStringList{"Tesco", "Lidl", "Aldi"})); /* somebody has typed a name */
+        QCOMPARE(column(NavitResultsModel::OpeningRole), (QStringList{"Open until 18:00", "Closed", ""}));
+        QCOMPARE(column(NavitResultsModel::ToneRole), (QStringList{"open", "closed", ""}));
+        const std::unique_ptr<QQuickWindow> window = showList();
+        QVERIFY(window);
+        const auto shown = [&](const char *name) {
+            const QQuickItem *item = row(*window, name);
+            const auto *text = item ? item->findChild<QQuickItem *>("openingText") : nullptr;
+            return text && text->isVisible() ? text->property("text").toString() : QString();
+        };
+        QTRY_COMPARE(shown("Tesco"), "Open until 18:00");
+        QTRY_COMPARE(shown("Lidl"), "Closed");
+        QVERIFY(row(*window, "Aldi") && shown("Aldi").isEmpty());
+        const Follower follower(*m_model);
+        QSignalSpy changed(m_model.get(), &QAbstractItemModel::dataChanged);
+        Clock::set(QDateTime::fromString("2026-11-18T17:50:00Z", Qt::ISODate));
+        m_model->updateTexts();
+        QCOMPARE(column(NavitResultsModel::OpeningRole), (QStringList{"Closes in 10 min", "Closed", ""}));
+        QCOMPARE(changed.size(), 1);
+        QTRY_COMPARE(shown("Tesco"), "Closes in 10 min");
+        m_model->updateTexts();
+        QCOMPARE(changed.size(), 1);
+        Clock::set(QDateTime::fromString("2026-11-18T18:00:00Z", Qt::ISODate));
+        m_model->updateTexts();
+        QCOMPARE(names(), (QStringList{"Tesco", "Lidl", "Aldi"}));
+        QCOMPARE(value(0, NavitResultsModel::ToneRole).toString(), "closed");
+        QVERIFY(follower.isRight());
     }
 
     void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }

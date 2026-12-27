@@ -16,7 +16,11 @@ Item {
     property bool hasRoutes: false
     //* A place can be shown on the map, see viewRequested()
     property bool canView: true
+    //* There is a switch for the places that are open now. It is of no use if nobody knows that of any place.
+    property bool hasOpenOnly: false
+    property bool openOnly: false
 
+    signal openOnlyRequested(bool openOnly)
     signal itemClicked(var index)
     signal routeRequested(var index)
     //* The user wants to see it on the map, with the right button of the mouse
@@ -24,8 +28,26 @@ Item {
 
     clip: true
 
-    Item {
+    SwitchRow {
+        id: openSwitch
+
+        objectName: "openOnly"
         anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Theme.touchSize
+        // a driver has no time for it, but he has to see why something is missing
+        visible: __root.hasOpenOnly && (!__root.reduced || __root.openOnly)
+        radius: __root.boxRadius
+        last: true
+        name: qsTr("Open now")
+        active: __root.openOnly
+        onClicked: __root.openOnlyRequested(!__root.openOnly)
+    }
+
+    Item {
+        anchors.top: openSwitch.visible ? openSwitch.bottom : parent.top
+        anchors.topMargin: openSwitch.visible ? Theme.spacing : 0
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: failedLine.visible ? failedLine.top : parent.bottom
@@ -49,6 +71,9 @@ Item {
                 required property var model
 
                 width: ListView.view.width
+                // the parts of an address don't have it
+                opening: model.opening ?? ""
+                openingTone: model.openingTone ?? ""
                 hasMenu: __root.canView && !listView.reduced
                 buttonIcon: __root.hasRoutes && !listView.reduced ? "assets/ionicons/md-arrow-forward.svg" : ""
                 // nothing tells the user about it, and a slow tap is still a tap
