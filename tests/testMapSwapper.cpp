@@ -148,14 +148,22 @@ class TestMapSwapper : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(program.isDone(), long_time);
         QCOMPARE(program.uses, 1);
 
-        /* a request that comes while the maps are opened isn't lost */
+        /* a request that comes while the maps are opened isn't lost. That can be over before somebody looks at the
+         * state, so this needs the signal. */
         QVERIFY(write("xx-four"));
+        int openings = 0;
+        bool is_written = false;
+        const QObject context; /* is gone before what the function uses */
+        connect(program.swapper.get(), &MapSwapper::stateChanged, &context, [&] {
+            if (program.swapper->state() != MapSwapState::Opening || openings++) return;
+            is_written = write("xx-five");
+            program.swapper->request();
+        });
         program.swapper->request();
-        QTRY_COMPARE_WITH_TIMEOUT(int(program.swapper->state()), int(MapSwapState::Opening), long_time);
-        QVERIFY(write("xx-five"));
-        program.swapper->request();
-        QTRY_COMPARE_WITH_TIMEOUT(program.names().size(), 5, long_time);
-        QTRY_VERIFY_WITH_TIMEOUT(program.isDone(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(openings > 0 && program.isDone(), long_time);
+        QVERIFY(is_written);
+        QCOMPARE(openings, 2);
+        QCOMPARE(program.names().size(), 5);
         QVERIFY(program.notices.isEmpty());
         QCOMPARE(program.storage_changes, 0);
     }
