@@ -233,6 +233,9 @@ class PlaceIndex {
     };
     /** @param pois The ids of rows. Ask for all of them at once, others are ignored. */
     virtual std::vector<Detail> details(std::span<const qint64> pois, const SearchStop &stop) const = 0;
+    /** @brief Whether some places have the detail `hours`, which the map compiler has made of their `opening_hours`.
+     * If a place doesn't have it nevertheless, that text was too difficult. */
+    virtual bool hasHours(const SearchStop &) const { return false; }
 
     /**
      * @brief Get all words of the index, to find the ones that are similar to a word with a typing error

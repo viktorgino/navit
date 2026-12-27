@@ -23,6 +23,9 @@ class IndexedPackage : public MapDriver {
         auto package = std::make_shared<RegionPackage>();
         package->region = name.toLower();
         package->names["en"] = name;
+        /* for the opening hours */
+        package->timezone = QStringLiteral("Europe/London");
+        package->build = 2026010101;
         for (const auto &[a, b] : areas) package->area.push_back({{a, {a.lat, b.lng}, b, {b.lat, a.lng}, a}});
         return {
             std::make_shared<IndexedPackage>(std::move(index)), {.type = "package", .path = name}, std::move(package)};

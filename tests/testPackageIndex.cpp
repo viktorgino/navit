@@ -656,6 +656,13 @@ class TestPackageIndex : public QObject {
         QCOMPARE(m_index->details(often, SearchStop()), expected);
     }
 
+    /** Only some packages have what the map compiler has made of the opening hours */
+    void hours() {
+        QVERIFY(!m_index->hasHours(SearchStop()));
+        const PackageIndex index(write("hours.sqlite", "insert into meta values('detail.20','hours');"));
+        QVERIFY(index.hasHours(SearchStop()));
+    }
+
     void postcodes() {
         const SearchStop stop;
         const auto whole = m_index->postcode("NP11AB", 6, stop);

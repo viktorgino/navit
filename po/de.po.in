@@ -3615,6 +3615,90 @@ msgstr "Sonnenaufgang"
 msgid "sunset"
 msgstr "Sonnenuntergang"
 
+msgid "Hours unknown"
+msgstr "Zeiten unbekannt"
+
+msgid "Open now"
+msgstr "Jetzt geöffnet"
+
+msgid "Nothing is open nearby"
+msgstr "In der Nähe ist nichts geöffnet"
+
+msgid "Diesel"
+msgstr "Diesel"
+
+msgid "Truck diesel"
+msgstr "Lkw-Diesel"
+
+msgid "GTL diesel"
+msgstr "GTL-Diesel"
+
+msgid "Biodiesel"
+msgstr "Biodiesel"
+
+msgid "Petrol 91"
+msgstr "Benzin 91"
+
+msgid "Petrol 95"
+msgstr "Super 95"
+
+msgid "Petrol 97"
+msgstr "Super 97"
+
+msgid "Petrol 98"
+msgstr "Super Plus 98"
+
+msgid "Petrol 99"
+msgstr "Super Plus 99"
+
+msgid "Petrol 100"
+msgstr "Super 100"
+
+msgid "LPG"
+msgstr "Autogas (LPG)"
+
+msgid "CNG"
+msgstr "Erdgas (CNG)"
+
+msgid "LNG"
+msgstr "Flüssigerdgas (LNG)"
+
+msgid "Hydrogen 350 bar"
+msgstr "Wasserstoff 350 bar"
+
+msgid "Hydrogen 700 bar"
+msgstr "Wasserstoff 700 bar"
+
+msgid "For cars"
+msgstr "Für Autos"
+
+msgid "Not for cars"
+msgstr "Nicht für Autos"
+
+msgid "Contactless payment"
+msgstr "Kontaktloses Bezahlen"
+
+msgid "No contactless payment"
+msgstr "Kein kontaktloses Bezahlen"
+
+msgid "Network: %1"
+msgstr "Ladenetz: %1"
+
+msgid "At most %1 minute"
+msgid_plural "At most %1 minutes"
+msgstr[0] "Höchstens %1 Minute"
+msgstr[1] "Höchstens %1 Minuten"
+
+msgid "At most %1 hour"
+msgid_plural "At most %1 hours"
+msgstr[0] "Höchstens %1 Stunde"
+msgstr[1] "Höchstens %1 Stunden"
+
+msgid "At most %1 day"
+msgid_plural "At most %1 days"
+msgstr[0] "Höchstens %1 Tag"
+msgstr[1] "Höchstens %1 Tage"
+
 msgid "CCS Type 1"
 msgstr "CCS Typ 1"
 

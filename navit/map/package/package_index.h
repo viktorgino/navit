@@ -51,6 +51,7 @@ class PackageIndex : public PlaceIndex {
     std::vector<House> houses(std::span<const qint64> streets, const SearchStop &stop) const override;
     std::optional<Postcode> postcode(const QString &code, int length, const SearchStop &stop) const override;
     std::vector<Detail> details(std::span<const qint64> pois, const SearchStop &stop) const override;
+    bool hasHours(const SearchStop &stop) const override;
     bool vocabulary(const std::function<void(QStringView, int)> &found, const SearchStop &stop) const override;
     bool has(const QStringList &tags) const override;
     bool failed() const override { return m_failed || m_has_break; }
@@ -65,6 +66,7 @@ class PackageIndex : public PlaceIndex {
         qint64 brand = 0;
         qint64 operated_by = 0;
         qint64 access = 0;
+        qint64 hours = 0;
     };
     class Connection;
 

@@ -655,7 +655,7 @@ class TestPlaceCard : public QObject {
         open(Charger, "Alpha Charge, Near Hafenweg, Alphastadt");
         QTRY_VERIFY(isShown("detailsArea"));
         QCOMPARE(m_place->title(), "Alpha Charge");
-        QCOMPARE(m_place->summary(), "CCS 50 kW \u00b7 Fee");
+        QCOMPARE(m_place->summary(), "2 \u00d7 CCS 50 kW \u00b7 Fee");
         /* its name for the route doesn't change */
         QCOMPARE(m_place->label(), "Alpha Charge, Near Hafenweg, Alphastadt");
     }
@@ -678,7 +678,7 @@ class TestPlaceCard : public QObject {
         QCOMPARE(m_place->where(), "Near Hafenweg, Alphastadt");
         m_index->may_go_on = true;
         QTRY_VERIFY(isShown("detailsArea"));
-        QCOMPARE(m_place->summary(), "CCS 50 kW \u00b7 Fee");
+        QCOMPARE(m_place->summary(), "2 \u00d7 CCS 50 kW \u00b7 Fee");
     }
 
     void cleanupTestCase() {

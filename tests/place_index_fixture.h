@@ -138,6 +138,12 @@ class MemoryPlaceIndex : public PlaceIndex {
         });
     }
 
+    bool hasHours(const SearchStop &) const override {
+        return std::ranges::any_of(entries, [](const Entry &entry) {
+            return std::ranges::any_of(entry.details, [](const Detail &detail) { return detail.key == "hours"; });
+        });
+    }
+
     bool failed() const override { return is_broken; }
 
    private:

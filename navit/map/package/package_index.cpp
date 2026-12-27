@@ -566,8 +566,8 @@ std::shared_ptr<SafeDatabase> PackageIndex::connect(const SearchStop &stop, Keys
         return nullptr;
     }
     auto query = ret->query(
-        "select key, value from meta where key = 'normaliser' or value in ('brand', 'operator', 'access')", stop,
-        {.time = default_time_limit});
+        "select key, value from meta where key = 'normaliser' or value in ('brand', 'operator', 'access', 'hours')",
+        stop, {.time = default_time_limit});
     int normaliser = 0;
     while (query.next()) {
         const QString name = query.text(0), value = query.text(1);
@@ -577,6 +577,7 @@ std::shared_ptr<SafeDatabase> PackageIndex::connect(const SearchStop &stop, Keys
         if (value == QLatin1String("brand")) keys.brand = key;
         if (value == QLatin1String("operator")) keys.operated_by = key;
         if (value == QLatin1String("access")) keys.access = key;
+        if (value == QLatin1String("hours")) keys.hours = key;
     }
     if (query.isComplete()) {
         /* The manifest of the package has the same number, that one was checked when the package was opened */
@@ -742,6 +743,11 @@ std::vector<PlaceIndex::Detail> PackageIndex::details(std::span<const qint64> po
         return true;
     });
     return inOrder(pois, found);
+}
+
+bool PackageIndex::hasHours(const SearchStop &stop) const {
+    const Connection database(*this, stop);
+    return database && database.keys().hours != 0;
 }
 
 std::optional<PlaceIndex::Postcode> PackageIndex::postcode(
