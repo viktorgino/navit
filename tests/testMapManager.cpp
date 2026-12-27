@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -15,6 +16,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -160,6 +162,30 @@ class TestMapManager : public QObject {
         const bool is_ready =
             QTest::qWaitFor([&] { return ret->manager->isLoaded() && !ret->manager->isLoadingCatalog(); }, long_time);
         return is_ready ? std::move(ret) : nullptr;
+    }
+
+    /**
+     * @brief Wait until the manager has said nothing for a moment and something fits then
+     *
+     * What fits can read the list on the disk, so it isn't asked all the time: on Windows a file can't be replaced
+     * while somebody reads it, and a virus scanner can make each look at it slow.
+     */
+    static bool settles(MapManager &manager, const std::function<bool()> &fits) {
+        QElapsedTimer rests;
+        rests.start();
+        const auto restart = [&] { rests.restart(); };
+        QObject context;
+        connect(&manager, &MapManager::regionChanged, &context, restart);
+        connect(&manager, &MapManager::regionsChanged, &context, restart);
+        connect(&manager, &MapManager::installed, &context, restart);
+        return QTest::qWaitFor(
+            [&] {
+                if (!rests.hasExpired(300)) return false;
+                if (fits()) return true;
+                restart();
+                return false;
+            },
+            long_time);
     }
 
     static Package package(const char *region, qint64 build, const char *name = "One") {
@@ -652,14 +678,8 @@ class TestMapManager : public QObject {
                 disconnect(connection);
                 QVERIFY(program->state() == (pauses ? MapState::Paused : MapState::Available));
                 manager.cancel("xx-one");
-                /* Several times, because it can be written later that there was something at all */
-                int times = 0;
-                QVERIFY(QTest::qWaitFor(
-                    [&] {
-                        times = !QDir().exists(m_maps + "/xx-one") && entry().isEmpty() ? times + 1 : 0;
-                        return times > 5;
-                    },
-                    long_time));
+                /* it can be written later that there was something at all */
+                QVERIFY(settles(manager, [&] { return !QDir().exists(m_maps + "/xx-one") && entry().isEmpty(); }));
             }
         }
         QVERIFY(manager.install("xx-one"));
@@ -756,23 +776,21 @@ class TestMapManager : public QObject {
         QVERIFY(manager->install("xx-one"));
         QTRY_VERIFY_WITH_TIMEOUT(is_stopped, long_time);
         /* what is shown is what is on the disk, as soon as nothing changes any more */
-        int times = 0;
-        const auto isSettled = [&] {
-            const bool is_new = entry().active == "2026120101-car";
+        const auto fits = [&] {
+            const InstalledRegion on_disk = entry();
+            const bool is_new = on_disk.active == "2026120101-car";
             const MapRegion region = program->region();
             const MapState expected = is_new                     ? MapState::Installed
-                                      : pauses && entry().wanted ? MapState::Paused
+                                      : pauses && on_disk.wanted ? MapState::Paused
                                                                  : MapState::UpdateAvailable;
-            const bool fits = region.state == expected && installed.size() == (is_new ? 1 : 0) &&
-                              region.installed_build == (is_new ? second_build : first_build);
-            times = fits ? times + 1 : 0;
-            return times > 5;
+            return region.state == expected && installed.size() == (is_new ? 1 : 0) &&
+                   region.installed_build == (is_new ? second_build : first_build);
         };
         QVERIFY2(
-            QTest::qWaitFor(isSettled, long_time), qPrintable(QString("state %1, active %2, %3 signals")
-                                                                  .arg(int(program->state()))
-                                                                  .arg(entry().active)
-                                                                  .arg(installed.size())));
+            settles(*manager, fits), qPrintable(QString("state %1, active %2, %3 signals")
+                                                    .arg(int(program->state()))
+                                                    .arg(entry().active)
+                                                    .arg(installed.size())));
         if (step.contains("list")) QCOMPARE(entry().active, "2026120101-car");
         /* and it can go on in any case */
         if (entry().active != "2026120101-car") {
