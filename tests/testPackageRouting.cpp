@@ -524,6 +524,33 @@ class TestPackageRouting : public QObject {
         QCOMPARE(found.first(std::min(found.size(), prompts.size())), prompts);
     }
 
+    /** Another route cuts the voice off. The driver has to hear about the lanes in any case, but not twice. */
+    void tellsTheLanesOnAnotherRoute() {
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        for (const double delay : {1., 5.}) {
+            Car car(maps, m_car);
+            Navigation navigation;
+            SimulatedDrive vehicle(car.router, navigation);
+            vehicle.speedLimit = [](double) { return 100.; };
+            navigation.setRouter(&car.router);
+            const auto lanes = [&] {
+                return std::ranges::count_if(vehicle.prompts, [](const SimulatedDrive::Prompt &prompt) {
+                    return prompt.text.contains("keep in");
+                });
+            };
+            double first = 0;
+            vehicle.afterPosition = [&] {
+                if (first == 0 && lanes() == 1) first = vehicle.time();
+                if (first > 0 && vehicle.time() == first + delay) car.router.computeSync();
+            };
+            car.start(on_motorway, 90, {sea_motorway});
+            vehicle.run();
+            QVERIFY(first > 0);
+            QCOMPARE(lanes(), delay < 3 ? 2 : 1);
+        }
+    }
+
     /** The driver comes to the same junction twice. The lanes were shown there, but that is long ago. */
     void showsTheLanesInTimeAgain_data() {
         QTest::addColumn<bool>("misses");

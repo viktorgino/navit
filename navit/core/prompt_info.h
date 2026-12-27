@@ -29,6 +29,8 @@ struct PromptInfo {
     Time timeLeft = unlimited;
     /** It is still true when the route is gone: the vehicle has arrived */
     bool isArrival = false;
+    /** It is still true on another route to the same places, like how far away the route begins */
+    bool isAboutTrip = false;
 
     bool operator==(const PromptInfo &) const = default;
 };

@@ -213,7 +213,7 @@ void Navigation::reset() {
         m_place.announceAt.reset();
         m_place.lanes = nullptr;
     }
-    discardPrompts();
+    discardPrompts(false);
     emit maneuversChanged();
 }
 
@@ -430,7 +430,7 @@ void Navigation::setRoute(const std::shared_ptr<const RouteResult> &route) {
     m_wasOnRoute = false;
     m_next = {};
     keepPlaceAhead(*route, isElsewhere);
-    discardPrompts();
+    discardPrompts(!isElsewhere);
     if (changed) emit maneuversChanged();
     if (!notice.isEmpty()) say(notice);
 }
@@ -640,7 +640,7 @@ void Navigation::say(const QString &text, const PromptInfo &info) {
     /* the most urgent ones don't wait for the end of the last one */
     const Time begin = info.urgency == PromptUrgency::Now ? m_now : std::max(m_speakingUntil, m_now);
     m_speakingUntil = begin + PromptBuilder::duration(text);
-    m_isArrivalTold = info.isArrival;
+    m_lastInfo = info;
     emit announceRequested(text, info);
 }
 
@@ -652,10 +652,13 @@ void Navigation::keepPlaceAhead(const RouteResult &route, bool isElsewhere) {
 }
 
 /** @brief The prompts until now belong to the last route, except the ones for #m_ahead */
-void Navigation::discardPrompts() {
-    if (!m_ahead && !m_isArrivalTold) m_speakingUntil = m_now;
+void Navigation::discardPrompts(bool isSameTrip) {
+    const bool goesOn = m_lastInfo.isArrival || (isSameTrip && m_lastInfo.isAboutTrip);
+    if (!m_ahead && !goesOn) m_speakingUntil = m_now;
+    /* The voice is cut off, and the lanes can be other ones now. They are told again if they are still of interest. */
+    if (m_lanesAt && m_now < m_lanesAt->toldUntil) m_lanesAt->isTold = false;
     expectPrompts({});
-    emit promptsOutdated(m_ahead ? m_ahead->number : 0);
+    emit promptsOutdated(m_ahead ? m_ahead->number : 0, isSameTrip);
 }
 
 /** @brief Tell who speaks which prompts are still of use */
@@ -683,7 +686,8 @@ bool Navigation::announceBeginning() {
     /* its first maneuver is announced when the vehicle is there, also if that was already done from a closer place */
     m_told.reset();
     m_toldSecond.reset();
-    if (!std::exchange(m_beginningIsKnown, true)) say(m_prompts.spokenBeginning(distance, imperial).text());
+    if (!std::exchange(m_beginningIsKnown, true))
+        say(m_prompts.spokenBeginning(distance, imperial).text(), {.isAboutTrip = true});
     return true;
 }
 
@@ -861,6 +865,7 @@ void Navigation::announceLanes(const Maneuver &next, const Place &place) {
     }
     m_lanesAt->isTold = true;
     say(text, {.urgency = PromptUrgency::Early, .timeLeft = timeTo(distance)});
+    m_lanesAt->toldUntil = m_speakingUntil;
 }
 
 /** @brief How fast a vehicle is after it has driven off, in m/s */

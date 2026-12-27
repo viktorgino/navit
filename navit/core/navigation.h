@@ -208,8 +208,9 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      *
      * @param except Only this PromptInfo::place is still the next one, so the driver isn't told about it again. 0 if
      * there is none.
+     * @param isSameTrip The other route has the same destinations, so PromptInfo::isAboutTrip still counts
      */
-    void promptsOutdated(quint64 except);
+    void promptsOutdated(quint64 except, bool isSameTrip);
 
    private:
     /** A maneuver that the driver was told about. Another route may have the same one, so it isn't a pointer. */
@@ -255,10 +256,10 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     AnnounceTimes m_times;
     Time m_now{}; /**< Of the last speed */
     std::array<double, 3> m_speeds{};
-    double m_speed = 0;           /**< In m/s, see setSpeed() */
-    double m_fastest = 0;         /**< The speed of the vehicle on its best roads in m/s, 0 if it isn't known */
-    Time m_speakingUntil{};       /**< An estimate */
-    bool m_isArrivalTold = false; /**< With the last prompt, it isn't discarded with the route */
+    double m_speed = 0;     /**< In m/s, see setSpeed() */
+    double m_fastest = 0;   /**< The speed of the vehicle on its best roads in m/s, 0 if it isn't known */
+    Time m_speakingUntil{}; /**< An estimate */
+    PromptInfo m_lastInfo;  /**< Of the last prompt */
 
     bool m_tellAnyway = false;       /**< The next maneuver is told even if it is far away */
     bool m_wasOnRoute = false;       /**< The vehicle was on the current route */
@@ -275,6 +276,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
         Point2i junction{};
         int distance = 0;    /**< The shortest one until now, in meters */
         bool isTold = false; /**< See announceLanes() */
+        Time toldUntil{};    /**< An estimate */
     };
     std::optional<LanesAt> m_lanesAt;
     /** The next maneuver, its number is the PromptInfo::place. The same one on another route keeps it. */
@@ -304,7 +306,7 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     bool isTurning(const Next &next, int driven) const;
     void say(const QString &text, const PromptInfo &info = {});
     void keepPlaceAhead(const RouteResult &route, bool isElsewhere);
-    void discardPrompts();
+    void discardPrompts(bool isSameTrip);
     void tellPlaceAhead(const Maneuver &next);
     PromptInfo::Time timeTo(int distance) const;
     bool announceBeginning();

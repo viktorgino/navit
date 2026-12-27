@@ -38,7 +38,8 @@ namespace {
 /** What a voice was asked for. The test decides when it has finished. */
 class RecordingVoice : public NavitSpeechBackend {
    public:
-    QStringList log; /**< The texts, and "stop" */
+    QStringList log;      /**< The texts, and "stop" */
+    QStringList expected; /**< See prepare() */
     int number = 0;
     bool isThere = true;
 
@@ -49,6 +50,7 @@ class RecordingVoice : public NavitSpeechBackend {
         log << text;
     }
     void stop() override { log << QStringLiteral("stop"); }
+    void prepare(const QStringList &texts) override { expected = texts; }
 
     void begin() {
         emit begun(number);
@@ -243,6 +245,23 @@ class TestSpeech : public QObject {
         QCOMPARE(takeLog(), QStringList{"notice"});
     }
 
+    /** The next leg begins in the moment in which the vehicle has reached a waypoint. That has another maneuver. */
+    void arrivalAtAWaypoint() {
+        const PromptInfo arrival{.urgency = Now, .place = 1, .isArrival = true};
+        m_speech->speak("You have reached your waypoint", arrival);
+        m_speech->discard(0);
+        m_speech->setPlaceAhead(2, 20s);
+        m_speech->speak("Turn left", {.urgency = Near, .place = 2, .timeLeft = 20s});
+        QCOMPARE(takeLog(), QStringList{"You have reached your waypoint"});
+        /* it can also be the one that waits */
+        m_speech->speak("arrived again", {.urgency = Near, .place = 2, .isArrival = true});
+        m_speech->discard(0, true);
+        m_speech->setPlaceAhead(3, 20s);
+        m_voice->finish();
+        QCOMPARE(takeLog(), QStringList{"arrived again"});
+        m_voice->finish();
+    }
+
     /** A prompt that had to wait must still be of use when it is finished */
     void tooLate_data() {
         QTest::addColumn<int>("waited");
@@ -333,6 +352,13 @@ class TestSpeech : public QObject {
         m_speech->speak("arrived", {.urgency = Now, .place = 3, .isArrival = true});
         m_speech->discard(0);
         QCOMPARE(takeLog(), QStringList{"arrived"});
+        m_voice->finish();
+        /* how far away the route begins is also true for another one to the same place */
+        m_speech->speak("The route begins 400 meters from here", {.isAboutTrip = true});
+        m_speech->discard(0, true);
+        QCOMPARE(takeLog(), QStringList{"The route begins 400 meters from here"});
+        m_speech->discard(0, false);
+        QCOMPARE(takeLog(), QStringList{"stop"});
     }
 
     void switchedOff() {
@@ -366,6 +392,31 @@ class TestSpeech : public QObject {
         QVERIFY(takeLog().isEmpty());
         QVERIFY(m_speech->speak("early", {.urgency = Early, .place = 1}));
         QCOMPARE(takeLog(), QStringList{"early"});
+    }
+
+    /** A voice that has told a wrong end is quiet, too */
+    void mutedAfterTheEnd() {
+        m_speech->speak("text");
+        m_voice->finish();
+        takeLog();
+        m_speech->setMuted(true);
+        QCOMPARE(takeLog(), QStringList{"stop"});
+    }
+
+    /** Navigation only tells the voice what it needs next when that has changed */
+    void preparesAfterTheMute() {
+        m_speech->prepare({"a", "b"});
+        QCOMPARE(m_voice->expected, (QStringList{"a", "b"}));
+        m_speech->setMuted(true);
+        QVERIFY(m_voice->expected.isEmpty());
+        m_speech->prepare({"b", "c"});
+        QVERIFY(m_voice->expected.isEmpty());
+        m_speech->setMuted(false);
+        QCOMPARE(m_voice->expected, (QStringList{"b", "c"}));
+        m_speech->setEnabled(false);
+        QVERIFY(m_voice->expected.isEmpty());
+        m_speech->setEnabled(true);
+        QCOMPARE(m_voice->expected, (QStringList{"b", "c"}));
     }
 
     /** There is no button if there is nothing to hear */
@@ -851,6 +902,50 @@ class TestSpeech : public QObject {
         QCOMPARE(first->log.last(), "notice");
     }
 
+    /** There is no later prompt for this turn, so the reserve says it as long as the vehicle isn't there */
+    void reserveForTheLastPrompt_data() {
+        QTest::addColumn<bool>("isPassed");
+        QTest::newRow("before the turn") << false;
+        QTest::newRow("behind the turn") << true;
+    }
+    void reserveForTheLastPrompt() {
+        QFETCH(bool, isPassed);
+        const QString text = "Turn left onto Station Road"; /* needs 2 seconds */
+        auto [first, second] = twoVoices();
+        m_speech->speak(text, {.urgency = Now, .place = 1, .timeLeft = 3s});
+        /* it crashes in the middle of the sentence */
+        first->begin();
+        m_now += 1500ms;
+        m_speech->setPlaceAhead(isPassed ? 2 : 1, isPassed ? 60s : 1500ms);
+        QCOMPARE(first->log, QStringList{text});
+        emit first->failed(first->number, "test");
+        QCoreApplication::processEvents();
+        QCOMPARE(second->log, isPassed ? QStringList() : QStringList{text});
+    }
+
+    /** A voice that is late is better than one that says nothing */
+    void reserveThatSaysNothing() {
+        std::vector<std::unique_ptr<NavitSpeechBackend>> voices;
+        voices.push_back(SpeechBackends::createNull());
+        voices.push_back(std::make_unique<RecordingVoice>());
+        auto *const voice = static_cast<RecordingVoice *>(voices.back().get());
+        voices.push_back(SpeechBackends::createNull());
+        m_speech->setBackends(std::move(voices));
+        QCOMPARE(m_speech->backendName(), "recording");
+        for (int i = 0; i < 4; i++) {
+            m_speech->speak(QString::number(i));
+            emit voice->failed(voice->number, "test");
+            QCoreApplication::processEvents();
+        }
+        QCOMPARE(voice->log.filter(QRegularExpression("\\d")), (QStringList{"0", "1", "2", "3"}));
+        /* it isn't stopped because of its delay */
+        m_speech->setMaxDelay(0ms);
+        voice->log.clear();
+        m_speech->speak("slow");
+        QTest::qWait(20);
+        QCOMPARE(voice->log, QStringList{"slow"});
+    }
+
     /** Who hears nothing after a while doesn't know that something will come */
     void slowVoice() {
         auto [first, second] = twoVoices();
@@ -894,7 +989,7 @@ class TestSpeech : public QObject {
         QCOMPARE(first->log.filter("3").size(), 1);
     }
 
-    /** From the configuration to the file, with a reserve that says nothing */
+    /** From the configuration to the file */
     void wholeProcess() {
         const QString file = m_dir.filePath("whole.txt"), output = m_dir.filePath("whole.wav");
         NavitSpeechConfig config;
@@ -902,7 +997,7 @@ class TestSpeech : public QObject {
         config.process.program = NAVIT_TEST_SPEECH_ENGINE;
         config.process.arguments = {"speak", file};
         config.process.max_delay = 30 * slower;
-        config.output = output;
+        config.process.output = output;
         SpeechService speech;
         speech.configure(config, "en");
         QTRY_COMPARE_WITH_TIMEOUT(speech.backendName(), "process", timeout);
@@ -912,9 +1007,6 @@ class TestSpeech : public QObject {
         const qint64 size = 44 + soundOf("Turn left").size();
         QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(output).size(), size, timeout);
         QCOMPARE(saidOf(file).size(), 1);
-        /* and with prompts in another language */
-        speech.configure(config, "hu");
-        QCOMPARE(speech.backendName(), "null");
     }
 
     /** The voices of Qt, with the one that is only for tests and silent */

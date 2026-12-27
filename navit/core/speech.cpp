@@ -31,8 +31,10 @@ std::unique_ptr<NavitSpeechBackend> createProgram(const NavitSpeechConfig &confi
     };
     QStringList arguments;
     for (const QString &argument : config.process.arguments) arguments << expanded(argument);
-    return SpeechBackends::createProcess(expanded(config.process.program), arguments, expanded(config.output));
+    return SpeechBackends::createProcess(expanded(config.process.program), arguments, expanded(config.process.output));
 }
+
+bool isHeard(const NavitSpeechBackend &voice) { return voice.name() != QLatin1String("null"); }
 
 Time add(Time time, Time duration) { return duration >= PromptInfo::unlimited - time ? Time::max() : time + duration; }
 
@@ -90,6 +92,8 @@ void SpeechService::setBackend(std::unique_ptr<NavitSpeechBackend> backend) {
 void SpeechService::setBackends(std::vector<std::unique_ptr<NavitSpeechBackend>> backends) {
     stop();
     std::erase(backends, nullptr);
+    if (std::ranges::any_of(backends, [](const auto &backend) { return isHeard(*backend); }))
+        std::erase_if(backends, [](const auto &backend) { return !isHeard(*backend); });
     if (backends.empty()) backends.push_back(SpeechBackends::createNull());
     m_voices.clear();
     for (std::unique_ptr<NavitSpeechBackend> &backend : backends) {
@@ -114,6 +118,7 @@ void SpeechService::setBackends(std::vector<std::unique_ptr<NavitSpeechBackend>>
             Qt::QueuedConnection);
         m_voices.push_back({.backend = std::move(backend)});
     }
+    if (!m_expected.isEmpty()) prepareVoices();
     emit voicesChanged();
 }
 
@@ -131,7 +136,13 @@ std::optional<std::size_t> SpeechService::choose(std::size_t first) const {
 }
 
 void SpeechService::prepare(const QStringList &texts) {
-    if (!m_enabled || m_isMuted) return;
+    m_expected = texts;
+    if (m_enabled && !m_isMuted) prepareVoices();
+}
+
+/** @brief Tell the voices what will be needed soon, that is nothing as long as nobody hears them */
+void SpeechService::prepareVoices() {
+    const QStringList texts = m_enabled && !m_isMuted ? m_expected : QStringList();
     for (const Voice &voice : m_voices) voice.backend->prepare(texts);
 }
 
@@ -139,6 +150,7 @@ void SpeechService::setEnabled(bool enabled) {
     if (m_enabled == enabled) return;
     m_enabled = enabled;
     if (!enabled) stop();
+    prepareVoices();
     emit voicesChanged();
 }
 
@@ -146,18 +158,24 @@ void SpeechService::setMuted(bool muted) {
     if (m_isMuted == muted) return;
     m_isMuted = muted;
     if (muted) stop();
+    prepareVoices();
     emit mutedChanged(muted);
 }
 
 bool SpeechService::hasVoice() const {
-    const auto isHeard = [](const Voice &voice) { return voice.backend->name() != QLatin1String("null"); };
-    return m_enabled && std::ranges::any_of(m_voices, isHeard);
+    return m_enabled && std::ranges::any_of(m_voices, [](const Voice &voice) { return isHeard(*voice.backend); });
 }
 
 void SpeechService::stop() {
     m_waiting.clear();
     m_last.reset();
-    interrupt();
+    if (m_current) {
+        interrupt();
+    }
+    else {
+        /* one of them may still speak although it has told that it has finished */
+        for (const Voice &voice : m_voices) voice.backend->stop();
+    }
     endGroup();
 }
 
@@ -192,20 +210,31 @@ bool SpeechService::speak(const QString &text, const PromptInfo &info) {
 }
 
 void SpeechService::setPlaceAhead(quint64 place, std::chrono::milliseconds timeLeft) {
-    const auto isPassed = [&](const Entry &entry) { return entry.info.place && !entry.isAbout(place); };
-    std::erase_if(m_waiting, isPassed);
-    for (Entry &entry : m_waiting) {
+    /* The driver should also hear that he has reached a waypoint if the route goes on at once. The next maneuver is
+     * another one then. */
+    const auto isPassed = [&](const Entry &entry) {
+        return entry.info.place && !entry.info.isArrival && !entry.isAbout(place);
+    };
+    const auto update = [&](Entry &entry) {
         if (entry.isAbout(place) && !entry.info.isArrival) entry.deadline = add(m_clock(), timeLeft);
-    }
+    };
+    std::erase_if(m_waiting, isPassed);
+    std::ranges::for_each(m_waiting, update);
+    if (!m_current) return;
+    update(*m_current);
+    m_current->isPassed = isPassed(*m_current);
     /* Half a sentence would be worse than one that is a bit late. It can also be about the maneuver after that. */
-    if (m_current && !m_current->hasBegun && isPassed(*m_current)) {
+    if (m_current->isPassed && !m_current->hasBegun) {
         interrupt();
         next();
     }
 }
 
-void SpeechService::discard(quint64 except) {
-    const auto isOutdated = [&](const Entry &entry) { return !entry.info.isArrival && !entry.isAbout(except); };
+void SpeechService::discard(quint64 except, bool isSameTrip) {
+    const auto isOutdated = [&](const Entry &entry) {
+        const bool stays = entry.info.isArrival || (isSameTrip && entry.info.isAboutTrip);
+        return !stays && !entry.isAbout(except);
+    };
     std::erase_if(m_waiting, isOutdated);
     if (!m_current || !isOutdated(*m_current)) return;
     interrupt();
@@ -279,8 +308,9 @@ void SpeechService::fail(const QString &reason) {
     }
     const std::optional<std::size_t> other = choose(last.voice + 1);
     const Time now = m_clock();
-    const bool isInTime = add(now, PromptBuilder::duration(last.text)) <= last.deadline || now - last.begin <= atOnce;
-    if (other && isInTime)
+    const bool isInTime = last.info.urgency == PromptUrgency::Now || now - last.begin <= atOnce ||
+                          add(now, PromptBuilder::duration(last.text)) <= last.deadline;
+    if (other && isInTime && !last.isPassed)
         begin(last, *other);
     else
         next();

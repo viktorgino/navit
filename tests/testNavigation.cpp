@@ -1480,13 +1480,17 @@ class TestNavigation : public QObject {
         };
         std::vector<Request> requests;
         QList<quint64> places, outdated;
+        QList<bool> sameTrips;
         connect(&nav, &Navigation::announceRequested, &nav, [&](const QString &text, const PromptInfo &info) {
             requests.push_back({text, info});
         });
         connect(&nav, &Navigation::placeAhead, &nav, [&](quint64 place) {
             if (places.isEmpty() || places.last() != place) places << place;
         });
-        connect(&nav, &Navigation::promptsOutdated, &nav, [&](quint64 except) { outdated << except; });
+        connect(&nav, &Navigation::promptsOutdated, &nav, [&](quint64 except, bool isSameTrip) {
+            outdated << except;
+            sameTrips << isSameTrip;
+        });
 
         router.setPosition(at(0, 10), projection_mg, false);
         router.setDestination({at(500, 2400), projection_mg, {}}, false);
@@ -1499,6 +1503,7 @@ class TestNavigation : public QObject {
         router.setOptions({RoadKind::Toll}, false);
         QVERIFY(!outdated.isEmpty());
         QCOMPARE(outdated.last(), places.first());
+        QVERIFY(sameTrips.last());
         drive.run();
         /* two turns and the arrival */
         QCOMPARE(places.size(), 3);
@@ -1524,6 +1529,19 @@ class TestNavigation : public QObject {
         router.setDestinations({}, false);
         QVERIFY(!outdated.isEmpty());
         QCOMPARE(outdated.count(0), outdated.size());
+        QVERIFY(!sameTrips.last());
+
+        /* how far away the route begins stays true if there is another one to the same place */
+        requests.clear();
+        router.setPosition(at(400, 100), projection_mg, false);
+        router.setDestination({at(500, 2400), projection_mg, {}}, false);
+        QVERIFY(!sameTrips.last());
+        router.setOptions({}, false);
+        QVERIFY(sameTrips.last());
+        router.setPosition(at(400, 101), projection_mg, false);
+        QCOMPARE(requests.size(), std::size_t(1));
+        QCOMPARE(requests.front().text, "The route begins 400 meters from here");
+        QVERIFY(requests.front().info.isAboutTrip);
     }
 
     /** A voice that needs time to make the sound has it already when a prompt is due, without making much for nothing

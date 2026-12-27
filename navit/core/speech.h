@@ -30,8 +30,9 @@ struct NavitSpeechConfig;
  * - Another route discards everything, except what is about a maneuver that is still the next one.
  *
  * There can be several voices. The first one that is available is used, the others are its reserve: if it fails or
- * doesn't begin in time, the next one says the same prompt if there is still time for it. After several failures in a
- * row it gets a longer pause.
+ * doesn't begin in time, the next one says the same prompt if there is still time for it. The one for the moment of the
+ * turn is said as long as the vehicle isn't behind it, there is no other one for this turn. After several failures in a
+ * row a voice gets a longer pause.
  *
  * The driver can mute all voices, and switch them on again. That is something else than the configuration without them.
  *
@@ -58,7 +59,8 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
 
     /** Use this backend, for plugins and tests. `nullptr` for one that says nothing. */
     void setBackend(std::unique_ptr<NavitSpeechBackend> backend);
-    /** Use these backends, the first one is the best. `nullptr` is left out. */
+    /** Use these backends, the first one is the best. `nullptr` is left out, and so is one that says nothing if there
+     * is another one: a voice that is late is better than none. */
     void setBackends(std::vector<std::unique_ptr<NavitSpeechBackend>> backends);
 
     /** Whoever switches it off wants it to be quiet at once */
@@ -102,8 +104,9 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     /** @brief The next maneuver is this one, and all others are of no interest. See Navigation::placeAhead(). */
     void setPlaceAhead(quint64 place, std::chrono::milliseconds timeLeft);
     /** @brief Discard all prompts but the ones for this maneuver. See Navigation::promptsOutdated(). */
-    void discard(quint64 except);
-    /** @brief Give the voice time to prepare what comes next. See Navigation::promptsExpected(). */
+    void discard(quint64 except, bool isSameTrip = false);
+    /** @brief Give the voice time to prepare what comes next. See Navigation::promptsExpected(). It is remembered while
+     * the voice is muted or off. */
     void prepare(const QStringList &texts);
 
    signals:
@@ -133,6 +136,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
         std::size_t voice;     /**< Index into #m_voices */
         Time begin;            /**< When this voice has got it */
         bool hasBegun = false; /**< The driver hears it */
+        bool isPassed = false; /**< The vehicle is behind its maneuver */
     };
     struct Voice {
         std::unique_ptr<NavitSpeechBackend> backend; /**< Never `nullptr` */
@@ -154,6 +158,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     std::vector<Entry> m_waiting; /**< In the order in which they are spoken */
     std::optional<Current> m_current;
     std::optional<Last> m_last; /**< The last one that was spoken to its end */
+    QStringList m_expected;     /**< See prepare() */
     int m_number = 0;
     QTimer m_limit;     /**< For the end of the current one */
     QTimer m_beginning; /**< For its begin */
@@ -161,6 +166,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     QTimer m_groupEnd; /**< Until speakingEnded() */
 
     bool isKnown(const Entry &entry) const;
+    void prepareVoices();
     std::optional<std::size_t> choose(std::size_t first) const;
     void begin(const Entry &entry, std::size_t voice);
     void next();

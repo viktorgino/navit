@@ -217,6 +217,7 @@ struct NavitSpeechProcessConfig {
     QString program;
     QStringList arguments;
     double max_delay = 1.5; /**< In seconds, the next voice is used if there is no sound until then */
+    QString output;         /**< A WAV file instead of the loudspeaker, for tests and trials */
 
     static constexpr const char *configName = "NavitSpeechProcessConfig";
     template <class Fields>
@@ -224,6 +225,7 @@ struct NavitSpeechProcessConfig {
         f.required("program", program);
         f.optional("arguments", arguments);
         f.optional("max_delay", max_delay);
+        f.optional("output", output);
     }
 };
 
@@ -232,7 +234,6 @@ struct NavitSpeechConfig {
     /** "qt", "process", "cmdline", or "null". The others are the reserve if there are several ones: "process,qt" */
     QString type = "qt";
     NavitSpeechProcessConfig process;
-    QString output;  /**< A WAV file instead of the loudspeaker, for "process" */
     QString cmdline; /**< Command template for cmdline backend (e.g. "espeak-ng %s") */
     QString voice;
     double rate = 0.0;
@@ -244,7 +245,6 @@ struct NavitSpeechConfig {
         f.optional("enabled", enabled);
         f.optional("type", type);
         f.optional("process", process);
-        f.optional("output", output);
         f.optional("cmdline", cmdline);
         f.optional("voice", voice);
         f.optional("rate", rate);

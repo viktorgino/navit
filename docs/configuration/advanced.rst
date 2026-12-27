@@ -28,11 +28,13 @@ A more natural voice needs a program that makes its sound. Navit starts it once,
     }
   }
 
+These are the settings in ``process``:
+
 * **program**, **arguments**: they aren't run by a shell, but ``~`` at the beginning and variables like ``$HOME`` are replaced.
 * **max_delay**: the next voice of the list says the announcement if this one hasn't begun after so many seconds. The default is 1.5.
 * **output**: the name of a WAV file that gets the sound of ``process`` instead of the loudspeaker, to try something out. It is replaced with each start.
 
-It needs a Navit that was built with Qt Multimedia. The next voice of the list is used while the program loads its voice, if it can't be started or crashes, and always if its voice is for another language than the announcements. A program that has failed is tried again after a pause, the ones after that get longer and longer.
+It needs a Navit that was built with Qt Multimedia. The next voice of the list is used while the program loads its voice, if it can't be started or crashes, and always if its voice is for another language than the announcements. The voice of the operating system is only used as the next one if there is one for the language, and a type that says nothing isn't used at all beside another one. A program that has failed is tried again after a pause, the ones after that get longer and longer.
 
 The button with the loudspeaker mutes the voice while you drive, at once and until you switch it on again. It is on the map as long as there is a route, and **Voice** in the menu does the same. Navit remembers it after a restart. There is no button if ``enabled`` is ``false``, or if there is no voice.
 
