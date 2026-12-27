@@ -668,7 +668,7 @@ class TestDriving : public QObject {
         if (QTest::currentTestFailed()) return;
         openMenu();
         clickText("Settings");
-        clickText("Maps");
+        clickText("Maps in use");
         QTRY_VERIFY(!rows(m_menu).isEmpty());
         drive();
         if (QTest::currentTestFailed()) return;

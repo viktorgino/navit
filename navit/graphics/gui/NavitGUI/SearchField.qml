@@ -34,6 +34,12 @@ Item {
     signal backRequested()
     signal closeRequested()
 
+    //* Type without another tap
+    function start() {
+        field.forceActiveFocus();
+        OnScreenKeyboard.show();
+    }
+
     //* The keyboard isn't needed any more, and doesn't come back when the vehicle stops
     function release() {
         field.focus = false;

@@ -199,8 +199,12 @@ set(NAVIT_GUI_QML_FILES
     MapHint.qml
     MapNavigationBar.qml
     MapPin.qml
+    MapRegions.qml
+    MapsQuestion.qml
     MapView2D.qml
     MenuDrawer.qml
+    NoMapHint.qml
+    PageHeader.qml
     PlaceDetails.qml
     PlaceIcon.qml
     PlaceRow.qml

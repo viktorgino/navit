@@ -4749,6 +4749,351 @@ msgid_plural "%1 miles|from"
 msgstr[0] "%1 Meile"
 msgstr[1] "%1 Meilen"
 
+#. The screen for maps, see MapsController, NavitRegionsModel and MapRegions.qml
+msgid "%1: no connection"
+msgstr "%1: keine Verbindung"
+
+msgid "Installing %1, %2 %"
+msgstr "%1 wird installiert, %2 %"
+
+msgid "Loading %1, %2 %"
+msgstr "%1 wird geladen, %2 %"
+
+msgid "Waits for your answer"
+msgstr "Wartet auf Ihre Antwort"
+
+msgid "Problem: %1"
+msgstr "Problem: %1"
+
+msgid "Ready: %1"
+msgstr "Fertig: %1"
+
+msgid "Paused: %1"
+msgstr "Angehalten: %1"
+
+msgid "Updates: %1"
+msgstr "Aktualisierungen: %1"
+
+msgid "The maps are from somebody else now"
+msgstr "Die Karten sind jetzt von jemand anderem"
+
+msgid "The map of %1 is from somebody else now"
+msgstr "Die Karte von %1 ist jetzt von jemand anderem"
+
+msgid "The new maker doesn't say who he is."
+msgstr "Der neue Hersteller sagt nicht, wer er ist."
+
+msgid "The new maker uses the name \"%1\". Nobody has checked that."
+msgstr "Der neue Hersteller nennt sich \"%1\". Das hat niemand geprüft."
+
+msgid "If you don't know why that has changed, don't use it. What you have stays as it is."
+msgstr "Wenn Sie nicht wissen, warum sich das geändert hat, verwenden Sie es nicht. Was Sie haben, bleibt, wie es ist."
+
+msgid "These maps aren't from Navit"
+msgstr "Diese Karten sind nicht von Navit"
+
+msgid "The map of %1 isn't from Navit"
+msgstr "Die Karte von %1 ist nicht von Navit"
+
+msgid "The maker doesn't say who he is."
+msgstr "Der Hersteller sagt nicht, wer er ist."
+
+msgid "The maker uses the name \"%1\". Nobody has checked that."
+msgstr "Der Hersteller nennt sich \"%1\". Das hat niemand geprüft."
+
+msgid "Only go on if you trust whoever has given you the address."
+msgstr "Machen Sie nur weiter, wenn Sie dem vertrauen, von dem Sie die Adresse haben."
+
+msgid "You are only asked once for this maker."
+msgstr "Sie werden für diesen Hersteller nur einmal gefragt."
+
+msgid "There is no signature: Navit can't tell whether somebody has changed something, and asks again for each update."
+msgstr "Es gibt keine Signatur: Navit kann nicht erkennen, ob jemand etwas geändert hat, und fragt bei jeder Aktualisierung wieder."
+
+msgid "Server: %1"
+msgstr "Server: %1"
+
+msgid "Key of the maker: %1"
+msgstr "Schlüssel des Herstellers: %1"
+
+msgid "If the maker has published his key somewhere else, both have to be the same."
+msgstr "Wenn der Hersteller seinen Schlüssel noch woanders veröffentlicht hat, müssen beide gleich sein."
+
+msgid "Checksum: %1"
+msgstr "Prüfsumme: %1"
+
+msgid "Trust and use"
+msgstr "Vertrauen"
+
+msgid "Don't use"
+msgstr "Ablehnen"
+
+msgid "%1 are free again then."
+msgstr "Dann sind %1 wieder frei."
+
+msgid "There is no map of this region afterwards, and no search and no routes in it."
+msgstr "Danach gibt es für diese Region keine Karte mehr, und dort keine Suche und keine Routen."
+
+msgid "You can load it again at any time."
+msgstr "Sie können sie jederzeit wieder laden."
+
+msgid "It isn't in the list of the server, so it can't be loaded again here."
+msgstr "Sie ist nicht in der Liste des Servers und kann hier nicht wieder geladen werden."
+
+msgid "Delete the map of %1?"
+msgstr "Karte von %1 löschen?"
+
+msgid "Keep"
+msgstr "Behalten"
+
+msgid "Delete a map that you don't need or other files, then try again."
+msgstr "Löschen Sie eine Karte, die Sie nicht brauchen, oder andere Dateien. Versuchen Sie es dann noch einmal."
+
+msgid "Cards with the format FAT32 only have files of up to 4 GB. Use exFAT or another storage."
+msgstr "Auf Speicherkarten mit dem Format FAT32 passen nur Dateien bis 4 GB. Verwenden Sie exFAT oder einen anderen Speicher."
+
+msgid "Put the card or the disk back in. Its maps are used again then."
+msgstr "Schließen Sie die Karte oder den Datenträger wieder an. Die Landkarten darauf werden dann wieder verwendet."
+
+msgid "Check whether the storage is full or can only be read, then try again."
+msgstr "Prüfen Sie, ob der Speicher voll ist oder nur gelesen werden kann. Versuchen Sie es dann noch einmal."
+
+msgid "Close the other one, then try again."
+msgstr "Beenden Sie das andere, und versuchen Sie es dann noch einmal."
+
+msgid "Maps can be used, but not changed. A newer Navit can do that."
+msgstr "Die Karten können verwendet, aber nicht geändert werden. Ein neueres Navit kann das."
+
+msgid "A newer version of Navit may be able to do that."
+msgstr "Vielleicht kann das eine neuere Version von Navit."
+
+msgid "Try it again. If that doesn't help, the maker of the map has to repair it."
+msgstr "Versuchen Sie es noch einmal. Wenn das nicht hilft, muss der Hersteller die Karte reparieren."
+
+msgid "Don't use it, and ask the maker of the maps."
+msgstr "Verwenden Sie sie nicht, und fragen Sie den Hersteller der Karten."
+
+msgid "Look into the folder of the maps, and move away what doesn't belong there."
+msgstr "Sehen Sie in den Ordner der Karten, und entfernen Sie, was nicht dorthin gehört."
+
+msgid "The one that you have stays."
+msgstr "Die vorhandene bleibt."
+
+msgid "There may be a newer map. Refresh the list of maps, then try again."
+msgstr "Vielleicht gibt es eine neuere Karte. Laden Sie die Liste der Karten neu, und versuchen Sie es dann noch einmal."
+
+msgid "Try it again where the network is better."
+msgstr "Versuchen Sie es dort noch einmal, wo das Netz besser ist."
+
+msgid "That can be a mistake of the maker, or an attempt to hide new maps from you."
+msgstr "Das kann ein Fehler des Herstellers sein, oder jemand will Ihnen neue Karten verheimlichen."
+
+msgid "There is no connection to the server."
+msgstr "Es gibt keine Verbindung zum Server."
+
+msgid "Check the internet connection, then try again."
+msgstr "Prüfen Sie die Internetverbindung, und versuchen Sie es dann noch einmal."
+
+msgid "There is no list of maps on this server."
+msgstr "Auf diesem Server gibt es keine Liste der Karten."
+
+msgid "Check its address in the configuration of Navit."
+msgstr "Prüfen Sie seine Adresse in der Konfiguration von Navit."
+
+msgid "Nothing of it is used. Ask the maker of the maps."
+msgstr "Nichts davon wird verwendet. Fragen Sie den Hersteller der Karten."
+
+#. The format of a date, see QDate::toString()
+msgid "d MMM yyyy"
+msgstr "d. MMM yyyy"
+
+msgid ", %1 %"
+msgstr ", %1 %"
+
+msgid "Pause"
+msgstr "Pause"
+
+#. Of a map, the text of a button
+msgid "Load"
+msgstr "Laden"
+
+msgid "It doesn't fit, %1 more are needed."
+msgstr "Sie passt nicht, es fehlen %1."
+
+msgid "It needs %1 on this device."
+msgstr "Sie braucht %1 auf diesem Gerät."
+
+msgid "Waits for its turn"
+msgstr "Wartet, bis sie an der Reihe ist"
+
+msgid "Is being prepared"
+msgstr "Wird vorbereitet"
+
+#. Loaded so far, like "23 MB of 161 MB"
+msgid "%1 of %2"
+msgstr "%1 von %2"
+
+msgid "%1/s"
+msgstr "%1/s"
+
+msgid "%1 left"
+msgstr "noch %1"
+
+msgid "Is being checked"
+msgstr "Wird geprüft"
+
+msgid "Is being installed"
+msgstr "Wird installiert"
+
+msgid "Paused"
+msgstr "Angehalten"
+
+msgid "Continue"
+msgstr "Fortsetzen"
+
+msgid "Load again"
+msgstr "Neu laden"
+
+msgid "There is a newer map, but it needs a newer version of Navit."
+msgstr "Es gibt eine neuere Karte, aber sie braucht eine neuere Version von Navit."
+
+msgid "The newest map can't be opened any more. An older one is used."
+msgstr "Die neueste Karte kann nicht mehr geöffnet werden. Eine ältere wird verwendet."
+
+msgid "Some files of this map are damaged."
+msgstr "Einige Dateien dieser Karte sind beschädigt."
+
+msgid "Update"
+msgstr "Aktualisieren"
+
+msgid "Update: up to %1"
+msgstr "Aktualisierung: bis zu %1"
+
+msgid "The update is from %1. What hasn't changed isn't loaded again."
+msgstr "Die Aktualisierung ist vom %1. Was sich nicht geändert hat, wird nicht noch einmal geladen."
+
+msgid "Repair"
+msgstr "Reparieren"
+
+msgid "Refresh the list of maps, then it can be loaded again."
+msgstr "Laden Sie die Liste der Karten neu, dann kann sie wieder geladen werden."
+
+msgid "The map from %1 is used until then."
+msgstr "Bis dahin wird die Karte vom %1 verwendet."
+
+msgid "It isn't used at the moment."
+msgstr "Sie wird zurzeit nicht verwendet."
+
+msgid "It is opened in a moment."
+msgstr "Sie wird gleich geöffnet."
+
+msgid "You have copied this map yourself, so Navit doesn't delete it."
+msgstr "Sie haben diese Karte selbst kopiert, deshalb löscht Navit sie nicht."
+
+msgid "It isn't from Navit."
+msgstr "Sie ist nicht von Navit."
+
+msgid "It is from \"%1\", and not from Navit."
+msgstr "Sie ist von \"%1\" und nicht von Navit."
+
+msgid "Near your position"
+msgstr "Bei Ihrer Position"
+
+msgid "Near your destination"
+msgstr "Bei Ihrem Ziel"
+
+msgid "Updates: %1, up to %2 together"
+msgstr "Aktualisierungen: %1, zusammen bis zu %2"
+
+msgid "Update all"
+msgstr "Alle laden"
+
+msgid "The maps need %1."
+msgstr "Die Karten brauchen %1."
+
+msgid "%1 are free."
+msgstr "%1 sind frei."
+
+msgid "Stop"
+msgstr "Stopp"
+
+#. Read all files of the maps and look whether they are damaged
+msgid "Check"
+msgstr "Prüfen"
+
+msgid "All files were checked, nothing is damaged."
+msgstr "Alle Dateien wurden geprüft, nichts ist beschädigt."
+
+msgid "No server for maps is set, so none can be loaded here. Maps that are on this device can be used."
+msgstr "Es ist kein Server für Karten eingestellt, deshalb können hier keine geladen werden. Karten auf diesem Gerät können verwendet werden."
+
+msgid "The list of maps is from %1."
+msgstr "Die Liste der Karten ist vom %1."
+
+msgid "The list of all maps is on the server %1. Navit only connects to it if you want that."
+msgstr "Die Liste aller Karten ist auf dem Server %1. Navit verbindet sich nur mit ihm, wenn Sie das wollen."
+
+msgid "Refresh"
+msgstr "Neu laden"
+
+msgid "Show maps"
+msgstr "Karten zeigen"
+
+msgid "The list of maps is being loaded"
+msgstr "Die Liste der Karten wird geladen"
+
+msgid "Use the older list"
+msgstr "Ältere Liste verwenden"
+
+msgid "Installed"
+msgstr "Installiert"
+
+msgid "Maps: %1"
+msgstr "Karten: %1"
+
+msgid "Installed: %1"
+msgstr "Installiert: %1"
+
+msgid "There is no map with this name."
+msgstr "Es gibt keine Karte mit diesem Namen."
+
+msgid "On this device"
+msgstr "Auf diesem Gerät"
+
+msgid "There is no map yet."
+msgstr "Es gibt noch keine Karte."
+
+msgid "Suggestions"
+msgstr "Vorschläge"
+
+msgid "All maps"
+msgstr "Alle Karten"
+
+msgid "Name of a region"
+msgstr "Name einer Region"
+
+msgid "Less"
+msgstr "Weniger"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "There is no map yet"
+msgstr "Es gibt noch keine Karte"
+
+msgid "With a map of your region Navit works without the internet."
+msgstr "Mit einer Karte Ihrer Region funktioniert Navit ohne Internet."
+
+msgid "The manual tells how to add one."
+msgstr "Im Handbuch steht, wie Sie eine hinzufügen."
+
+msgid "Choose a map"
+msgstr "Karte auswählen"
+
+#. The page in the settings where a map can be switched off
+msgid "Maps in use"
+msgstr "Verwendete Karten"
+
 #~ msgid ""
 #~ "Thank you for installing Navit!\n"
 #~ "\n"

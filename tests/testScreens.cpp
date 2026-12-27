@@ -28,6 +28,13 @@
 #include "gui_fixture.h"
 #include "index_map.h"
 #include "indexed_package.h"
+#ifdef NAVIT_USE_MAP_MANAGER
+#include "graphics/gui/mapscontroller.h"
+#include "graphics/gui/navitregionsmodel.h"
+#include "map_offer.h"
+/* the server brings the macros of Windows */
+#undef near
+#endif
 
 /** Animations only move when the test wants it, so that nobody has to wait for them */
 class ManualAnimations : public QAnimationDriver {
@@ -1999,6 +2006,170 @@ class TestScreens : public QObject {
         QVERIFY(!notice->isVisible() && instructions->isVisible() && arriving->isVisible());
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }
+
+#ifdef NAVIT_USE_MAP_MANAGER
+    void maps_data() {
+        QTest::addColumn<QString>("language");
+        QTest::newRow("English") << "en_GB";
+        QTest::newRow("German") << "de_DE";
+    }
+    /** The page for maps in all of its states. The list is invented, and the server is one of the test. */
+    void maps() {
+        QFETCH(const QString, language);
+        const bool is_german = language.startsWith("de");
+        const auto name = [&](const char *state) { return QByteArray(state) + (is_german ? "-german" : ""); };
+        qputenv("LC_ALL", language.toLatin1()); /* for the names of the regions */
+        German german({"MapsController", "NavitRegionsModel", "MapRegions", "MapsQuestion", "NoMapHint"});
+        if (is_german) QCoreApplication::installTranslator(&german);
+
+        constexpr int long_time = 30000 * slower;
+        MapOffer offer;
+        offer.addExamples(2026110101);
+        const QTemporaryDir folder;
+        qint64 free_space = 4'300'000'000;
+        MapManagerOptions options = offer.options(), no_server = options;
+        options.store.free_space = [&] { return free_space; };
+        no_server.catalog = QUrl();
+        auto *controller = m_layout->findChild<MapsController *>();
+        QVERIFY(controller);
+        std::unique_ptr<MapManager> manager;
+        const auto end = qScopeGuard([&] {
+            controller->setManager(controller->navit()->getNavit().getMapManager());
+            QCoreApplication::removeTranslator(&german);
+            m_gui.engine->retranslate();
+            qunsetenv("LC_ALL");
+        });
+        m_gui.engine->retranslate();
+
+        const auto start = [&](const MapManagerOptions &used) {
+            reset();
+            controller->setManager(nullptr);
+            manager.reset(); /* two of them can't use the same folder */
+            manager = std::make_unique<MapManager>(folder.filePath("maps"), used);
+            controller->setManager(manager.get());
+            QVERIFY(QMetaObject::invokeMethod(item("MenuDrawer"), "openMaps"));
+            m_layout->setState("menuDrawerOpen");
+            QTRY_VERIFY_WITH_TIMEOUT(manager->isLoaded(), long_time);
+            QTRY_VERIFY_WITH_TIMEOUT(manager->freeSpace() >= 0, long_time);
+        };
+        const auto model = [&] { return item("MapRegions")->findChild<NavitRegionsModel *>(); };
+        const auto toggle = [&](const char *key) { model()->toggle(model()->rowOf(key)); };
+        const auto state = [&](const char *region) { return manager->region(region)->state; };
+        const auto picture = [&](const char *what) {
+            show(name(what), m_layout->state().isEmpty() ? nullptr : item("MenuDrawer"));
+        };
+#define SHOW(what) \
+    picture(what); \
+    if (QTest::currentTestFailed()) return
+
+        start(no_server);
+        if (QTest::currentTestFailed()) return;
+        SHOW("maps-no-server");
+        start(options);
+        if (QTest::currentTestFailed()) return;
+        SHOW("maps-first");
+        controller->run("loadList");
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->question().isEmpty(), long_time);
+        SHOW("maps-question");
+        QQuickItem *details = item("MapRegions")->findChild<QQuickItem *>("questionDetails");
+        QVERIFY(details && details->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(details, "clicked"));
+        SHOW("maps-question-details");
+        controller->answer(controller->question()["key"].toString(), true);
+        QTRY_VERIFY_WITH_TIMEOUT(manager->catalog(), long_time);
+
+        for (const char *region : {"gb-wls", "gb-ang"}) {
+            QVERIFY(manager->install(region));
+            QTRY_COMPARE_WITH_TIMEOUT(int(state(region)), int(MapState::Installed), long_time);
+        }
+        offer.addExamples(2026120101);
+        controller->run("loadList");
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::UpdateAvailable), long_time);
+        /* Scotland, and somewhere in Bavaria */
+        model()->setPlaces({GeoCoord{.lat = 57, .lng = -4}}, {GeoCoord{.lat = 49, .lng = 12}});
+        toggle("own/gb-wls");
+        SHOW("maps-installed");
+        QQuickItem *list = m_layout->findChild<QQuickItem *>("mapRegions");
+        QVERIFY(list);
+        toggle("all/gb");
+        toggle("all/de");
+        toggle("all/de-south");
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
+        SHOW("maps-list");
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
+
+        offer.server.http.answers = {{}, {.silent_after = 200}};
+        controller->run("install", "gb-sct");
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-sct")), int(MapState::Downloading), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(manager->region("gb-sct")->done > 0, long_time);
+        controller->run("install", "gb-wls");
+        SHOW("maps-loading");
+        m_layout->setState("menuDrawerOpen");
+        QVERIFY(QMetaObject::invokeMethod(item("MenuDrawer"), "close"));
+        SHOW("maps-loading-menu");
+        QVERIFY(QMetaObject::invokeMethod(item("MenuDrawer"), "openMaps"));
+
+        /* what can go wrong */
+        const quint16 port = offer.server.http.port();
+        offer.server.http.stop();
+        controller->run("cancel", "gb-wls");
+        controller->run("cancel", "gb-sct");
+        free_space = 100'000'000;
+        manager->measureSpace();
+        QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-sct")), int(MapState::Available), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(manager->missingSpace("gb-sct") > 0, long_time);
+        controller->run("loadList");
+        QTRY_VERIFY_WITH_TIMEOUT(manager->catalogProblem(), long_time);
+        model()->setPlaces({GeoCoord{.lat = 57, .lng = -4}}, {});
+        list = m_layout->findChild<QQuickItem *>("mapRegions");
+        QVERIFY(QMetaObject::invokeMethod(
+            list, "positionViewAtIndex", Q_ARG(int, model()->rowOf("suggestions")), Q_ARG(int, 0)));
+        SHOW("maps-problems");
+        QVERIFY(offer.server.http.start(port));
+
+        QVERIFY(
+            QMetaObject::invokeMethod(item("MapRegions"), "run", Q_ARG(QVariant, "remove"), Q_ARG(QVariant, "gb-ang")));
+        SHOW("maps-delete");
+        QVERIFY(item("MapRegions")->setProperty("removal", QVariantMap()));
+
+        offer.server.key = Publishing::Key::example(2);
+        offer.addExamples(2026120201);
+        controller->run("loadList");
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->question().isEmpty(), long_time);
+        SHOW("maps-other-maker");
+        controller->answer(controller->question()["key"].toString(), false);
+        QTRY_VERIFY_WITH_TIMEOUT(controller->question().isEmpty(), long_time);
+
+        QVERIFY(QMetaObject::invokeMethod(item("MapRegions"), "startSearch"));
+        model()->setSearch("a");
+        SHOW("maps-search");
+        model()->setSearch("xyz");
+        QCOMPARE(model()->rowOf("nothing"), 0);
+        QVERIFY(QMetaObject::invokeMethod(item("MapRegions"), "endSearch"));
+        reset();
+
+        replace("NoMapHint", "visible", true);
+        SHOW("no-map");
+        replace("NoMapHint", "visible", false);
+
+        /* the card with the maps isn't there */
+        controller->setManager(nullptr);
+        manager.reset();
+        options.store.may_create_folder = false;
+        QVERIFY(QDir(folder.filePath("maps")).removeRecursively());
+        start(options);
+        if (QTest::currentTestFailed()) return;
+        controller->run("loadList");
+        QTRY_VERIFY_WITH_TIMEOUT(!controller->question().isEmpty(), long_time);
+        controller->answer(controller->question()["key"].toString(), true);
+        QTRY_VERIFY_WITH_TIMEOUT(manager->catalog(), long_time);
+        controller->run("install", "gb-wls");
+        QTRY_COMPARE_WITH_TIMEOUT(model()->rowOf("problem"), 0, long_time);
+        SHOW("maps-no-card");
+#undef SHOW
+        QVERIFY2(german.missing().isEmpty(), qPrintable(german.missing()));
+    }
+#endif
 
     void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
 
