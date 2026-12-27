@@ -115,6 +115,8 @@ class NavitPOIModel : public QAbstractListModel {
      * @param place For PlaceController::describe(). Only the one of a package has a reference.
      */
     void placeRequested(QPoint coordinate, const QString &label, const FoundPlace &place);
+    /** Rows have come before others, so there can be another place under a finger. Not after setOpenOnly(). */
+    void rowsMoved();
     /** The same as NavitResultsModel::aboutToNavigate() */
     void aboutToNavigate();
 

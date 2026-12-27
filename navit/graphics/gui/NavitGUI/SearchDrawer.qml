@@ -449,6 +449,10 @@ Item {
             __root.aboutToNavigate();
         }
 
+        function onRowsMoved() {
+            __root.entriesMoved();
+        }
+
         target: searchController.pois
     }
 

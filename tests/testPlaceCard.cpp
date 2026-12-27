@@ -923,8 +923,10 @@ class TestPlaceCard : public QObject {
         QCOMPARE(column(NavitPOIModel::OpeningRole).last(), "Hours unknown");
         QCOMPARE(column(NavitPOIModel::ToneRole).last(), "");
         /* the next page comes between them */
+        QSignalSpy moved(pois, SIGNAL(rowsMoved()));
         pois->fetchMore({});
         QTRY_COMPARE(pois->rowCount(), 100);
+        QCOMPARE(moved.size(), 1);
         QCOMPARE(names().mid(44, 3), (QStringList{"49", "50", "51"}));
         QCOMPARE(names().last(2), (QStringList{"83", "93"}));
         /* a place on the screen that closes says so and stays */
@@ -944,12 +946,17 @@ class TestPlaceCard : public QObject {
         QVERIFY(!names().contains("0"));
 
         /* it looks further on its own if it hasn't found enough */
+        moved.clear();
         search();
         QVERIFY(!pois->isOpenOnly()); /* it is for one list */
         QCOMPARE(pois->rowCount(), 50);
+        QCOMPARE(moved.size(), 0);
+        QSignalSpy guarded(m_gui.findItem("SearchDrawer"), SIGNAL(entriesMoved()));
         pois->setOpenOnly(true);
         QCOMPARE(names(), (QStringList{"3", "13", "23", "33", "43"}));
         QTRY_VERIFY(names().contains("78"));
+        QVERIFY(moved.size() > 0); /* nobody has done anything, and there may be a finger on its way */
+        QCOMPARE(guarded.size(), moved.size());
         QCOMPARE(names().first(3), (QStringList{"60", "62", "64"}));
         QCOMPARE(names().last(), "93");
         const PlaceRef first = pois->reference(0);

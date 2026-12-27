@@ -289,6 +289,9 @@ single days like Christmas, and the text of OpenStreetMap at the end. While driv
 * **"Open now"** above a list leaves out what is closed. Places whose hours aren't in the map stay, at the end and with "Hours
   unknown": they may be open, and in many regions most places are like this. If only a few places are open, Navit looks further
   away. The switch isn't there if the map has no hours for any place of the list. It is off again for the next list.
+* **"restaurant open now"** typed in the search does the same: closed places are left out, and the list with all of them
+  begins with the switch on. "24 hours" is only for the places that never close. If all are closed they are shown, with the
+  time when they open. The words change nothing if the map has no hours.
 
 If the clock of the device is obviously wrong, or if the map only has the text, nothing of this is shown. The card has the text
 of OpenStreetMap then, with words instead of its abbreviations if other places of the package have hours.

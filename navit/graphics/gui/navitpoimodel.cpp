@@ -220,13 +220,18 @@ void NavitPOIModel::addResults(QList<PoiResult> results) {
         entry.poi = std::move(poi);
         describe(entry, texts);
     }
+    const bool had_rows = !m_rows.isEmpty(), had_hours = m_has_hours;
     updateHasHours();
     /* without any hours it would only be the same list with other words */
-    if (std::exchange(m_starts_open_only, false) && m_has_hours && m_rows.isEmpty()) {
+    if (std::exchange(m_starts_open_only, false) && m_has_hours && !had_rows) {
         m_open_only = true;
         emit openOnlyChanged();
     }
+    const bool is_between = had_rows && m_open_only && m_open_rows < m_rows.size();
+    const qsizetype open_rows = m_open_rows;
     showPois(first);
+    /* the switch above the list is there now, or some places came before the ones without hours */
+    if ((had_rows && had_hours != m_has_hours) || (is_between && open_rows != m_open_rows)) emit rowsMoved();
 }
 
 #pragma region Opening hours
