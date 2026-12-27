@@ -1,0 +1,431 @@
+#include "mapscontroller.h"
+
+#include <algorithm>
+#include <tuple>
+#include <utility>
+
+#include <QLocale>
+
+#include "core/json_fields.h"
+#include "core/translations.h"
+
+using namespace Qt::StringLiterals;
+
+MapsController::MapsController(QObject *parent) : QObject(parent) {
+    m_empty_timer.setSingleShot(true);
+    m_empty_timer.setInterval(2000);
+    connect(&m_empty_timer, &QTimer::timeout, this, [this] {
+        m_has_no_maps = true;
+        emit noMapsChanged();
+    });
+}
+
+void MapsController::setNavit(NavitController *navit) {
+    if (m_navit == navit) return;
+    if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
+    m_navit = navit;
+    if (navit) connect(&navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, &MapsController::updateMaps);
+    setManager(navit ? navit->getNavit().getMapManager() : nullptr);
+    emit navitChanged();
+}
+
+QString MapsController::nameOf(const MapRegion &region) {
+    const QString ret = name_for(region.names, Translations::languages());
+    return ret.isEmpty() ? region.id : ret;
+}
+
+QString MapsController::nameOf(const QString &region) const {
+    const auto found = m_regions.find(region);
+    return found == m_regions.end() ? region : nameOf(found->second);
+}
+
+QString MapsController::sizeText(qint64 bytes) {
+    /* there is no language as long as the texts are English */
+    QLocale locale(Translations::language());
+    if (locale.language() == QLocale::C) locale = QLocale(QLocale::English);
+    const QString ret = locale.formattedDataSize(bytes, bytes < 1'000'000'000 ? 0 : 1, QLocale::DataSizeSIFormat);
+    return QString(ret).replace(u' ', QChar::Nbsp); /* no line ends in it */
+}
+
+void MapsController::seen() {
+    m_ready.clear();
+    update();
+}
+
+/** Tells what has changed of everything that doesn't belong to a single row */
+void MapsController::update() {
+    const auto last = std::tuple(m_status, m_is_status_problem, m_is_busy);
+    m_status.clear();
+    m_is_status_problem = false;
+    m_is_busy = false;
+    QStringList failed, paused;
+    QString running;
+    int updates = 0;
+    for (const auto &[id, region] : m_regions) {
+        const QString name = nameOf(region);
+        switch (region.state) {
+            case MapState::Downloading:
+            case MapState::Verifying:
+            case MapState::Installing: {
+                const auto percent = region.total > 0 ? region.done * 100 / region.total : 0;
+                if (region.problem)
+                    running = tr("%1: no connection").arg(name);
+                else if (region.state == MapState::Installing)
+                    running = tr("Installing %1, %2 %").arg(name, QString::number(percent));
+                else
+                    running = tr("Loading %1, %2 %")
+                                  .arg(name, QString::number(region.state == MapState::Downloading ? percent : 0));
+                m_is_status_problem = static_cast<bool>(region.problem);
+                m_is_busy = true;
+                break;
+            }
+            case MapState::Queued:
+                m_is_busy = true;
+                break;
+            case MapState::Failed:
+                failed << name;
+                break;
+            case MapState::Paused:
+                paused << name;
+                break;
+            case MapState::UpdateAvailable:
+                updates++;
+                break;
+            case MapState::Available:
+            case MapState::Asking:
+            case MapState::Installed:
+                break;
+        }
+    }
+    QStringList ready;
+    for (const QString &id : m_ready) {
+        const auto found = m_regions.find(id);
+        if (found != m_regions.end() && found->second.installed_build) ready << nameOf(found->second);
+    }
+    if (const QVariantMap question = findQuestion(); question != m_question) {
+        m_question = question;
+        emit questionChanged();
+    }
+    if (!m_question.isEmpty()) {
+        m_status = tr("Waits for your answer");
+        m_is_status_problem = true;
+    }
+    else if (!running.isEmpty())
+        m_status = running;
+    else if (!failed.isEmpty()) {
+        m_status = tr("Problem: %1").arg(failed.join(u", "_s));
+        m_is_status_problem = true;
+    }
+    else if (!ready.isEmpty())
+        m_status = tr("Ready: %1").arg(ready.join(u", "_s));
+    else if (!paused.isEmpty())
+        m_status = tr("Paused: %1").arg(paused.join(u", "_s));
+    else if (updates)
+        m_status = tr("Updates: %1").arg(updates);
+    if (last != std::tuple(m_status, m_is_status_problem, m_is_busy)) emit statusChanged();
+}
+
+#ifdef NAVIT_USE_MAP_MANAGER
+
+void MapsController::setManager(MapManager *manager) {
+    if (m_manager) disconnect(m_manager, nullptr, this, nullptr);
+    const bool was_available = isAvailable();
+    m_manager = manager;
+    m_ready.clear();
+    if (manager) {
+        connect(manager, &MapManager::regionChanged, this, &MapsController::readRegion);
+        connect(manager, &MapManager::regionsChanged, this, &MapsController::readAll);
+        connect(manager, &MapManager::swapChanged, this, &MapsController::readAll);
+        const auto tell = [this] {
+            update();
+            emit changed();
+        };
+        connect(manager, &MapManager::catalogChanged, this, tell);
+        connect(manager, &MapManager::spaceChanged, this, tell);
+        connect(manager, &MapManager::questionAsked, this, &MapsController::readRegion);
+        connect(manager, &MapManager::installed, this, [this](const QString &region) {
+            if (!m_ready.contains(region)) m_ready << region;
+            m_was_checked_well = false; /* this one wasn't there then */
+            readRegion(region);
+        });
+        connect(manager, &MapManager::checked, this, [this] {
+            m_was_checked_well = !std::exchange(m_was_check_stopped, false) &&
+                                 std::ranges::none_of(m_manager->regions(), [](const MapRegion &region) {
+                                     return region.is_broken || !region.damaged.isEmpty();
+                                 });
+            emit changed();
+        });
+    }
+    readAll();
+    if (was_available != isAvailable()) emit availableChanged();
+}
+
+void MapsController::readAll() {
+    m_regions.clear();
+    if (m_manager) {
+        for (MapRegion &region : m_manager->regions()) {
+            const QString id = region.id;
+            m_regions.emplace(id, std::move(region));
+        }
+    }
+    update();
+    updateMaps();
+    emit changed();
+}
+
+void MapsController::readRegion(const QString &region) {
+    if (const std::optional<MapRegion> known = m_manager ? m_manager->region(region) : std::nullopt)
+        m_regions[region] = *known;
+    else
+        m_regions.erase(region);
+    update();
+    emit changed();
+}
+
+void MapsController::updateMaps() {
+    const bool is_known = !m_manager || (m_manager->isLoaded() && m_manager->swap() == MapSwapState::Done);
+    const bool is_installed =
+        std::ranges::any_of(m_regions, [](const auto &entry) { return entry.second.installed_build != 0; });
+    const MapCollection maps = m_navit ? m_navit->getNavit().getMaps() : MapCollection();
+    const bool is_empty = m_navit && maps.all().empty() && !is_installed;
+    QString reason;
+    if (is_empty && m_manager && m_manager->problem()) reason = describe(m_manager->problem()).text;
+    if (is_empty && reason.isEmpty()) reason = maps.problems().value(0);
+    const bool is_other = std::exchange(m_no_maps_reason, reason) != reason;
+    if (!is_empty) {
+        m_empty_timer.stop();
+        if (std::exchange(m_has_no_maps, false)) emit noMapsChanged();
+    }
+    else if (m_has_no_maps) {
+        if (is_other) emit noMapsChanged();
+    }
+    else if (is_known && !m_empty_timer.isActive())
+        m_empty_timer.start();
+}
+
+void MapsController::run(const QString &action, const QString &region) {
+    if (!m_manager) return;
+    if (action == "install"_L1)
+        m_manager->install(region);
+    else if (action == "resume"_L1)
+        m_manager->resume(region);
+    else if (action == "pause"_L1)
+        m_manager->pause(region);
+    else if (action == "cancel"_L1)
+        m_manager->cancel(region);
+    else if (action == "remove"_L1)
+        m_manager->remove(region);
+    else if (action == "updateAll"_L1) {
+        for (const MapRegion &map : m_manager->regions()) {
+            if (map.state == MapState::UpdateAvailable) m_manager->install(map.id);
+        }
+    }
+    else if (action == "loadList"_L1 || action == "useOlderList"_L1)
+        m_manager->loadCatalog(action == "useOlderList"_L1);
+    else if (action == "check"_L1) {
+        m_was_checked_well = false;
+        m_manager->checkMaps();
+    }
+    else if (action == "stopChecking"_L1) {
+        m_was_check_stopped = m_manager->isChecking();
+        m_manager->stopChecking();
+    }
+}
+
+/** Groups of four digits can be compared with what the maker has published */
+static QString fingerprint(const QByteArray &hexadecimal) {
+    QStringList groups;
+    for (qsizetype i = 0; i < hexadecimal.size(); i += 4) groups << QString::fromLatin1(hexadecimal.mid(i, 4));
+    return groups.join(u' ');
+}
+
+QVariantMap MapsController::findQuestion() const {
+    if (!m_manager) return {};
+    std::optional<MakerQuestion> question = m_manager->catalogQuestion();
+    QString region;
+    if (!question) {
+        for (const auto &[id, map] : m_regions) {
+            if (map.state != MapState::Asking) continue;
+            region = id;
+            question = m_manager->question(id);
+            if (question) break;
+        }
+    }
+    if (!question) return {};
+    const bool is_signed = !question->key.isEmpty();
+    const QString name = nameOf(region), maker = question->maker;
+    QStringList text;
+    QString title;
+    if (question->was_other) {
+        title = question->is_catalog ? tr("The maps are from somebody else now")
+                                     : tr("The map of %1 is from somebody else now").arg(name);
+        text
+            << (maker.isEmpty() ? tr("The new maker doesn't say who he is.")
+                                : tr("The new maker uses the name \"%1\". Nobody has checked that.").arg(maker));
+        text << tr("If you don't know why that has changed, don't use it. What you have stays as it is.");
+    }
+    else {
+        title =
+            question->is_catalog ? tr("These maps aren't from Navit") : tr("The map of %1 isn't from Navit").arg(name);
+        text
+            << (maker.isEmpty() ? tr("The maker doesn't say who he is.")
+                                : tr("The maker uses the name \"%1\". Nobody has checked that.").arg(maker));
+        text << tr("Only go on if you trust whoever has given you the address.");
+    }
+    if (is_signed)
+        text << tr("You are only asked once for this maker.");
+    else
+        text << tr(
+            "There is no signature: Navit can't tell whether somebody has changed something, and asks again for "
+            "each update.");
+    QStringList details;
+    if (question->is_catalog) details << tr("Server: %1").arg(m_manager->catalogAddress().host());
+    if (is_signed) {
+        details << tr("Key of the maker: %1").arg(fingerprint(question->key));
+        details << tr("If the maker has published his key somewhere else, both have to be the same.");
+    }
+    else
+        details << tr("Checksum: %1").arg(fingerprint(question->manifest));
+    return {
+        {u"key"_s, QString(region + u'/' + QString::fromLatin1(is_signed ? question->key : question->manifest))},
+        {u"title"_s, title},
+        {u"text"_s, text.join(u"\n\n"_s)},
+        {u"details"_s, details.join(u"\n\n"_s)},
+        {u"accept"_s, tr("Trust and use")},
+        {u"reject"_s, tr("Don't use")},
+        {u"warning"_s, question->was_other || !is_signed},
+    };
+}
+
+void MapsController::answer(const QString &key, bool is_accepted) {
+    if (!m_manager || key.isEmpty() || key != m_question.value(u"key"_s).toString()) return;
+    if (const QString region = key.section(u'/', 0, 0); region.isEmpty())
+        m_manager->answerCatalog(is_accepted);
+    else
+        m_manager->answer(region, is_accepted);
+}
+
+QVariantMap MapsController::removalQuestion(const QString &region) const {
+    const auto found = m_regions.find(region);
+    if (!m_manager || found == m_regions.end()) return {};
+    const MapRegion &map = found->second;
+    QStringList text;
+    if (map.installed_size > 0) text << tr("%1 are free again then.").arg(sizeText(map.installed_size));
+    text << tr("There is no map of this region afterwards, and no search and no routes in it.");
+    text
+        << (map.new_size ? tr("You can load it again at any time.")
+                         : tr("It isn't in the list of the server, so it can't be loaded again here."));
+    return {
+        {u"key"_s, region},
+        {u"title"_s, tr("Delete the map of %1?").arg(nameOf(map))},
+        {u"text"_s, text.join(u"\n\n"_s)},
+        {u"details"_s, QString()},
+        {u"accept"_s, tr("Delete")},
+        {u"reject"_s, tr("Keep")},
+        {u"warning"_s, false},
+    };
+}
+
+MapsController::Problem MapsController::describe(const MapProblem &problem) {
+    QString advice;
+    switch (problem.failure) {
+        case MapFailure::None:
+        case MapFailure::Stopped:
+            return {};
+        case MapFailure::NoSpace:
+            advice = tr("Delete a map that you don't need or other files, then try again.");
+            break;
+        case MapFailure::TooLargeForDisk:
+            advice = tr("Cards with the format FAT32 only have files of up to 4 GB. Use exFAT or another storage.");
+            break;
+        case MapFailure::NoStorage:
+            advice = tr("Put the card or the disk back in. Its maps are used again then.");
+            break;
+        case MapFailure::WriteError:
+            advice = tr("Check whether the storage is full or can only be read, then try again.");
+            break;
+        case MapFailure::InUse:
+            advice = tr("Close the other one, then try again.");
+            break;
+        case MapFailure::NewerVersion:
+            advice = tr("Maps can be used, but not changed. A newer Navit can do that.");
+            break;
+        case MapFailure::NotUsable:
+            advice = tr("A newer version of Navit may be able to do that.");
+            break;
+        case MapFailure::Damaged:
+        case MapFailure::Unknown:
+            advice = tr("Try it again. If that doesn't help, the maker of the map has to repair it.");
+            break;
+        case MapFailure::WrongSignature:
+        case MapFailure::Unsigned:
+            advice = tr("Don't use it, and ask the maker of the maps.");
+            break;
+        case MapFailure::UnsafeFolder:
+            advice = tr("Look into the folder of the maps, and move away what doesn't belong there.");
+            break;
+        case MapFailure::Older:
+        case MapFailure::LessThanNow:
+            advice = tr("The one that you have stays.");
+            break;
+        case MapFailure::Download:
+            switch (problem.download) {
+                case DownloadFailure::NoConnection:
+                    break; /* it goes on by itself, the text says so */
+                case DownloadFailure::NotFound:
+                case DownloadFailure::WrongFile:
+                    advice = tr("There may be a newer map. Refresh the list of maps, then try again.");
+                    break;
+                case DownloadFailure::DiskFull:
+                    advice = tr("Delete a map that you don't need or other files, then try again.");
+                    break;
+                case DownloadFailure::NotContinued:
+                    advice = tr("Try it again where the network is better.");
+                    break;
+                default:
+                    break;
+            }
+            break;
+    }
+    return {problem.text(), advice};
+}
+
+MapsController::Problem MapsController::describeList(const MapProblem &problem) {
+    if (problem.failure == MapFailure::Older)
+        return {problem.text(), tr("That can be a mistake of the maker, or an attempt to hide new maps from you.")};
+    if (problem.failure == MapFailure::Download && problem.download == DownloadFailure::NoConnection)
+        return {tr("There is no connection to the server."), tr("Check the internet connection, then try again.")};
+    if (problem.failure == MapFailure::Download && problem.download == DownloadFailure::NotFound)
+        return {tr("There is no list of maps on this server."), tr("Check its address in the configuration of Navit.")};
+    if (problem.failure == MapFailure::Unsigned || problem.failure == MapFailure::WrongSignature)
+        return {problem.text(), tr("Nothing of it is used. Ask the maker of the maps.")};
+    if (problem.failure == MapFailure::NotUsable) return {problem.text(), {}};
+    return describe(problem);
+}
+
+#else
+
+/* There is no manager then, so nothing of this is ever used */
+void MapsController::setManager(MapManager *) { updateMaps(); }
+void MapsController::readAll() {}
+void MapsController::readRegion(const QString &) {}
+void MapsController::run(const QString &, const QString &) {}
+void MapsController::answer(const QString &, bool) {}
+QVariantMap MapsController::findQuestion() const { return {}; }
+QVariantMap MapsController::removalQuestion(const QString &) const { return {}; }
+MapsController::Problem MapsController::describe(const MapProblem &) { return {}; }
+MapsController::Problem MapsController::describeList(const MapProblem &) { return {}; }
+
+/** The only thing that is also useful without it: the picture is empty, and somebody should say why */
+void MapsController::updateMaps() {
+    const MapCollection maps = m_navit ? m_navit->getNavit().getMaps() : MapCollection();
+    m_no_maps_reason = maps.problems().value(0);
+    if (m_navit && maps.all().empty()) {
+        if (!m_has_no_maps) m_empty_timer.start();
+        return;
+    }
+    m_empty_timer.stop();
+    if (std::exchange(m_has_no_maps, false)) emit noMapsChanged();
+}
+
+#endif

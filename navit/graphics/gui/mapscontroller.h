@@ -1,0 +1,126 @@
+#pragma once
+
+#include <map>
+
+#include <QObject>
+#include <QPointer>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+#include "core/map_manager.h"
+#include "navitcontroller.h"
+
+/**
+ * @brief What the whole user interface needs to know about the installation of maps, for QML
+ *
+ * It only tells what the MapManager knows, in words, and passes on what the user wants. The rows of the screen are in
+ * NavitRegionsModel. Nothing is ever loaded without run() or answer(), so without a tap of the user.
+ */
+class MapsController : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
+    /** Whether maps can be installed or removed here. There must not be a way to the screen for it otherwise. */
+    Q_PROPERTY(bool available READ isAvailable NOTIFY availableChanged)
+    /** What is going on or has happened since seen(), in one line. Empty if there is nothing to tell. */
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    /** The #status is something that the user should have a look at */
+    Q_PROPERTY(bool statusIsProblem READ isStatusProblem NOTIFY statusChanged)
+    /** A map is being installed, or waits for that */
+    Q_PROPERTY(bool busy READ isBusy NOTIFY statusChanged)
+    /** Nothing can be shown, because there is no map at all. Only after that has been so for a moment: at each start it
+     * takes a while until everything is known. */
+    Q_PROPERTY(bool noMaps READ hasNoMaps NOTIFY noMapsChanged)
+    /** Why there are #noMaps, if the user can do something about it. For example a card that is missing. */
+    Q_PROPERTY(QString noMapsReason READ noMapsReason NOTIFY noMapsChanged)
+    /**
+     * About a maker of maps, only the user can answer it. Empty if there is none.
+     *
+     * It has a `key` for answer(), a `title`, a `text`, the `details`, the texts for `accept` and `reject`, and
+     * `warning` if something is unusual.
+     */
+    Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged)
+
+   public:
+    explicit MapsController(QObject *parent = nullptr);
+
+    NavitController *navit() const { return m_navit; }
+    void setNavit(NavitController *navit);
+    /** Usually it is the one of Navit, see setNavit() */
+    void setManager(MapManager *manager);
+    MapManager *manager() const { return m_manager; }
+
+    bool isAvailable() const { return !m_manager.isNull(); }
+    QString status() const { return m_status; }
+    bool isStatusProblem() const { return m_is_status_problem; }
+    bool isBusy() const { return m_is_busy; }
+    bool hasNoMaps() const { return m_has_no_maps; }
+    QString noMapsReason() const { return m_no_maps_reason; }
+    QVariantMap question() const { return m_question; }
+
+    /** @brief All regions, by their id */
+    const std::map<QString, MapRegion> &regions() const { return m_regions; }
+    /** @return The name of a region in the language of the user */
+    QString nameOf(const QString &region) const;
+    static QString nameOf(const MapRegion &region);
+
+    /**
+     * @brief Do what an entry of the NavitRegionsModel offers
+     *
+     * @param action `install`, `resume`, `pause`, `cancel` or `remove` for a region, and `updateAll`, `loadList`,
+     * `useOlderList`, `check` and `stopChecking` for all of them
+     */
+    Q_INVOKABLE void run(const QString &action, const QString &region = QString());
+    /** @param key The one of the question(). Nothing happens if there is another question now. */
+    Q_INVOKABLE void answer(const QString &key, bool is_accepted);
+    /** @return A question like question(), to ask it before run("remove"). It tells what happens then. */
+    Q_INVOKABLE QVariantMap removalQuestion(const QString &region) const;
+    /** The user has looked at the maps, so the #status doesn't have to tell any more what is ready */
+    Q_INVOKABLE void seen();
+
+    /** The last check of all files has found nothing wrong */
+    bool wasCheckedWell() const { return m_was_checked_well; }
+
+    /** @brief What is wrong and what the user can do about it */
+    struct Problem {
+        QString text, advice;
+    };
+    static Problem describe(const MapProblem &problem);
+    /** @brief The same for the list of all maps */
+    static Problem describeList(const MapProblem &problem);
+    /** @return Like "161 MB", with a space where no line can end */
+    static QString sizeText(qint64 bytes);
+
+    /** Only tests need another one. For #noMaps, in ms. */
+    void setPatience(int milliseconds) { m_empty_timer.setInterval(milliseconds); }
+
+   signals:
+    void navitChanged();
+    void availableChanged();
+    void statusChanged();
+    void noMapsChanged();
+    void questionChanged();
+    /** Anything about the regions(), the list of them or the storage. At most a few times per second. */
+    void changed();
+
+   private:
+    QPointer<NavitController> m_navit;
+    QPointer<MapManager> m_manager;
+    std::map<QString, MapRegion> m_regions;
+    QStringList m_ready; /**< Regions that were installed since seen() */
+    QString m_status;
+    bool m_is_status_problem = false, m_is_busy = false;
+    bool m_was_checked_well = false, m_was_check_stopped = false;
+    QVariantMap m_question;
+    QTimer m_empty_timer; /**< Until there really are no maps */
+    bool m_has_no_maps = false;
+    QString m_no_maps_reason;
+
+    void readAll();
+    void readRegion(const QString &region);
+    void update();
+    void updateMaps();
+    QVariantMap findQuestion() const;
+};

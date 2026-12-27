@@ -317,6 +317,15 @@ if(TARGET graphics_qt)
     endif()
 endif()
 
+if(TARGET graphics_qt AND NAVIT_USE_MAP_MANAGER)
+    # What the screen for maps shows
+    navit_add_test(test_regions_model testRegionsModel.cpp map_offer.h ../navit/map/pmtiles/tile_address.cpp)
+    foreach(TEST_NAME test_regions_model)
+        target_link_libraries(${TEST_NAME} PRIVATE graphics_qt Qt6::Network Qt6::Qml Qt6::Quick Qt6::Svg ZLIB::ZLIB)
+        target_include_directories(${TEST_NAME} SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
+    endforeach()
+endif()
+
 if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     navit_add_test(test_map_renderer testMapRenderer.cpp)
     target_link_libraries(test_map_renderer PRIVATE graphics_qt Qt6::GuiPrivate Qt6::Quick)
