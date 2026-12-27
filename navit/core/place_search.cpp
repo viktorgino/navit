@@ -14,10 +14,14 @@
 #include <utility>
 #include <vector>
 
+#include "core/clock.h"
+#include "core/opening_texts.h"
+#include "core/place_details.h"
 #include "core/place_finder.h"
 #include "core/place_questions.h"
 #include "core/place_texts.h"
 #include "core/query_parser.h"
+#include "core/region_package.h"
 #include "core/search_ranking.h"
 #include "core/shop_search.h"
 #include "core/spelling.h"
@@ -1094,6 +1098,7 @@ class Search {
         for (Candidate &candidate : best) ret.places.push_back(toPlace(candidate));
         if (!best.empty() && best.front().category >= 0)
             ret.category = m_categories[static_cast<std::size_t>(best.front().category)];
+        addHours(ret);
         if (!best.empty()) {
             ret.corrected_text = best.front().searched_text;
             ret.leaves_words_out = best.front().leaves_words_out;
@@ -1106,6 +1111,42 @@ class Search {
         }
         ret.failed += m_request.failed_regions;
         return ret;
+    }
+
+    /** If there is no time any more they are missing, the places are more important */
+    void addHours(PlaceResults &results) const {
+        for (const SearchedMap &map : m_maps) {
+            std::vector<qint64> ids;
+            for (const FoundPlace &place : results.places) {
+                if (place.kind == FoundPlace::Kind::Poi && place.ref.map == map.map) ids.push_back(place.ref.row);
+            }
+            if (ids.empty() || !map.package || !map.index->hasHours(m_questions.stop())) continue;
+            for (const PlaceIndex::Detail &detail : map.index->details(ids, m_questions.stop())) {
+                if (detail.key != QLatin1String("hours")) continue;
+                const auto place = std::ranges::find(results.places, PlaceRef{map.map, detail.poi}, &FoundPlace::ref);
+                if (place != results.places.end()) place->hours = place_hours(detail.value, map.package);
+            }
+        }
+        if (!results.category) return;
+        /* the same order as in the list with all places of the category */
+        QStringList tags;
+        for (const QString &id : results.category->ids) {
+            const SearchCategory *category = m_words.category(id);
+            if (!category || !category->open_first) return;
+            tags += category->tags;
+        }
+        std::vector<FoundPlace> closed;
+        OpeningTexts now(Clock::now());
+        std::erase_if(results.places, [&](const FoundPlace &place) {
+            const bool is_closed =
+                tags.contains(place.tag) && now.state(place.hours).kind == OpeningState::Kind::Closed;
+            if (is_closed) closed.push_back(place);
+            return is_closed;
+        });
+        const auto last = std::ranges::find_if(
+            results.places.rbegin(), results.places.rend(),
+            [&](const FoundPlace &place) { return tags.contains(place.tag); });
+        results.places.insert(last.base(), closed.begin(), closed.end());
     }
 
     FoundPlace toPlace(Candidate &candidate) const {

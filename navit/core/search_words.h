@@ -17,6 +17,9 @@ struct SearchCategory {
     QString id;                  /**< Like `fuel` */
     QStringList tags;            /**< Of OpenStreetMap, like `amenity=fuel`. For maps with an index, see PlaceIndex */
     std::vector<ItemType> items; /**< For the other maps. Can be empty: not every kind of place has a type. */
+    /** Who looks for one needs it at once, like petrol. So the ones that are closed now come last in a list. Not for a
+     * museum: somebody may plan to go there tomorrow, and wonders why the closest one isn't there. */
+    bool open_first = false;
 };
 
 /** @brief How the postcodes of a country look, both patterns also match small letters */

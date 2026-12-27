@@ -123,6 +123,7 @@ void readCategories(SearchWords &words, WordFile &file) {
             else
                 file.addProblem(category.id);
         }
+        category.open_first = value[QLatin1String("open_first")].toBool();
         for (const QJsonValue &name : value[QLatin1String("items")].toArray()) {
             const ItemType type = ItemType::fromName(name.toString().toStdString());
             if (type != type_none)

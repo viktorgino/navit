@@ -4,6 +4,7 @@
 
 #include <QTest>
 
+#include "core/clock.h"
 #include "core/place_questions.h"
 #include "core/place_search.h"
 #include "place_index_fixture.h"
@@ -1069,6 +1070,47 @@ class TestPlaceSearch : public QObject {
             find_places({.text = "atm near the car park", .center = harbour}, {&map, 1}, m_words, {});
         QCOMPARE(results.category->place, "car park");
         QCOMPARE(results.category->center, at(0.5, 0));
+    }
+
+    /** The same order as in the list with all of them. Somebody who has typed a name wants to see that place. */
+    void openPlacesFirst() {
+        Region region;
+        const Region::Town port{1, {"Westport"}, "Westshire"};
+        for (const char *tag : {"amenity=fuel", "amenity=restaurant"}) {
+            for (const char *hours : {"540-541", "", "0-10080"}) {
+                const QString name = QString(
+                                         *hours == '5' ? "Bright %1"
+                                         : *hours      ? "Bright %1 Always"
+                                                       : "Bright %1 Unknown")
+                                         .arg(tag[8]);
+                region.poi(port, tag, {name}, at(0.1 * double(region.index.entries.size() + 1), 0));
+                if (*hours) region.index.entries.back().details = {{.poi = 0, .key = "hours", .value = hours}};
+            }
+        }
+        RegionPackage package;
+        package.timezone = "Europe/London";
+        package.build = 2026010101;
+        SearchedMap map = mapOf(region);
+        const auto find = [&](const char *text) {
+            const PlaceResults results = find_places({.text = text, .center = harbour}, {&map, 1}, m_words, {});
+            QStringList ret;
+            for (const FoundPlace &place : results.places) {
+                /* the region has others as well */
+                if (place.name.startsWith("Bright")) ret << place.name;
+            }
+            return ret;
+        };
+        Clock::set(QDateTime::fromString("2026-11-18T12:00:00Z", Qt::ISODate));
+        const QStringList as_before{"Bright f", "Bright f Unknown", "Bright f Always"};
+        const QStringList open_first{"Bright f Unknown", "Bright f Always", "Bright f"};
+        QCOMPARE(find("petrol station"), as_before); /* nobody knows the zone */
+        map.package = &package;
+        QCOMPARE(find("petrol station"), open_first);
+        QCOMPARE(find("bright f").value(0), "Bright f");
+        QCOMPARE(find("restaurant"), (QStringList{"Bright r", "Bright r Unknown", "Bright r Always"}));
+        const PlaceResults results = find_places({.text = "bright f", .center = harbour}, {&map, 1}, m_words, {});
+        QVERIFY(results.places[0].hours.hours.isKnown());
+        Clock::set({});
     }
 
     void namesOfRegions() {

@@ -13,6 +13,7 @@
 #include "core/countries.h"
 #include "core/found_place.h"
 #include "core/map_set.h"
+#include "core/opening_hours.h"
 
 /** @brief A country, town, street or house that was found */
 struct SearchResult {
@@ -78,6 +79,7 @@ struct PoiResult {
     /* only from a map with an index, see PlaceIndex */
     QString tag;  /**< What it is, like `amenity=fuel` */
     PlaceRef ref; /**< To ask for its details */
+    PlaceHours hours;
 };
 
 struct PoiRequest {
@@ -129,6 +131,9 @@ struct PoiSummary {
  * What a package knows to be closed for good is left out. Most of its car parks have no name, and nobody has noted
  * whether they are for everybody. So the ones with a name, a fee or public access come before the others at a similar
  * distance.
+ *
+ * The places of the first page that are closed now come after all others, if somebody needs one at once. That is
+ * SearchCategory::open_first, and the same for each further page.
  *
  * @param maps The ones that are enabled for MapUse::Search are used
  * @param found Is called with the results, the closest one is the first

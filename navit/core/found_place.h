@@ -13,6 +13,7 @@
 #include "core/bookmarks_store.h"
 #include "core/geo_coord.h"
 #include "core/item_type.h"
+#include "core/opening_hours.h"
 
 /**
  * @file
@@ -84,6 +85,7 @@ struct FoundPlace {
     QString missing_number;   /**< The house number in the text, if the map doesn't have it in this street */
     /** Which one of TextRequest::saved it is, for its icon. Only of the kind `Saved`. */
     std::optional<int> saved;
+    PlaceHours hours; /**< Only of a point of interest, and only for a list. PlaceController reads the details. */
 
     bool operator==(const FoundPlace &) const = default;
 };

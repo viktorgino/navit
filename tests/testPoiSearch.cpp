@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include "core/clock.h"
 #include "core/map_search.h"
 #include "core/place_texts.h"
 #include "core/search_service.h"
@@ -291,6 +292,44 @@ class TestPoiSearch : public QObject {
         /* the file with the categories is another one now */
         request.categories = {"igloo"};
         QCOMPARE(search({map, otherMap()}, request).pois.size(), 0);
+    }
+
+    /** Somebody who needs fuel now has no use for a closed station. For a dinner tomorrow it doesn't matter. */
+    void closedPlacesComeLast() {
+        const auto index = std::make_shared<MemoryPlaceIndex>();
+        const auto add = [&](const char *name, const char *tag, double lat, const char *hours) {
+            index->add({.type = PlaceIndex::Type::Poi, .tag = tag, .names = {name}, .position = {lat, 10.5}}).details =
+                *hours ? std::vector<PlaceIndex::Detail>{{.poi = 0, .key = "hours", .value = hours}}
+                       : std::vector<PlaceIndex::Detail>();
+        };
+        for (const char *tag : {"amenity=fuel", "amenity=restaurant", "amenity=parking"}) {
+            add("Closed", tag, 50.501, "0101-1231:");
+            add("Day", tag, 50.502, "540-1080,1980-2520,3420-3960,4860-5400,6300-6840,7740-8280,9180-9720");
+            add("Unknown", tag, 50.503, "");
+            add("Always", tag, 50.504, "0-10080");
+        }
+        const Map map = IndexedPackage::of(index, square);
+        const auto namesAt = [&](const char *time, const char *category) {
+            Clock::set(QDateTime::fromString(time, Qt::ISODate));
+            PoiRequest request = near(50.5, 10.5, "");
+            request.categories = {category};
+            const Found found = search({map}, request);
+            Clock::set({});
+            return found.names();
+        };
+        const char *noon = "2026-11-18T12:00:00Z", *night = "2026-11-18T23:00:00Z", *wrong = "1970-01-01T12:00:00Z";
+        QCOMPARE(namesAt(noon, "fuel"), (QStringList{"Day", "Unknown", "Always", "Closed"}));
+        QCOMPARE(namesAt(night, "fuel"), (QStringList{"Unknown", "Always", "Closed", "Day"}));
+        QCOMPARE(namesAt(night, "parking"), (QStringList{"Unknown", "Always", "Closed", "Day"}));
+        QCOMPARE(namesAt(wrong, "fuel"), (QStringList{"Closed", "Day", "Unknown", "Always"}));
+        QCOMPARE(namesAt(night, "food"), (QStringList{"Closed", "Day", "Unknown", "Always"}));
+
+        PoiRequest request = near(50.5, 10.5, "");
+        request.categories = {"food"};
+        const Found found = search({map}, request);
+        QVERIFY(found.pois[1].hours.hours.isKnown() && !found.pois[2].hours.hours.isKnown());
+        QCOMPARE(found.pois[1].hours.timezone, "Europe/London");
+        QCOMPARE(found.pois[1].hours.build, 2026010101);
     }
 
     /** The search for a text finds the places of a package also from outside. The list behind it can't have less. */
