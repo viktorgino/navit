@@ -62,6 +62,8 @@ add_library(
     core/maneuver.cpp
     core/map_search.cpp
     core/map_set.cpp
+    core/map_settings.h
+    core/map_settings.cpp
     core/map_swapper.h
     core/map_swapper.cpp
     core/map_transform.cpp
@@ -220,8 +222,6 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/map_manager.h
                 core/map_manager.cpp
                 core/map_move.cpp
-                core/map_settings.h
-                core/map_settings.cpp
                 core/map_store.h
                 core/map_store.cpp
                 core/network_watcher.h
