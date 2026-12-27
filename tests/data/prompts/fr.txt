@@ -240,6 +240,8 @@ ROADS (name and number on the map | voice | screen)
   Rue de la Paix + A 6                   | Insérez-vous à gauche sur A6 | Insérez-vous à gauche sur Rue de la Paix (A 6)
   A 6;E 45                               | Tournez à gauche sur A6 | Tournez à gauche sur A 6, E 45
   81                                     | Tournez à gauche sur la route 81 | Tournez à gauche sur 81
+  exit: D 906 Lyon                       | Prenez la sortie à gauche, direction D906 Lyon | Prenez la sortie à gauche, direction D 906 Lyon
+  exit: A4067 Pontardawe, Neath (W)      | Prenez la sortie à gauche, direction A4067 Pontardawe | Prenez la sortie à gauche, direction A4067 Pontardawe, Neath (W)
 
 DISTANCES (voice | screen)
   10 m                                   | Dans 10 mètres, tournez à gauche | Dans 10 m, tournez à gauche

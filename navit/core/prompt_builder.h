@@ -42,7 +42,8 @@ struct Prompt {
  * The voice gets the units as words, distances without decimals, only one name of a road and no abbreviations. A road
  * number is written in one word ("A9"), voices then read the letter as a letter and not as the word "a". They know the
  * numbers of their language, so it only looks different where people say it in another way than the voice would:
- * "A4 2 3 2" for the A4232 in English, and "M7-es" for the M7 in Hungarian.
+ * "A4 2 3 2" for the A4232 in English, and "M7-es" for the M7 in Hungarian. That is also so if the number is a part of
+ * a name or of the text of a sign, like "A4067 Pontardawe".
  *
  * Two maneuvers that follow in quick succession are two sentences in one prompt: "Turn left onto High Street. Then
  * immediately turn right." The second one is a complete sentence, too. This way there is only one more for each kind of
@@ -119,6 +120,8 @@ class NAVIT_CORE_EXPORT PromptBuilder {
     QString exitText(int number) const;
     bool hasText(const char *text) const;
     QString spokenNumber(const QString &road) const;
+    QString spokenName(const QString &name) const;
+    QString spokenSign(const QString &places) const;
     QString spokenRoad(const RouteManeuver &maneuver) const;
     std::optional<Prompt> spokenExit(const RouteManeuver &maneuver, int distance, bool imperial) const;
     Prompt sentence(const RouteManeuver &maneuver, int distance, bool imperial, bool isSpoken, bool withRoad) const;

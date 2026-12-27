@@ -573,15 +573,62 @@ QString PromptBuilder::spokenNumber(const QString &road) const {
     return ret;
 }
 
+/** @brief A name for the voice, with the numbers of roads that are in it */
+QString PromptBuilder::spokenName(const QString &name) const {
+    /* "A4067", "A 9" and "A48(M)", but not "M7-es", which is already the way it is said */
+    static const QRegularExpression road(
+        QStringLiteral("(?<![\\p{L}\\p{N}-])(\\p{Lu}{1,3} ?\\d{1,4}(?:\\(M\\))?)(?![\\p{L}\\p{N}]|-\\p{L})"));
+    const QString text = withoutAbbreviations(name, m_language);
+    QString ret;
+    qsizetype end = 0;
+    for (const QRegularExpressionMatch &match : road.globalMatch(text)) {
+        ret += QStringView(text).mid(end, match.capturedStart() - end);
+        ret += spokenNumber(match.captured());
+        end = match.capturedEnd();
+    }
+    ret += QStringView(text).mid(end);
+    return ret;
+}
+
+/**
+ * @brief What is on a sign for the voice, only the first of several places
+ *
+ * British signs often have the roads and the places in one text: "A46 Coventry East, M69 (M1) Leicester".
+ */
+QString PromptBuilder::spokenSign(const QString &places) const {
+    static const QRegularExpression brackets(QStringLiteral("\\(([^()]*)\\)"));
+    const QString all = firstOf(places);
+    const QString first = all.section(QLatin1Char(','), 0, 0, QString::SectionSkipEmpty).trimmed();
+    QString text;
+    qsizetype end = 0;
+    /* "Swansea (W)" is the exit for its west */
+    for (const QRegularExpressionMatch &match : brackets.globalMatch(first)) {
+        QString inside = match.captured(1);
+        if (m_language == QLatin1String("en")) {
+            inside.replace(QLatin1Char('&'), QStringLiteral("and"));
+            for (const char *name : {"North", "East", "South", "West"}) {
+                const QRegularExpression letter(QStringLiteral("\\b%1\\b").arg(QLatin1Char(name[0])));
+                inside.replace(letter, QLatin1String(name));
+            }
+        }
+        const bool isMotorway = inside == QLatin1String("M"); /* "A48(M)" */
+        text += QStringView(first).mid(end, match.capturedStart() - end);
+        text += isMotorway ? match.captured() : QLatin1Char(' ') + inside + QLatin1Char(' ');
+        end = match.capturedEnd();
+    }
+    text += QStringView(first).mid(end);
+    return spokenName(text.simplified());
+}
+
 QString PromptBuilder::spokenRoad(const RouteManeuver &maneuver) const {
-    const QString name = withoutAbbreviations(firstOf(maneuver.streetName), m_language);
+    const QString name = spokenName(firstOf(maneuver.streetName));
     const QString number = spokenNumber(firstOf(maneuver.streetNameSystematic));
 
     /* The signs of motorways show the number, the ones of streets the name. Also a big road can be a street with a
      * name in a town, so only the type of the road counts. */
     const bool isMotorway = maneuver.nextRoadType == type_highway_land || maneuver.nextRoadType == type_highway_city;
     if (!number.isEmpty() && (isMotorway || name.isEmpty())) return number;
-    return name.isEmpty() ? firstOf(maneuver.destination) : name;
+    return name.isEmpty() ? spokenSign(maneuver.destination) : name;
 }
 
 /** @return Nothing if the exit has no number, or if there is no sentence for it */
@@ -596,13 +643,14 @@ std::optional<Prompt> PromptBuilder::spokenExit(const RouteManeuver &maneuver, i
     if (number.isEmpty() || exit == std::end(kNumberedExits) || !hasText(exit->aheadTowards)) return std::nullopt;
 
     /* where it leads to is on the same sign, the name of the slip road isn't */
-    QString target = firstOf(maneuver.destination);
+    QString target = maneuver.destination.isEmpty() ? spokenRoad(maneuver) : spokenSign(maneuver.destination);
     if (!sign.places.isEmpty())
-        target = sign.places.first();
+        target = spokenSign(sign.places.first());
     else if (!sign.roads.isEmpty())
         target = spokenNumber(sign.roads.first().text);
-    else if (target.isEmpty())
-        target = spokenRoad(maneuver);
+    /* the maps have the numbers of the European roads, but the signs there don't */
+    static const QRegularExpression european(QStringLiteral("^E ?\\d+$"));
+    if (isJunction && european.match(target).hasMatch()) target.clear();
     QStringList arguments;
     if (distance > 0) arguments << spokenDistance(distance, imperial, true);
     const qsizetype names = arguments.size();

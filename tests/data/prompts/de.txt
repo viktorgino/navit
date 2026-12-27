@@ -240,6 +240,8 @@ ROADS (name and number on the map | voice | screen)
   Hauptstraße + A 9                      | Links auf A9 einfädeln | Links auf Hauptstraße (A 9) einfädeln
   A 9;E 45                               | Links auf A9 abbiegen | Links auf A 9, E 45 abbiegen
   81                                     | Links auf die Straße 81 abbiegen | Links auf 81 abbiegen
+  exit: B 13 Nürnberg                    | Die Ausfahrt links Richtung B13 Nürnberg nehmen | Die Ausfahrt links Richtung B 13 Nürnberg nehmen
+  exit: A4067 Pontardawe, Neath (W)      | Die Ausfahrt links Richtung A4067 Pontardawe nehmen | Die Ausfahrt links Richtung A4067 Pontardawe, Neath (W) nehmen
 
 DISTANCES (voice | screen)
   10 m                                   | In 10 Metern links abbiegen | In 10 m links abbiegen

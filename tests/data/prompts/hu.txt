@@ -240,6 +240,8 @@ ROADS (name and number on the map | voice | screen)
   Kossuth Lajos utca + M1                | Soroljon be balra, erre: M1-es | Soroljon be balra, erre: Kossuth Lajos utca (M1)
   M1;E 45                                | Forduljon balra, erre: M1-es | Forduljon balra, erre: M1, E 45
   81                                     | Forduljon balra, erre: 81 számú út | Forduljon balra, erre: 81
+  exit: 81 Budapest                      | Hajtson ki a bal oldali kijáraton, 81 Budapest felé
+  exit: A4067 Pontardawe, Neath (W)      | Hajtson ki a bal oldali kijáraton, A4067 Pontardawe felé | Hajtson ki a bal oldali kijáraton, A4067 Pontardawe, Neath (W) felé
 
 DISTANCES (voice | screen)
   10 m                                   | 10 méter múlva forduljon balra | 10 m múlva forduljon balra

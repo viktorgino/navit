@@ -240,6 +240,8 @@ ROADS (name and number on the map | voice | screen)
   High Street + M1                       | Merge left onto M1 | Merge left onto High Street (M1)
   M1;E 45                                | Turn left onto M1 | Turn left onto M1, E 45
   81                                     | Turn left onto road 81 | Turn left onto 81
+  exit: A 41 Watford                     | Take the exit on the left towards A41 Watford | Take the exit on the left towards A 41 Watford
+  exit: A4067 Pontardawe, Neath (W)      | Take the exit on the left towards A4 oh 6 7 Pontardawe | Take the exit on the left towards A4067 Pontardawe, Neath (W)
 
 DISTANCES (voice | screen)
   10 m                                   | In 10 meters, turn left | In 10 m, turn left

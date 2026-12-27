@@ -301,6 +301,9 @@ class TestPrompts : public QObject {
         road(MergeLeft, language.street, language.motorway, type_highway_land);
         road(Left, {}, language.motorway + ";E 45");
         road(Left, {}, "81");
+        for (const QString &sign :
+             {language.road + ' ' + language.places.section(';', 0, 0), QStringLiteral("A4067 Pontardawe, Neath (W)")})
+            add("exit: " + sign, {.action = ExitLeft, .destination = sign}, 0);
 
         ret += "\nDISTANCES (voice | screen)\n";
         for (const bool imperial : {false, true}) {
@@ -513,6 +516,66 @@ class TestPrompts : public QObject {
         /* it is said in the language of the user or not at all */
         QVERIFY(load("es"));
         QVERIFY(!PromptBuilder().spoken(exit, 0, false).text().contains("32"));
+    }
+
+    /** The number of a road is often in one text with the places, and a sign can be longer than there is time for */
+    void textsOnSigns_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("sign");
+        QTest::addColumn<QString>("spoken");
+        const auto add = [](const char *language, const char *sign, const char *spoken) {
+            QTest::addRow("%s: %s", language, sign) << language << QString::fromUtf8(sign) << QString::fromUtf8(spoken);
+        };
+        add("en", "A4067 Pontardawe", "A4 oh 6 7 Pontardawe");
+        add("en", "A46 Coventry East, M69 (M1) Leicester", "A46 Coventry East");
+        add("en", "A4018 Bristol (W), Cribbs Causeway", "A4 oh 1 8 Bristol West");
+        add("en", "Leeds (S & E)", "Leeds South and East");
+        add("en", "(M4)", "M4");
+        add("en", "THE SOUTH (A1)", "THE SOUTH A1");
+        add("en", "Leeds (South)", "Leeds South");
+        add("en", "A48(M) Cardiff", "A48 M Cardiff");
+        add("en", "St Davids", "Saint Davids");
+        add("en", "Cardiff;Newport", "Cardiff");
+        add("en", ", Newport", "Newport");
+        add("en", "Terminal 1000", "Terminal 1000");
+        add("de", "A 9 München (Süd)", "A9 München Süd");
+        add("fr", "A 6 Lyon", "A6 Lyon");
+        add("hu", "M7 Siófok", "M7-es Siófok");
+        add("hu", "M7-es Siófok", "M7-es Siófok");
+    }
+    void textsOnSigns() {
+        QFETCH(QString, language);
+        QFETCH(QString, sign);
+        QFETCH(QString, spoken);
+        QVERIFY(load(language));
+        const PromptBuilder prompts;
+        /* beside the number of an exit, and without one */
+        for (const RouteManeuver &maneuver :
+             {RouteManeuver{.action = ExitLeft, .sign = {.exit = "45", .places = {sign}, .country = 826}},
+              RouteManeuver{.action = ExitLeft, .destination = sign, .sign = {.exit = "45"}},
+              RouteManeuver{.action = ExitLeft, .destination = sign},
+              RouteManeuver{.action = Right, .destination = sign}}) {
+            const Prompt prompt = prompts.spoken(maneuver, 0, false);
+            QVERIFY2(
+                std::ranges::any_of(
+                    prompt.pieces, [&](const PromptPiece &piece) { return !piece.fixed && piece.text == spoken; }),
+                qPrintable(prompt.text()));
+        }
+        QVERIFY(prompts.shown({.action = Right, .destination = sign}, 0, false).contains(sign.section(';', 0, 0)));
+    }
+
+    /** They are in the maps, but not on the signs */
+    void europeanNumbers() {
+        const PromptBuilder prompts;
+        const auto spoken = [&](int country) {
+            return prompts
+                .spoken(
+                    {.action = ExitLeft, .streetNameSystematic = "E 22", .sign = {.exit = "10", .country = country}}, 0,
+                    false)
+                .text();
+        };
+        QCOMPARE(spoken(826), "Take the exit on the left, junction 10");
+        QCOMPARE(spoken(56), "Take exit 10 on the left towards E22");
     }
 
     void namesOfLanes() {
