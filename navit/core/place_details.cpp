@@ -221,13 +221,12 @@ QString known_text(const QString &value) {
     return has_words && text.compare(QLatin1StringView("unknown"), Qt::CaseInsensitive) != 0 ? text : QString();
 }
 
-/** `0.30 GBP/kWh` as `£0.30/kWh`. Other texts stay as they are. */
-QString price_text(const QString &value) {
+/** @return `0.30 GBP/kWh` as `£0.30/kWh`. Empty for other texts. */
+QString price_text(const QString &text) {
     static const QRegularExpression price(
         QStringLiteral("^([0-9]{1,5}(?:\\.[0-9]{1,2})?) ?(GBP|EUR|USD)(?: ?/ ?([a-zA-Z]{1,10}))?$"));
-    const QString text = known_text(value);
     const QRegularExpressionMatch match = price.match(text);
-    if (!match.hasMatch()) return text;
+    if (!match.hasMatch()) return {};
     const QString symbol = match.captured(2) == QLatin1StringView("GBP")   ? QStringLiteral("\u00a3")
                            : match.captured(2) == QLatin1StringView("EUR") ? QStringLiteral("\u20ac")
                                                                            : QStringLiteral("$");
@@ -237,12 +236,22 @@ QString price_text(const QString &value) {
 
 /** @param charge The price, if somebody has written that as well */
 QString fee_text(const QString &value, const QString &charge) {
-    if (const QString price = price_text(charge); !price.isEmpty()) return translate("Fee: %1").arg(price);
-    const QString text = known_text(value);
-    if (text.isEmpty()) return {};
-    if (text.compare(QLatin1StringView("yes"), Qt::CaseInsensitive) == 0) return translate("Fee");
-    if (text.compare(QLatin1StringView("no"), Qt::CaseInsensitive) == 0) return translate("Free");
-    return translate("Fee: %1").arg(text);
+    static const QRegularExpression nothing(
+        QStringLiteral("^(no|none|free|0+(\\.0+)?( ?[A-Z]{3})?( ?/ ?[a-z]+)?)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto is_free = [](const QString &text) { return nothing.match(text).hasMatch(); };
+    const auto is_yes = [](const QString &text) {
+        return text.compare(QLatin1StringView("yes"), Qt::CaseInsensitive) == 0;
+    };
+    const QString fee = known_text(value), price = known_text(charge);
+    const bool has_price = !price.isEmpty() && !is_free(price) && !is_yes(price);
+    /* "free 1 hour" fits to "no", but with an amount one of both is wrong. Nobody should have to pay by surprise. */
+    const QString amount = has_price ? price_text(price) : QString();
+    if (!amount.isEmpty()) return translate("Fee: %1").arg(amount);
+    if (is_free(fee) || (fee.isEmpty() && is_free(price))) return translate("Free");
+    if (has_price) return translate("Fee: %1").arg(price);
+    if (is_yes(fee) || (fee.isEmpty() && is_yes(price))) return translate("Fee");
+    return fee.isEmpty() ? QString() : translate("Fee: %1").arg(fee);
 }
 
 QString wheelchair_text(const QString &value) {

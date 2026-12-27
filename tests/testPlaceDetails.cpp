@@ -459,6 +459,25 @@ class TestPlaceDetails : public QObject {
                                                        "network=unknown",
                                                        "socket:type2=0"}
                                         << "" << "" << "";
+        /* "charge" can also tell that there is no price */
+        const auto fee = [](const char *name, const QStringList &values, const char *english, const char *german) {
+            QTest::newRow(name) << values << QString::fromUtf8(english) << QString::fromUtf8(english)
+                                << QString::fromUtf8(german);
+        };
+        const char *free = "Kostenlos", *costs = "Kostenpflichtig";
+        fee("no charge", {"fee=no", "charge=no"}, "Free", free);
+        fee("free charge", {"fee=no", "charge=free"}, "Free", free);
+        fee("charge of nothing", {"fee=no", "charge=0 GBP"}, "Free", free);
+        fee("charge of 0.00", {"charge=0.00 GBP/hour"}, "Free", free);
+        fee("only free charge", {"charge=Free"}, "Free", free);
+        fee("free for an hour", {"fee=no", "charge=Free 1 Hour"}, "Free", free);
+        fee("charge is yes", {"fee=yes", "charge=yes"}, "Fee", costs);
+        fee("only charge is yes", {"charge=yes"}, "Fee", costs);
+        fee("they don't agree", {"fee=yes", "charge=no"}, "Fee", costs);
+        fee("a price is safer than free", {"fee=no", "charge=2 GBP/hour"}, "Fee: \u00a32.00/hour",
+            "Geb\u00fchr: 2,00\u00a0\u00a3/hour");
+        fee("price in words", {"fee=yes", "charge=2 hours free, then 3"}, "Fee: 2 hours free, then 3",
+            "Geb\u00fchr: 2 hours free, then 3");
         QTest::newRow("long stay") << QStringList{"maxstay=0 hours"} << "" << "" << "";
     }
     void chargers() {
