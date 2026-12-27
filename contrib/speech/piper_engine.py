@@ -64,10 +64,10 @@ class Session:
 
 
 def parts(text, is_urgent):
-    """Divide a long text if somebody waits for its sound: "In 400 meters," is there much earlier than the whole
+    """Divide a text if somebody waits for its sound: "In 400 meters," is there much earlier than the whole
     sentence, and the rest is made while it is spoken. A voice sounds a bit better with whole sentences."""
     begin, comma, rest = text.partition(", ")
-    return [begin + ",", rest] if is_urgent and comma and len(text) > 50 else [text]
+    return [begin + ",", rest] if is_urgent and comma and len(text) > 30 else [text]
 
 
 def load(arguments):
