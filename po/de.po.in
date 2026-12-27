@@ -3636,6 +3636,32 @@ msgstr "Jetzt geöffnet"
 msgid "Nothing is open nearby"
 msgstr "In der Nähe ist nichts geöffnet"
 
+#. A switch above a list of petrol stations, and a button for what was typed
+msgid "Along the route"
+msgstr "Entlang der Route"
+
+msgid "Nothing found along the route"
+msgstr "Entlang der Route nichts gefunden"
+
+#. How far ahead a place is on the route, like "in 23 km"
+msgid "in %1"
+msgstr "in %1"
+
+#. The trip doesn't take longer with a stop there
+msgid "On the way"
+msgstr "Liegt am Weg"
+
+#. How much longer the trip takes, like "about +4 min"
+msgid "about %1"
+msgstr "etwa %1"
+
+#. There is no road to this place
+msgid "No way there"
+msgstr "Nicht erreichbar"
+
+msgid "Choose the order of the stops"
+msgstr "Reihenfolge der Stopps wählen"
+
 msgid "Diesel"
 msgstr "Diesel"
 

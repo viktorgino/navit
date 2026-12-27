@@ -30,6 +30,27 @@ Item {
 
         return qsTr("Nothing found within %1").arg(pois.searchedDistance);
     }
+    //* There is a route, so that the places along it can be searched
+    readonly property bool canUseAlong: searchController.along.available && choosing === ""
+    //* The list has the places along the route, and not the ones nearby
+    property bool along: false
+    //* What the user has chosen the last time on this trip
+    property bool prefersAlong: true
+    //* The categories of the list, if it can be switched between both
+    property var alongIds: []
+    //* Searches the places nearby for the list, and returns its title
+    property var searchNearby: () => {
+        return "";
+    }
+    readonly property string failedAlong: {
+        const places = searchController.along;
+        if (places.failedRegion !== "")
+            return qsTr("The map of %1 can't be searched").arg(places.failedRegion);
+
+        return places.partial ? qsTr("Not everything could be searched in time") : "";
+    }
+    //* Why there is nothing along the route, see noPOIs
+    readonly property string nothingAlong: searchController.along.complete ? failedAlong || qsTr("Nothing found along the route") : ""
     //* There is one field for everything, because there is a map that can be searched like this. It is decided while there
     //* is no text, so that it never changes while somebody types. The search goes step by step otherwise.
     property bool oneField: false
@@ -77,10 +98,17 @@ Item {
             searchController.results.reset();
         }
         searchController.houses.reset();
-        searchController.pois.reset();
+        forgetList();
         // the keyboard would come back when the vehicle stops
         field.release();
         __root.state = "";
+    }
+
+    function forgetList() {
+        searchController.pois.reset();
+        searchController.along.reset();
+        along = false;
+        alongIds = [];
     }
 
     //* There is a destination now, but close() has kept what was typed while driving
@@ -221,12 +249,12 @@ Item {
         } else if (state === "poiView" && stackView.depth > 2 && stackView.get(stackView.depth - 2, StackView.DontLoad) instanceof SearchCategories) {
             entriesMoved();
             state = "categories";
-            searchController.pois.reset();
+            forgetList();
         } else if (state === "poiView" && stackView.depth > 2) {
             // the results for the text are below it, a second tap would close them
             entriesMoved();
             state = "resultsOpen";
-            searchController.pois.reset();
+            forgetList();
         } else {
             closeSearch();
         }
@@ -239,13 +267,18 @@ Item {
      * @param title what is searched, for the user
      */
     function searchPOIs(type, title) {
+        alongIds = [];
+        along = false;
         searchController.pois.search(type, title);
         showPOIs(title);
     }
 
     //* The places of a category around the vehicle, or around what the user looks at. All of them if the id is empty.
     function openNearby(id) {
-        showPOIs(searchController.pois.searchNearby(id === "" ? [] : [id]));
+        // nobody looks for places of any kind along a whole route
+        openList(id === "" ? [] : [id], id !== "", () => {
+            return searchController.pois.searchNearby(id === "" ? [] : [id]);
+        });
     }
 
     function openCategories() {
@@ -258,8 +291,63 @@ Item {
     //* All places of the category that somebody has typed, see NavitResultsModel::categoryRequested()
     function openCategory(ids, center, title) {
         // "restaurant open now" is also for the list with all of them
-        searchController.pois.searchCategories(ids, center, searchController.results.openFilter);
-        showPOIs(title);
+        const filter = searchController.results.openFilter;
+        openList(ids, searchController.results.categoryNearby, () => {
+            searchController.pois.searchCategories(ids, center, filter);
+            return title;
+        });
+    }
+
+    /**
+     * Open the list of the places of some categories. If there is a route it is the one of the places along it: these
+     * are of more use for somebody who is on the way. He can switch to the ones around him.
+     *
+     * @param searchOthers Searches the other places, and returns the title for them
+     */
+    function openList(ids, canBeAlong, searchOthers) {
+        alongIds = canBeAlong ? ids : [];
+        searchNearby = searchOthers;
+        along = canUseAlong && prefersAlong;
+        showPOIs(search());
+    }
+
+    //* What was typed, if it isn't a kind of place. The others are in the list behind this one.
+    function openAlong(text) {
+        alongIds = [];
+        along = true;
+        searchController.along.searchText(text);
+        showPOIs(searchController.along.title);
+    }
+
+    //* Search the places for the current list, and return its title
+    function search() {
+        if (!along)
+            return searchNearby();
+
+        searchController.along.searchCategories(alongIds);
+        return searchController.along.title;
+    }
+
+    function switchAlong(wanted) {
+        // something else is under the finger now
+        entriesMoved();
+        searchController.pois.reset();
+        searchController.along.reset();
+        prefersAlong = wanted;
+        along = wanted;
+        headerTitle.text = search();
+    }
+
+    //* The route has ended, but the driver may still want what he was looking for
+    function leaveAlong() {
+        if (alongIds.length > 0) {
+            entriesMoved();
+            searchController.along.reset();
+            along = false;
+            headerTitle.text = search();
+        } else if (along) {
+            goBack();
+        }
     }
 
     function showPOIs(title) {
@@ -269,9 +357,7 @@ Item {
         // a second tap isn't for the rows of the list
         entriesMoved();
         headerTitle.text = title;
-        stackView.push(searchResultsComponents, {
-            "results": searchController.pois
-        });
+        stackView.push(searchResultsComponents);
         __root.state = "poiView";
     }
 
@@ -323,6 +409,17 @@ Item {
         default:
             stackView.pop(null);
         }
+    }
+    // The next trip begins with the usual list
+    onCanUseAlongChanged: {
+        if (canUseAlong)
+            prefersAlong = true;
+        else if (state === "poiView" && along)
+            leaveAlong();
+        // there is a switch above the rows, or none any more
+        if (state === "poiView")
+            entriesMoved();
+
     }
     states: [
         State {
@@ -395,6 +492,8 @@ Item {
         addresses.bestFirst: __root.driving.reduced
         // the driver may have moved the map, or looks at the route
         pois.aroundVehicle: __root.driving.reduced
+        along.reduced: __root.driving.reduced
+        along.active: __root.visible && __root.along
         results.reduced: __root.driving.reduced
         // the title is above the rows, and opens the list with all of them
         results.categoryRow: false
@@ -454,6 +553,22 @@ Item {
         }
 
         target: searchController.pois
+    }
+
+    Connections {
+        function onPlaceRequested(coordinate, label, place) {
+            __root.resultRequested(coordinate, label, place);
+        }
+
+        function onAboutToNavigate() {
+            __root.aboutToNavigate();
+        }
+
+        function onRowsMoved() {
+            __root.entriesMoved();
+        }
+
+        target: searchController.along
     }
 
     Connections {
@@ -853,6 +968,10 @@ Item {
             driving: __root.driving
             otherMapsFirst: __root.otherMapsFirst
             hasMap: __root.hasMap || __root.choosing === ""
+            canBeAlong: __root.canUseAlong
+            onAlongRequested: (text) => {
+                __root.openAlong(text);
+            }
             onStepsRequested: __root.openSteps()
             onMapRequested: __root.mapRequested()
             onEntriesMoved: __root.entriesMoved()
@@ -874,9 +993,15 @@ Item {
 
         SearchDrawerSearchResults {
             boxRadius: contentRect.radius / 2
+            results: __root.along ? searchController.along : searchController.pois
+            along: __root.along
+            canBeAlong: __root.canUseAlong && __root.alongIds.length > 0
+            onAlongRequested: (along) => {
+                __root.switchAlong(along);
+            }
             reduced: __root.driving.reduced
-            emptyText: __root.state == "poiView" ? __root.noPOIs : ""
-            failedText: __root.state == "poiView" ? __root.failedPOIs : ""
+            emptyText: __root.state == "poiView" ? (__root.along ? __root.nothingAlong : __root.noPOIs) : ""
+            failedText: __root.state == "poiView" ? (__root.along ? __root.failedAlong : __root.failedPOIs) : ""
             hasRoutes: true
             hasOpenOnly: __root.state == "poiView" && searchController.pois.hasHours
             openOnly: searchController.pois.openOnly
@@ -889,15 +1014,18 @@ Item {
             canView: __root.choosing === ""
             onItemClicked: (index) => {
                 if (__root.driving.reduced)
-                    searchController.pois.setAsDestination(index);
+                    routeRequested(index);
                 else
-                    searchController.pois.viewOnMap(index);
+                    results.viewOnMap(index);
             }
             onRouteRequested: (index) => {
-                searchController.pois.setAsDestination(index);
+                if (along)
+                    searchController.along.addStop(index);
+                else
+                    searchController.pois.setAsDestination(index);
             }
             onViewRequested: (index) => {
-                searchController.pois.viewOnMap(index);
+                results.viewOnMap(index);
             }
         }
 

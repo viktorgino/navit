@@ -146,7 +146,9 @@ void RouteController::setPosition(QPoint coordinate) {
 }
 
 void RouteController::addStop(const QString &label, QPoint coordinate, int position) {
-    if (m_navit) NavitHelper::addStop(m_navit->getNavit(), label, coordinate, position);
+    if (m_navit)
+        NavitHelper::addStop(
+            m_navit->getNavit(), label, coordinate, position < 0 ? std::nullopt : std::optional(position));
 }
 
 int RouteController::bestStopPosition(QPoint coordinate) const {

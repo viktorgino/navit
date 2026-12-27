@@ -2,10 +2,13 @@
 
 #include "core/logging.h"
 
+#include <algorithm>
 #include <vector>
 
 #include "core/core_thread.h"
 #include "core/navigation.h"
+#include "core/translations.h"
+#include "navigationstate.h"
 
 std::vector<Map> NavitHelper::mapFiles(NavitInterface &navit, MapUse use) { return navit.getMaps().maps(use); }
 
@@ -66,6 +69,16 @@ void NavitHelper::setPosition(NavitInterface &navit, int x, int y) {
 
 void NavitHelper::addStop(NavitInterface &navit, const QString &label, QPoint coordinate, std::optional<int> position) {
     navit.add_stop({{coordinate.x(), coordinate.y()}, projection_mg}, label, position);
+}
+
+QString NavitHelper::detourText(double rough, const std::optional<StopDetour> &detour) {
+    /** In seconds. Nobody notices it, and the calculation isn't more exact either. */
+    constexpr int on_the_way = 30;
+    if (detour && !detour->isReachable) return Translations::translate("No way there");
+    if (detour && detour->seconds < on_the_way) return Translations::translate("On the way");
+    const int minutes = std::max(qRound((detour ? detour->seconds : rough) / 60), 1);
+    const QString text = QStringLiteral("+") + NavigationState::formatDuration(minutes * 60);
+    return detour ? text : Translations::translate("about %1").arg(text);
 }
 
 void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y) {

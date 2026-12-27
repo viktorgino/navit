@@ -58,9 +58,11 @@ class RouteController : public QObject {
     Q_INVOKABLE void setDestination(const QString &label, QPoint coordinate);
     /** The same for a place that the driver may have touched by mistake, see NavitInterface::lookAtDestination() */
     Q_INVOKABLE void lookAtDestination(const QString &label, QPoint coordinate);
-    /** @param position Index of the stop among the destinations, see bestStopPosition() */
+    /** @param position Index of the stop among the destinations, see bestStopPosition(). If it is negative the stop
+     * is where the detour is the shortest on the way there, see NavitInterface::add_stop(). */
     Q_INVOKABLE void addStop(const QString &label, QPoint coordinate, int position);
-    /** The position for a stop with the shortest detour, see best_stop_position() */
+    /** The position for a stop with the shortest detour in straight lines, see best_stop_position(). It is there at
+     * once, also without a route. See StopSuggestion for a better one. */
     Q_INVOKABLE int bestStopPosition(QPoint coordinate) const;
     Q_INVOKABLE void setPosition(QPoint coordinate);
     Q_INVOKABLE void addBookmark(const QString &label, QPoint coordinate);

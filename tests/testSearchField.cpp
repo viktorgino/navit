@@ -763,8 +763,7 @@ class TestSearchField : public QObject {
         QCOMPARE(m_layout->state(), "routeOverviewPOIs");
         QTRY_VERIFY(findRow("Tankstelle Nord"));
         clickRow("Tankstelle Nord");
-        clickButton("Add stop");
-        clickButton("Add stop");
+        m_gui.addStop([this](const char *name) { clickButton(name); });
         QTRY_COMPARE(m_gui.destinationCount(), 2);
         QCOMPARE(m_layout->state(), "routeOverview");
         /* only the stop is taken back */
@@ -1137,8 +1136,10 @@ class TestSearchField : public QObject {
             }
             else {
                 clickRow("Harbour Fuels");
-                if (way == "stop") clickButton("Add stop");
-                clickButton(way == "stop" ? "Add stop" : "Navigate");
+                if (way == "stop")
+                    m_gui.addStop([this](const char *name) { clickButton(name); });
+                else
+                    clickButton("Navigate");
             }
             QTRY_VERIFY(destinations() != before && !destinations().isEmpty());
             QTRY_COMPARE(m_layout->state(), "routeOverview");

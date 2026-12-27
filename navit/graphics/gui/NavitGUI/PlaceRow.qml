@@ -15,10 +15,17 @@ Rectangle {
     property string openingTone: ""
     //* With its unit, empty if it isn't known
     required property string distance
+    //* The row is for a list of possible stops. How much longer the trip takes with this one is at its end then, and the
+    //* distance is in the second line, or below the other text if the row is narrow: whether it is open would be cut. The
+    //* text can be empty until it is known.
+    property bool isStop: false
+    property string detour: ""
     //* The pin of a kind of place, or a symbol. A file is from an own layout of the map and keeps its colours.
     required property url icon
     //* Of the button at the end of the row, there is none if this is empty
     property url buttonIcon
+    //* The other rows have the button. Its space stays empty, so that the texts of all rows end at the same place.
+    property bool hasButton: true
     //* The right button of the mouse does something else than a tap
     property bool hasMenu: false
     //* A long press does the same as the right button
@@ -93,7 +100,7 @@ Rectangle {
             Row {
                 id: secondLine
 
-                readonly property string shownDistance: __root.narrow ? __root.distance : ""
+                readonly property string shownDistance: __root.narrow !== __root.isStop ? __root.distance : ""
 
                 width: parent.width
 
@@ -135,11 +142,24 @@ Rectangle {
 
         }
 
-        PlainText {
-            visible: !__root.narrow && text !== ""
-            text: __root.distance
-            color: Theme.foreground
-            font.pixelSize: Theme.textSize
+        Column {
+            visible: __root.isStop || (!__root.narrow && __root.distance !== "")
+
+            PlainText {
+                objectName: "rowEnd"
+                anchors.right: parent.right
+                visible: text !== ""
+                text: __root.isStop ? __root.detour : __root.distance
+                color: Theme.foreground
+                font.pixelSize: Theme.textSize
+            }
+
+            SecondLine {
+                anchors.right: parent.right
+                visible: __root.isStop && __root.narrow && text !== ""
+                text: __root.distance
+            }
+
         }
 
         Item {
@@ -159,6 +179,7 @@ Rectangle {
                 anchors.centerIn: parent
                 width: Theme.largeTextSize
                 height: width
+                visible: __root.hasButton
                 source: __root.buttonIcon
                 color: Theme.foreground
             }
@@ -167,6 +188,7 @@ Rectangle {
                 id: buttonArea
 
                 anchors.fill: parent
+                enabled: __root.hasButton
                 onClicked: __root.buttonClicked()
             }
 

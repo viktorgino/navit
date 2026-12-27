@@ -5,6 +5,7 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+#include "navitalongmodel.h"
 #include "navitfavouritesmodel.h"
 #include "navithousesmodel.h"
 #include "navitpoimodel.h"
@@ -22,6 +23,8 @@ class SearchController : public QObject {
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
     Q_PROPERTY(NavitSearchModel *addresses READ addresses CONSTANT)
     Q_PROPERTY(NavitPOIModel *pois READ pois CONSTANT)
+    /** Places along the route, only if there is one */
+    Q_PROPERTY(NavitAlongModel *along READ along CONSTANT)
     Q_PROPERTY(NavitRecentsModel *recents READ recents CONSTANT)
     Q_PROPERTY(NavitFavouritesModel *favourites READ favourites CONSTANT)
     /** What is found for a text. It is only there for some maps, see NavitResultsModel::isAvailable(). */
@@ -54,6 +57,7 @@ class SearchController : public QObject {
         m_navit = navit;
         m_addresses.setNavit(navit);
         m_pois.setNavit(navit);
+        m_along.setNavit(navit);
         m_recents.setNavit(navit);
         m_favourites.setNavit(navit);
         m_results.setNavit(navit);
@@ -64,6 +68,7 @@ class SearchController : public QObject {
 
     NavitSearchModel *addresses() { return &m_addresses; }
     NavitPOIModel *pois() { return &m_pois; }
+    NavitAlongModel *along() { return &m_along; }
     NavitRecentsModel *recents() { return &m_recents; }
     NavitFavouritesModel *favourites() { return &m_favourites; }
     NavitResultsModel *results() { return &m_results; }
@@ -87,6 +92,7 @@ class SearchController : public QObject {
     Q_INVOKABLE void reset() {
         m_addresses.reset();
         m_pois.reset();
+        m_along.reset();
         m_results.reset();
         m_houses.reset();
     }
@@ -103,6 +109,7 @@ class SearchController : public QObject {
     /* they have this object as the parent, so that they aren't destroyed by QML */
     NavitSearchModel m_addresses{this};
     NavitPOIModel m_pois{this};
+    NavitAlongModel m_along{this};
     NavitRecentsModel m_recents{this};
     NavitFavouritesModel m_favourites{this};
     NavitResultsModel m_results{this};

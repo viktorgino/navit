@@ -42,6 +42,19 @@ This list and the ones of the buttons have the places of all packages nearby, th
 of all of them. If there is a binfile too, its places are only used where no package is, up to 15 km away. Reading it takes
 longer, so what is closer than the border comes first.
 
+**With a route, the lists for a kind of place have the places along it**: the switch "Along the route" above the list goes
+back to the ones around you. A name that you have typed has a row "Along the route" above its results.
+
+* The places are at most 5 km from the part of the route that is still ahead, or 2 km in towns, and the next one is the first.
+  The rest of the way is divided into sections, short ones at the beginning, and the list has the best place of each. So there
+  is also a petrol station for later, and not ten in the first town.
+* "+4 min" is how much longer the trip takes with a stop there, without the time that you spend. It is calculated with the
+  same options as the route, so a service area on the other side of a motorway has the way over the next junctions. Less than
+  half a minute is "On the way". "about +4 min" is only an estimate, for maps whose routes take long to calculate.
+* The plus in the row makes a stop of the place, between the other stops where it fits. While driving, a tap on the row does it.
+  The button "Add stop" on the card of a place near the route does the same. "Choose the order of the stops" behind "More" is
+  for another position.
+
 **A street with house numbers** opens a page with all of them. The numbers are in their order: 1, 2, 2a, 10, 12-14, and names
 like "Flat 1" are at the end. What you type there leaves only the numbers that fit: 12 is also in 10-14, and can become 120.
 Entries like "13 & 15", "1 to 8" or "51-49" are understood as well.
@@ -318,6 +331,8 @@ single days like Christmas, and the text of OpenStreetMap at the end. While driv
 * **"restaurant open now"** typed in the search does the same: closed places are left out, and the list with all of them
   begins with the switch on. "24 hours" is only for the places that never close. If all are closed they are shown, with the
   time when they open. The words change nothing if the map has no hours.
+
+* The list of the places along the route tells whether a place is open when you arrive there, and not now.
 
 If the clock of the device is obviously wrong, or if the map only has the text, nothing of this is shown. The card has the text
 of OpenStreetMap then, with words instead of its abbreviations if other places of the package have hours.

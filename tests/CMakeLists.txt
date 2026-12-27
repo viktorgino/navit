@@ -285,6 +285,10 @@ if(TARGET graphics_qt)
     navit_add_test_parts(test_search_field 4)
     set_target_properties(test_search_field PROPERTIES AUTORCC ON)
     target_link_libraries(test_search_field PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # The places along the route, up to the stop
+    navit_add_test(test_along_route_gui testAlongRouteGui.cpp ../navit/navit.qrc)
+    set_target_properties(test_along_route_gui PROPERTIES AUTORCC ON)
+    target_link_libraries(test_along_route_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # The keys on the screen, for devices without a keyboard
     navit_add_test_executable(test_keyboard testKeyboard.cpp ../navit/navit.qrc)
     navit_add_test_parts(test_keyboard 3)

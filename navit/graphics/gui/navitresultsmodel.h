@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -56,6 +57,10 @@ class NavitResultsModel : public QAbstractListModel {
     /** Whether the #category also is the first row, which opens the list of all its places. Only the next results have
      * it. */
     Q_PROPERTY(bool categoryRow READ hasCategoryRow WRITE setCategoryRow NOTIFY categoryRowChanged)
+    /** The #category is nearby, the text has no place for it */
+    Q_PROPERTY(bool categoryNearby READ isCategoryNearby NOTIFY resultsChanged)
+    /** There are points of interest among the rows, so that somebody could want the ones along the route */
+    Q_PROPERTY(bool hasPois READ hasPois NOTIFY resultsChanged)
     /** The names of the maps that were searched, and of the ones that can't be read */
     Q_PROPERTY(QStringList searchedRegions READ searchedRegions NOTIFY resultsChanged)
     Q_PROPERTY(QStringList failedRegions READ failedRegions NOTIFY resultsChanged)
@@ -111,6 +116,10 @@ class NavitResultsModel : public QAbstractListModel {
     bool isCorrected() const { return m_results.is_corrected; }
     bool isExact() const { return m_results.is_exact; }
     QString category() const;
+    bool isCategoryNearby() const { return m_results.category && m_results.category->place.isEmpty(); }
+    bool hasPois() const {
+        return std::ranges::any_of(m_results.rows, [](const Row &row) { return row.kind() == Poi; });
+    }
     bool hasCategoryRow() const { return m_category_row; }
     void setCategoryRow(bool row);
     QStringList searchedRegions() const { return m_results.searched; }

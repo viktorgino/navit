@@ -106,8 +106,7 @@ class Car {
     void addStop(const QString &name, double lat) const {
         const qsizetype count = destinations().size();
         openCard(name, lat);
-        click("Add stop");
-        click("Add stop");
+        gui.addStop([this](const char *button) { click(button); });
         QTRY_COMPARE(destinations().size(), count + 1);
         QTRY_COMPARE(gui.layout->state(), "routeOverview");
         QTRY_COMPARE(gui.findItem("RoutePreview")->opacity(), 1);
