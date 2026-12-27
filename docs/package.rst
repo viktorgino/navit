@@ -484,6 +484,23 @@ If the disk is full, what was loaded stays, so that the installation can go on w
 deletes that, and removing another map also gives space back. Navit writes ``installed.json`` before it deletes a map; if there
 is no space even for that, it deletes ``installed.json.last`` first.
 
+**The maps can be moved to another disk** on the page for maps, unless ``map_manager`` has another folder than
+``$NAVIT_MAPS_DIR``. The folder on the other disk is ``navit-maps``. ``map_settings.json`` tells where the maps are, and it is
+beside the file with the saved places, so inside of the device. The order is:
+
+1. ``map_settings.json`` says that the maps are being moved, so that this goes on after a restart.
+2. Navit checks the space for all maps together. The new folders are written into ``installed.json`` of the other disk as
+   something to delete, so that nothing stays there for ever if this is given up.
+3. All files are copied, flushed and opened there, as for a new map. They aren't compared with their hashes: a damaged file stays
+   as damaged as it was, and **Check** finds it.
+4. ``installed.json`` of the other disk tells that all of them are active, in one step.
+5. ``map_settings.json`` tells that the maps are there. **This is the moment when the other folder counts.**
+6. The program opens the maps there. As soon as it has closed a map in the last folder, Navit deletes it.
+
+If something fails before step 5, everything new is deleted and the maps stay where they are. Packages without an entry in
+``installed.json`` are copied too and belong to Navit then. The ones in the last folder stay, because you have put them there.
+``map_settings.json`` also has the names of the installed maps, to show what is missing if the card isn't there.
+
 Packages of others
 ~~~~~~~~~~~~~~~~~~
 The signature of a package is ``manifest.json.sig``: 64 bytes, Ed25519 (RFC 8032) over the exact bytes of the manifest. The

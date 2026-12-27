@@ -2,6 +2,7 @@
 
 #include "core/cached_file.h"
 #include "core/logging.h"
+#include "core/map_settings.h"
 #include "core/plugin_registry.h"
 #include <QStandardPaths>
 #include <algorithm>
@@ -156,7 +157,7 @@ MapSources PluginLoader::mapSources() const {
         }
         ret.maps.push_back(std::move(options));
     }
-    ret.folder = m_navitConfig.map_manager.folder;
+    ret.folder = MapSettings::chosenFolder(m_navitConfig.map_manager.folder);
     return ret;
 }
 

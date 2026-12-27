@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <vector>
@@ -39,7 +40,8 @@ enum class MapState {
     Installing, /**< It is unpacked and opened */
     Installed,
     UpdateAvailable,
-    Failed /**< MapRegion::problem says why. MapManager::resume() tries it again. */
+    Missing, /**< It was installed, but its card or disk isn't there now. Nothing can be done with it. */
+    Failed   /**< MapRegion::problem says why. MapManager::resume() tries it again. */
 };
 
 /** @brief A region that can be installed or is installed, or a group of them. For the interface. */
@@ -110,6 +112,24 @@ struct UpdateTimes {
     std::function<QDateTime()> now = [] { return QDateTime::currentDateTimeUtc(); };
 };
 
+/** @brief A place where all maps can be */
+struct MapPlace {
+    QString folder;
+    QString name;           /**< Of the drive, empty for the memory of the device */
+    bool is_inside = false; /**< It is the memory of the device */
+    qint64 free = -1;       /**< Bytes, -1 if it isn't known */
+    qint64 missing = 0;     /**< So many bytes more are needed for the maps that are installed now */
+    bool is_used = false;   /**< The maps are there now */
+    bool is_there = false;  /**< It is plugged in */
+};
+
+/** @brief How far it is when the maps get another place */
+struct MapMove {
+    QString name; /**< Like MapPlace::name */
+    qint64 done = 0, total = 0;
+    bool is_ending = false; /**< MapManager::cancelMove() was called */
+};
+
 struct MapManagerOptions {
     QUrl catalog;         /**< The address of the list of all maps. Without one nothing is ever loaded. */
     QString catalog_file; /**< Where the last list is kept, for the time without a network. Can be empty. */
@@ -121,6 +141,8 @@ struct MapManagerOptions {
     bool wifi_only = true;
     std::shared_ptr<NetworkWatcher> network = {}; /**< `nullptr` if nobody knows what kind of network it is */
     UpdateTimes updates = {};
+    /** The place inside of the device, with the other ones on the #drives. Empty if the user can't choose any. */
+    QString inner_folder = {};
 };
 
 /**
@@ -224,19 +246,19 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
 #pragma region Updates
 
     /** @brief Whether the server is asked for the list once a day, without a tap. A map is never loaded by that. */
-    bool checksUpdates() const { return m_settings.checks_updates.value_or(m_options.check_updates); }
+    bool checksUpdates() const { return m_settings.get().checks_updates.value_or(m_options.check_updates); }
     void setChecksUpdates(bool checks);
     /** @return Whether somebody should ask the user for setChecksUpdates(): there is a map that can have updates, and
      * he hasn't chosen anything */
     bool offersUpdateCheck() const;
     /** @return When a server has answered the last time. Invalid if that never happened. */
-    const QDateTime &lastCheck() const { return m_settings.checked; }
+    QDateTime lastCheck() const { return m_settings.get().checked; }
 
     /** @return Whether the system tells if a network is a mobile one. Otherwise needsWifi() does nothing. */
     bool knowsNetwork() const { return m_options.network && m_options.network->isCostly().has_value(); }
     /** @brief Whether downloads and checksUpdates() wait while the network is a mobile one or has a limit. What the
      * user taps on is loaded if it is small, like the list. */
-    bool needsWifi() const { return m_settings.needs_wifi.value_or(m_options.wifi_only); }
+    bool needsWifi() const { return m_settings.get().needs_wifi.value_or(m_options.wifi_only); }
     void setNeedsWifi(bool needs_wifi);
     /** @brief Load this map now, see MapRegion::waits_for_wifi */
     void downloadAnyway(const QString &region);
@@ -271,10 +293,36 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     bool installFile(const QString &path);
 
 #pragma endregion
+#pragma region Place
+
+    /** @return Where the maps can be, empty if the user can't choose that. It is as new as files(). The first one is
+     * inside of the device. If the one that is used isn't there now, it is the last one. */
+    std::vector<MapPlace> places() const;
+    /**
+     * @brief Move all maps to another one of the places()
+     *
+     * They can be used all the time, but nothing can be installed or removed until it has ended. If it is interrupted
+     * it goes on with the next start. If it fails or is cancelled, they stay where they are.
+     *
+     * If the maps aren't there now, they stay on their card, and the other place is used from now on.
+     *
+     * @return `false` if that isn't possible now, for example while something is being installed
+     */
+    bool moveTo(const QString &folder);
+    /** @brief Whether moveTo() has to wait for something that is wanted */
+    bool canMove() const;
+    void cancelMove();
+    std::optional<MapMove> move() const;
+    /** @return Whether the card or disk with the maps isn't there now */
+    bool isStorageMissing() const { return !m_is_open && m_problem.failure == MapFailure::NoStorage; }
+    /** @return Why the last one has failed */
+    const MapProblem &moveProblem() const { return m_move_problem; }
+
+#pragma endregion
 #pragma region Used maps
 
     /** @return The one of all maps */
-    const QString &folder() const { return m_store.folder(); }
+    QString folder() const { return store()->folder(); }
     /** @brief Whether the program uses exactly the maps that are installed. If not, swap() tells what it waits for. If
      * that is `Done` it can't, or the user has switched one off in the configuration. `false` until that is known. */
     bool showsInstalledMaps() const { return m_shows_installed; }
@@ -308,6 +356,10 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     void othersInstalled();
     /** See swap() */
     void swapChanged();
+    /** Something about move() or moveProblem(), a few times per second */
+    void moveChanged();
+    /** The maps are in another folder() from now on. Comes before othersInstalled(). */
+    void folderChanged(const QString &folder);
     /** The checkMaps() has finished or was stopped */
     void checked();
     /** Also isLookingForFiles() */
@@ -358,8 +410,19 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
         MapProblem problem = {};
     };
 
+    /** The maps are being copied to another folder */
+    struct Move {
+        QString folder, name;
+        std::shared_ptr<Progress> progress = std::make_shared<Progress>();
+        bool is_ending = false;
+    };
+
     const MapManagerOptions m_options;
-    MapStore m_store;
+    MapSettingsFile m_settings;
+    mutable std::mutex m_store_mutex;         /**< Only for the pointer */
+    std::shared_ptr<MapStore> m_store;        /**< Use store(), the worker replaces it when the maps have moved */
+    std::shared_ptr<MapStore> m_last_store;   /**< Only for the worker, its maps are deleted */
+    std::optional<QStringList> m_maps_in_use; /**< Only for the worker, see setMapsInUse() */
 
     bool m_is_loaded = false;
     bool m_is_open = false;      /**< Whether something can be changed. What waits for that is done by whenOpen(). */
@@ -392,7 +455,6 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::optional<CatalogLoad> m_catalog_load;
     std::unique_ptr<SmallDownload> m_small_download;
 
-    MapSettings m_settings;
     std::set<QString> m_goes_anyway; /**< The user has said that these don't have to wait */
     QTimer m_update_timer;
     QElapsedTimer m_since_answer; /**< Of the server, or since the start */
@@ -400,10 +462,20 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     QDateTime m_last_look;           /**< At the clock */
     bool m_is_clock_strange = false; /**< It has gone back since the start */
 
-    std::vector<StorageDrive> m_drives;
+    std::optional<Move> m_move;
+    MapProblem m_move_problem;
+
+    /** A drive, with what is asked together with it */
+    struct Drive : StorageDrive {
+        bool can_write = false;
+        bool has_maps = false; /**< There are some of Navit already */
+    };
+    std::vector<Drive> m_drives;
+    qint64 m_inner_space = -1; /**< Free bytes at MapManagerOptions::inner_folder */
+    bool m_inner_has_maps = false;
     std::vector<MapFile> m_files;
     bool m_is_looking = false, m_reads_all = false, m_has_looked = false;
-    const std::shared_ptr<std::atomic<bool>> m_stops_looking = std::make_shared<std::atomic<bool>>(false);
+    const std::shared_ptr<std::atomic<bool>> m_is_ending = std::make_shared<std::atomic<bool>>(false);
 
     /** Only looks for drives and files, because a disk can hang */
     QThreadPool m_looker;
@@ -423,6 +495,19 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /** Tells that there are other maps now, and that these ones are ready */
     void announce(const QStringList &ready);
     void tellProblem();
+    /** @brief Without anything that waits, for all threads */
+    std::shared_ptr<MapStore> store() const;
+    static QString placeOn(const StorageDrive &drive);
+    void rememberMaps();
+    /** Go on with a move that was interrupted by the end of the program */
+    void resumeMove();
+    void startMove(const QString &folder, const QString &name, bool goes_on);
+    /* for the worker */
+    MapProblem moveNow(
+        const QString &folder, const QString &name, bool goes_on, bool leaves_maps, const MapWatcher &watcher);
+    bool isDriveThere(const QString &folder) const;
+    MapProblem makeFolder(const QString &folder) const;
+    void deleteMovedMaps();
     /** @brief Look at all folders again, and delete old ones before that */
     void refresh();
     void save();

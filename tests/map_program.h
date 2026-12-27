@@ -97,6 +97,7 @@ struct LiveProgram : Program {
                 .interval = std::chrono::milliseconds(20),
                 .longest = std::chrono::hours(1),
                 .look = std::chrono::milliseconds(50)});
+        QObject::connect(manager.get(), &MapManager::folderChanged, swapper.get(), &MapSwapper::setFolder);
         QObject::connect(manager.get(), &MapManager::othersInstalled, swapper.get(), &MapSwapper::request);
         QObject::connect(swapper.get(), &MapSwapper::packagesChanged, manager.get(), &MapManager::setMapsInUse);
         QObject::connect(swapper.get(), &MapSwapper::storageChanged, manager.get(), &MapManager::storageChanged);

@@ -198,7 +198,10 @@ static constexpr const char *part_names[] = {"tiles.pmtiles", "search.sqlite", "
 
 /** The files that can be in a folder. Everything else isn't from Navit. */
 static QStringList known_files() {
-    QStringList ret{signature_name, key_name, manifest_name};
+    QStringList ret;
+    /* while they are copied from another drive */
+    for (const QString &name : {QString(signature_name), QString(key_name), QString(manifest_name)})
+        ret << name << name + unpacking_suffix;
     for (const char *name : part_names) {
         const QString file = QString::fromLatin1(name);
         ret << file << file + download_suffix << file + unpacking_suffix;
@@ -419,6 +422,7 @@ MapStore::Maps MapStore::findAll() const {
         }
     }
     ret.knows_use = m_knows_use;
+    ret.is_there = isUsed();
     if (m_in_use.isEmpty()) return ret;
     QStringList others = m_in_use;
     for (auto &[region, found] : ret.found)

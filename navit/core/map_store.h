@@ -160,6 +160,7 @@ class NAVIT_CORE_EXPORT MapStore {
         /** The program has opened a map in this folder that isn't one of #found, for example one that was removed */
         bool uses_others = false;
         bool knows_use = false; /**< setInUse() was called, otherwise nothing is known about that */
+        bool is_there = false;  /**< The list was still there at the end. Otherwise some maps can be missing here. */
     };
     /** @return How many bytes can be written before the disk is full, -1 if it isn't known */
     qint64 freeSpace() const;
@@ -221,6 +222,29 @@ class NAVIT_CORE_EXPORT MapStore {
      */
     QStringList check(const QString &folder, const MapWatcher &watcher) const;
 
+#pragma region Moving
+
+    /**
+     * @brief Copy all maps of another folder into this one, and use them here from now on
+     *
+     * Nothing changes in the other folder. The maps only count here when all of them are complete, that is one step.
+     * If this ends in between or fails, undoTaking() deletes what is here already.
+     *
+     * A map that the user has put into the other folder becomes one of Navit here. If there is a newer map here it
+     * stays.
+     *
+     * @param goes_on What is here already is from the same copy, which was interrupted
+     */
+    MapProblem takeMapsFrom(const MapStore &source, bool goes_on, const MapWatcher &watcher);
+    void undoTaking();
+    /**
+     * @brief Delete the maps that are in another folder now, as soon as nobody uses them
+     * @return Whether there is nothing left to do
+     */
+    bool deleteMoved(const MapStore &target);
+
+#pragma endregion
+
    private:
     const QString m_folder;
     const MapStoreOptions m_options;
@@ -240,6 +264,7 @@ class NAVIT_CORE_EXPORT MapStore {
     std::atomic<MapFailure> m_save_failure = MapFailure::None;
 
     /* only for the thread that does the work */
+    std::optional<InstalledMaps> m_before_taking;
     bool m_knows_use = false;
     QStringList m_in_use;
 
@@ -268,6 +293,8 @@ class NAVIT_CORE_EXPORT MapStore {
     bool isInUse(const QString &path) const;
     QStringList wrongSizes(const QString &folder) const;
 
+    void removeEmptyFolder();
+    MapProblem copyMap(const QString &from, const QString &to, const MapWatcher &watcher, qint64 &done, qint64 total);
     QString freeFolderName(const QString &region, const InstalledRegion &entry) const;
     Content readContent(const QString &region, const QString &path, const QByteArray &accepted_key) const;
     MapProblem takeOver(
