@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <QString>
+#include <QStringList>
 
 #include "NavitSpeechPlugin.h"
 #include "navit_core_export.h"
@@ -27,6 +28,14 @@ NAVIT_CORE_EXPORT std::unique_ptr<NavitSpeechBackend> createQt(const QString &en
  * @param command "%s" is replaced by the text. No shell sees it.
  */
 NAVIT_CORE_EXPORT std::unique_ptr<NavitSpeechBackend> createCommand(const QString &command);
+/**
+ * @brief A program that runs all the time and returns the sound, see ProcessSpeechBackend
+ *
+ * @param output See SpeechPlayer::create()
+ * @return `nullptr` if nothing can play it
+ */
+NAVIT_CORE_EXPORT std::unique_ptr<NavitSpeechBackend> createProcess(
+    const QString &program, const QStringList &arguments, const QString &output);
 /**
  * @brief Let a backend work on a thread of its own, for one that starts programs or plays sound
  *

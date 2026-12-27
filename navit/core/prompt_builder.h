@@ -71,6 +71,8 @@ class NAVIT_CORE_EXPORT PromptBuilder {
     ~PromptBuilder();
 
     Source source() const { return m_source; }
+    /** Of the prompts, like "de". It is "en" if there are none in the language of the user. */
+    QString language() const { return m_language; }
 
     /**
      * @brief What the voice says about a maneuver

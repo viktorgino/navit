@@ -15,6 +15,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 
 #include "core/announce_times.h"
 #include "core/coordinates.h"
@@ -120,6 +121,9 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      */
     void setSpeed(double speed, Time now);
 
+    /** Of the prompts, see PromptBuilder */
+    QString promptLanguage() const { return m_prompts.language(); }
+
     /** Use feet and miles instead of meters and kilometers */
     void setImperial(bool imperial);
     bool isImperial() const;
@@ -184,6 +188,13 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     void nextManeuverChanged(const Maneuver &maneuver);
     /** The voice should say something now */
     void announceRequested(const QString &text, const PromptInfo &info);
+    /**
+     * @brief The voice will probably say these within the next seconds, the first one before the others
+     *
+     * They are guesses, because the distance in a prompt depends on the next positions. A voice that needs time to
+     * make the sound can begin with it. Is emitted when they have changed, also if there are none.
+     */
+    void promptsExpected(const QStringList &texts);
     /**
      * @brief The vehicle has moved, this is the maneuver that comes next
      *
@@ -268,7 +279,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     std::optional<LanesAt> m_lanesAt;
     /** The next maneuver, its number is the PromptInfo::place. The same one on another route keeps it. */
     std::optional<Told> m_ahead;
-    quint64 m_places = 0; /**< How many had a number */
+    quint64 m_places = 0;          /**< How many had a number */
+    QStringList m_expectedPrompts; /**< See promptsExpected() */
 
     mutable std::mutex m_mutex;
     NavigationStatus m_status = NavigationStatus::NoDestination;
@@ -297,6 +309,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     PromptInfo::Time timeTo(int distance) const;
     bool announceBeginning();
     void announce(const Maneuver &next, const Place &place, bool isEnd);
+    QStringList expectedPrompts(const Maneuver &next, Place place) const;
+    void expectPrompts(const QStringList &texts);
     QString withLanes(const Maneuver &next, const Place &place) const;
     void announceLanes(const Maneuver &next, const Place &place);
     double startSpeed() const;

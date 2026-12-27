@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QtPlugin>
 #include <memory>
 
@@ -35,6 +36,14 @@ class NAVIT_CORE_EXPORT NavitSpeechBackend : public QObject {
     virtual void say(int number, const QString &text) = 0;
     /** Be quiet at once, no signal is needed for the text that was spoken */
     virtual void stop() {}
+    /**
+     * @brief These will probably be said soon, the first one before the others
+     *
+     * A backend that needs time to make the sound can do it now. The ones of the last call don't matter any more.
+     */
+    virtual void prepare(const QStringList &) {}
+    /** The language of the texts, like "de". A backend that can only read another one shouldn't be available. */
+    virtual void setLanguage(const QString &) {}
     /** Speech rate in [-1.0, 1.0] (0.0 = default) */
     virtual void setRate(double) {}
     /** Volume in [0.0, 1.0] */

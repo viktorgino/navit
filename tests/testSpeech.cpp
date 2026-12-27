@@ -1,15 +1,29 @@
+#include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtEndian>
 #include <chrono>
+#include <utility>
+#include <vector>
 #ifdef NAVIT_HAVE_QT_TTS
 #include <QTextToSpeech>
+#endif
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
+#include <csignal>
 #endif
 
 #include "config_loader_navit.h"
 #include "core/speech.h"
 #include "core/speech_backends.h"
+#include "core/speech_player.h"
+#include "core/speech_process.h"
 #include "sanitizers.h"
 
 using namespace std::chrono_literals;
@@ -42,6 +56,52 @@ class RecordingVoice : public NavitSpeechBackend {
     }
 };
 
+/** Keeps the sound in memory. The test decides when it was played, like the driver does it with his ears. */
+class MemoryPlayer : public SpeechPlayer {
+   public:
+    struct State {
+        std::vector<QByteArray> sentences;
+        int completed = 0, stopped = 0;
+        bool isBroken = false;
+    };
+    explicit MemoryPlayer(State &state) : m_state(state) {}
+
+    void start(const SoundFormat &) override {
+        m_state.sentences.emplace_back();
+        if (m_state.isBroken) emit failed(QStringLiteral("test"));
+    }
+    void add(const QByteArray &samples) override { m_state.sentences.back() += samples; }
+    void complete() override {
+        m_state.completed++;
+        QMetaObject::invokeMethod(this, &SpeechPlayer::finished, Qt::QueuedConnection);
+    }
+    void stop() override { m_state.stopped++; }
+
+   private:
+    State &m_state;
+};
+
+bool isRunning(qint64 process) {
+#ifdef Q_OS_WIN
+    const HANDLE handle = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(process));
+    if (!handle) return false;
+    const bool ret = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+    CloseHandle(handle);
+    return ret;
+#else
+    return kill(static_cast<pid_t>(process), 0) == 0;
+#endif
+}
+
+/** This program takes the place of Navit: it starts a voice, and is killed */
+int beNavit(int argc, char *argv[]) {
+    QCoreApplication app(argc, argv);
+    const QStringList arguments = QCoreApplication::arguments();
+    const auto voice =
+        SpeechBackends::createProcess(NAVIT_TEST_SPEECH_ENGINE, arguments.sliced(2), arguments[3] + ".wav");
+    return QCoreApplication::exec();
+}
+
 }  // namespace
 
 /**
@@ -58,6 +118,38 @@ class TestSpeech : public QObject {
     std::unique_ptr<SpeechService> m_speech;
     RecordingVoice *m_voice = nullptr;
     SpeechService::Time m_now{};
+
+    /** Two voices, the second one is the reserve */
+    std::pair<RecordingVoice *, RecordingVoice *> twoVoices() {
+        std::vector<std::unique_ptr<NavitSpeechBackend>> voices;
+        auto first = std::make_unique<RecordingVoice>(), second = std::make_unique<RecordingVoice>();
+        const std::pair ret{first.get(), second.get()};
+        voices.push_back(std::move(first));
+        voices.push_back(std::move(second));
+        m_speech->setBackends(std::move(voices));
+        return ret;
+    }
+
+    /** See speechEngine.cpp */
+    static SpeechProgram engine(const QString &file, const QStringList &options = {}) {
+        return {
+            .program = NAVIT_TEST_SPEECH_ENGINE,
+            .arguments = QStringList{"speak", file} + options,
+            .loading = std::chrono::milliseconds(timeout),
+            .silence = std::chrono::milliseconds(timeout)};
+    }
+    static QByteArray soundOf(const QString &text) { return QByteArray(text.size() * 320, 'x'); }
+    /** What it was asked for */
+    static QStringList saidOf(const QString &file) {
+        QStringList ret = linesOf(file).filter(QRegularExpression("^say "));
+        for (QString &line : ret) line.remove(0, 4);
+        return ret;
+    }
+    /** Let it go on with the slow text */
+    static void letGo(const QString &file) {
+        QFile go(file + ".go");
+        QVERIFY(go.open(QIODevice::WriteOnly));
+    }
 
     QStringList takeLog() const { return std::exchange(m_voice->log, {}); }
 
@@ -272,7 +364,7 @@ class TestSpeech : public QObject {
         m_speech->speak("c");
         emit m_voice->failed(m_voice->number, "test");
         QCoreApplication::processEvents();
-        QCOMPARE(takeLog(), (QStringList{"b", "c"}));
+        QCOMPARE(takeLog(), (QStringList{"b", "stop", "c"}));
     }
 
     void configuration() {
@@ -334,6 +426,335 @@ class TestSpeech : public QObject {
         /* the last one is still running, and ends with the voice */
     }
 
+    /** Every sentence arrives completely, and with nothing between them */
+    void process() {
+        const QString file = m_dir.filePath("process.txt");
+        MemoryPlayer::State sound;
+        ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy finished(&voice, &NavitSpeechBackend::finished), begun(&voice, &NavitSpeechBackend::begun);
+        voice.setLanguage("en");
+        QVERIFY(!voice.isAvailable());
+        QTRY_VERIFY_WITH_TIMEOUT(voice.isAvailable(), timeout);
+        const QStringList texts{"Turn left", "\"; exit & %s $(ls) 'Őr utca' \\ \n {}", "Turn left"};
+        for (int i = 0; i < texts.size(); i++) {
+            voice.say(i, texts[i]);
+            QTRY_COMPARE_WITH_TIMEOUT(finished.size(), i + 1, timeout);
+            QCOMPARE(finished.last().first().toInt(), i);
+            QCOMPARE(sound.sentences.back(), soundOf(texts[i]));
+        }
+        QCOMPARE(begun.size(), 3);
+        QCOMPARE(sound.completed, 3);
+        /* the last one was still there */
+        QCOMPARE(saidOf(file).join("; "), texts.first(2).join("; ").replace('\n', '|'));
+        QCOMPARE(linesOf(file).filter("start").size(), 1);
+    }
+
+    /** What comes soon is made before it is needed */
+    void processPrepares() {
+        const QString file = m_dir.filePath("prepare.txt");
+        MemoryPlayer::State sound;
+        ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy finished(&voice, &NavitSpeechBackend::finished);
+        voice.prepare({"one", "two", "three"});
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file), (QStringList{"one", "two", "three"}), timeout);
+        QVERIFY(sound.sentences.empty());
+        /* another one is needed at once, and what was prepared stays */
+        voice.prepare({"slow one", "four", "two"});
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file).size(), 4, timeout);
+        voice.say(1, "now");
+        QTRY_VERIFY_WITH_TIMEOUT(voice.isAvailable(), timeout);
+        letGo(file);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, timeout);
+        QCOMPARE(sound.sentences.back(), soundOf("now"));
+        voice.say(2, "two");
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, timeout);
+        QCOMPARE(sound.sentences.back(), soundOf("two"));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            saidOf(file), (QStringList{"one", "two", "three", "slow one", "now", "four"}), timeout);
+        QVERIFY(linesOf(file).contains("stop 4"));
+    }
+
+    /** The driver needs a sentence that the program is just working at */
+    void processIsJustPreparingIt() {
+        const QString file = m_dir.filePath("same.txt");
+        MemoryPlayer::State sound;
+        ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy finished(&voice, &NavitSpeechBackend::finished);
+        voice.prepare({"slow text"});
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file).size(), 1, timeout);
+        voice.say(1, "slow text");
+        letGo(file);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, timeout);
+        QCOMPARE(sound.sentences.back(), soundOf("slow text"));
+        QCOMPARE(linesOf(file).size(), 2); /* start, say */
+    }
+
+    void processIsStopped() {
+        const QString file = m_dir.filePath("stopped.txt");
+        MemoryPlayer::State sound;
+        ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy finished(&voice, &NavitSpeechBackend::finished), failed(&voice, &NavitSpeechBackend::failed);
+        QTRY_VERIFY_WITH_TIMEOUT(voice.isAvailable(), timeout);
+        voice.say(1, "slow text");
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file).size(), 1, timeout);
+        voice.stop();
+        QCOMPARE(sound.stopped, 1);
+        voice.say(2, "other");
+        letGo(file);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, timeout);
+        QCOMPARE(finished.first().first().toInt(), 2);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(sound.sentences, (std::vector<QByteArray>{{}, soundOf("other")}));
+    }
+
+    /** Whatever the program does, the prompt fails at once and it is started again */
+    void processFails_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("isGone");
+        QTest::newRow("it crashes") << "crash" << true;
+        QTest::newRow("it hangs") << "hang" << true;
+        QTest::newRow("it sends nonsense") << "nonsense" << true;
+        QTest::newRow("it can't say this text") << "error" << false;
+    }
+    void processFails() {
+        QFETCH(QString, text);
+        QFETCH(bool, isGone);
+        const QString file = m_dir.filePath(text + ".txt");
+        MemoryPlayer::State sound;
+        SpeechProgram program = engine(file);
+        program.firstPause = 10ms;
+        if (text == "hang") program.silence = 3000ms * slower;
+        ProcessSpeechBackend voice(program, std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy finished(&voice, &NavitSpeechBackend::finished), failed(&voice, &NavitSpeechBackend::failed),
+            available(&voice, &NavitSpeechBackend::availabilityChanged);
+        QTRY_VERIFY_WITH_TIMEOUT(voice.isAvailable(), timeout);
+        voice.say(1, text);
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, timeout);
+        QCOMPARE(failed.first().first().toInt(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(voice.isAvailable(), timeout);
+        QCOMPARE(available.size(), isGone ? 3 : 1);
+        QCOMPARE(linesOf(file).filter("start").size(), isGone ? 2 : 1);
+        voice.say(2, "fine again");
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, timeout);
+        QCOMPARE(sound.sentences.back(), soundOf("fine again"));
+        QCOMPARE(failed.size(), 1);
+    }
+
+    /** A program that never gets ready is tried again, but not without a pause */
+    void processNeverStarts_data() {
+        QTest::addColumn<QStringList>("options");
+        QTest::newRow("no greeting") << QStringList{"silent"};
+        QTest::newRow("another program") << QStringList{"greeting=Hello world"};
+        QTest::newRow("another version") << QStringList{R"(greeting={"speech":2,"rate":16000})"};
+        QTest::newRow("no rate") << QStringList{R"(greeting={"speech":1})"};
+        QTest::newRow("no end of the line") << QStringList{"greeting=" + QString(5000, 'x')};
+        QTest::newRow("there is none") << QStringList();
+    }
+    void processNeverStarts() {
+        QFETCH(QStringList, options);
+        const QString file = m_dir.filePath("never%1.txt").arg(QTest::currentDataTag());
+        MemoryPlayer::State sound;
+        SpeechProgram program = engine(file, options);
+        if (options.isEmpty()) program.program = "no-such-program";
+        program.firstPause = 10ms;
+        if (options.contains("silent")) program.loading = 200ms;
+        ProcessSpeechBackend voice(program, std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy failed(&voice, &NavitSpeechBackend::failed);
+        voice.say(1, "text");
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, timeout);
+        if (!options.isEmpty()) QTRY_VERIFY_WITH_TIMEOUT(linesOf(file).size() >= 3, timeout);
+        QVERIFY(!voice.isAvailable());
+    }
+
+    /** A German text would be hard to understand with an English voice */
+    void processWithAnotherLanguage() {
+        const QString file = m_dir.filePath("language.txt");
+        MemoryPlayer::State sound;
+        ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        voice.setLanguage("de");
+        QTRY_COMPARE_WITH_TIMEOUT(linesOf(file).size(), 1, timeout);
+        const qint64 process = linesOf(file).first().section(' ', 1).toLongLong();
+        QTRY_VERIFY_WITH_TIMEOUT(!isRunning(process), timeout);
+        QVERIFY(!voice.isAvailable());
+        voice.setLanguage("en");
+        QTRY_VERIFY_WITH_TIMEOUT(voice.isAvailable(), timeout);
+    }
+
+    void playerThatFails() {
+        MemoryPlayer::State sound{.isBroken = true};
+        ProcessSpeechBackend voice(engine(m_dir.filePath("player.txt")), std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy failed(&voice, &NavitSpeechBackend::failed);
+        QTRY_VERIFY_WITH_TIMEOUT(voice.isAvailable(), timeout);
+        voice.say(1, "text");
+        QCOMPARE(failed.size(), 1);
+        QVERIFY(voice.isAvailable());
+    }
+
+    /** Also if Navit crashes, nobody is left that needs memory */
+    void processEndsWithNavit_data() {
+        QTest::addColumn<QStringList>("options");
+        QTest::newRow("it reads until the end") << QStringList();
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+        QTest::newRow("it doesn't want to end") << QStringList{"stubborn"};
+#endif
+    }
+    void processEndsWithNavit() {
+        QFETCH(QStringList, options);
+        const QString file = m_dir.filePath("navit%1.txt").arg(options.size());
+        QProcess navit;
+        navit.start(QCoreApplication::applicationFilePath(), QStringList{"--navit", "speak", file} + options);
+        QTRY_VERIFY_WITH_TIMEOUT(!linesOf(file).isEmpty(), timeout);
+        const qint64 process = linesOf(file).first().section(' ', 1).toLongLong();
+        QVERIFY(isRunning(process));
+        navit.kill();
+        QVERIFY(navit.waitForFinished(timeout));
+        QTRY_VERIFY_WITH_TIMEOUT(!isRunning(process), timeout);
+    }
+
+    /** What would be played is in the file, and it takes as long as the voice speaks */
+    void soundInAFile() {
+        const QString file = m_dir.filePath("output.wav");
+        const auto player = SpeechPlayer::create(file);
+        QSignalSpy finished(player.get(), &SpeechPlayer::finished);
+        const SoundFormat format{.rate = 16000};
+        const QByteArray sound(1600, 'x');
+        QElapsedTimer time;
+        time.start();
+        for (int i = 0; i < 2; i++) {
+            player->start(format);
+            player->add(sound);
+            player->add(sound);
+            QCOMPARE(finished.size(), i);
+            player->complete();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.size(), i + 1, timeout);
+        }
+        QCOMPARE_GE(time.elapsed(), 195);
+        QFile wav(file);
+        QVERIFY(wav.open(QIODevice::ReadOnly));
+        const QByteArray content = wav.readAll();
+        QCOMPARE(content.size(), 44 + 4 * sound.size());
+        QCOMPARE(content.first(4), "RIFF");
+        QCOMPARE(content.sliced(8, 8), "WAVEfmt ");
+        QCOMPARE(qFromLittleEndian<quint32>(content.constData() + 4), quint32(content.size() - 8));
+        QCOMPARE(qFromLittleEndian<quint32>(content.constData() + 24), quint32(16000));
+        QCOMPARE(qFromLittleEndian<quint32>(content.constData() + 40), quint32(4 * sound.size()));
+        QCOMPARE(content.sliced(44), QByteArray(4 * sound.size(), 'x'));
+    }
+
+    /** The loudspeaker gets silence as long as the program is slower than it */
+    void soundForTheLoudspeaker() {
+        SpeechSource source;
+        source.add("abcd");
+        QCOMPARE(source.read(2), "ab");
+        QCOMPARE(source.read(4), QByteArray("cd\0\0", 4));
+        QVERIFY(!source.isAtEnd());
+        source.add("ef");
+        source.complete();
+        QCOMPARE(source.bytesAvailable(), 2);
+        QCOMPARE(source.read(4), "ef");
+        QVERIFY(source.isAtEnd());
+        QCOMPARE(source.read(4), QByteArray());
+    }
+
+    /** The next voice says the same prompt */
+    void reserve() {
+        auto [first, second] = twoVoices();
+        QCOMPARE(m_speech->backendName(), "recording");
+        QSignalSpy spoken(m_speech.get(), &SpeechService::spoken);
+        m_speech->speak("Turn left", {.urgency = Now, .place = 1, .timeLeft = 5s});
+        m_speech->speak("notice");
+        emit first->failed(first->number, "test");
+        QCoreApplication::processEvents();
+        QCOMPARE(first->log, (QStringList{"Turn left", "stop"}));
+        QCOMPARE(second->log, QStringList{"Turn left"});
+        second->finish();
+        /* the first one gets another chance */
+        QCOMPARE(first->log.last(), "notice");
+        first->finish();
+        QCOMPARE(spoken.size(), 2);
+        /* it isn't there at all */
+        first->isThere = false;
+        m_speech->speak("other");
+        QCOMPARE(second->log.last(), "other");
+    }
+
+    void reserveIsTooLate() {
+        auto [first, second] = twoVoices();
+        m_speech->speak("Turn left onto Station Road", {.urgency = Near, .place = 1, .timeLeft = 5s});
+        m_speech->speak("notice");
+        m_now += 4s;
+        emit first->failed(first->number, "test");
+        QCoreApplication::processEvents();
+        QVERIFY(second->log.isEmpty());
+        QCOMPARE(first->log.last(), "notice");
+    }
+
+    /** Who hears nothing after a while doesn't know that something will come */
+    void slowVoice() {
+        auto [first, second] = twoVoices();
+        m_speech->setMaxDelay(10ms);
+        m_speech->speak("a", {.urgency = Near, .place = 1});
+        QTRY_COMPARE_WITH_TIMEOUT(second->log, QStringList{"a"}, timeout);
+        QCOMPARE(first->log, (QStringList{"a", "stop"}));
+        second->finish();
+        /* it has begun, so it may need its time */
+        m_speech->setMaxDelay(1h);
+        m_speech->speak("b");
+        first->begin();
+        first->finish();
+        QCOMPARE(second->log, QStringList{"a"});
+    }
+
+    /** A voice that always fails isn't asked each time */
+    void voiceThatAlwaysFails() {
+        auto [first, second] = twoVoices();
+        for (int i = 0; i < 3; i++) {
+            m_speech->speak(QString::number(i));
+            emit first->failed(first->number, "test");
+            QCoreApplication::processEvents();
+            second->finish();
+        }
+        first->log.clear();
+        m_speech->speak("later");
+        QVERIFY(first->log.isEmpty());
+        second->finish();
+        m_now += 10min;
+        m_speech->speak("much later");
+        QCOMPARE(first->log, QStringList{"much later"});
+        /* if there is no other one, it is better than nothing */
+        second->isThere = false;
+        first->finish();
+        for (int i = 0; i < 4; i++) {
+            m_speech->speak(QString::number(i));
+            emit first->failed(first->number, "test");
+            QCoreApplication::processEvents();
+        }
+        QCOMPARE(first->log.filter("3").size(), 1);
+    }
+
+    /** From the configuration to the file, with a reserve that says nothing */
+    void wholeProcess() {
+        const QString file = m_dir.filePath("whole.txt"), output = m_dir.filePath("whole.wav");
+        NavitSpeechConfig config;
+        config.type = "process, null";
+        config.process.program = NAVIT_TEST_SPEECH_ENGINE;
+        config.process.arguments = {"speak", file};
+        config.process.max_delay = 30 * slower;
+        config.output = output;
+        SpeechService speech;
+        speech.configure(config, "en");
+        QTRY_COMPARE_WITH_TIMEOUT(speech.backendName(), "process", timeout);
+        speech.prepare({"Turn left"});
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file), QStringList{"Turn left"}, timeout);
+        speech.speak("Turn left");
+        const qint64 size = 44 + soundOf("Turn left").size();
+        QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(output).size(), size, timeout);
+        QCOMPARE(saidOf(file).size(), 1);
+        /* and with prompts in another language */
+        speech.configure(config, "hu");
+        QCOMPARE(speech.backendName(), "null");
+    }
+
     /** The voices of Qt, with the one that is only for tests and silent */
     void qtVoice() {
 #ifdef NAVIT_HAVE_QT_TTS
@@ -361,5 +782,10 @@ class TestSpeech : public QObject {
     }
 };
 
-QTEST_GUILESS_MAIN(TestSpeech)
+int main(int argc, char *argv[]) {
+    if (argc > 3 && qstrcmp(argv[1], "--navit") == 0) return beNavit(argc, argv);
+    QCoreApplication app(argc, argv);
+    TestSpeech test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "testSpeech.moc"

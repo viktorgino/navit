@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -7,6 +8,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 #include "NavitSpeechPlugin.h"
@@ -27,6 +29,10 @@ struct NavitSpeechConfig;
  * - A prompt that had to wait is dropped if it couldn't be finished before the vehicle is there.
  * - Another route discards everything, except what is about a maneuver that is still the next one.
  *
+ * There can be several voices. The first one that is available is used, the others are its reserve: if it fails or
+ * doesn't begin in time, the next one says the same prompt if there is still time for it. After several failures in a
+ * row it gets a longer pause.
+ *
  * Belongs to the thread that has created it, like the backends. The prompts come from the thread of the core.
  */
 class NAVIT_CORE_EXPORT SpeechService : public QObject {
@@ -38,18 +44,25 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     explicit SpeechService(QObject *parent = nullptr);
     ~SpeechService() override;
 
-    /** Configure and instantiate backend from navit.json speech config */
-    void configure(const NavitSpeechConfig &config);
+    /**
+     * @brief Configure and instantiate the backends from navit.json speech config
+     *
+     * @param language Of the prompts, see PromptBuilder::language(). Empty if it isn't known.
+     */
+    void configure(const NavitSpeechConfig &config, const QString &language = {});
 
     /** Use this backend, for plugins and tests. `nullptr` for one that says nothing. */
     void setBackend(std::unique_ptr<NavitSpeechBackend> backend);
+    /** Use these backends, the first one is the best. `nullptr` is left out. */
+    void setBackends(std::vector<std::unique_ptr<NavitSpeechBackend>> backends);
 
     /** Whoever switches it off wants it to be quiet at once */
     void setEnabled(bool enabled);
     bool isEnabled() const { return m_enabled; }
 
-    QString backendName() const { return m_backend->name(); }
-    bool isAvailable() const { return m_backend->isAvailable(); }
+    /** The one that would speak now, or the first one if there is none */
+    QString backendName() const;
+    bool isAvailable() const { return choose(0).has_value(); }
     QString lastSpoken() const { return m_lastSpoken; }
 
     /** Be quiet at once, and forget everything that waits */
@@ -57,6 +70,8 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
 
     /** How long the end of a text is awaited, in addition to three times what it should take */
     void setPatience(Time patience) { m_patience = patience; }
+    /** When the next voice is used because there is no sound yet. The last one has all the time it needs. */
+    void setMaxDelay(Time delay) { m_maxDelay = delay; }
     /** Use another clock than the one of the system. It must not go back. */
     void setClock(std::function<Time()> clock) { m_clock = std::move(clock); }
 
@@ -71,9 +86,11 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     void setPlaceAhead(quint64 place, std::chrono::milliseconds timeLeft);
     /** @brief Discard all prompts but the ones for this maneuver. See Navigation::promptsOutdated(). */
     void discard(quint64 except);
+    /** @brief Give the voice time to prepare what comes next. See Navigation::promptsExpected(). */
+    void prepare(const QStringList &texts);
 
    signals:
-    /** The voice begins with a text */
+    /** The voice begins with a text. It isn't emitted again if another voice has to repeat it. */
     void spoken(const QString &text);
 
    private:
@@ -88,28 +105,38 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     };
     struct Current : Entry {
         int number;
+        std::size_t voice;     /**< Index into #m_voices */
+        Time begin;            /**< When this voice has got it */
         bool hasBegun = false; /**< The driver hears it */
+    };
+    struct Voice {
+        std::unique_ptr<NavitSpeechBackend> backend; /**< Never `nullptr` */
+        int failures = 0;                            /**< In a row */
+        Time pausedUntil = Time::min();              /**< Not used before that if there is another one */
     };
     struct Last {
         Entry entry;
         Time end;
     };
 
-    std::unique_ptr<NavitSpeechBackend> m_backend; /**< Never `nullptr` */
+    std::vector<Voice> m_voices; /**< The first one is the best, there is at least one */
     bool m_enabled = true;
     QString m_lastSpoken;
     std::function<Time()> m_clock;
-    Time m_patience{5000};
+    Time m_patience{5000}, m_maxDelay{1500};
 
     std::vector<Entry> m_waiting; /**< In the order in which they are spoken */
     std::optional<Current> m_current;
     std::optional<Last> m_last; /**< The last one that was spoken to its end */
     int m_number = 0;
-    QTimer m_limit; /**< For the end of the current one */
+    QTimer m_limit;     /**< For the end of the current one */
+    QTimer m_beginning; /**< For its begin */
 
     bool isKnown(const Entry &entry) const;
+    std::optional<std::size_t> choose(std::size_t first) const;
+    void begin(const Entry &entry, std::size_t voice);
     void next();
     void interrupt();
-    void end(int number, bool isComplete);
-    void giveUp();
+    void finish(int number);
+    void fail(const QString &reason);
 };

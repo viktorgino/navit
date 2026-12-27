@@ -1526,6 +1526,49 @@ class TestNavigation : public QObject {
         QCOMPARE(outdated.count(0), outdated.size());
     }
 
+    /** A voice that needs time to make the sound has it already when a prompt is due, without making much for nothing
+     */
+    void promptsAreExpected() {
+        const auto way = [](const char *type, const char *name, std::vector<std::pair<double, double>> points) {
+            return Way{type, name, points};
+        };
+        const SyntheticMap m = openStreets(
+            "expected.txt", {way("street_4_land", "Long Road", {{0, 0}, {0, 4000}}),
+                             way("street_4_land", "Other", {{0, 4000}, {0, 4500}}),
+                             way("street_3_city", "Turn Street", {{0, 4000}, {1500, 4000}}),
+                             way("street_3_city", "Other", {{1500, 4000}, {1900, 4000}}),
+                             way("street_2_city", "Short Street", {{1500, 4000}, {1500, 4080}}),
+                             way("street_2_city", "Other", {{1500, 4080}, {1500, 4500}}),
+                             way("street_2_city", "Last Street", {{1500, 4080}, {3000, 4080}})});
+        QVERIFY(m.map);
+        for (const double speed : {40., 80.}) {
+            Router router;
+            router.setMaps(m.mapset);
+            router.setProfile(profile("car"));
+            Navigation nav;
+            SimulatedDrive drive(router, nav);
+            drive.speedLimit = [&](double) { return speed; };
+            drive.slowPlaces = {{4000, 25}, {5500, 20}, {5580, 20}};
+            nav.setRouter(&router);
+            QHash<QString, double> expected; /* since when, in seconds */
+            connect(&nav, &Navigation::promptsExpected, &nav, [&](const QStringList &texts) {
+                for (const QString &text : texts)
+                    if (!expected.contains(text)) expected[text] = drive.time();
+            });
+            router.setPosition(at(0, 10), projection_mg, false);
+            router.setDestination({at(2900, 4080), projection_mg, {}}, false);
+            drive.run();
+            QCOMPARE_GE(drive.prompts.size(), std::size_t(9));
+            /* nobody knows it before the vehicle drives */
+            for (std::size_t i = 1; i < drive.prompts.size(); i++) {
+                const SimulatedDrive::Prompt &prompt = drive.prompts[i];
+                QVERIFY2(expected.contains(prompt.text), qPrintable(prompt.text));
+                QVERIFY2(prompt.time - expected[prompt.text] >= 2, qPrintable(prompt.text));
+            }
+            QCOMPARE_LE(expected.size(), 2 * static_cast<qsizetype>(drive.prompts.size()));
+        }
+    }
+
     /** The maneuvers are the same everywhere on a street, also at its very end */
     void noManeuverAtTheEndOfAStreet() {
         const SyntheticMap m = openTextMap(

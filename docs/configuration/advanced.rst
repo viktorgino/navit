@@ -9,11 +9,30 @@ Navit announces the next maneuver:
 
   "speech": {"enabled": true, "type": "qt"}
 
-* **type**: ``qt`` uses the voices of the operating system. ``cmdline`` starts a program, and ``null`` says nothing.
+* **type**: ``qt`` uses the voices of the operating system. ``process`` is a voice that you install yourself, see below. ``cmdline`` starts a program for each text, and ``null`` says nothing. Several ones with commas between them are a list: ``"process,qt"`` uses the voice of the operating system as long as the other one can't speak.
 * **cmdline**: the program for the type ``cmdline``, ``%s`` is replaced by the text: ``"espeak-ng -v en %s"``. It isn't run by a shell, so quotes aren't needed.
 * **voice**: the name of a voice for the type ``qt``
 * **rate**: how fast it is, from -1 to 1. The default is 0.
 * **volume**: from 0 to 1
+
+A more natural voice needs a program that makes its sound. Navit starts it once, plays what it gets from it, and prepares the next announcements while there is time. This is for the voices of `Piper <https://github.com/OHF-Voice/piper1-gpl>`_, with the script ``contrib/speech/piper_engine.py`` of the source code. :doc:`../development/speech_engine` tells how to install it, and how to use other programs:
+
+.. code-block:: json
+
+  "speech": {
+    "type": "process,qt",
+    "process": {
+      "program": "~/piper/bin/python",
+      "arguments": ["~/piper/piper_engine.py", "~/piper/en_GB-cori-high.onnx"],
+      "max_delay": 1.5
+    }
+  }
+
+* **program**, **arguments**: they aren't run by a shell, but ``~`` at the beginning and variables like ``$HOME`` are replaced.
+* **max_delay**: the next voice of the list says the announcement if this one hasn't begun after so many seconds. The default is 1.5.
+* **output**: the name of a WAV file that gets the sound of ``process`` instead of the loudspeaker, to try something out. It is replaced with each start.
+
+It needs a Navit that was built with Qt Multimedia. The next voice of the list is used while the program loads its voice, if it can't be started or crashes, and always if its voice is for another language than the announcements. A program that has failed is tried again after a pause, the ones after that get longer and longer.
 
 The language is the one of the user interface, so the voice has to be for the same one. English, German, French and Hungarian have complete sentences. 45 other languages use the sentences of older versions of Navit until somebody translates the new ones in ``po/``, and the rest is in English. If one of the 45 has no texts for miles, distances are spoken in meters with imperial units, too, and only the screen shows miles. Units are spoken as words, and abbreviations in the names of streets are written out ("Station Rd" is "Station Road").
 

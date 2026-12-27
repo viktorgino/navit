@@ -53,6 +53,7 @@ struct Json {
     template <class T>
     static bool load(const QVariant &json, std::vector<T> &out, QString *error);
 
+    static bool load(const QVariant &json, QStringList &out, QString *error);
     static bool load(const QVariant &json, QColor &out, QString *error);
     static bool load(const QVariant &json, QHash<QString, QColor> &out, QString *error);
     static bool load(const QVariant &json, LayoutRange &out, QString *error);
@@ -135,6 +136,13 @@ bool Json::load(const QVariant &json, std::vector<T> &out, QString *error) {
         if (!load(items[i], list[i], error)) return false;
     }
     out = std::move(list);
+    return true;
+}
+
+bool Json::load(const QVariant &json, QStringList &out, QString *error) {
+    if (json.typeId() != QMetaType::QVariantList)
+        return setError(error, QStringLiteral("Expected JSON array for a list of texts"));
+    out = json.toStringList();
     return true;
 }
 

@@ -1,12 +1,14 @@
 #include "core/speech.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "config_loader_navit.h"
 #include "core/logging.h"
 #include "core/prompt_builder.h"
 #include "core/speech_backends.h"
+#include "runtime_paths.h"
 
 namespace {
 
@@ -17,54 +19,113 @@ constexpr Time kRepetition{10000};
 
 Time steady_time() { return std::chrono::duration_cast<Time>(std::chrono::steady_clock::now().time_since_epoch()); }
 
+/** So many failures in a row mean that a voice doesn't work, it is tried again much later */
+constexpr int kMostFailures = 3;
+constexpr Time kLongPause{300000};
+
+/** With "~", "$HOME" and so on in the paths, there is no shell that replaces them */
+std::unique_ptr<NavitSpeechBackend> createProgram(const NavitSpeechConfig &config) {
+    const auto expanded = [](const QString &text) {
+        const bool isPath = text.startsWith(QLatin1Char('~')) || text.contains(QLatin1Char('$'));
+        return isPath ? NavitPaths::expand(text).value(0, text) : text;
+    };
+    QStringList arguments;
+    for (const QString &argument : config.process.arguments) arguments << expanded(argument);
+    return SpeechBackends::createProcess(expanded(config.process.program), arguments, expanded(config.output));
+}
+
 Time add(Time time, Time duration) { return duration >= PromptInfo::unlimited - time ? Time::max() : time + duration; }
 
 }  // namespace
 
 SpeechService::SpeechService(QObject *parent) : QObject(parent), m_clock(steady_time) {
     m_limit.setSingleShot(true);
-    connect(&m_limit, &QTimer::timeout, this, &SpeechService::giveUp);
+    m_beginning.setSingleShot(true);
+    connect(&m_limit, &QTimer::timeout, this, [this] { fail(QStringLiteral("it doesn't answer any more")); });
+    connect(&m_beginning, &QTimer::timeout, this, [this] { fail(QStringLiteral("it is too slow")); });
     setBackend(nullptr);
 }
 
 SpeechService::~SpeechService() { stop(); }
 
-void SpeechService::configure(const NavitSpeechConfig &config) {
-    std::unique_ptr<NavitSpeechBackend> backend;
-    const QString type = config.type.trimmed().toLower();
-    if (type == QLatin1String("cmdline") && !config.cmdline.isEmpty())
-        backend = SpeechBackends::createCommand(config.cmdline);
-    else if (type != QLatin1String("null") && type != QLatin1String("none"))
-        backend = SpeechBackends::createQt();
-    setBackend(std::move(backend));
+void SpeechService::configure(const NavitSpeechConfig &config, const QString &language) {
+    std::vector<std::unique_ptr<NavitSpeechBackend>> backends;
+    for (const QString &item : config.type.split(QLatin1Char(','))) {
+        const QString type = item.trimmed().toLower();
+        /* it would run although nobody hears it */
+        if (type == QLatin1String("process") && !config.enabled) continue;
+        if (type == QLatin1String("null") || type == QLatin1String("none"))
+            backends.push_back(SpeechBackends::createNull());
+        else if (type == QLatin1String("cmdline") && !config.cmdline.isEmpty())
+            backends.push_back(SpeechBackends::createCommand(config.cmdline));
+        else if (type == QLatin1String("process") && !config.process.program.isEmpty())
+            backends.push_back(createProgram(config));
+        else
+            backends.push_back(SpeechBackends::createQt());
+    }
+    setBackends(std::move(backends));
     setEnabled(config.enabled);
-    m_backend->setRate(config.rate);
-    m_backend->setVolume(config.volume);
-    if (!config.voice.isEmpty()) m_backend->setVoice(config.voice);
+    if (config.process.max_delay > 0) setMaxDelay(Time(std::llround(1000 * config.process.max_delay)));
+    for (const Voice &voice : m_voices) {
+        voice.backend->setLanguage(language);
+        voice.backend->setRate(config.rate);
+        voice.backend->setVolume(config.volume);
+        if (!config.voice.isEmpty()) voice.backend->setVoice(config.voice);
+    }
     qCInfo(lcNavigation) << "SpeechService configured with backend:" << backendName() << "enabled:" << m_enabled;
 }
 
 void SpeechService::setBackend(std::unique_ptr<NavitSpeechBackend> backend) {
-    if (m_backend) stop();
-    m_backend = backend ? std::move(backend) : SpeechBackends::createNull();
-    /* They are queued, so that a backend can emit them while it is still called. It doesn't matter if one is late, see
-     * NavitSpeechBackend. */
-    connect(
-        m_backend.get(), &NavitSpeechBackend::begun, this,
-        [this](int number) {
-            if (m_current && m_current->number == number) m_current->hasBegun = true;
-        },
-        Qt::QueuedConnection);
-    connect(
-        m_backend.get(), &NavitSpeechBackend::finished, this, [this](int number) { end(number, true); },
-        Qt::QueuedConnection);
-    connect(
-        m_backend.get(), &NavitSpeechBackend::failed, this,
-        [this](int number, const QString &reason) {
-            qCWarning(lcNavigation) << "The voice" << m_backend->name() << "has failed:" << reason;
-            end(number, false);
-        },
-        Qt::QueuedConnection);
+    std::vector<std::unique_ptr<NavitSpeechBackend>> backends;
+    backends.push_back(std::move(backend));
+    setBackends(std::move(backends));
+}
+
+void SpeechService::setBackends(std::vector<std::unique_ptr<NavitSpeechBackend>> backends) {
+    stop();
+    std::erase(backends, nullptr);
+    if (backends.empty()) backends.push_back(SpeechBackends::createNull());
+    m_voices.clear();
+    for (std::unique_ptr<NavitSpeechBackend> &backend : backends) {
+        /* They are queued, so that a backend can emit them while it is still called. It doesn't matter if one is late,
+         * see NavitSpeechBackend. */
+        connect(
+            backend.get(), &NavitSpeechBackend::begun, this,
+            [this](int number) {
+                if (!m_current || m_current->number != number) return;
+                m_current->hasBegun = true;
+                m_beginning.stop();
+                qCDebug(lcNavigation) << "The voice" << m_voices[m_current->voice].backend->name() << "has begun after"
+                                      << (m_clock() - m_current->begin).count() << "ms:" << m_current->text;
+            },
+            Qt::QueuedConnection);
+        connect(backend.get(), &NavitSpeechBackend::finished, this, &SpeechService::finish, Qt::QueuedConnection);
+        connect(
+            backend.get(), &NavitSpeechBackend::failed, this,
+            [this](int number, const QString &reason) {
+                if (m_current && m_current->number == number) fail(reason);
+            },
+            Qt::QueuedConnection);
+        m_voices.push_back({.backend = std::move(backend)});
+    }
+}
+
+QString SpeechService::backendName() const { return m_voices[choose(0).value_or(0)].backend->name(); }
+
+/** @return The best voice from this one on. One that has failed too often is better than none. */
+std::optional<std::size_t> SpeechService::choose(std::size_t first) const {
+    std::optional<std::size_t> ret;
+    for (std::size_t i = first; i < m_voices.size(); i++) {
+        if (!m_voices[i].backend->isAvailable()) continue;
+        if (m_voices[i].pausedUntil <= m_clock()) return i;
+        if (!ret) ret = i;
+    }
+    return ret;
+}
+
+void SpeechService::prepare(const QStringList &texts) {
+    if (!m_enabled) return;
+    for (const Voice &voice : m_voices) voice.backend->prepare(texts);
 }
 
 void SpeechService::setEnabled(bool enabled) {
@@ -136,37 +197,62 @@ void SpeechService::next() {
             qCDebug(lcNavigation) << "Too late for the prompt" << entry.text;
             continue;
         }
-        if (!m_backend->isAvailable()) {
+        const std::optional<std::size_t> voice = choose(0);
+        if (!voice) {
             qCDebug(lcNavigation) << "There is no voice for the prompt" << entry.text;
             continue;
         }
-        m_current = Current{entry, ++m_number};
+        begin(entry, *voice);
         m_lastSpoken = entry.text;
-        m_limit.start(3 * duration + m_patience);
-        m_backend->say(m_number, entry.text);
         emit spoken(entry.text);
     }
+}
+
+/** @brief Let a voice say something. If there is a reserve for it, it has to begin soon. */
+void SpeechService::begin(const Entry &entry, std::size_t voice) {
+    m_current = Current{entry, ++m_number, voice, m_clock()};
+    m_limit.start(3 * PromptBuilder::duration(entry.text) + m_patience);
+    if (choose(voice + 1)) m_beginning.start(m_maxDelay);
+    m_voices[voice].backend->say(m_number, entry.text);
 }
 
 /** @brief Stop what is spoken now, nobody hears the rest of it */
 void SpeechService::interrupt() {
     if (!m_current) return;
+    const std::size_t voice = m_current->voice;
     m_current.reset();
     m_limit.stop();
-    m_backend->stop();
+    m_beginning.stop();
+    m_voices[voice].backend->stop();
 }
 
-void SpeechService::end(int number, bool isComplete) {
+void SpeechService::finish(int number) {
     if (!m_current || m_current->number != number) return;
-    if (isComplete) m_last = {.entry = *m_current, .end = m_clock()};
+    m_voices[m_current->voice].failures = 0;
+    m_last = {.entry = *m_current, .end = m_clock()};
     m_current.reset();
     m_limit.stop();
+    m_beginning.stop();
     next();
 }
 
-/** @brief The voice has never told that it has finished. The driver needs the next prompt anyway. */
-void SpeechService::giveUp() {
-    qCWarning(lcNavigation) << "The voice" << m_backend->name() << "doesn't answer any more";
+/** @brief The voice can't go on with the current prompt, the driver needs this one or the next one anyway */
+void SpeechService::fail(const QString &reason) {
+    /* the time for a prompt has a reserve, a voice that has failed at once has only used some of that */
+    constexpr Time atOnce{500};
+    const Current last = *m_current;
+    Voice &voice = m_voices[last.voice];
+    qCWarning(lcNavigation) << "The voice" << voice.backend->name() << "has failed:" << reason;
     interrupt();
-    next();
+    if (++voice.failures >= kMostFailures) {
+        voice.failures = 0;
+        voice.pausedUntil = m_clock() + kLongPause;
+    }
+    const std::optional<std::size_t> other = choose(last.voice + 1);
+    const Time now = m_clock();
+    const bool isInTime = add(now, PromptBuilder::duration(last.text)) <= last.deadline || now - last.begin <= atOnce;
+    if (other && isInTime)
+        begin(last, *other);
+    else
+        next();
 }

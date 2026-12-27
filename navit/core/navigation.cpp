@@ -512,6 +512,7 @@ void Navigation::updateProgress(const RouteProgress &progress) {
         (m_wasOnRoute || !announceBeginning()))
         announce(*maneuver, place, isEnd);
     if (maneuver && !isEnd) announceLanes(*maneuver, place);
+    expectPrompts(maneuver && !isEnd ? expectedPrompts(*maneuver, place) : QStringList());
     setStatus(NavigationStatus::Routing);
     if (maneuver) emit nextManeuverChanged(*maneuver);
 }
@@ -653,6 +654,7 @@ void Navigation::keepPlaceAhead(const RouteResult &route, bool isElsewhere) {
 /** @brief The prompts until now belong to the last route, except the ones for #m_ahead */
 void Navigation::discardPrompts() {
     if (!m_ahead && !m_isArrivalTold) m_speakingUntil = m_now;
+    expectPrompts({});
     emit promptsOutdated(m_ahead ? m_ahead->number : 0);
 }
 
@@ -770,6 +772,57 @@ void Navigation::announce(const Maneuver &next, const Place &place, bool isEnd) 
                   .timeLeft = isArrival ? PromptInfo::unlimited : timeTo(next.distance),
                   .isArrival = isArrival,
               });
+}
+
+void Navigation::expectPrompts(const QStringList &texts) {
+    if (m_expectedPrompts == texts) return;
+    m_expectedPrompts = texts;
+    emit promptsExpected(texts);
+}
+
+/** @brief Guess what the voice will say in the next seconds, see announce() */
+QStringList Navigation::expectedPrompts(const Maneuver &next, Place place) const {
+    constexpr double ahead = 10; /* in seconds */
+    /* the next position can be anywhere within this way behind the place where a prompt is due */
+    const double step = m_speed * kPositionDelay;
+    if (step <= 0) return {};
+    QStringList ret;
+    const auto add = [&](const QString &text) {
+        if (!text.isEmpty() && !ret.contains(text)) ret << text;
+    };
+    const auto text = [&](const RouteManeuver &maneuver, int distance, const RouteManeuver *second = nullptr) {
+        return m_prompts.spoken(maneuver, distance, place.imperial, second).text();
+    };
+    const auto isSoonAt = [&](int distance) { return next.distance - distance <= m_speed * ahead; };
+
+    /* findLanes() only shows them later */
+    const std::vector<RouteLanes> &lanes = place.route->lanes;
+    const auto known = std::ranges::find_if(
+        std::ranges::lower_bound(lanes, place.progress.segment, {}, &RouteLanes::segment), lanes.end(),
+        [](const RouteLanes &l) { return !l.isPassed; });
+    place.lanes = known != lanes.end() && known->segment <= next.segment ? &*known : nullptr;
+
+    const std::array distances{lastPromptAt(next, next.announceAt), next.announceAt.level1, next.announceAt.level2};
+    for (int level = m_told && m_told->isAbout(next) ? std::min(m_told->level, 3) - 1 : 2; level > 0; level--) {
+        const int due = distances[level];
+        if (next.distance <= due || !isSoonAt(due)) continue;
+        for (const double late : {0.5, 0., 1.}) {
+            Maneuver then = next;
+            then.distance = static_cast<int>(due - late * step);
+            if (level == 1) add(m_next.second ? text(next, then.distance, m_next.second) : withLanes(then, place));
+            add(text(next, then.distance));
+        }
+    }
+    if (!isSoonAt(distances[0])) return ret;
+    if (m_next.second) add(text(next, 0, m_next.second));
+    add(text(next, 0));
+    /* what comes right behind the maneuver */
+    const std::vector<const RouteManeuver *> both = place.route->maneuversAhead(place.progress, 2);
+    if (both.size() < 2 || m_next.second || !isSoonAt(0)) return ret;
+    const int way = both[1]->distanceTo - next.distanceTo - next.lengthInside;
+    if (way < longWay && way > distancesOf(both[1]->roadType, place.slowWays).level2) return ret;
+    for (const double late : {0.5, 1.5}) add(text(*both[1], std::max(static_cast<int>(way - late * step), 1)));
+    return ret;
 }
 
 /**

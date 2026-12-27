@@ -21,6 +21,8 @@
 #endif
 
 #include "core/logging.h"
+#include "core/speech_player.h"
+#include "core/speech_process.h"
 
 namespace {
 
@@ -130,6 +132,12 @@ class ThreadSpeechBackend : public NavitSpeechBackend {
     }
     void stop() override {
         call([](NavitSpeechBackend &backend) { backend.stop(); });
+    }
+    void prepare(const QStringList &texts) override {
+        call([=](NavitSpeechBackend &backend) { backend.prepare(texts); });
+    }
+    void setLanguage(const QString &language) override {
+        call([=](NavitSpeechBackend &backend) { backend.setLanguage(language); });
     }
     void setRate(double rate) override {
         call([=](NavitSpeechBackend &backend) { backend.setRate(rate); });
@@ -241,6 +249,18 @@ std::unique_ptr<NavitSpeechBackend> createQt([[maybe_unused]] const QString &eng
 
 std::unique_ptr<NavitSpeechBackend> createCommand(const QString &command) {
     return onOwnThread(std::make_unique<CommandSpeechBackend>(command));
+}
+
+std::unique_ptr<NavitSpeechBackend> createProcess(
+    const QString &program, const QStringList &arguments, const QString &output) {
+    std::unique_ptr<SpeechPlayer> player = SpeechPlayer::create(output);
+    if (!player) {
+        qCWarning(lcNavigation) << "Navit can't use the voice" << program
+                                << "because it was built without Qt Multimedia";
+        return nullptr;
+    }
+    return onOwnThread(std::make_unique<ProcessSpeechBackend>(
+        SpeechProgram{.program = program, .arguments = arguments}, std::move(player)));
 }
 
 std::unique_ptr<NavitSpeechBackend> onOwnThread(std::unique_ptr<NavitSpeechBackend> backend) {

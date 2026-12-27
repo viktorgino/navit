@@ -23,7 +23,7 @@ Optional, CMake uses them if they are installed:
 * Qt Quick 3D: another way to draw the same 3D view, only to compare them. See ``NAVIT_ENABLE_QUICK3D``.
 * Qt Positioning: the position from the operating system
 * Qt TextToSpeech: spoken directions
-* Qt Multimedia: the sound of the speed warning
+* Qt Multimedia: the sound of the speed warning, and voices that are programs of their own (see :doc:`speech_engine`)
 * Qt Linguist Tools: the translations
 * Qt Test: the automated tests
 * liblzma

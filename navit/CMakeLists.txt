@@ -162,6 +162,10 @@ add_library(
     core/speech.cpp
     core/speech_backends.h
     core/speech_backends.cpp
+    core/speech_player.h
+    core/speech_player.cpp
+    core/speech_process.h
+    core/speech_process.cpp
     core/driving_monitor.h
     core/driving_monitor.cpp
     core/speed_monitor.h
@@ -275,6 +279,10 @@ endif()
 target_compile_definitions(navit_core PRIVATE $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>)
 if(TARGET Qt6::TextToSpeech)
     target_compile_definitions(navit_core PRIVATE NAVIT_HAVE_QT_TTS=1)
+endif()
+if(TARGET Qt6::Multimedia)
+    target_compile_definitions(navit_core PRIVATE NAVIT_HAVE_QT_MULTIMEDIA=1)
+    target_link_libraries(navit_core PRIVATE Qt6::Multimedia)
 endif()
 target_link_libraries(navit_core PUBLIC ${NAVIT_LIBS})
 
