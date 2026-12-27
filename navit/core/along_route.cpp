@@ -39,6 +39,8 @@ constexpr double kGrowth = 1.5;
 constexpr std::size_t kPerSection = 8, kPerSectionWithText = 40;
 /** The entrances of a place, or the two rows of pumps of a petrol station, in meters */
 constexpr double kSamePlace = 80;
+/** A stop that was made of a place is exactly there, in meters */
+constexpr double kAtStop = 10;
 constexpr double kMinSimilarity = 0.6;
 
 /** @brief Something in the corridor, most of these are never looked at again */
@@ -66,6 +68,7 @@ class AlongSearch {
         m_ret.route = m_corridor.route()->number;
         if (m_corridor.isEmpty() || m_request.limit == 0) return m_ret;
         findPackages();
+        readStops();
         readWords();
         if (m_tags.isEmpty() && m_items.empty() && m_name.isEmpty()) return m_ret;
         m_areas = m_corridor.areas();
@@ -97,6 +100,22 @@ class AlongSearch {
     std::vector<CoordRect> m_areas;
     std::vector<Nearby> m_found;
     AlongResults m_ret;
+
+    std::vector<std::pair<GeoCoord, QString>> m_stops; /**< The ones of the trip, with their names */
+
+    void readStops() {
+        for (const RouteWaypoint &stop : m_corridor.route()->waypoints)
+            m_stops.emplace_back(to_geo(stop.pro, stop.point), stop.description);
+    }
+
+    /** Whether the driver goes there already. A petrol station can be in the map twice, as a point and as an area. */
+    bool isStop(const FoundPlace &place) const {
+        return std::ranges::any_of(m_stops, [&](const auto &stop) {
+            const double distance = meters_between(place.position, stop.first);
+            return distance <= kAtStop || (distance <= kSamePlace && !place.name.isEmpty() &&
+                                           stop.second.startsWith(place.name, Qt::CaseInsensitive));
+        });
+    }
 
     void findPackages() {
         const std::vector<CoordRect> areas = m_corridor.areas();
@@ -154,7 +173,7 @@ class AlongSearch {
 
     void add(Nearby candidate) {
         const std::optional<RouteCorridor::Spot> spot = m_corridor.find(candidate.point);
-        if (!spot || spot->detour > kMaxDetour) return;
+        if (!spot || spot->isBehind || spot->detour > kMaxDetour) return;
         candidate.spot = *spot;
         candidate.distance = spot->place;
         candidate.cost += spot->detour;
@@ -271,7 +290,7 @@ class AlongSearch {
             }
             readDetails(m_packages[i], ids, wanted, stop);
         }
-        std::erase_if(m_found, [](const Nearby &one) { return !one.place; });
+        std::erase_if(m_found, [this](const Nearby &one) { return !one.place || isStop(*one.place); });
     }
 
     void describe(Nearby &candidate, const MapRow &found) const {

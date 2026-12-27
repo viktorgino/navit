@@ -20,6 +20,7 @@ struct RouteGlance {
     State state = State::None;
     quint64 route = 0; /**< See RouteResult::number */
     double passed = 0; /**< The way of the vehicle from the start of the route, in meters */
+    double left = 0;   /**< Until it is at the last destination, in seconds */
 
     bool operator==(const RouteGlance &) const = default;
 };

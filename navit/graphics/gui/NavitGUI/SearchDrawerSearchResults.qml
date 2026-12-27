@@ -102,6 +102,8 @@ Item {
                 isStop: __root.along
                 detour: model.detour ?? ""
                 hasButton: model.reachable ?? true
+                // a driver can only add it as a stop, and a tap that does nothing would make him look again
+                enabled: hasButton || !listView.reduced
                 hasMenu: __root.canView && !listView.reduced
                 buttonIcon: __root.hasRoutes && !listView.reduced ? (__root.along ? "assets/ionicons/md-add.svg" : "assets/ionicons/md-arrow-forward.svg") : ""
                 // nothing tells the user about it, and a slow tap is still a tap

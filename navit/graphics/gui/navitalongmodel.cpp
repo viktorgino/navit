@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <utility>
 
+#include "core/clock.h"
 #include "core/geometry.h"
 #include "core/place_texts.h"
 #include "core/translations.h"
@@ -18,11 +20,19 @@ static constexpr auto patience = 700ms;
 static constexpr auto update_interval = 5s;
 /** As many as GlanceList shows */
 static constexpr std::size_t max_places_while_driving = 6;
+/** Farther away from the last street than this in meters, there is something between it and a petrol station */
+static constexpr int max_missing = 1000;
+/** How much longer the detour can get after the vehicle has passed the best way, in seconds. With more than this the
+ * place is one that it has passed. */
+static constexpr int max_longer = 120;
 
 NavitAlongModel::NavitAlongModel(QObject *parent) : QAbstractListModel(parent) {
     m_patience.setSingleShot(true);
     m_patience.setInterval(patience);
     connect(&m_patience, &QTimer::timeout, this, &NavitAlongModel::showRough);
+    /* also while the vehicle stands: it gets there later then */
+    m_updates.setInterval(update_interval);
+    connect(&m_updates, &QTimer::timeout, this, &NavitAlongModel::updateRows);
     connect(&m_service, &SearchService::alongFound, this, &NavitAlongModel::addPlaces);
     connect(&m_service, &SearchService::detourFound, this, &NavitAlongModel::addDetour);
     connect(&m_service, &SearchService::finished, this, &NavitAlongModel::showRough);
@@ -126,14 +136,20 @@ void NavitAlongModel::searchAgain() {
     m_service.cancel();
     m_patience.stop();
     m_route = 0;
+    m_is_updating = false;
     if (isWanted()) m_plans.request();
 }
 
 void NavitAlongModel::start(const std::shared_ptr<const RoutePlan> &plan) {
     /* updateRoute() begins again as soon as there is a route */
+    const bool is_updating = std::exchange(m_is_updating, false);
     if (!plan || !m_navit) return;
+    if (is_updating) {
+        if (plan->route->number == m_route) updateDetours(*plan);
+        return;
+    }
     m_route = plan->route->number;
-    m_departure = plan->request.departure;
+    m_left = plan->progress.remainingTime / 10.;
     m_shows_rough = false;
     m_patience.start();
     AlongRequest request = m_request;
@@ -152,13 +168,14 @@ void NavitAlongModel::updateRoute() {
         if (m_active) searchAgain();
         return;
     }
-    if (m_active && m_next_update.hasExpired()) updateRows();
+    if (m_active) updateExits();
 }
 
 void NavitAlongModel::setActive(bool active) {
     if (m_active == active) return;
     m_active = active;
     emit activeChanged();
+    startUpdates();
     if (active) updateRoute();
 }
 
@@ -180,14 +197,19 @@ bool NavitAlongModel::isSame(const PlaceAlong &a, const PlaceAlong &b) {
 void NavitAlongModel::addPlaces(const AlongResults &results) {
     std::vector<Row> rows;
     for (const PlaceAlong &place : results.places) {
-        Row &row = rows.emplace_back(Row{.index = static_cast<int>(rows.size()), .place = place});
+        const int number = static_cast<int>(rows.size());
+        Row &row = rows.emplace_back(Row{.index = number, .place = place, .leftThen = m_left - place.spot.arrival});
         describe(row);
     }
     /* usually only the traffic has changed. The last detours are close to the new ones, which are there in a moment. */
     const bool isSameList =
         std::ranges::equal(rows, m_rows, [](const Row &a, const Row &b) { return isSame(a.place, b.place); });
     if (isSameList) {
-        for (std::size_t i = 0; i < rows.size(); i++) rows[i].place.detour = m_rows[i].place.detour;
+        for (std::size_t i = 0; i < rows.size(); i++) {
+            rows[i].place.detour = m_rows[i].place.detour;
+            /* the last one was measured on another route, the next one begins in a moment */
+            if (rows[i].place.detour) rows[i].place.detour->leave = static_cast<int>(rows[i].place.spot.leave);
+        }
         m_rows = std::move(rows);
         if (!m_rows.empty()) emit dataChanged(index(0), index(rowCount() - 1));
     }
@@ -198,16 +220,26 @@ void NavitAlongModel::addPlaces(const AlongResults &results) {
         endResetModel();
         if (hadRows) emit rowsMoved();
     }
-    m_next_update = QDeadlineTimer(update_interval);
+    startUpdates();
     m_complete = true;
     m_partial = !results.isComplete;
     m_failed = results.failed;
     emit completeChanged();
 }
 
-void NavitAlongModel::addDetour(int number, const StopDetour &detour) {
+void NavitAlongModel::addDetour(int number, StopDetour detour) {
     const auto row = std::ranges::find(m_rows, number, &Row::index);
     if (row == m_rows.end()) return;
+    if (detour.missing > max_missing) detour.isReachable = false;
+    /* it was calculated once more, see updateExits() */
+    if (row->firstDetour && (!detour.isReachable || detour.seconds > *row->firstDetour + max_longer)) {
+        removeRow(static_cast<int>(row - m_rows.begin()));
+        return;
+    }
+    if (detour.isReachable) {
+        if (!row->firstDetour) row->firstDetour = detour.seconds;
+        row->leftThen = m_left - detour.arrival;
+    }
     row->place.detour = detour;
     describe(*row);
     const QModelIndex changed = index(static_cast<int>(row - m_rows.begin()));
@@ -220,35 +252,70 @@ void NavitAlongModel::showRough() {
     emit dataChanged(index(0), index(rowCount() - 1), {DetourRole});
 }
 
-/** The vehicle has moved */
+void NavitAlongModel::startUpdates() {
+    if (m_active && !m_rows.empty())
+        m_updates.start();
+    else
+        m_updates.stop();
+}
+
 void NavitAlongModel::updateRows() {
-    m_next_update = QDeadlineTimer(update_interval);
-    const double passed = m_plans.glance().passed;
-    bool hasMoved = false;
-    for (int i = rowCount() - 1; i >= 0; i--) {
+    for (int i = 0; i < rowCount(); i++) {
         Row &row = m_rows[i];
-        if (row.place.distance < passed) {
-            beginRemoveRows({}, i, i);
-            m_rows.erase(m_rows.begin() + i);
-            endRemoveRows();
-            hasMoved = true;
-            continue;
-        }
-        const QString before = row.distance;
+        const QString distance = row.distance;
+        const OpeningText opening = row.opening;
         describe(row);
-        if (before != row.distance) emit dataChanged(index(i), index(i), {DistanceRole, MetersRole});
+        if (distance != row.distance || opening.text != row.opening.text)
+            emit dataChanged(index(i), index(i), {DistanceRole, MetersRole, OpeningRole, ToneRole});
     }
-    if (hasMoved) emit rowsMoved();
+}
+
+bool NavitAlongModel::hasPassedExit(const Row &row, double passed) {
+    const std::optional<StopDetour> &detour = row.place.detour;
+    return (detour && detour->isReachable ? detour->leave : row.place.spot.leave) < passed;
+}
+
+void NavitAlongModel::updateExits() {
+    const double passed = m_plans.glance().passed;
+    bool can_be_updated = false;
+    for (int i = rowCount() - 1; i >= 0; i--) {
+        if (!hasPassedExit(m_rows[i], passed)) continue;
+        if (m_rows[i].place.detour && m_rows[i].place.detour->isReachable)
+            can_be_updated = true;
+        else
+            removeRow(i);
+    }
+    /* the first ones are being calculated, and this is asked again about once a second */
+    if (!can_be_updated || m_is_updating || m_service.isRunning() || m_route == 0) return;
+    m_is_updating = true;
+    m_plans.request();
+}
+
+void NavitAlongModel::updateDetours(const RoutePlan &plan) {
+    const double passed = plan.route->totalDistance - plan.progress.remainingDistance;
+    std::vector<std::pair<int, Point2i>> places;
+    for (const Row &row : m_rows) {
+        if (hasPassedExit(row, passed)) places.emplace_back(row.index, row.place.point);
+    }
+    if (places.empty()) return;
+    m_left = plan.progress.remainingTime / 10.;
+    m_service.updateDetours(plan, std::move(places));
+}
+
+void NavitAlongModel::removeRow(int row) {
+    beginRemoveRows({}, row, row);
+    m_rows.erase(m_rows.begin() + row);
+    endRemoveRows();
+    emit rowsMoved();
     /* the ones that are further away weren't in the list */
-    if (hasMoved && m_rows.empty()) searchAgain();
+    if (m_rows.empty() && m_route != 0) searchAgain();
 }
 
 void NavitAlongModel::describe(Row &row) const {
-    const double meters = std::max(row.place.distance - m_plans.glance().passed, 0.);
-    row.distance = Translations::translate("in %1").arg(NavitHelper::distanceText(m_navit->getNavit(), meters));
-    const QDateTime arrival = row.place.detour && row.place.detour->isReachable
-                                  ? m_departure.addSecs(row.place.detour->arrival)
-                                  : row.place.arrival;
+    const double leave = row.place.detour ? row.place.detour->leave : row.place.spot.leave;
+    row.distance =
+        NavitHelper::aheadText(m_navit->getNavit(), std::max(row.place.distance, leave) - m_plans.glance().passed);
+    const QDateTime arrival = Clock::now().addSecs(std::llround(std::max(m_plans.glance().left - row.leftThen, 0.)));
     OpeningTexts texts(arrival);
     const OpeningState state = texts.state(row.place.place.hours);
     /* the same time as in the other places that tell when the vehicle arrives */
@@ -262,6 +329,8 @@ void NavitAlongModel::reset() {
     m_patience.stop();
     m_request = {};
     m_route = 0;
+    m_is_updating = false;
+    m_updates.stop();
     m_partial = false;
     m_failed.clear();
     if (!m_rows.empty()) {

@@ -21,6 +21,7 @@ void RoutePlanReader::read() {
             state.status == RouteStatus::BuildingGraph || state.status == RouteStatus::BuildingPath;
         ret.route = state.route->number;
         ret.passed = state.route->totalDistance - state.progress.remainingDistance;
+        ret.left = state.progress.remainingTime / 10.;
         if (router->hasPlan())
             ret.state = RouteGlance::State::Ready;
         else if (isCalculating || state.status == RouteStatus::DestinationSet)

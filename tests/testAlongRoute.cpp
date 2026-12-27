@@ -168,6 +168,113 @@ class TestAlongRoute : public QObject {
         for (const CoordRect &area : corridor.areas()) QVERIFY(!area.contains(behind));
     }
 
+    /** It is in the corridor, but nobody wants to turn around for it */
+    void leavesOutWhatIsBehind() {
+        auto map = std::make_shared<IndexMap>();
+        fuel(*map, lat + 0.001, 11.50, "Behind");
+        fuel(*map, lat + 0.003, 11.53, "Ahead");
+        Trip car = trip();
+        const auto list = [&] { return names(find(car.plan(), package(map), {.categories = {"fuel"}})); };
+        const auto isBehind = [&](double lng) {
+            const RoutePlan plan = car.plan();
+            const auto spot = RouteCorridor(plan.route, plan.progress).find(at(lat + 0.001, lng));
+            return spot && spot->isBehind;
+        };
+        QCOMPARE(list(), QStringList({"Behind", "Ahead"}));
+        QVERIFY(!isBehind(11.50));
+        /* the driver sees it beside him */
+        for (double lng = 11.46; lng < 11.5005; lng += 0.005) car.router.setPosition(at(lat, lng), projection_mg);
+        car.router.setPosition(at(lat, 11.501), projection_mg);
+        QCOMPARE(list(), QStringList("Ahead"));
+        QVERIFY(isBehind(11.50) && !isBehind(11.5015));
+        /* a new route that begins there knows nothing about the way before it */
+        const RoutePlan rest = trip(11.51).plan();
+        QCOMPARE(names(find(rest, package(map), {.categories = {"fuel"}})), QStringList("Ahead"));
+
+        /* the first streets of a route can lead around a house */
+        auto corner = country();
+        corner->add({.type = type_street_4_land, .coords = {at(lat, 11.48), at(lat - 0.002, 11.48)}});
+        corner->add({.type = type_street_4_land, .coords = {at(lat - 0.002, 11.48), at(lat - 0.002, 11.47)}});
+        const Trip around(m_car, corner, at(lat - 0.002, 11.478), {at(lat, 11.84)});
+        QCOMPARE(around.router.result()->status, RouteStatus::Done);
+        const RoutePlan plan = around.plan();
+        const RouteCorridor corridor(plan.route, plan.progress);
+        QVERIFY(!corridor.find(at(lat, 11.50))->isBehind);
+        QVERIFY(corridor.find(at(lat - 0.02, 11.47))->isBehind);
+    }
+
+    /** After one tap the driver goes back to the list for the next stop */
+    void leavesOutTheStops() {
+        auto map = std::make_shared<IndexMap>();
+        fuel(*map, lat + 0.0005, 11.47, "First");
+        fuel(*map, lat + 0.0005, 11.50, "Second");
+        /* the same one, as a point and as an area */
+        fuel(*map, lat + 0.0005, 11.5005, "Second");
+        fuel(*map, lat + 0.0005, 11.8405, "Last");
+        Trip car = trip();
+        const auto list = [&] { return names(find(car.plan(), package(map), {.categories = {"fuel"}})); };
+        QCOMPARE(list(), QStringList({"First", "Second", "Last"}));
+        const RouteWaypoint end{at(lat + 0.0005, 11.8405), projection_mg, "Anything"};
+        car.router.setDestinations(
+            {{at(lat + 0.0005, 11.50), projection_mg, "Second, Valley Road, Sampleton"}, end}, false);
+        QCOMPARE(car.router.result()->status, RouteStatus::Done);
+        QCOMPARE(list(), QStringList("First"));
+    }
+
+    /** The router leads to the closest street, and the driver walks from there. Nobody can drive to a petrol station
+     * like that, so the list has to know how far it is. */
+    void mountainsCanBeStops() {
+        const Trip car = trip();
+        const Point2i top = at(lat - 0.02, 11.55);
+        const auto detour = detour_to(car.plan(), RouteCorridor(car.plan().route, car.plan().progress), top);
+        QVERIFY(detour && detour->isReachable);
+        QVERIFY2(std::abs(detour->missing - 2224) < 30, qPrintable(QString::number(detour->missing)));
+        const Trip with(m_car, m_country, at(lat, 11.46), {top, at(lat, 11.84)});
+        QVERIFY(std::abs(detour->seconds - (*with.seconds() - *car.seconds())) <= 3);
+        const auto near = detour_to(
+            car.plan(), RouteCorridor(car.plan().route, car.plan().progress), at(east_services.lat, east_services.lng));
+        QVERIFY(near && near->missing < 20);
+    }
+
+    /** While the vehicle drives, the detour is the same until it has passed the place where it has to turn off */
+    void knowsWhereTheWayBegins() {
+        Trip car = trip();
+        const Point2i place = at(west_services.lat, west_services.lng);
+        const auto now = [&] {
+            const RoutePlan plan = car.plan();
+            return *detour_to(plan, RouteCorridor(plan.route, plan.progress), place);
+        };
+        const StopDetour first = now();
+        QVERIFY(first.isReachable);
+        /* over the next exit behind it, or over one that is before it */
+        const double degree = map_distance(projection_mg, at(lat, 11), at(lat, 12)), start = 11.46;
+        const double exit = start + first.leave / degree;
+        QVERIFY2(exit > 11.51 && exit < 11.81, qPrintable(QString::number(exit)));
+        const auto driveTo = [&](double lng) {
+            const RouteState state = car.router.state();
+            for (double at_lng = to_geo(projection_mg, state.progress.position).lng; at_lng < lng; at_lng += 0.004)
+                car.router.setPosition(at(lat, at_lng), projection_mg);
+            car.router.setPosition(at(lat, lng), projection_mg);
+        };
+        driveTo(exit - 0.003);
+        QVERIFY(std::abs(now().seconds - first.seconds) <= 2);
+        QVERIFY(std::abs(now().leave - first.leave) <= 20);
+        driveTo(exit + 0.003);
+        QVERIFY(!now().isReachable || now().leave > first.leave);
+
+        /* the list asks for it again, and the area is behind the vehicle by now. Another place is still ahead. */
+        const Point2i ahead = at(lat + 0.003, 11.83);
+        SearchService service;
+        QSignalSpy finished(&service, &SearchService::finished), detours(&service, &SearchService::detourFound);
+        service.updateDetours(car.plan(), {{3, place}, {5, ahead}});
+        QVERIFY(finished.wait(10'000 * slower));
+        QCOMPARE(detours.size(), 2);
+        QCOMPARE(detours[0][0].toInt(), 3);
+        QVERIFY(!detours[0][1].value<StopDetour>().isReachable);
+        QCOMPARE(detours[1][0].toInt(), 5);
+        QVERIFY(detours[1][1].value<StopDetour>().isReachable);
+    }
+
     /** In a slow town a straight line from the first crossing would be faster than the route. But the place is still at
      * the other end of the town. */
     void placesInASlowTown() {
@@ -255,7 +362,8 @@ class TestAlongRoute : public QObject {
         /* a driver, and somebody who is nearly there */
         QCOMPARE(find(plan, package(map), {.categories = {"fuel"}, .limit = 2}).places.size(), std::size_t(2));
         const RoutePlan rest = trip(11.81).plan();
-        QCOMPARE(names(find(rest, package(map), {.categories = {"fuel"}})), QStringList({"Exit", "Village"}));
+        /* the exit is half a kilometer behind him */
+        QCOMPARE(names(find(rest, package(map), {.categories = {"fuel"}})), QStringList("Village"));
         QVERIFY(find(plan, package(map), {}).places.empty());
         QVERIFY(find(plan, package(map), {.categories = {"parking"}}).places.empty());
 

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <QList>
@@ -49,6 +50,14 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
      * @param plan See Router::plan()
      */
     void searchAlong(MapCollection maps, AlongRequest request, RoutePlan plan);
+    /**
+     * @brief Calculate the detours to some places again, because the vehicle has passed where the way to them began
+     *
+     * There is a detourFound() for each of them. One that is behind the vehicle by now isn't reachable.
+     *
+     * @param places In the projection of the route, each one with its index for detourFound()
+     */
+    void updateDetours(RoutePlan plan, std::vector<std::pair<int, Point2i>> places);
     /** No other detour is begun after this time. With routing data all of them need less than a second. */
     static constexpr std::chrono::seconds max_detour_time{15};
     /**

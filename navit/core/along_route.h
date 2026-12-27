@@ -65,6 +65,8 @@ struct AlongResults {
  * place with the shortest rough detour of each section is a result. A section without any leaves its place to the best
  * ones that are left. What is closed when the driver gets there is only used if there is nothing else.
  *
+ * What is behind the vehicle isn't a result, and what is a stop or the destination of the trip isn't one either.
+ *
  * The results are in the order of the way and not of the detour. So the list stays as it is when the exact detours are
  * known, and the driver finds what is next at the top.
  *

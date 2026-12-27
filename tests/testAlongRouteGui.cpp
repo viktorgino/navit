@@ -10,6 +10,7 @@
 #include "core/core_thread.h"
 #include "core/router.h"
 #include "graphics/gui/drivingstate.h"
+#include "graphics/gui/navithelper.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
@@ -276,10 +277,41 @@ class TestAlongRouteGui : public QObject {
         QVERIFY(QMetaObject::invokeMethod(m_layout, "forgetResults"));
         openFuel();
         QTRY_VERIFY(areDetoursKnown());
+        /* it is a stop already */
+        QCOMPARE(names(), QStringList({"First Fuels", "Last Fuels", "Farm Fuels"}));
         clickPlus("First Fuels");
         QTRY_COMPARE(destinations().size(), 3);
         QCOMPARE(destinations().value(0), "First Fuels");
         QCOMPARE(destinations().value(2), "East Village");
+    }
+
+    /** The list is open while the vehicle drives. What it has passed disappears, and where it has passed only the best
+     * way to a place the time is another one. */
+    void followsTheVehicle() {
+        goTo(2.109);
+        startTrip();
+        openFuel();
+        QTRY_VERIFY(areDetoursKnown());
+        QCOMPARE(names(), QStringList({"First Fuels", "Second Fuels", "Last Fuels", "Farm Fuels"}));
+        const auto drive = [&](double lng) {
+            const struct pcoord place = GuiFixture::place(51.5, lng);
+            NavitHelper::setPosition(*m_navit, place.x, place.y);
+        };
+        const auto number = route()->number;
+        drive(2.01);
+        QTRY_COMPARE(value(0, NavitAlongModel::DistanceRole).toString(), "in 700 m");
+        QCOMPARE(names().size(), 4);
+        /* the straight way to it is still longer than what the vehicle has driven behind it */
+        drive(2.0202);
+        QTRY_COMPARE(names(), QStringList({"Second Fuels", "Last Fuels", "Farm Fuels"}));
+        drive(2.0953);
+        QTRY_COMPARE(names(), QStringList("Farm Fuels"));
+        const int before = value(0, NavitAlongModel::SecondsRole).toInt();
+        /* it has to turn around now */
+        drive(2.104);
+        QTRY_VERIFY(m_along->rowCount() == 0 || value(0, NavitAlongModel::SecondsRole).toInt() > before + 10);
+        QCOMPARE(route()->number, number);
+        QVERIFY(m_navit->setVehicle("Moving"));
     }
 
     /** The title doesn't tell that one of them is a café */

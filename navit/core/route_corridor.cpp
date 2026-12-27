@@ -30,6 +30,8 @@ constexpr double kOtherCarriageway = 25;
 constexpr double kOtherSide = 90;
 /** A place is at the street if it is that close. Nobody drives another way to it then. In meters. */
 constexpr double kAtStreet = 40;
+/** Where the vehicle is going is seen from this distance in meters. The first streets can lead around some houses. */
+constexpr double kDirection = 2000;
 
 /** How long it takes to drive to something that isn't on the route, in seconds */
 double time_beside(double distance) {
@@ -168,6 +170,11 @@ RouteCorridor::RouteCorridor(std::shared_ptr<const RouteResult> route, const Rou
         m_pieces.push_back(piece);
     }
 
+    if (m_pieces.empty()) return;
+    const auto ahead = std::ranges::upper_bound(m_pieces, m_begin + kDirection, {}, &Piece::distance);
+    const Piece &direction = *std::prev(ahead);
+    m_ahead = m_points[direction.first + direction.count - 1];
+
     for (std::size_t i = 0; i < m_pieces.size(); i++) {
         const Piece &piece = m_pieces[i];
         if (m_parts.empty() || piece.distance + piece.length - m_pieces[m_parts.back().first].distance > kPartLength)
@@ -214,6 +221,17 @@ std::vector<CoordRect> RouteCorridor::areas() const {
         }
     }
     return ret;
+}
+
+bool RouteCorridor::isBehind(Point2i place, double nearest, double beside) const {
+    const double ahead = nearest - m_begin;
+    /* the route doesn't get any closer to it */
+    if (ahead < 1) return true;
+    /* it leads around a corner first, or the road is bent */
+    if (ahead > beside / 2) return false;
+    const Point2i vehicle = m_points.front();
+    const double x = static_cast<double>(m_ahead.x) - vehicle.x, y = static_cast<double>(m_ahead.y) - vehicle.y;
+    return x * (static_cast<double>(place.x) - vehicle.x) + y * (static_cast<double>(place.y) - vehicle.y) < 0;
 }
 
 std::optional<RouteCorridor::Spot> RouteCorridor::find(Point2i place) const {
@@ -299,7 +317,8 @@ std::optional<RouteCorridor::Spot> RouteCorridor::find(Point2i place) const {
         .place = best->leave.distance + best->leave.beside,
         .detour = std::max(best->cost(), 0.),
         .arrival = best->leave.cost - now,
-        .leg = best->number};
+        .leg = best->number,
+        .isBehind = isBehind(place, best->nearest, best->beside)};
 }
 
 std::pair<double, double> RouteCorridor::leg(int number) const {

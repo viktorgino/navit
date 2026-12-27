@@ -51,6 +51,10 @@ QString NavitHelper::distanceText(NavitInterface &navit, double meters) {
     return Navigation::formatDistance(static_cast<int>(meters), navigation && navigation->isImperial());
 }
 
+QString NavitHelper::aheadText(NavitInterface &navit, double meters) {
+    return Translations::translate("in %1").arg(distanceText(navit, std::max(meters, 0.)));
+}
+
 void NavitHelper::setDestination(NavitInterface &navit, QString label, int x, int y) {
     struct pcoord c = {projection_mg, x, y};
     navit.setDestinations({});

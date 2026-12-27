@@ -61,4 +61,6 @@ class NavitHelper {
     static QString detourText(double rough, const std::optional<StopDetour> &detour);
     /** A distance in the units of the user, like "3.4 km" */
     static QString distanceText(NavitInterface &navit, double meters);
+    /** How far ahead something is on the route, like "in 23 km" */
+    static QString aheadText(NavitInterface &navit, double meters);
 };

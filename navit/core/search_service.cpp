@@ -115,6 +115,26 @@ void SearchService::searchAlong(MapCollection maps, AlongRequest request, RouteP
         });
 }
 
+void SearchService::updateDetours(RoutePlan plan, std::vector<std::pair<int, Point2i>> places) {
+    using Detour = std::pair<int, StopDetour>;
+    start<Detour>(
+        [plan = std::move(plan), places = std::move(places)](
+            const std::function<void(Detour)> &found, const SearchProgress &progress,
+            const std::atomic<bool> &canceled) {
+            const RouteCorridor corridor(plan.route, plan.progress);
+            for (const auto &[index, place] : places) {
+                if (!progress()) return;
+                const auto spot = corridor.find(place);
+                const auto detour = spot && !spot->isBehind ? calculate_detour(plan, corridor, place, *spot, &canceled)
+                                                            : std::optional(StopDetour());
+                if (detour) found(Detour(index, *detour));
+            }
+        },
+        [this](const QList<Detour> &detours) {
+            for (const Detour &detour : detours) emit detourFound(detour.first, detour.second);
+        });
+}
+
 void SearchService::findStop(RoutePlan plan, GeoCoord place) {
     start<StopOnRoute>(
         [plan = std::move(plan), place](
@@ -125,6 +145,7 @@ void SearchService::findStop(RoutePlan plan, GeoCoord place) {
             const auto spot = point ? corridor.find(*point) : std::nullopt;
             if (!spot) return;
             StopOnRoute stop{.position = spot->leg, .rough_seconds = spot->detour};
+            if (!spot->isBehind) stop.distance = spot->place;
             found(stop);
             if (!progress()) return;
             stop.detour = calculate_detour(plan, corridor, *point, *spot, &canceled);

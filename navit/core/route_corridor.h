@@ -54,6 +54,9 @@ class NAVIT_CORE_EXPORT RouteCorridor {
         double arrival = 0;  /**< When he is there, in seconds after the vehicle was at begin() */
         /** Between which destinations it is: the number of the ones before it, see RouteSegment::legIndex */
         int leg = 0;
+        /** The vehicle has passed it, or it begins in the other direction. It would have to turn around, and the way
+         * until the place is only the straight line back to it. */
+        bool isBehind = false;
     };
     /** @return Nothing if the place isn't in the corridor */
     std::optional<Spot> find(Point2i place) const;
@@ -103,7 +106,10 @@ class NAVIT_CORE_EXPORT RouteCorridor {
 
     std::shared_ptr<const RouteResult> m_route;
     double m_begin = 0;
+    Point2i m_ahead; /**< Where the vehicle is in some minutes, only for the direction */
     std::vector<Point2i> m_points;
     std::vector<Piece> m_pieces;
     std::vector<Part> m_parts;
+
+    bool isBehind(Point2i place, double nearest, double beside) const;
 };

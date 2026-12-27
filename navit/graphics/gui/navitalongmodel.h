@@ -6,7 +6,6 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
-#include <QDeadlineTimer>
 #include <QPoint>
 #include <QPointer>
 #include <QTimer>
@@ -22,7 +21,10 @@
  *
  * See find_along_route() for which ones. How much longer the trip takes with one of them is calculated afterwards. That
  * changes only its text and never the order, so there is always the same place under a finger. The rows are other ones
- * if there is another route, and the ones that the vehicle has passed disappear. rowsMoved() tells both.
+ * if there is another route. rowsMoved() tells that.
+ *
+ * While the vehicle drives, a detour stays the same until the place where the way to it leaves the route. After that it
+ * is calculated again: often there is another crossing for the same place, otherwise the row disappears.
  */
 class NavitAlongModel : public QAbstractListModel {
     Q_OBJECT
@@ -58,7 +60,7 @@ class NavitAlongModel : public QAbstractListModel {
         DetourRole, /**< Like "+4 min", see NavitHelper::detourText(). Empty for a moment, until it is known. */
         /** The `seconds` of it, -1 as long as they are only roughly known or if there is no way */
         SecondsRole,
-        ReachableRole /**< `false` if the router has found no way to it */
+        ReachableRole /**< `false` if the router has found no way to it, or none that ends near it */
     };
 
     explicit NavitAlongModel(QObject *parent = nullptr);
@@ -105,6 +107,10 @@ class NavitAlongModel : public QAbstractListModel {
         PlaceAlong place;
         OpeningText opening;
         QString distance;
+        /** How long the rest of the trip takes from where the way to the place begins, in seconds. The vehicle is there
+         * after what is left more than this. */
+        double leftThen = 0;
+        std::optional<int> firstDetour = {}; /**< In seconds, before the vehicle has passed the best way */
     };
 
     QPointer<NavitController> m_navit;
@@ -114,14 +120,16 @@ class NavitAlongModel : public QAbstractListModel {
     AlongRequest m_request; /**< Empty if there is nothing to search */
     QString m_title;
     std::vector<Row> m_rows;
-    QDateTime m_departure; /**< When the vehicle was where the search began */
-    quint64 m_route = 0;   /**< The one of the last search, 0 if there has to be another one */
+    double m_left = 0;   /**< RouteGlance::left where the last calculation began */
+    quint64 m_route = 0; /**< The one of the last search, 0 if there has to be another one */
+    /** The next plan is only for the rows whose way the vehicle has passed */
+    bool m_is_updating = false;
     bool m_complete = false;
     bool m_partial = false;
     QStringList m_failed;
     bool m_shows_rough = false; /**< It has taken too long to wait for the exact detours */
     QTimer m_patience;
-    QDeadlineTimer m_next_update;
+    QTimer m_updates;
     RoutePlans m_plans{this};
     SearchService m_service{this};
 
@@ -132,9 +140,15 @@ class NavitAlongModel : public QAbstractListModel {
     void start(const std::shared_ptr<const RoutePlan> &plan);
     void updateRoute();
     void addPlaces(const AlongResults &results);
-    void addDetour(int index, const StopDetour &detour);
+    void addDetour(int index, StopDetour detour);
+    void updateDetours(const RoutePlan &plan);
+    static bool hasPassedExit(const Row &row, double passed);
+    void removeRow(int row);
+    void startUpdates();
     void showRough();
     void updateRows();
+    /** Look at the ways that the vehicle has passed */
+    void updateExits();
     void describe(Row &row) const;
     static QPoint coordinates(const PlaceAlong &place);
     static bool isSame(const PlaceAlong &a, const PlaceAlong &b);

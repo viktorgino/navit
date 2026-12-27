@@ -89,7 +89,8 @@ Rectangle {
                 maximumLineCount: 1
                 elide: Text.ElideRight
                 text: __root.name
-                color: Theme.foreground
+                // nobody can go there
+                color: __root.hasButton ? Theme.foreground : Theme.secondary
                 fontSizeMode: __root.fitsName ? Text.HorizontalFit : Text.FixedSize
                 minimumPixelSize: Theme.smallTextSize
                 font.pixelSize: Theme.textSize
@@ -150,7 +151,7 @@ Rectangle {
                 anchors.right: parent.right
                 visible: text !== ""
                 text: __root.isStop ? __root.detour : __root.distance
-                color: Theme.foreground
+                color: __root.hasButton ? Theme.foreground : Theme.secondary
                 font.pixelSize: Theme.textSize
             }
 
