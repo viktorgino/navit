@@ -400,7 +400,8 @@ class TestMapUpdates : public QObject {
         /* the first file after the manifest stops in the middle */
         m_server->http.answers = {{}, {.silent_after = 100}};
         QVERIFY(manager.install("xx-one"));
-        QTRY_VERIFY_WITH_TIMEOUT(program->region().done >= 100, long_time);
+        /* before that it counts what is taken over from the installed map */
+        QTRY_VERIFY_WITH_TIMEOUT(program->state() == MapState::Downloading && program->region().done >= 100, long_time);
         m_network->set(true);
         QTRY_VERIFY_WITH_TIMEOUT(program->region().waits_for_wifi, long_time);
         QCOMPARE(program->region().installed_build, first_build);
