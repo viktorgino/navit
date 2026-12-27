@@ -219,8 +219,12 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/map_file.cpp
                 core/map_manager.h
                 core/map_manager.cpp
+                core/map_settings.h
+                core/map_settings.cpp
                 core/map_store.h
                 core/map_store.cpp
+                core/network_watcher.h
+                core/network_watcher.cpp
                 core/signature.h
                 core/signature.cpp
                 core/small_download.h

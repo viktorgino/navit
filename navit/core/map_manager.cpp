@@ -36,6 +36,8 @@ MapManager::MapManager(const QString &folder, MapManagerOptions options, QObject
     m_looker.setMaxThreadCount(1);
     m_looker.setObjectName("map files");
     connect(&m_tick, &QTimer::timeout, this, &MapManager::tick);
+    m_settings = MapSettings::read(m_options.settings_file);
+    startUpdates();
     readLastCatalog();
     work(
         [this] {
@@ -322,7 +324,11 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         }
     }
     ret.state = m_questions.contains(id) ? MapState::Asking : MapState::Queued;
-    if (!is_working) return ret;
+    if (!is_working) {
+        ret.waits_for_wifi =
+            ret.state == MapState::Queued && !ret.is_from_file && !m_goes_anyway.contains(id) && mustWaitForWifi();
+        return ret;
+    }
     if (m_job->step == Step::Prepare || m_job->step == Step::Finish) {
         ret.state = m_job->step == Step::Prepare ? MapState::Verifying : MapState::Installing;
         ret.done = m_job->progress->done;
@@ -480,6 +486,7 @@ void MapManager::want(const QString &region, const CatalogRegion &offered, const
 void MapManager::drop(const QString &region) {
     m_problems.erase(region);
     m_questions.erase(region);
+    m_goes_anyway.erase(region);
     if (m_job && m_job->region == region) stopJob();
     m_loaded.erase(region);
     changeRegion(region, [](InstalledRegion &entry) {
@@ -620,10 +627,12 @@ MapWatcher MapManager::watcher() const {
 
 void MapManager::startNext() {
     if (m_job || !m_is_open || !m_is_loaded) return;
+    const bool must_wait = mustWaitForWifi();
     QString next;
     qint64 first = 0;
     for (const auto &[id, entry] : m_store.installed().regions) {
         if (!entry.wanted || entry.wanted->state != WantedState::Queued || m_questions.contains(id)) continue;
+        if (must_wait && !entry.wanted->isFromFile() && !m_goes_anyway.contains(id)) continue;
         if (!next.isEmpty() && entry.wanted->order >= first) continue;
         next = id;
         first = entry.wanted->order;
@@ -804,6 +813,7 @@ void MapManager::finish() {
 void MapManager::finished() {
     m_problems.erase(m_job->region);
     m_damaged.erase(m_job->region);
+    m_goes_anyway.erase(m_job->region);
     m_job->step = Step::Finish;
     /* it is only shown as installed when it was found there */
     work(
@@ -1025,9 +1035,21 @@ void MapManager::readLastCatalog() {
 }
 
 void MapManager::loadCatalog(bool accepts_older) {
+    if (m_catalog_load) {
+        /* now somebody waits for it */
+        m_catalog_load->is_automatic = false;
+        m_catalog_load->accepts_older |= accepts_older;
+        return;
+    }
+    startCatalog(accepts_older, false);
+}
+
+void MapManager::startCatalog(bool accepts_older, bool is_automatic) {
     if (m_options.catalog.isEmpty() || m_catalog_load) return;
+    m_since_try.start();
     m_catalog_load = CatalogLoad();
     m_catalog_load->accepts_older = accepts_older;
+    m_catalog_load->is_automatic = is_automatic;
     m_catalog_problem = {};
     m_asked_catalog.reset();
     loadCatalogFile(CatalogLoad::File::Catalog);
@@ -1101,8 +1123,16 @@ void MapManager::checkLoadedCatalog() {
 }
 
 void MapManager::endCatalog(const MapProblem &problem) {
+    const bool is_download = problem.failure == MapFailure::Download;
+    /* there is another try later, nobody has to know it */
+    const bool is_quiet = is_download && m_catalog_load->is_automatic;
     m_catalog_load.reset();
-    m_catalog_problem = problem;
+    m_catalog_problem = is_quiet ? MapProblem() : problem;
+    /* A wrong certificate is usually the page of a hotel or a café, where somebody has to accept something first. Every
+     * other answer is one, so that a server that doesn't work isn't asked all the time. */
+    if (!is_download ||
+        (problem.download != DownloadFailure::NoConnection && problem.download != DownloadFailure::Untrusted))
+        serverHasAnswered();
     if (problem) qCWarning(lcCore).noquote() << "Can't use the list of maps:" << problem.text();
     emit catalogChanged();
 }
@@ -1139,6 +1169,129 @@ void MapManager::answerCatalog(bool is_accepted) {
     const CheckedCatalog checked = *std::exchange(m_asked_catalog, std::nullopt);
     if (is_accepted) useCatalog(checked);
     emit catalogChanged();
+}
+
+#pragma endregion
+#pragma region Updates
+
+void MapManager::startUpdates() {
+    m_since_answer.start();
+    if (m_options.catalog.isEmpty()) return;
+    if (m_options.network) {
+        connect(m_options.network.get(), &NetworkWatcher::changed, this, &MapManager::networkChanged);
+        /* asking the system can take a moment, and the program is just starting */
+        QTimer::singleShot(0, this, [this] { m_options.network->start(); });
+    }
+    m_update_timer.setInterval(m_options.updates.look);
+    connect(&m_update_timer, &QTimer::timeout, this, &MapManager::lookForUpdates);
+    m_update_timer.start();
+    QTimer::singleShot(m_options.updates.first, this, &MapManager::lookForUpdates);
+}
+
+void MapManager::saveSettings() {
+    if (!m_options.settings_file.isEmpty())
+        m_saver.start([file = m_options.settings_file, settings = m_settings] { settings.write(file); });
+    emit settingsChanged();
+}
+
+bool MapManager::mustWaitForWifi() const {
+    return needsWifi() && m_options.network && m_options.network->isCostly().value_or(false);
+}
+
+void MapManager::networkChanged() {
+    /* What is unpacked or opened doesn't need the network any more. The rest goes on later where it was. */
+    if (m_job && !m_job->is_from_file && m_job->step != Step::Finish && mustWaitForWifi() &&
+        !m_goes_anyway.contains(m_job->region))
+        stopJob();
+    startNext();
+    emit settingsChanged();
+    emit regionsChanged();
+}
+
+void MapManager::setNeedsWifi(bool needs_wifi) {
+    if (m_settings.needs_wifi == needs_wifi) return;
+    m_settings.needs_wifi = needs_wifi;
+    saveSettings();
+    networkChanged();
+}
+
+void MapManager::downloadAnyway(const QString &region) {
+    if (!m_store.region(region).wanted) return;
+    m_goes_anyway.insert(region);
+    startNext();
+    emit regionChanged(region);
+}
+
+void MapManager::setChecksUpdates(bool checks) {
+    if (m_settings.checks_updates == checks) return;
+    m_settings.checks_updates = checks;
+    saveSettings();
+    lookForUpdates();
+}
+
+bool MapManager::offersUpdateCheck() const {
+    return !m_settings.checks_updates && !m_options.check_updates && m_catalog && hasMapWithUpdates();
+}
+
+/** Whether the list can tell anything new about the maps that are here */
+bool MapManager::hasMapWithUpdates() const {
+    return std::ranges::any_of(m_found, [](const auto &entry) { return entry.second.is_own; });
+}
+
+void MapManager::lookForUpdates() {
+    /* A question of the last time is still there, and the answer to it comes first */
+    if (!checksUpdates() || !m_is_loaded || m_catalog_load || m_asked_catalog || !hasMapWithUpdates()) return;
+    if (!isCheckDue() || mustWaitForWifi()) return;
+    qCDebug(lcCore) << "Asking for newer maps, the last time was" << m_settings.checked;
+    startCatalog(false, true);
+}
+
+/**
+ * @brief Whether a day has gone by since a server has answered
+ *
+ * The clock of a device can be wrong: without a battery it begins in 1970 at each start, and it can be corrected at any
+ * moment. That must not become a check each time.
+ */
+bool MapManager::isCheckDue() {
+    constexpr int tolerance = 3600, a_day = 24 * 3600; /* s */
+    const UpdateTimes &times = m_options.updates;
+    if (m_since_try.isValid() && m_since_try.durationElapsed() < times.try_again) return false;
+    if (m_since_answer.durationElapsed() >= times.interval) return true;
+    const QDateTime now = times.now();
+    /* it was set by a day of the list, which can't be in the future by much */
+    if (!now.isValid() || (m_catalog && m_catalog->created.isValid() && now.secsTo(m_catalog->created) > a_day))
+        return false;
+    if (m_last_look.isValid() && now.secsTo(m_last_look) > tolerance) m_is_clock_strange = true;
+    m_last_look = now;
+    if (m_settings.checked.isValid() && now.secsTo(m_settings.checked) > tolerance) {
+        /* It was wrong then, or it is wrong now. In both cases a day from now is early enough. */
+        m_settings.checked = now;
+        saveSettings();
+        return false;
+    }
+    if (m_is_clock_strange) return false;
+    return !m_settings.checked.isValid() ||
+           m_settings.checked.msecsTo(now) >= std::chrono::milliseconds(times.interval).count();
+}
+
+void MapManager::serverHasAnswered() {
+    m_since_answer.start();
+    m_settings.checked = m_options.updates.now();
+    saveSettings();
+}
+
+bool MapManager::hasNewUpdates() const {
+    if (!m_catalog || m_catalog->number == m_settings.seen_list) return false;
+    return std::ranges::any_of(m_found, [this](const auto &entry) {
+        const std::optional<MapRegion> known = region(entry.first);
+        return known && known->state == MapState::UpdateAvailable;
+    });
+}
+
+void MapManager::markUpdatesSeen() {
+    if (!m_catalog || m_catalog->number == m_settings.seen_list) return;
+    m_settings.seen_list = m_catalog->number;
+    saveSettings();
 }
 
 #pragma endregion

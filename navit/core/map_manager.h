@@ -1,12 +1,15 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
@@ -17,8 +20,10 @@
 #include "core/downloader.h"
 #include "core/map_catalog.h"
 #include "core/map_file.h"
+#include "core/map_settings.h"
 #include "core/map_store.h"
 #include "core/map_swapper.h"
+#include "core/network_watcher.h"
 #include "core/small_download.h"
 #include "core/storage_drives.h"
 #include "navit_core_export.h"
@@ -59,6 +64,8 @@ struct MapRegion {
     /** It #is_wanted from a MapFile. The state MapState::Downloading means that it is copied then, and #new_download
      * and #new_size aren't known. */
     bool is_from_file = false;
+    /** It is MapState::Queued because the network could cost something, see MapManager::downloadAnyway() */
+    bool waits_for_wifi = false;
     /** Bytes that are on the disk already if it #is_wanted. MapManager::cancel() deletes them. Without what was taken
      * over from the installed build. It can be a few seconds old. */
     qint64 loaded = 0;
@@ -94,12 +101,26 @@ enum class MapFileUse {
     Older
 };
 
+/** @brief When Navit asks a server for the list of maps by itself. Only tests need other times. */
+struct UpdateTimes {
+    std::chrono::milliseconds interval = std::chrono::hours(24);
+    std::chrono::milliseconds try_again = std::chrono::hours(1); /**< At least between two tries */
+    std::chrono::milliseconds first = std::chrono::minutes(1);   /**< After the start, which has enough to do */
+    std::chrono::milliseconds look = std::chrono::minutes(15);   /**< Between two looks at the clock */
+    std::function<QDateTime()> now = [] { return QDateTime::currentDateTimeUtc(); };
+};
+
 struct MapManagerOptions {
     QUrl catalog;         /**< The address of the list of all maps. Without one nothing is ever loaded. */
     QString catalog_file; /**< Where the last list is kept, for the time without a network. Can be empty. */
     MapStoreOptions store = {};
     DownloadOptions downloads = {}; /**< Only for tests */
     DriveFinder drives = {};        /**< Where the user can have MapFiles. Nowhere if it is empty. */
+    QString settings_file = {};     /**< Where MapSettings are kept. Can be empty. It is read at once. */
+    bool check_updates = false;     /**< Until the user has chosen something, like the next one */
+    bool wifi_only = true;
+    std::shared_ptr<NetworkWatcher> network = {}; /**< `nullptr` if nobody knows what kind of network it is */
+    UpdateTimes updates = {};
 };
 
 /**
@@ -110,8 +131,8 @@ struct MapManagerOptions {
  * All functions return at once. The disk and the network have their own threads. The functions have to be called by the
  * thread that the object belongs to, which needs an event loop.
  *
- * Nothing is loaded by itself: loadCatalog() and install() have to be called. Only what was interrupted goes on, that
- * is a part of what the user has started.
+ * No map is loaded by itself: install() has to be called. Only what was interrupted goes on, that is a part of what the
+ * user has started. The list is only loaded by itself if the user wants that, see setChecksUpdates().
  */
 class NAVIT_CORE_EXPORT MapManager : public QObject {
     Q_OBJECT
@@ -200,6 +221,32 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::optional<MakerQuestion> catalogQuestion() const;
     void answerCatalog(bool is_accepted);
 
+#pragma region Updates
+
+    /** @brief Whether the server is asked for the list once a day, without a tap. A map is never loaded by that. */
+    bool checksUpdates() const { return m_settings.checks_updates.value_or(m_options.check_updates); }
+    void setChecksUpdates(bool checks);
+    /** @return Whether somebody should ask the user for setChecksUpdates(): there is a map that can have updates, and
+     * he hasn't chosen anything */
+    bool offersUpdateCheck() const;
+    /** @return When a server has answered the last time. Invalid if that never happened. */
+    const QDateTime &lastCheck() const { return m_settings.checked; }
+
+    /** @return Whether the system tells if a network is a mobile one. Otherwise needsWifi() does nothing. */
+    bool knowsNetwork() const { return m_options.network && m_options.network->isCostly().has_value(); }
+    /** @brief Whether downloads and checksUpdates() wait while the network is a mobile one or has a limit. What the
+     * user taps on is loaded if it is small, like the list. */
+    bool needsWifi() const { return m_settings.needs_wifi.value_or(m_options.wifi_only); }
+    void setNeedsWifi(bool needs_wifi);
+    /** @brief Load this map now, see MapRegion::waits_for_wifi */
+    void downloadAnyway(const QString &region);
+
+    /** @return Whether there are updates since markUpdatesSeen() */
+    bool hasNewUpdates() const;
+    /** @brief The user has looked at the maps */
+    void markUpdatesSeen();
+
+#pragma endregion
 #pragma region Files
 
     /** @return Whether there can be files() at all */
@@ -267,6 +314,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     void filesChanged();
     /** Also catalogProblem(), catalogQuestion() and isLoadingCatalog() */
     void catalogChanged();
+    /** Something of the region Updates */
+    void settingsChanged();
 
    private:
     /** Written by the worker, read by the thread of the interface */
@@ -297,6 +346,7 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     struct CatalogLoad {
         enum class File { Catalog, Signature, Key } file = File::Catalog;
         bool accepts_older = false;
+        bool is_automatic = false; /**< Nobody waits for it */
         bool is_second = false;
         QByteArray json, signature, key;
     };
@@ -341,6 +391,14 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::optional<CheckedCatalog> m_asked_catalog;
     std::optional<CatalogLoad> m_catalog_load;
     std::unique_ptr<SmallDownload> m_small_download;
+
+    MapSettings m_settings;
+    std::set<QString> m_goes_anyway; /**< The user has said that these don't have to wait */
+    QTimer m_update_timer;
+    QElapsedTimer m_since_answer; /**< Of the server, or since the start */
+    QElapsedTimer m_since_try;
+    QDateTime m_last_look;           /**< At the clock */
+    bool m_is_clock_strange = false; /**< It has gone back since the start */
 
     std::vector<StorageDrive> m_drives;
     std::vector<MapFile> m_files;
@@ -406,6 +464,17 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     void checkLoadedCatalog();
     void endCatalog(const MapProblem &problem);
     void useCatalog(const CheckedCatalog &checked);
+    void startCatalog(bool accepts_older, bool is_automatic);
+
+    void startUpdates();
+    bool hasMapWithUpdates() const;
+    /** Whether the network could cost something, and the user doesn't want that */
+    bool mustWaitForWifi() const;
+    void networkChanged();
+    void lookForUpdates();
+    bool isCheckDue();
+    void serverHasAnswered();
+    void saveSettings();
     /** On any thread. The key is the one from the server, it has 32 bytes or none. */
     CheckedCatalog checkCatalog(const QByteArray &json, const QByteArray &signature, const QByteArray &key) const;
 };
