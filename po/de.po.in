@@ -2807,6 +2807,19 @@ msgstr "Adresse, Ort oder PLZ"
 msgid "Other maps: search step by step"
 msgstr "Andere Karten: schrittweise suchen"
 
+msgid "The copy of the map is damaged."
+msgstr "Die Kopie der Karte ist beschädigt."
+
+msgid ""
+"The copy of the map of %1 has errors. The new card or disk may be broken, so "
+"try another one."
+msgstr ""
+"Die Kopie der Karte von %1 hat Fehler. Vielleicht ist der neue Datenträger "
+"defekt, versuchen Sie es mit einem anderen."
+
+msgid "Try it with another card or disk."
+msgstr "Versuchen Sie es mit einem anderen Datenträger."
+
 msgid "Search step by step"
 msgstr "Schrittweise suchen"
 

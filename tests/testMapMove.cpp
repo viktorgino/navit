@@ -202,6 +202,14 @@ class TestMapMove : public QObject {
         return ret;
     }
 
+    /** One bit is another one, like on a bad card */
+    static bool damage(const QString &name) {
+        QFile file(name);
+        char byte = 0;
+        if (!file.open(QIODevice::ReadWrite) || !file.seek(file.size() / 2) || !file.getChar(&byte)) return false;
+        return file.seek(file.size() / 2) && file.putChar(byte ^ 1);
+    }
+
     /** Wait until it has looked for the drives once more */
     static bool look(MapManager &manager) {
         QSignalSpy looks(&manager, &MapManager::filesChanged);
@@ -434,6 +442,82 @@ class TestMapMove : public QObject {
         left = 0;
         waitForMove(*program, m_places.on_card);
         QCOMPARE(all(m_places.on_card), filesOfTwo());
+    }
+
+    /** Whatever is wrong with the other card, nothing is lost */
+    void staysWhereItIsIfACopyIsDamaged_data() {
+        QTest::addColumn<QString>("file");
+        for (const char *file : {"tiles.pmtiles", "search.sqlite", "routing.tar", "manifest.json", "manifest.json.sig"})
+            QTest::newRow(file) << file;
+    }
+    void staysWhereItIsIfACopyIsDamaged() {
+        QFETCH(const QString, file);
+        QVERIFY(installTwo() && QDir().mkpath(m_places.card));
+        std::atomic<int> copies = 0;
+        MapManagerOptions options = m_places.options();
+        options.store.at_step = [&](const char *step) {
+            /* only the second map */
+            if (step != QByteArray("check a copy") || copies++ != 1) return;
+            QDirIterator files(m_places.on_card, {file}, QDir::Files, QDirIterator::Subdirectories);
+            while (files.hasNext()) {
+                const QString name = files.next();
+                if (name.contains("xx-two")) QVERIFY(damage(name));
+            }
+        };
+        const std::unique_ptr<LiveProgram> program = start(options);
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        QTRY_VERIFY_WITH_TIMEOUT(program->isReady(), long_time);
+        QVERIFY(manager.moveTo(m_places.on_card));
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.move(), long_time);
+        QCOMPARE(copies, 2);
+        QCOMPARE(int(manager.moveProblem().failure), int(MapFailure::DamagedCopy));
+        QCOMPARE(manager.moveProblem().detail, "xx-two");
+        QCOMPARE(names(), QStringList({"One", "Two"}));
+        QCOMPARE(all(m_places.inner), filesOfTwo());
+        QVERIFY2(!QFileInfo::exists(m_places.on_card), qPrintable(all(m_places.on_card).join(' ')));
+        QVERIFY(is_moved(m_places));
+        /* it was only once */
+        QVERIFY(manager.moveTo(m_places.on_card));
+        waitForMove(*program, m_places.on_card);
+        QCOMPARE(all(m_places.on_card), filesOfTwo());
+    }
+
+    /** The user can take it with him, and load it again there */
+    void movesAMapThatWasDamagedBefore() {
+        QVERIFY(installTwo() && QDir().mkpath(m_places.card));
+        QVERIFY(damage(m_places.inner + "/xx-two/2026110101-car/routing.tar"));
+        const std::unique_ptr<LiveProgram> program = start();
+        QVERIFY(program && program->manager->moveTo(m_places.on_card));
+        waitForMove(*program, m_places.on_card);
+        QCOMPARE(all(m_places.on_card), filesOfTwo());
+    }
+
+    /** It takes as long to read the copies as to write them, so that is a part of the progress */
+    void showsHowFarItIs() {
+        QVERIFY(installTwo() && QDir().mkpath(m_places.card));
+        std::vector<std::pair<qint64, qint64>> before_checks;
+        std::atomic<bool> is_moving = false;
+        std::pair<qint64, qint64> last;
+        MapStoreOptions store_options = m_places.options().store;
+        store_options.at_step = [&](const char *step) {
+            if (is_moving && step == QByteArray("check a copy")) before_checks.push_back(last);
+        };
+        MapStore source(m_places.inner, m_places.options().store), target(m_places.on_card, store_options);
+        QVERIFY(source.open() == MapFailure::None && QDir().mkpath(m_places.on_card));
+        is_moving = true;
+        MapWatcher watcher;
+        watcher.progress = [&](qint64 done, qint64 total) {
+            QVERIFY(done >= last.first && done <= total);
+            last = {done, total};
+        };
+        const MapProblem problem = target.takeMapsFrom(source, false, watcher);
+        QVERIFY2(!problem, qPrintable(problem.text()));
+        QCOMPARE(last.first, last.second);
+        QCOMPARE(before_checks.size(), 2u);
+        QVERIFY(before_checks[0].first > 0 && before_checks[0].first < before_checks[0].second / 2);
+        QVERIFY(before_checks[1].first > before_checks[1].second / 2);
+        QVERIFY(before_checks[1].first < before_checks[1].second);
     }
 
     void staysWhereItIsIfTheDiskIsFull() {

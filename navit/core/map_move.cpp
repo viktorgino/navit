@@ -153,6 +153,26 @@ MapProblem MapStore::copyMap(
     return {};
 }
 
+/** Whether a copy is really on the disk like that. The one from before stays only if it is better. */
+MapProblem MapStore::checkCopy(
+    const QString &from, const QString &to, const QString &region, const MapWatcher &watcher) const {
+    const MapProblem damaged(MapFailure::DamagedCopy, region);
+    for (const char *file_name : {"manifest.json", "manifest.json.sig", "manifest.json.pub"}) {
+        const QString name = u'/' + QString::fromLatin1(file_name);
+        if (is_there(from + name) && DiskFiles::MediumReader::readAll(to + name) != read_small_file(from + name))
+            return QFileInfo(to).isDir() ? damaged : MapFailure::NoStorage;
+    }
+    const QStringList wrong = check(to, watcher);
+    if (*watcher.stop) return MapFailure::Stopped;
+    if (wrong.isEmpty()) return {};
+    if (!QFileInfo(to).isDir()) return MapFailure::NoStorage;
+    const QStringList lost = check(from, {.stop = watcher.stop});
+    if (*watcher.stop) return MapFailure::Stopped;
+    if (!QFileInfo(from).isDir()) return MapFailure::NoStorage;
+    return std::ranges::all_of(wrong, [&](const QString &file) { return lost.contains(file); }) ? MapProblem()
+                                                                                                : damaged;
+}
+
 MapProblem MapStore::takeMapsFrom(const MapStore &source, bool goes_on, const MapWatcher &watcher) {
     if (const MapFailure failure = open(); failure != MapFailure::None) return failure;
     if (!goes_on) cleanUp();
@@ -222,7 +242,7 @@ MapProblem MapStore::takeMapsFrom(const MapStore &source, bool goes_on, const Ma
                 is_there(place) || QFileInfo(place + part_suffix + u'/' + QLatin1String(name)).size() == size;
             if (!has_file) needed += size;
         }
-        total += copy.size;
+        total += 2 * copy.size; /* written, and then read again */
         copies.push_back(std::move(copy));
     }
     if (const qint64 available = freeSpace(); available >= 0 && available < needed + m_options.reserve) {
@@ -244,8 +264,20 @@ MapProblem MapStore::takeMapsFrom(const MapStore &source, bool goes_on, const Ma
     if (watcher.progress) watcher.progress(done, total);
     for (const Copy &copy : copies) {
         const QString parent = path(copy.region), place = path(copy.region, copy.folder), part = place + part_suffix;
-        if (is_there(place)) {
+        const auto checked = [&](const QString &folder) {
+            at("check a copy");
+            const MapWatcher checking{.stop = watcher.stop, .progress = [&](qint64 bytes, qint64) {
+                                          if (watcher.progress) watcher.progress(done + bytes, total);
+                                      }};
+            const MapProblem ret = checkCopy(copy.from, folder, copy.region, checking);
             done += copy.size;
+            if (!ret && watcher.progress) watcher.progress(done, total);
+            return ret;
+        };
+        if (is_there(place)) {
+            /* from an earlier try, it may have ended before everything was on the disk */
+            done += copy.size;
+            if (const MapProblem problem = checked(place)) return problem;
             continue;
         }
         at("make the folders of a copy");
@@ -254,6 +286,7 @@ MapProblem MapStore::takeMapsFrom(const MapStore &source, bool goes_on, const Ma
         if (is_there(part) ? !DiskFiles::isRealFolder(part) : !QDir().mkdir(part))
             return is_there(part) ? MapFailure::UnsafeFolder : writeError();
         if (const MapProblem problem = copyMap(copy.from, part, watcher, done, total)) return problem;
+        if (const MapProblem problem = checked(part)) return problem;
         /* it is as good as the one from before, also if that has lost a part */
         const std::shared_ptr<const RegionPackage> copied = RegionPackage::open(part, m_options.reader).package;
         if (!copied || copied->region != copy.region || copied->build != copy.package->build ||

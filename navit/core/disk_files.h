@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <optional>
 
 #include <QByteArray>
+#include <QByteArrayView>
+#include <QFile>
 #include <QString>
-
-class QFile;
 
 /**
  * @brief What the downloads and the installed maps need of the disk, beyond the classes of Qt
@@ -48,6 +50,41 @@ bool isLink(const QString &name);
 
 /** @brief Whether it is a folder and not a link to one */
 bool isRealFolder(const QString &name);
+
+/**
+ * @brief Reads a file from the disk itself, to find out whether it was really written well
+ *
+ * The system keeps in its memory what was just written, and gives that back otherwise: a broken card looks fine then.
+ * Windows reads past its memory if a file is opened for that. Linux and Android are asked to forget the file, which has
+ * to be on the disk already, see sync(). They do that unless somebody else uses it at the moment. On other systems it
+ * is an ordinary file. The memory that is built into a drive can't be avoided anywhere.
+ */
+class MediumReader {
+   public:
+    MediumReader() = default;
+    MediumReader(const MediumReader &) = delete;
+    MediumReader &operator=(const MediumReader &) = delete;
+    ~MediumReader() { close(); }
+
+    bool open(const QString &name);
+    void close();
+    /** @return The next part, which exists until the next call. It is empty at the end, and nothing if there was an
+     * error. */
+    std::optional<QByteArrayView> next();
+    /** @return All of a small file, nothing if it can't be read */
+    static std::optional<QByteArray> readAll(const QString &name);
+
+   private:
+    struct Free {
+        void operator()(char *block) const;
+    };
+    std::unique_ptr<char, Free> m_block;
+#ifdef Q_OS_WIN
+    std::intptr_t m_handle = -1;
+#else
+    QFile m_file;
+#endif
+};
 
 /** @brief A second name for a file on the same disk. Not every file system can do this. */
 bool addName(const QString &file, const QString &name);
