@@ -23,6 +23,13 @@
 #include "core/nmea.h"
 #include "navit.h"
 #include "runtime_paths.h"
+#include "sanitizers.h"
+
+/* The ones of Qt always wait 5 s, and the whole program can need longer with the tools that check memory */
+#undef QTRY_VERIFY
+#define QTRY_VERIFY(expr) QTRY_VERIFY_WITH_TIMEOUT(expr, 5000 * slower)
+#undef QTRY_COMPARE
+#define QTRY_COMPARE(expr, expected) QTRY_COMPARE_WITH_TIMEOUT(expr, expected, 5000 * slower)
 
 /**
  * Runs the whole program without a screen, like main.cpp does it, on the map search_test.bin
