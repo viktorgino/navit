@@ -283,6 +283,8 @@ class TestGraphicsQt : public QObject {
     }
 
     void zoomLevelFollowsMap() {
+        /* it is 0 until the map view hears of the first picture, which can be ready long before */
+        QTRY_VERIFY(m_map->property("zoomLevel").toInt() > 0);
         const int zoomLevel = m_map->property("zoomLevel").toInt();
         QVERIFY(QMetaObject::invokeMethod(m_map, "zoomIn", 2));
         QTRY_COMPARE(m_map->property("zoomLevel").toInt(), zoomLevel + 1);
