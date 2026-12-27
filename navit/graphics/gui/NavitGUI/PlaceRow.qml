@@ -12,9 +12,8 @@ Rectangle {
     required property string detail
     //* With its unit, empty if it isn't known
     required property string distance
+    //* The pin of a kind of place, or a symbol. A file is from an own layout of the map and keeps its colours.
     required property url icon
-    //* Transparent to keep the colours of the icon
-    property color iconColor: Theme.foreground
     //* Of the button at the end of the row, there is none if this is empty
     property url buttonIcon
     //* The right button of the mouse does something else than a tap
@@ -63,12 +62,11 @@ Rectangle {
         anchors.rightMargin: button.visible ? 0 : Theme.spacing
         spacing: Theme.spacing
 
-        Icon {
-            Layout.preferredWidth: Theme.largeTextSize
-            Layout.preferredHeight: Theme.largeTextSize
+        PlaceIcon {
+            Layout.preferredWidth: size
+            Layout.preferredHeight: size
             visible: source.toString() !== ""
             source: __root.icon
-            color: __root.iconColor
         }
 
         // Names can have line breaks. All of them begin at the same side as the icon, whatever their letters are.

@@ -3,13 +3,10 @@
 #include <algorithm>
 #include <utility>
 
-#include <QFile>
-#include <QRegularExpression>
 #include <QUrl>
 
 #include "core/place_texts.h"
 #include "core/translations.h"
-#include "graphics.h"
 #include "placeicons.h"
 
 /** In ms */
@@ -30,15 +27,19 @@ void NavitPOIModel::setNavit(NavitController *navit) {
     reset();
     if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navit;
-    if (m_navit)
-        connect(&m_navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, &NavitPOIModel::updateMaps);
+    if (m_navit) {
+        const NavitSignals *signals_of_navit = &m_navit->getNavit().getSignals();
+        connect(signals_of_navit, &NavitSignals::mapsChanged, this, &NavitPOIModel::updateMaps);
+        connect(signals_of_navit, &NavitSignals::layoutChanged, this, [this] {
+            if (!m_pois.isEmpty()) emit dataChanged(index(0), index(rowCount() - 1), {IconRole});
+        });
+    }
     emit navitChanged();
 }
 
 QHash<int, QByteArray> NavitPOIModel::roleNames() const {
-    return {{NameRole, "name"},     {TypeRole, "type"},   {DistanceRole, "distance"},
-            {MetersRole, "meters"}, {IconRole, "icon"},   {CoordinatesRole, "coords"},
-            {DetailRole, "detail"}, {LabelRole, "label"}, {ColoredIconRole, "coloredIcon"}};
+    return {{NameRole, "name"}, {TypeRole, "type"},          {DistanceRole, "distance"}, {MetersRole, "meters"},
+            {IconRole, "icon"}, {CoordinatesRole, "coords"}, {DetailRole, "detail"},     {LabelRole, "label"}};
 }
 
 QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
@@ -53,12 +54,8 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
             return NavitHelper::distanceText(m_navit->getNavit(), poi.distance);
         case MetersRole:
             return poi.distance;
-        case IconRole: {
-            const QUrl own = mapIcon(poi);
-            return own.isEmpty() ? icon_of_tag(poi.tag.isEmpty() ? tag_of_type(poi.type) : poi.tag) : own;
-        }
-        case ColoredIconRole:
-            return !mapIcon(poi).isEmpty();
+        case IconRole:
+            return icon_of_kind(m_navit->getNavit().getCurrentLayout(), poi.type, poi.tag, poi.icon);
         case CoordinatesRole:
             return QPoint(poi.position.point.x, poi.position.point.y);
         case DetailRole: {
@@ -75,19 +72,6 @@ QVariant NavitPOIModel::data(const QModelIndex &index, int role) const {
 }
 
 int NavitPOIModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_pois.size(); }
-
-/** The one that a place has on the map. Only for a kind of place that has none in the lists, empty for all others and
- * if there is no file. The map only chooses one of the icons of Navit, it can't name other files. */
-QUrl NavitPOIModel::mapIcon(const PoiResult &poi) const {
-    Layout *layout = m_navit->getNavit().getCurrentLayout();
-    if (!layout || !poi.tag.isEmpty() || !tag_of_type(poi.type).isEmpty()) return {};
-    static const QRegularExpression path(R"([/\\:$])");
-    const QString custom = poi.icon.contains(path) ? QString() : poi.icon;
-    const QString icon = NavitHelper::get_icon(*layout, poi.type, custom);
-    if (icon.startsWith(QLatin1StringView("image:"))) return QUrl(icon);
-    const QString file = Graphics::icon_path(icon);
-    return QFile::exists(file) ? QUrl::fromLocalFile(file) : QUrl();
-}
 
 QString NavitPOIModel::name(const PoiResult &poi) const {
     if (!poi.name.isEmpty()) return poi.name;
@@ -259,7 +243,12 @@ void NavitPOIModel::viewOnMap(int index) {
     if (isChosen(poi)) return;
     /* the one of a binfile has no reference, but a name and an address */
     FoundPlace place{
-        .kind = FoundPlace::Kind::Poi, .ref = poi.ref, .item = poi.type, .tag = poi.tag, .name = name(poi)};
+        .kind = FoundPlace::Kind::Poi,
+        .ref = poi.ref,
+        .item = poi.type,
+        .tag = poi.tag,
+        .icon = poi.icon,
+        .name = name(poi)};
     place.address.district = poi.address.district;
     place.address.town = poi.address.town;
     place.context = place.address.toString();

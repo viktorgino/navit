@@ -73,17 +73,26 @@ class LabelOverlayController : public QAbstractListModel {
     /** The size of a text on the screen */
     static QSizeF textSize(const QString &text, int pixels);
     /** The place a label takes on the screen, relative to its position */
-    static QRectF labelBox(const TileLabel &label);
+    static QRectF labelBox(const TileLabel &label, bool only_icon = false);
 
+    struct Selected {
+        int label;      /**< Its index */
+        bool only_icon; /**< There is no space for its text */
+
+        bool operator==(const Selected &) const = default;
+    };
     /**
      * @brief Choose the labels that can be shown without overlapping each other
+     *
+     * A pin still says what is there if its name doesn't fit. Two important places show both of their pins instead of
+     * one of them with its name. Only places of a minor rank aren't there at all without their names. The names of
+     * towns come first, then a limited number of important pins, then the names of streets and the rest.
      *
      * @param labels The labels sorted by importance, the most important one first
      * @param camera The view they are shown in
      * @param max_labels Limit for the number of labels
-     * @return Indices of the chosen labels
      */
-    static std::vector<int> selectLabels(
+    static std::vector<Selected> selectLabels(
         const std::vector<const TileLabel *> &labels, const MapCamera &camera, int max_labels);
 
    signals:
@@ -101,7 +110,8 @@ class LabelOverlayController : public QAbstractListModel {
         /* what it had before the map has begun to change */
         QColor color, halo;
         double opacity = 1;
-        bool leaving = false; /**< Isn't in the next picture. Removed as soon as the map has changed. */
+        bool only_icon = false; /**< See Selected */
+        bool leaving = false;   /**< Isn't in the next picture. Removed as soon as the map has changed. */
     };
 
     QPointer<MapCameraController> m_camera;

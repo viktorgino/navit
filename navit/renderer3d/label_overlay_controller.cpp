@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 
 #include <QFontMetricsF>
 #include <QGuiApplication>
@@ -16,6 +17,9 @@ static constexpr int select_interval = 120;
 
 /** Distance between two labels of the same street in pixels */
 static constexpr double repeat_distance = 260;
+
+/** So many pins get their space before the names of the streets, in a large town there are more */
+static constexpr std::size_t max_early_pins = 20;
 
 LabelOverlayController::LabelOverlayController(QObject *parent) : QAbstractListModel(parent) {
     m_select_timer.setSingleShot(true);
@@ -73,8 +77,8 @@ QSizeF LabelOverlayController::textSize(const QString &text, int pixels) {
     return cache[key] = size;
 }
 
-QRectF LabelOverlayController::labelBox(const TileLabel &label) {
-    const QSizeF text = label.text.isEmpty() ? QSizeF(0, 0) : textSize(label.text, label.textSize);
+QRectF LabelOverlayController::labelBox(const TileLabel &label, bool only_icon) {
+    const QSizeF text = label.text.isEmpty() || only_icon ? QSizeF(0, 0) : textSize(label.text, label.textSize);
     const double marker = label.icon.isEmpty() ? label.radius : label.iconSize / 2.0;
     if (marker <= 0) return QRectF(-text.width() / 2, -text.height() / 2, text.width(), text.height());
 
@@ -84,7 +88,7 @@ QRectF LabelOverlayController::labelBox(const TileLabel &label) {
     return box;
 }
 
-std::vector<int> LabelOverlayController::selectLabels(
+std::vector<LabelOverlayController::Selected> LabelOverlayController::selectLabels(
     const std::vector<const TileLabel *> &labels, const MapCamera &camera, int max_labels) {
     /* the places that are taken, by the cells of a grid */
     constexpr double cell = 64;
@@ -98,16 +102,66 @@ std::vector<int> LabelOverlayController::selectLabels(
         return true;
     };
 
+    const auto is_free = [&](const QRectF &box) {
+        return for_cells(box, [&](const std::vector<QRectF> &taken) {
+            return std::ranges::none_of(taken, [&](const QRectF &other) { return other.intersects(box); });
+        });
+    };
+    const auto take = [&](const QRectF &box) {
+        for_cells(box, [&](std::vector<QRectF> &taken) {
+            taken.push_back(box);
+            return true;
+        });
+    };
+
     QHash<QString, QList<QPointF>> streets;
-    std::vector<int> ret;
+    std::vector<Selected> ret;
+    const std::size_t max_count = std::max(max_labels, 0);
     const QRectF screen(QPointF(0, 0), camera.viewport);
     /* labels would pile up at the horizon */
     const double max_depth = camera.distance() * 2.5, max_town_depth = camera.distance() * 4;
-    for (size_t i = 0; i < labels.size() && ret.size() < static_cast<size_t>(max_labels); i++) {
+    const auto is_town = [](const TileLabel &label) { return label.priority < 200; };
+    const auto position_of = [&](const TileLabel &label) {
+        std::optional<QPointF> position = camera.groundToScreen(label.coordinate);
+        if (!position || !screen.contains(*position) ||
+            camera.depth(label.coordinate) > (is_town(label) ? max_town_depth : max_depth))
+            position.reset();
+        return position;
+    };
+    const auto box_at = [](const TileLabel &label, QPointF position, bool only_icon) {
+        return labelBox(label, only_icon).translated(position).adjusted(-3, -2, 3, 2);
+    };
+    const auto is_pin = [](const TileLabel &label) { return label.poi && !label.icon.isEmpty(); };
+
+    /* The pins of important places that wait for their turn. Only the names of towns can still hide them. */
+    std::unordered_map<const TileLabel *, QRectF> kept;
+    const auto keep_pins = [&](std::size_t first, bool is_early) {
+        const std::size_t limit = is_early ? max_early_pins : max_count;
+        for (std::size_t i = first; i < labels.size() && kept.size() < limit && ret.size() + kept.size() < max_count;
+             i++) {
+            const TileLabel &label = *labels[i];
+            if (!is_pin(label) || label.rank != PlaceRank::Important) continue;
+            /* there are so many car parks that they would take all of the space */
+            if (is_early ? label.type == type_poi_car_parking : label.name.isEmpty()) continue;
+            const std::optional<QPointF> position = position_of(label);
+            if (!position) continue;
+            const QRectF box = box_at(label, *position, true);
+            const auto overlaps = [&](const auto &other) { return other.second.intersects(box); };
+            if (is_free(box) && std::ranges::none_of(kept, overlaps)) kept.emplace(&label, box);
+        }
+    };
+    bool has_early = false, has_all = false;
+
+    for (size_t i = 0; i < labels.size() && ret.size() < max_count; i++) {
         const TileLabel &label = *labels[i];
-        const std::optional<QPointF> position = camera.groundToScreen(label.coordinate);
-        if (!position || !screen.contains(*position)) continue;
-        if (camera.depth(label.coordinate) > (label.priority >= 200 ? max_depth : max_town_depth)) continue;
+        const std::optional<QPointF> position = position_of(label);
+        if (!position) continue;
+        /* The name of a street often fits somewhere else, a petrol station is only here. The other important pins
+         * with a name only come before the names of other places. */
+        if (!is_town(label) && !std::exchange(has_early, true)) keep_pins(i, true);
+        if (is_pin(label) && !std::exchange(has_all, true)) keep_pins(i, false);
+        const bool was_kept = kept.erase(&label) > 0;
+        if (!was_kept && ret.size() + kept.size() >= max_count) continue;
 
         if (label.line) {
             const auto it = streets.constFind(label.text);
@@ -116,17 +170,21 @@ std::vector<int> LabelOverlayController::selectLabels(
                 }))
                 continue;
         }
-        const QRectF box = labelBox(label).translated(*position).adjusted(-3, -2, 3, 2);
-        const bool free = for_cells(box, [&](const std::vector<QRectF> &taken) {
-            return std::ranges::none_of(taken, [&](const QRectF &other) { return other.intersects(box); });
-        });
-        if (!free) continue;
-        for_cells(box, [&](std::vector<QRectF> &taken) {
-            taken.push_back(box);
-            return true;
-        });
+        const auto fits = [&](const QRectF &box) {
+            const auto overlaps = [&](const auto &other) { return other.second.intersects(box); };
+            return is_free(box) && (is_town(label) || std::ranges::none_of(kept, overlaps));
+        };
+        bool only_icon = false;
+        QRectF box = box_at(label, *position, false);
+        if (!fits(box)) {
+            if (!is_pin(label) || label.text.isEmpty() || label.rank == PlaceRank::Minor) continue;
+            only_icon = true;
+            box = box_at(label, *position, true);
+            if (!fits(box)) continue;
+        }
+        take(box);
         if (label.line) streets[label.text].append(*position);
-        ret.push_back(static_cast<int>(i));
+        ret.push_back({.label = static_cast<int>(i), .only_icon = only_icon});
     }
     return ret;
 }
@@ -182,19 +240,20 @@ void LabelOverlayController::updateSelection() {
 
     const bool fading = m_tiles->isFading();
     std::vector<bool> keep(m_rows.size());
-    std::vector<const TileLabel *> added;
-    for (int i : selectLabels(labels, m_camera->camera(), m_max_labels)) {
+    std::vector<std::pair<const TileLabel *, bool>> added;
+    for (const auto &[i, only_icon] : selectLabels(labels, m_camera->camera(), m_max_labels)) {
         const int row = entries[i].row;
         /* a pin has other colours at night, the new one appears above the old one */
         if (row < 0 || (fading && m_rows[row].label.icon != labels[i]->icon)) {
-            added.push_back(labels[i]);
+            added.emplace_back(labels[i], only_icon);
             continue;
         }
         keep[row] = true;
         Row &shown = m_rows[row];
-        if (shown.label == *labels[i] && !shown.leaving) continue;
+        if (shown.label == *labels[i] && shown.only_icon == only_icon && !shown.leaving) continue;
         shown.label = *labels[i];
-        shown.box = labelBox(shown.label);
+        shown.box = labelBox(shown.label, only_icon);
+        shown.only_icon = only_icon;
         shown.leaving = false;
         emit dataChanged(index(row), index(row));
     }
@@ -212,14 +271,15 @@ void LabelOverlayController::updateSelection() {
     }
     if (!added.empty()) {
         beginInsertRows({}, count(), count() + static_cast<int>(added.size()) - 1);
-        for (const TileLabel *label : added) {
+        for (const auto &[label, only_icon] : added) {
             m_rows.push_back(
                 {.label = *label,
-                 .box = labelBox(*label),
+                 .box = labelBox(*label, only_icon),
                  .position = m_camera->camera().groundToScreen(label->coordinate).value_or(QPointF()),
                  .color = label->color,
                  .halo = label->halo,
-                 .opacity = 0});
+                 .opacity = 0,
+                 .only_icon = only_icon});
         }
         endInsertRows();
     }
@@ -258,7 +318,8 @@ QVariantMap LabelOverlayController::poiAt(double x, double y) const {
         .type = best->label.type,
         .name = best->label.name,
         .position = position_of(best->label),
-        .map = best->label.map};
+        .map = best->label.map,
+        .icon = best->label.customIcon};
     /* Also the ones that aren't shown because there is no space. In units of the map, far more than the index needs. */
     constexpr double nearby = 200;
     for (const TileLabel *label : m_tiles ? m_tiles->visibleLabels() : std::vector<const TileLabel *>()) {
@@ -302,7 +363,7 @@ QVariant LabelOverlayController::data(const QModelIndex &index, int role) const 
         case YRole:
             return row.position.y();
         case TextRole:
-            return row.label.text;
+            return row.only_icon ? QString() : row.label.text;
         case IconRole:
             return icon_url(row.label.icon);
         case IconSizeRole:

@@ -797,7 +797,7 @@ class TestGraphicsQt : public QObject {
         m_navit->transformView({200, 150}, {200, 150}, 1 / factor, 0);
     }
 
-    /** Kinds that the lists have no icon for show the one of the map, see NavitPOIModel::mapIcon() */
+    /** A place in a list looks like on the map, see placeicons.h */
     void listsShowThePinsOfTheMap() {
         m_map->setProperty("followVehicle", false);
         const struct pcoord here = place(51.5, 1), before = place(51.5, 0);

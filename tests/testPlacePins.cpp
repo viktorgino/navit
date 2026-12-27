@@ -22,8 +22,12 @@
 #include <QTest>
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <set>
+#include <utility>
 
 #include "config_loader.h"
+#include "core/place_texts.h"
 #include "graphics/gui/icon.h"
 #include "graphics/gui/pinimages.h"
 #include "place_pins.h"
@@ -143,6 +147,89 @@ class TestPlacePins : public QObject {
         }
     }
 
+    /** A name alone doesn't tell whether it is a café or a bank */
+    void namesComeWithTheirPins() {
+        const PlaceIcons &icons = PlaceIcons::instance();
+        int names = 0;
+        for (const QString &path : layoutFiles()) {
+            Layout layout;
+            QVERIFY(ConfigLoader::loadLayout(path, layout));
+            /* some layers have the same places as others that are switched off, nobody needs both of them */
+            for (const bool active : {true, false}) {
+                std::map<item_type, std::set<int>> symbols, texts;
+                for (LayoutLayer &layer : layout.getLayers()) {
+                    if (bool(layer.getActive()) != active) continue;
+                    for (LayoutItemGraph &graph : layer.getItemgraphs()) {
+                        bool has_symbol = false, has_text = false;
+                        for (const auto &element : graph.getElements()) {
+                            has_symbol |= element->getType() == LayoutElementType::Icon ||
+                                          (element->getType() == LayoutElementType::Circle &&
+                                           static_cast<LayoutCircle &>(*element).getRadius() > 0);
+                            has_text |= element->getTextSize() > 0;
+                        }
+                        for (const item_type type : graph.getItemTypes()) {
+                            if (!ItemType(type).isPoi() && type != type_highway_exit && type != type_town_ghost)
+                                continue;
+                            for (int order = graph.getOrder()->getMin();
+                                 order <= std::min(graph.getOrder()->getMax(), 18); order++) {
+                                if (has_symbol) symbols[type].insert(order);
+                                if (has_text) texts[type].insert(order);
+                            }
+                        }
+                    }
+                }
+                for (const auto &[type, orders] : texts) {
+                    if (!icons.find(QString::fromLatin1(ItemType(type).name()))) continue;
+                    names++;
+                    QVERIFY2(
+                        std::ranges::includes(symbols[type], orders),
+                        qPrintable(path.section('/', -1) + ' ' + ItemType(type).name()));
+                }
+            }
+        }
+        QCOMPARE_GT(names, 300);
+    }
+
+    /** What drivers need is there early, and the small things only when there is space for them */
+    void importantPlacesAppearFirst() {
+        const PlaceIcons &icons = PlaceIcons::instance();
+        for (const QString &path : layoutFiles()) {
+            const QString name = path.section('/', -1);
+            /* these only have a few places */
+            if (name.contains("simple") || name.contains("_th.")) continue;
+            Layout layout;
+            QVERIFY(ConfigLoader::loadLayout(path, layout));
+            std::map<QString, int> first;
+            for (LayoutLayer &layer : layout.getLayers()) {
+                for (LayoutItemGraph &graph : layer.getItemgraphs()) {
+                    for (const auto &element : graph.getElements()) {
+                        if (element->getType() != LayoutElementType::Icon) continue;
+                        for (const item_type type : graph.getItemTypes()) {
+                            const auto [found, is_new] = first.try_emplace(
+                                QString::fromLatin1(ItemType(type).name()), graph.getOrder()->getMin());
+                            if (!is_new) found->second = std::min(found->second, graph.getOrder()->getMin());
+                        }
+                    }
+                }
+            }
+            for (const QString &kind : icons.kinds()) {
+                if (kind == "*" || kind.contains('=') || kind.startsWith("poi_bicycle_")) continue;
+                const QString what = name + ' ' + kind;
+                const auto found = first.find(kind);
+                QVERIFY2(found != first.end(), qPrintable(what + " isn't on the map"));
+                const PlaceRank rank = icons.find(kind)->rank;
+                if (rank == PlaceRank::Important) QVERIFY2(found->second <= 14, qPrintable(what));
+                if (rank == PlaceRank::Minor) QVERIFY2(found->second >= 16, qPrintable(what));
+            }
+            /* many castles are also an attraction, this symbol tells less */
+            QCOMPARE_LT(icons.rank(type_poi_castle), icons.rank(type_poi_attraction));
+            QCOMPARE_LT(first["poi_castle"], first["poi_attraction"]);
+            /* in the country there is hardly anything else, and these layouts have always shown more than the others */
+            if (name.contains("_modern") || name.contains("_android")) continue;
+            QVERIFY2(first["poi_car_parking"] <= 12 && first["poi_church"] <= 13, qPrintable(name));
+        }
+    }
+
     void tableNamesItsPictures() {
         QTest::failOnWarning();
         const PlaceIcons &icons = PlaceIcons::instance();
@@ -182,6 +269,100 @@ class TestPlacePins : public QObject {
                 const double part = seen / (M_PI / 4 * pixels * pixels);
                 QVERIFY2(part > 0.04 && part < 0.6, qPrintable(QString("%1 %2 %3").arg(picture).arg(pixels).arg(part)));
             }
+        }
+    }
+
+    /** The search has the tags of OpenStreetMap and the map has its types, but the same place has to look the same */
+    void tagsLookLikeTheMap() {
+        static constexpr item_type types[] = {
+#define ITEM2(x, y) type_##y,
+#define ITEM(x) type_##x,
+#include "item_def.h"
+#undef ITEM2
+#undef ITEM
+        };
+        const PlaceIcons &icons = PlaceIcons::instance();
+        int count = 0;
+        for (const item_type type : types) {
+            const QString tag = tag_of_symbol(type);
+            if (tag.isEmpty()) continue;
+            count++;
+            const QString kind = QString::fromLatin1(ItemType(type).name());
+            const PlaceIcons::Icon *of_type = icons.find(kind), *of_tag = icons.find(tag);
+            QVERIFY2(of_type && !of_type->picture.isEmpty(), qPrintable(kind + " has a name in lists, but no picture"));
+            QCOMPARE(&icons.find(type, tag), of_type);
+            QCOMPARE(&icons.find(type_none, tag), of_tag);
+            /* the tag doesn't say which religion it is */
+            if (tag == "amenity=place_of_worship") continue;
+            QVERIFY2(of_type->picture == of_tag->picture && of_type->group == of_tag->group, qPrintable(tag));
+        }
+        QCOMPARE_GT(count, 90);
+
+        /* the kinds that have a button */
+        QFile file(NAVIT_TEST_ICONS_DIR "/../search/common.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonArray categories = QJsonDocument::fromJson(file.readAll()).object()["categories"].toArray();
+        QCOMPARE_GT(categories.size(), 30);
+        const PlaceIcons::Icon *any = icons.find("=");
+        for (const QJsonValue &category : categories) {
+            for (const QJsonValue &tag : category["tags"].toArray()) {
+                const PlaceIcons::Icon *icon = icons.find(tag.toString());
+                QVERIFY2(icon != any && !icon->picture.isEmpty(), qPrintable(tag.toString()));
+            }
+            QStringList pictures;
+            for (const QJsonValue &item : category["items"].toArray()) pictures += icons.find(item.toString())->picture;
+            const QString picture = icons.find(category_tag(category["id"].toString()))->picture;
+            QVERIFY2(pictures.isEmpty() || pictures.contains(picture), qPrintable(category["id"].toString() + picture));
+        }
+    }
+
+    void everyPlaceHasAPicture() {
+        const PlaceIcons &icons = PlaceIcons::instance();
+        const PlaceIcons::Icon &any = icons.find(type_none, "");
+        QVERIFY(!any.picture.isEmpty());
+        for (const char *tag : {"amenity=igloo", "igloo=yes", "=", "igloo"})
+            QCOMPARE(icons.find(type_none, tag).picture, any.picture);
+        /* the class says something about it */
+        QCOMPARE(icons.find(type_none, "shop=igloo").picture, icons.find("shop=*")->picture);
+        QVERIFY(icons.find("shop=*")->picture != any.picture);
+        QCOMPARE(icons.find("shop=*")->group, "shop");
+        QVERIFY(icons.find("shop=bakery")->picture != icons.find("shop=*")->picture);
+        /* the map only shows the name of this one, and doesn't know the other one at all */
+        QVERIFY(!icons.find("poi_bend"));
+        QCOMPARE(icons.find(type_poi_bend, "shop=bakery").picture, icons.find("shop=bakery")->picture);
+        QCOMPARE(icons.find(type_poi_bend, "").picture, any.picture);
+        QCOMPARE(icons.find(type_poi_custom0, "").picture, any.picture);
+        /* a theme park is nothing to sleep in */
+        QCOMPARE(icons.find("tourism=theme_park")->group, "culture");
+        QCOMPARE(icons.find("leisure=resort")->group, "stay");
+    }
+
+    /** What isn't a place has a symbol of the interface. Each one that is named somewhere has to be there. */
+    void interfaceHasItsSymbols() {
+        QSet<QString> names;
+        const auto read = [&](const QString &folder, const QStringList &filter, const QRegularExpression &expression) {
+            for (const QFileInfo &info : QDir(NAVIT_TEST_ICONS_DIR + folder).entryInfoList(filter)) {
+                QFile file(info.filePath());
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                const QString text = QString::fromUtf8(file.readAll());
+                for (auto i = expression.globalMatch(text); i.hasNext();) names += i.next().captured(1);
+            }
+        };
+        const QRegularExpression files(R"(assets/([\w/-]+\.(?:svg|png)))");
+        read("/../graphics/gui/NavitGUI", {"*.qml"}, files);
+        read("/../graphics/gui", {"*.cpp"}, files);
+        QCOMPARE_GT(names.size(), 30);
+        const auto count = names.size();
+        const QRegularExpression assets(R"((ionicons/[\w-]+))");
+        QSet<QString> all = std::exchange(names, {});
+        read("/../graphics/gui", {"*.cpp"}, assets);
+        QCOMPARE_GT(names.size(), 5);
+        for (const QString &name : std::as_const(names)) all += name + ".svg";
+        QCOMPARE_GT(all.size(), count);
+        for (const QString &name : std::as_const(all)) {
+            const QString path = ":/NavitGUI/assets/" + name;
+            QVERIFY2(QFile::exists(path), qPrintable(path));
+            if (path.endsWith(".svg")) QVERIFY2(QSvgRenderer(path).isValid(), qPrintable(path));
         }
     }
 
@@ -270,6 +451,12 @@ class TestPlacePins : public QObject {
         row("a path", R"({"kinds": {"poi_cafe": {"picture": "../a", "group": "public"}, )" + other + "}}", "poi_cafe",
             true);
         row("text instead of an object", R"({"kinds": {"poi_cafe": "cup", )" + other + "}}", "poi_cafe", true);
+        row("the same as nothing", R"({"kinds": {"poi_cafe": "poi_bistro", )" + other + "}}", "poi_cafe", true);
+        row("the same as itself",
+            R"({"kinds": {"poi_cafe": "shop=tea", )" + other + R"(}, "tags": {"shop=tea": "poi_cafe"}})", "poi_cafe",
+            true);
+        row("a tag as a type", R"({"kinds": {"shop=tea": {"picture": "a", "group": "public"}, )" + other + "}}",
+            "shop=tea", true);
         row("unknown kind", R"({"kinds": {"poi_unheard_of": {"picture": "a", "group": "public"}, )" + other + "}}",
             "poi_unheard_of", true);
         row("unknown rank",
@@ -457,7 +644,7 @@ class TestPlacePins : public QObject {
             int x = corner.x() + 4;
             for (Layout *layout : {&day, &night}) {
                 if (layout == &night) painter.fillRect(x, corner.y(), 32, row_height, QColor(0x2a, 0x2f, 0x38));
-                const PlacePin pin = this->pin(qPrintable(kinds[i]), *layout);
+                const PlacePin pin = PlaceIcons::pin(*icons.find(kinds[i]), icons.colors(*layout));
                 const int size = pin.size(icon_size);
                 QImage picture = pin.image(size * ratio);
                 picture.setDevicePixelRatio(ratio);

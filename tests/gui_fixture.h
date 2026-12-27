@@ -111,11 +111,12 @@ class GuiFixture {
 
     QQuickItem *findItem(const QByteArray &type) const { return findItems(layout, type).value(0); }
 
-    /** Find a button that can be seen by its text or the name of its icon */
+    /** Find a button that can be seen by its text, or the name of its icon or of the picture on its pin */
     QQuickItem *findButton(const QString &name) const {
         for (QQuickItem *button : findItems(layout, "ThemeButton")) {
+            const QString icon = button->property("icon").toUrl().fileName();
             const bool found =
-                button->property("text").toString() == name || button->property("icon").toUrl().fileName() == name;
+                button->property("text").toString() == name || icon == name || icon.startsWith(name + '-');
             if (found && button->isVisible()) return button;
         }
         return nullptr;

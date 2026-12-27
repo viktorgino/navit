@@ -1123,7 +1123,7 @@ class TestGui : public QObject {
             QVERIFY(m_gui.findButton(button));
             m_gui.click(m_gui.findButton(button));
         };
-        open("fuel-14.svg");
+        open("gasoline_pump");
         QTRY_VERIFY(shows_text("Petrol stations near"));
         QTRY_COMPARE(pois->rowCount(), 1);
         QCOMPARE(pois->data(pois->index(0), NavitPOIModel::NameRole).toString(), "Tankstelle Nord");

@@ -6,6 +6,7 @@
 #include <QString>
 #include <QThreadPool>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -35,6 +36,8 @@ class PlaceController : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY addressChanged)
     Q_PROPERTY(QString kind READ kind NOTIFY addressChanged)
     Q_PROPERTY(QString where READ where NOTIFY addressChanged)
+    /** The pin that it also has in the lists and on the map, see icon_of_place(). Empty for an address. */
+    Q_PROPERTY(QUrl icon READ icon NOTIFY addressChanged)
     /** It is a street whose house numbers can be shown, see NavitHousesModel */
     Q_PROPERTY(bool hasNumbers READ hasNumbers NOTIFY addressChanged)
     /** It is a street, and the maps surely have no house numbers for it. Is only known a moment later. */
@@ -66,6 +69,7 @@ class PlaceController : public QObject {
     QString title() const;
     QString kind() const;
     QString where() const;
+    QUrl icon() const;
     bool hasNumbers() const { return m_found && m_found->kind == FoundPlace::Kind::Street && m_found->has_numbers; }
     bool isWithoutNumbers() const { return m_has_no_houses; }
     bool isDescribedLater() const { return m_described_later; }

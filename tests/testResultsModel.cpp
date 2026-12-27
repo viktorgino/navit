@@ -17,6 +17,7 @@
 #include "gui_fixture.h"
 #include "index_map.h"
 #include "limited_map.h"
+#include "place_pins.h"
 
 using Kind = FoundPlace::Kind;
 
@@ -71,6 +72,13 @@ PlaceResults shops(const QStringList &names, int first_row = 1) {
     for (const QString &name : names) ret.places.push_back(shop(name, first_row++));
     ret.searched = {"Wales"};
     return ret;
+}
+
+/** Whether the symbol exists, or the pin has a picture */
+bool hasIcon(const QUrl &icon) {
+    if (icon.scheme() == "qrc") return QFile::exists(':' + icon.path());
+    const std::optional<PlacePin> pin = PlacePin::fromId(icon.path().mid(1));
+    return pin && !pin->picture.isEmpty();
 }
 
 /** Follows a model only by its signals, like a view, and looks whether it ever was empty */
@@ -873,7 +881,7 @@ class TestResultsModel : public QObject {
         QCOMPARE(names(), (QStringList{"Petrol stations / Car repairs near Tenby", "Shell"}));
         QCOMPARE(value(0, NavitResultsModel::KindRole).toInt(), int(NavitResultsModel::Category));
         QCOMPARE(value(1, NavitResultsModel::KindRole).toInt(), int(NavitResultsModel::Poi));
-        QVERIFY(value(0, NavitResultsModel::IconRole).toUrl().path().endsWith("fuel-14.svg"));
+        QVERIFY(value(0, NavitResultsModel::IconRole).toUrl().fileName().startsWith("gasoline_pump-"));
         QSignalSpy requested(m_model.get(), SIGNAL(categoryRequested(QStringList, QPoint, QString)));
         const int category = id(0);
         m_model->navigate(category);
@@ -1498,7 +1506,7 @@ class TestResultsModel : public QObject {
         QVERIFY(window);
         QTRY_VERIFY(row(*window, "High Street 12"));
         for (const QQuickItem *item : GuiFixture::findItems(window->contentItem(), "PlaceRow"))
-            QVERIFY(QFile::exists(item->property("icon").toUrl().toString().mid(3)));
+            QVERIFY(hasIcon(item->property("icon").toUrl()));
         const QString folder = qEnvironmentVariable("NAVIT_TEST_SCREENSHOTS");
         if (folder.isEmpty()) return;
         const auto save = [&](const QString &name) { QVERIFY(window->grabWindow().save(folder + "/" + name)); };

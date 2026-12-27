@@ -87,6 +87,12 @@ class TestDisplayList : public QObject {
         dl.display_add(items, custom, std::span(coords).first(1));
         QCOMPARE(items[1].label, "My POI");
         QCOMPARE(items[1].icon_src, "shop.svg");
+
+        // the name of a shop would have no symbol there
+        TestItem number(type_house_number, {{attr_label, "Shoe Shop"}, {attr_house_number, "12a"}});
+        MapItem house(number);
+        dl.display_add(items, house, std::span(coords).first(1));
+        QCOMPARE(items[2].label, "12a");
     }
 
     /** Each map has sea where the other one has its land, both are visible */

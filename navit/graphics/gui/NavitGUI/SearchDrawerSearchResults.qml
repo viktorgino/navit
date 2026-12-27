@@ -49,7 +49,6 @@ Item {
                 required property var model
 
                 width: ListView.view.width
-                iconColor: row.model.coloredIcon ? "transparent" : Theme.foreground
                 hasMenu: __root.canView && !listView.reduced
                 buttonIcon: __root.hasRoutes && !listView.reduced ? "assets/ionicons/md-arrow-forward.svg" : ""
                 // nothing tells the user about it, and a slow tap is still a tap

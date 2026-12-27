@@ -10,8 +10,10 @@
 
 #include "core/core_thread.h"
 #include "graphics/gui/drivingstate.h"
+#include "graphics/gui/navitpoimodel.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/routecontroller.h"
+#include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
 #include "indexed_package.h"
 #include "place_pins.h"
@@ -36,7 +38,20 @@ class TestMapSymbols : public QObject {
     std::shared_ptr<SlowPlaceIndex> m_index;
 
     /** All of them are in a street from the west to the east. 0.001 degrees are 74 m. */
-    enum Place { Fuel, Restaurant, Charger, Lonely, Bridge, SameFuel, SameRestaurant, Left, Right, Known, Unknown };
+    enum Place {
+        Fuel,
+        Restaurant,
+        Charger,
+        Lonely,
+        Bridge,
+        SameFuel,
+        SameRestaurant,
+        Left,
+        Right,
+        Known,
+        Unknown,
+        Own
+    };
     static double east(Place place) {
         switch (place) {
             case Fuel:
@@ -61,6 +76,8 @@ class TestMapSymbols : public QObject {
                 return lng + 0.021;
             case Unknown:
                 return lng + 0.0212; /* 15 m */
+            case Own:
+                return lng + 0.024;
         }
         return lng;
     }
@@ -170,6 +187,7 @@ class TestMapSymbols : public QObject {
         add(Right, "poi_fuel", "");
         add(Known, "poi_charging_station", "");
         add(Unknown, "poi_charging_station", "");
+        add(Own, "poi_custom0 icon_src=\"restaurant.svg\"", "My place");
 
         std::vector<PositionRecord> parked, moving;
         for (int i = 0; i < 20; i++) {
@@ -292,6 +310,31 @@ class TestMapSymbols : public QObject {
         QTRY_VERIFY(image());
         QTRY_COMPARE(image()->implicitWidth(), 24);
         QVERIFY(QLineF(image()->mapToItem(m_map, {12, 12}), positionOf(coordinate(Fuel))).length() < 2);
+    }
+
+    /** The map itself says which picture its own places have. The card shows it, too, from the map and from the list.
+     */
+    void ownSymbols() {
+        const auto is_own = [](const QUrl &icon) { return icon.toLocalFile().endsWith("/icons/restaurant.svg"); };
+        show(Own);
+        if (QTest::currentTestFailed()) return;
+        tap(middle);
+        QVERIFY(m_sheet->isVisible());
+        QCOMPARE(m_place->title(), "My place");
+        QVERIFY2(is_own(m_place->icon()), qPrintable(m_place->icon().toString()));
+        QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
+        QVERIFY(m_place->icon().isEmpty());
+
+        setMaps(m_symbols);
+        NavitPOIModel *pois = m_layout->findChild<SearchController *>()->pois();
+        pois->search("poi_custom0", "", 100'000);
+        QTRY_COMPARE(pois->rowCount(), 1);
+        QVERIFY(is_own(pois->index(0, 0).data(NavitPOIModel::IconRole).toUrl()));
+        pois->viewOnMap(0);
+        QVERIFY(m_sheet->isVisible());
+        QCOMPARE(m_place->title(), "My place");
+        QVERIFY2(is_own(m_place->icon()), qPrintable(m_place->icon().toString()));
+        pois->reset();
     }
 
     void showsWhatTheIndexKnows() {

@@ -198,6 +198,7 @@ set(NAVIT_GUI_QML_FILES
     MapView2D.qml
     MenuDrawer.qml
     PlaceDetails.qml
+    PlaceIcon.qml
     PlaceRow.qml
     PlaceSheet.qml
     PlainText.qml
@@ -220,7 +221,6 @@ set(NAVIT_GUI_QML_FILES
     StreetLabel.qml
     Theme.qml
     ThemeButton.qml
-    icons.js
     ${NAVIT_RENDERER3D_QML_FILES})
 
 set(NAVIT_GUI_QML_PATHS "")

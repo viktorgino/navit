@@ -625,8 +625,142 @@ class TestRenderer3d : public QObject {
                                                label(600, 100, "Street", true)};
         std::vector<const TileLabel *> pointers;
         for (const TileLabel &l : labels) pointers.push_back(&l);
-        QVERIFY(LabelOverlayController::selectLabels(pointers, camera, 100) == (std::vector{0, 2, 4, 6}));
+        using Selected = std::vector<LabelOverlayController::Selected>;
+        QVERIFY(
+            LabelOverlayController::selectLabels(pointers, camera, 100) ==
+            (Selected{{0, false}, {2, false}, {4, false}, {6, false}}));
         QCOMPARE(LabelOverlayController::selectLabels(pointers, camera, 2).size(), size_t(2));
+    }
+
+    void pinsWithoutSpaceForTheirNames_data() {
+        QTest::addColumn<PlaceRank>("first");
+        QTest::addColumn<PlaceRank>("second");
+        QTest::addColumn<int>("distance");     /**< Of the pins, to the right */
+        QTest::addColumn<QString>("expected"); /**< Each one is "name", "pin" or "nothing" */
+        const PlaceRank important = PlaceRank::Important, usual = PlaceRank::Usual, minor = PlaceRank::Minor;
+        QTest::newRow("far away") << important << important << 200 << "name name";
+        QTest::newRow("the name hides the other pin") << important << important << 40 << "pin name";
+        QTest::newRow("two that aren't important") << usual << usual << 40 << "name nothing";
+        QTest::newRow("an important one is first") << important << usual << 40 << "name nothing";
+        QTest::newRow("the same place") << important << important << 10 << "name nothing";
+        QTest::newRow("no space for the name") << important << important << -60 << "name pin";
+        QTest::newRow("a usual one, too") << important << usual << -60 << "name pin";
+        QTest::newRow("a bench") << important << minor << -60 << "name nothing";
+    }
+    /** A symbol tells more than an empty place, but there shouldn't be more of them than somebody can read */
+    void pinsWithoutSpaceForTheirNames() {
+        QFETCH(PlaceRank, first);
+        QFETCH(PlaceRank, second);
+        QFETCH(int, distance);
+        QFETCH(QString, expected);
+        const MapCamera camera = make_camera(14, 0, 0);
+        const auto label = [&](double x, PlaceRank rank) {
+            TileLabel ret;
+            ret.coordinate = *camera.screenToGround({x, 300});
+            ret.icon = "pin";
+            ret.iconSize = 24;
+            ret.name = ret.text = "A long name";
+            ret.textSize = 14;
+            ret.priority = 700;
+            ret.poi = true;
+            ret.rank = rank;
+            return ret;
+        };
+        const std::array labels{label(400, first), label(400 + distance, second)};
+        QStringList shown{"nothing", "nothing"};
+        for (const auto &[i, only_icon] : LabelOverlayController::selectLabels({&labels[0], &labels[1]}, camera, 100))
+            shown[i] = only_icon ? "pin" : "name";
+        QCOMPARE(shown.join(' '), expected);
+    }
+
+    void streetsLeaveSpaceForImportantPins_data() {
+        QTest::addColumn<ItemType>("type");
+        QTest::addColumn<PlaceRank>("rank");
+        QTest::addColumn<int>("priority"); /**< Of the name, which is in the same place */
+        QTest::addColumn<int>("limit");
+        QTest::addColumn<QStringList>("expected");
+        const PlaceRank important = PlaceRank::Important, usual = PlaceRank::Usual;
+        const QStringList pin{"pin"}, name{"name"};
+        QTest::newRow("petrol station") << ItemType(type_poi_fuel) << important << 201 << 100 << pin;
+        QTest::newRow("a town") << ItemType(type_poi_fuel) << important << 74 << 100 << name;
+        QTest::newRow("a lake") << ItemType(type_poi_hospital) << important << 500 << 100 << pin;
+        QTest::newRow("cafe") << ItemType(type_poi_cafe) << usual << 201 << 100 << name;
+        QTest::newRow("car park") << ItemType(type_poi_car_parking) << important << 201 << 100 << name;
+        QTest::newRow("only one label") << ItemType(type_poi_fuel) << important << 201 << 1 << pin;
+    }
+    /** At the levels where petrol stations appear there are names of streets everywhere, and the pins have no names */
+    void streetsLeaveSpaceForImportantPins() {
+        QFETCH(ItemType, type);
+        QFETCH(PlaceRank, rank);
+        QFETCH(int, priority);
+        QFETCH(int, limit);
+        QFETCH(QStringList, expected);
+        const MapCamera camera = make_camera(12, 0, 0);
+        TileLabel street;
+        street.coordinate = *camera.screenToGround({400, 300});
+        street.text = "A long name";
+        street.textSize = 14;
+        street.priority = priority;
+        street.line = priority >= 200;
+        TileLabel pin;
+        pin.coordinate = *camera.screenToGround({410, 300});
+        pin.icon = "pin";
+        pin.iconSize = 24;
+        pin.priority = 1150;
+        pin.poi = true;
+        pin.type = type;
+        pin.rank = rank;
+        QStringList shown;
+        for (const auto &[i, only_icon] : LabelOverlayController::selectLabels({&street, &pin}, camera, limit))
+            shown += i ? "pin" : "name";
+        QCOMPARE(shown, expected);
+    }
+
+    /** In a large town the map would only have pins otherwise */
+    void streetsKeepSomeOfTheirNames() {
+        const MapCamera camera = make_camera(12, 0, 0);
+        std::vector<TileLabel> labels;
+        for (int i = 0; i < 40; i++) {
+            TileLabel &street = labels.emplace_back();
+            street.coordinate = *camera.screenToGround({100. + 150 * (i % 5), 30. + 70 * (i / 5)});
+            street.text = QString("Street %1").arg(i);
+            street.textSize = 14;
+            street.priority = 201;
+            street.line = true;
+        }
+        for (int i = 0; i < 40; i++) {
+            TileLabel &pin = labels.emplace_back();
+            pin.coordinate = labels[i].coordinate;
+            pin.icon = "pin";
+            pin.iconSize = 24;
+            pin.priority = 1150;
+            pin.poi = true;
+            pin.type = type_poi_charging_station;
+            pin.rank = PlaceRank::Important;
+        }
+        std::vector<const TileLabel *> pointers;
+        for (const TileLabel &label : labels) pointers.push_back(&label);
+        int streets = 0, pins = 0;
+        for (const auto &selected : LabelOverlayController::selectLabels(pointers, camera, 100))
+            (selected.label < 40 ? streets : pins)++;
+        QCOMPARE(streets, 20);
+        QCOMPARE(pins, 20);
+        QCOMPARE(LabelOverlayController::selectLabels(pointers, camera, 25).size(), size_t(25));
+    }
+
+    /** A package has the name of a shop for its address if it is no place that the map knows. It would have no pin. */
+    void housesShowTheirNumbers() {
+        const auto map = std::make_shared<MemoryMap>();
+        const Point2i place = *from_geo(projection_mg, map_center);
+        map->add({.type = type_house_number, .points = {place}, .label = "Shoe Shop", .house_number = "21-23"});
+        map->add({.type = type_house_number, .points = {{place.x + 50, place.y}}, .label = "Rose Cottage"});
+        const std::atomic<bool> canceled = false;
+        const std::unique_ptr<TileMeshData> tile =
+            TileBuilder({Map(map, MapOptions{})}).build(TileKey::at(QPointF(place.x, place.y), 16), m_style, canceled);
+        QStringList texts;
+        for (const TileLabel &label : tile->labels) texts += label.text;
+        texts.sort();
+        QCOMPARE(texts, QStringList({"21-23", "Rose Cottage"}));
     }
 
     void controllerMovesTheMap() {

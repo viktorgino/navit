@@ -24,6 +24,7 @@ class MemoryMap : public MapDriver {
         std::string label = {};
         std::vector<PointList> holes = {};
         std::optional<CoordRect> cut = {}; /**< See ItemReader::cutAt() */
+        std::string house_number = {};
     };
     void add(ItemType type, PointList points) { add({.type = type, .points = std::move(points)}); }
     void add(Item item) { m_items.push_back(std::move(item)); }
@@ -84,6 +85,8 @@ class MemoryMap : public MapDriver {
                 result = {type, std::span<const Point2i>(item.holes[i])};
             else if (type == attr_label && i == 0 && !item.label.empty())
                 result = {type, std::string_view(item.label)};
+            else if (type == attr_house_number && i == 0 && !item.house_number.empty())
+                result = {type, std::string_view(item.house_number)};
             else
                 return false;
             return true;

@@ -27,19 +27,18 @@ Item {
         interactive: !__root.driving.reduced
         cellWidth: Math.floor(width / __root.columns)
         cellHeight: Theme.touchSize + Theme.spacing
-        model: {
-            const list = __root.controller.categories.list;
-            return list.slice(0, __root.isCut ? Math.max(0, __root.shortCount - 1) : list.length).concat({
-                "id": "",
-                "name": qsTr("Points of Interest"),
-                "icon": "assets/ionicons/md-more.svg"
-            });
-        }
+        // a number, so that the list stays where it is when the colours change
+        model: __root.isCut ? Math.max(1, __root.shortCount) : __root.count
 
         delegate: Item {
             id: cell
 
-            required property var modelData
+            required property int index
+            readonly property var category: (index < grid.count - 1 && __root.controller.categories.list[index]) || {
+                "id": "",
+                "name": qsTr("Points of Interest"),
+                "icon": "assets/ionicons/md-more.svg"
+            }
 
             width: grid.cellWidth
             height: grid.cellHeight
@@ -48,12 +47,12 @@ Item {
                 index: -1
                 width: parent.width - Theme.spacing
                 radius: Theme.radius / 2
-                name: cell.modelData.name
+                name: cell.category.name
                 fitsName: true
                 detail: ""
                 distance: ""
-                icon: cell.modelData.icon
-                onClicked: __root.categoryRequested(cell.modelData.id)
+                icon: cell.category.icon
+                onClicked: __root.categoryRequested(cell.category.id)
             }
 
         }

@@ -449,7 +449,7 @@ class TestDriving : public QObject {
     void findsPetrolStations() {
         drive();
         openSearch();
-        clickButton("fuel-14.svg");
+        clickButton("gasoline_pump");
         QTRY_COMPARE(pois()->rowCount(), 1);
         QTRY_VERIFY(findText("Tankstelle Nord"));
         QVERIFY(!findText("More when parked")); /* that is all */
@@ -656,7 +656,7 @@ class TestDriving : public QObject {
         if (QTest::currentTestFailed()) return;
 
         openSearch();
-        clickButton("fuel-14.svg");
+        clickButton("gasoline_pump");
         QTRY_COMPARE(pois()->rowCount(), 1);
         check_distance(
             pois()->data(pois()->index(0, 0), NavitPOIModel::MetersRole),

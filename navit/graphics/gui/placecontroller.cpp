@@ -14,6 +14,7 @@
 #include "core/place_texts.h"
 #include "externalprograms.h"
 #include "navithelper.h"
+#include "placeicons.h"
 
 /** In ms. The user has to see that something happens, an address usually takes less than 200 ms. */
 static constexpr int max_label_time = 1000;
@@ -47,6 +48,8 @@ void PlaceController::setNavit(NavitController *navit) {
             if (needs_details) findDetails();
             if (m_houses_service.isRunning()) findHouses();
         });
+        /* its icon has other colours */
+        connect(&navit->getNavit().getSignals(), &NavitSignals::layoutChanged, this, &PlaceController::addressChanged);
     }
     emit navitChanged();
 }
@@ -85,6 +88,7 @@ void PlaceController::selectSymbol(const MapSymbol &symbol) {
         .kind = FoundPlace::Kind::Poi,
         .item = symbol.type,
         .tag = tag_of_symbol(symbol.type),
+        .icon = symbol.icon,
         .name = symbol.name,
         .position = geo};
     m_searching = true;
@@ -126,6 +130,16 @@ QString PlaceController::kind() const {
 }
 QString PlaceController::where() const {
     return m_found ? clean_text(place_where(*m_found), max_text_length) : QString();
+}
+
+QUrl PlaceController::icon() const {
+    if (!m_navit) return {};
+    if (m_found && m_found->kind == FoundPlace::Kind::Poi)
+        return icon_of_place(m_navit->getNavit().getCurrentLayout(), *m_found);
+    /* an address needs all of the width, and it is easy to see that it is one */
+    if (m_found && m_found->kind != FoundPlace::Kind::Saved) return {};
+    /* The details may tell what it is. It needs the same space, so that the texts stay where they are. */
+    return m_name.isEmpty() ? QUrl() : icon_asset("ionicons/md-pin");
 }
 
 void PlaceController::updateDistance() {

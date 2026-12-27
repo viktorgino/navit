@@ -416,6 +416,11 @@ QString MapItem::text(enum attr_type type) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
+QString MapItem::label() {
+    const QString number = type() == type_house_number ? text(attr_house_number) : QString();
+    return number.isEmpty() ? text(attr_label) : number;
+}
+
 std::optional<int> MapItem::number(enum attr_type type) {
     Attribute attribute;
     std::size_t position = 0;

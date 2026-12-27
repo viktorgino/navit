@@ -42,8 +42,11 @@ void NavitResultsModel::setNavit(NavitController *navit) {
     reset();
     if (m_navit) disconnect(&m_navit->getNavit().getSignals(), nullptr, this, nullptr);
     m_navit = navit;
-    if (m_navit)
-        connect(&m_navit->getNavit().getSignals(), &NavitSignals::mapsChanged, this, &NavitResultsModel::updateMaps);
+    if (m_navit) {
+        const NavitSignals *signals_of_navit = &m_navit->getNavit().getSignals();
+        connect(signals_of_navit, &NavitSignals::mapsChanged, this, &NavitResultsModel::updateMaps);
+        connect(signals_of_navit, &NavitSignals::layoutChanged, this, &NavitResultsModel::updateTexts);
+    }
     updateMaps();
     emit navitChanged();
 }
@@ -255,24 +258,19 @@ void NavitResultsModel::setSearching(bool searching) {
 
 #pragma region Results
 
-QUrl NavitResultsModel::iconOf(const FoundPlace &place) const {
-    switch (place.kind) {
-        case FoundPlace::Kind::Town:
-            return icon_asset("ionicons/md-business");
-        case FoundPlace::Kind::Street:
-            return icon_asset("ionicons/md-map");
-        case FoundPlace::Kind::House:
-            return icon_asset("ionicons/md-home");
-        case FoundPlace::Kind::Postcode:
-            return icon_asset("ionicons/md-mail");
-        case FoundPlace::Kind::Coordinates:
-            return icon_asset("ionicons/md-locate");
-        case FoundPlace::Kind::Saved:
-            return icon_asset(place.saved.value_or(0) < m_favourites ? "ionicons/md-bookmark" : "ionicons/md-time");
-        case FoundPlace::Kind::Poi:
-            break;
+QUrl NavitResultsModel::iconOf(const Row &row) const {
+    Layout *layout = m_navit ? m_navit->getNavit().getCurrentLayout() : nullptr;
+    if (!row.place) {
+        QString tag;
+        for (const QString &id : m_results.category->ids) {
+            if (tag.isEmpty()) tag = category_tag(id);
+        }
+        return icon_of_kind(layout, type_none, tag);
     }
-    return icon_of_tag(place.tag);
+    /* it only has a name */
+    if (row.place->kind == FoundPlace::Kind::Saved)
+        return icon_asset(row.place->saved.value_or(0) < m_favourites ? "ionicons/md-bookmark" : "ionicons/md-time");
+    return icon_of_place(layout, *row.place);
 }
 
 void NavitResultsModel::showResults(const PlaceResults &results) {
@@ -295,14 +293,8 @@ void NavitResultsModel::showResults(const PlaceResults &results) {
     }
     shown.rows.reserve(results.places.size() + 1);
     /* a category without a title is one that somebody has added to the file, its places are there nevertheless */
-    if (m_category_row && results.category && !category_title(*results.category).isEmpty()) {
-        QString tag;
-        for (const QString &id : results.category->ids) {
-            if (tag.isEmpty()) tag = category_tag(id);
-        }
-        shown.rows.push_back({.icon = icon_of_tag(tag)});
-    }
-    for (const FoundPlace &place : results.places) shown.rows.push_back({.place = place, .icon = iconOf(place)});
+    if (m_category_row && results.category && !category_title(*results.category).isEmpty()) shown.rows.emplace_back();
+    for (const FoundPlace &place : results.places) shown.rows.push_back({.place = place});
 
     std::vector<bool> is_used(m_results.rows.size());
     /* what is nearby moves with the vehicle, but there can be two towns with the same name */
@@ -391,6 +383,7 @@ QString NavitResultsModel::correctionTitle() const {
 
 /** Everything that can change while the place is the same, so that replaceRow() can compare it */
 void NavitResultsModel::describe(Row &row) const {
+    row.icon = iconOf(row);
     if (!row.place) {
         row.name = category();
         return;

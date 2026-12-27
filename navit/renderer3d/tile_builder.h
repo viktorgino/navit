@@ -15,6 +15,7 @@
 #include "core/map_ground.h"
 #include "core/map_set.h"
 #include "map_style.h"
+#include "place_pins.h"
 #include "tile_key.h"
 
 /**
@@ -36,8 +37,10 @@ struct TileLabel {
     bool line = false; /**< This is the name of a street or similar. There may be more labels with the same text. */
     bool poi = false;  /**< Can be selected, then it also has the next ones */
     ItemType type;
+    PlaceRank rank = PlaceRank::Usual;
     QString name; /**< All of it, the #text can be shortened or not be there at all */
     MapId map = MapId::None;
+    QString customIcon; /**< What the map says for the #icon, see ItemType::isCustomPoi() */
 
     bool operator==(const TileLabel &) const = default;
 };
