@@ -311,6 +311,13 @@ if(TARGET graphics_qt)
         target_compile_definitions(test_place_card PRIVATE NAVIT_TEST_LOCALE_DIR="${CMAKE_BINARY_DIR}/locale")
         add_dependencies(test_place_card translations)
     endif()
+    if(NAVIT_ENABLE_VALHALLA)
+        # The sign and the lanes of a junction, from the map to the screen
+        navit_add_test(test_junction_drive testJunctionDrive.cpp ../navit/map/pmtiles/tile_address.cpp
+                       ../navit/navit.qrc)
+        set_target_properties(test_junction_drive PROPERTIES AUTORCC ON)
+        target_link_libraries(test_junction_drive PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg ZLIB::ZLIB)
+    endif()
     navit_add_test(test_trip_restart testTripRestart.cpp ../navit/navit.qrc)
     set_target_properties(test_trip_restart PROPERTIES AUTORCC ON)
     target_link_libraries(test_trip_restart PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
