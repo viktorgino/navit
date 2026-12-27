@@ -413,7 +413,21 @@ one ends with ``-r2``.
 6. All parts are opened like at the start of Navit, and the index for the search is checked completely.
 7. The folder gets its name without ``.part``, and ``installed.json`` tells that it is the active one. **This is the moment when
    the new build counts.**
-8. At the next start the new build is used. If it could be opened, the old one is renamed to ``.old`` and deleted.
+8. Navit uses the new build, see below. As soon as nobody needs the files of the old one any more, it is renamed to ``.old``
+   and deleted. If Navit ends before that, it does this at the next start, after it has opened the new one.
+
+**Navit doesn't need another start** to use what was installed or to forget what was removed:
+
+* Everything that changes within a second is one change. While you drive on a route, Navit waits until the next maneuver is at
+  least 300 m and 20 s away, and until no route is calculated. After 3 minutes it doesn't wait any longer.
+* Only the maps that are new are opened, by a thread of its own. The picture stays until there is a new one.
+* The route is calculated again, and you follow the last one until the new one is there. If there is none on the new maps, for
+  example because you have removed the region, Navit says so and still guides you on the last one. Your destination and your
+  stops stay. The files of the last map stay on the disk until you don't need that route any more.
+* If a disk or a card with maps is taken out, Navit says once which maps are gone, and goes on with the others. It looks every
+  10 seconds whether all files are still there, without reading them. When the maps are there again they are used again.
+
+Take out a card only while Navit doesn't run if you can. The system may refuse to eject it because its files are open.
 
 What was interrupted goes on at the next start. Only one Navit can change the maps in a folder, another one still uses them.
 If the folder was on a card that isn't there any more, nothing is written, and no new folder is made in its place. A single

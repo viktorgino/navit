@@ -62,6 +62,8 @@ add_library(
     core/maneuver.cpp
     core/map_search.cpp
     core/map_set.cpp
+    core/map_swapper.h
+    core/map_swapper.cpp
     core/map_transform.cpp
     core/announce_times.h
     core/navigation.h
@@ -88,6 +90,8 @@ add_library(
     core/query_parser.h
     core/query_parser.cpp
     core/region_package.h
+    core/read_failures.h
+    core/read_failures.cpp
     core/region_package.cpp
     core/position.h
     core/position_vehicle.h

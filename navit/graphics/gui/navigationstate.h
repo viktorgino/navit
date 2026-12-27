@@ -122,6 +122,8 @@ class NavigationState : public QObject {
     void routeErrorChanged();
     void routeNoticeChanged();
     void currentStreetChanged();
+    /** Something has happened that the driver should see for some seconds, see NavitSignals::noticed() */
+    void noticed(const QString &text);
 
    private:
     QPointer<NavitController> m_navit;

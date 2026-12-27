@@ -871,6 +871,118 @@ class TestPackageRouting : public QObject {
         }
     }
 
+    /** A new build of the region is used again and again while the vehicle drives, and the driver doesn't notice it */
+    void hearsTheSameWithNewBuilds_data() {
+        QTest::addColumn<int>("every");   /* a new build after so many positions */
+        QTest::addColumn<int>("late");    /* its route comes so many positions later */
+        QTest::addColumn<int>("closest"); /* not closer to a maneuver, in meters */
+        QTest::newRow("at a good moment") << 3 << 0 << 300;
+        QTest::newRow("after each position") << 1 << 0 << 0;
+        QTest::newRow("route comes later") << 7 << 3 << 0;
+        QTest::newRow("before the route has come") << 2 << 5 << 0;
+    }
+    void hearsTheSameWithNewBuilds() {
+        QFETCH(int, every);
+        QFETCH(int, late);
+        QFETCH(int, closest);
+        const QString other = m_dir.filePath("other build");
+        PackageFolder next = package();
+        next.set("build", 2026120101);
+        QVERIFY(next.write(other));
+        const std::vector<MapOptions> builds[] = {
+            {{.type = "package", .path = m_dir.filePath("junctions")}}, {{.type = "package", .path = other}}};
+        const std::vector<GeoCoord> places{hill, high, ring, far_road};
+        struct Driven {
+            struct Prompt {
+                int position;
+                QString text;
+                bool operator==(const Prompt &) const = default;
+            };
+            std::vector<Prompt> prompts;
+            QStringList streets;
+            std::vector<int> distances; /**< To the destination, -1 without a route */
+            int stops = 0, builds = 0;
+        };
+        const auto drive = [&](bool swaps) {
+            Driven ret;
+            MapCollection maps = MapCollection::open(builds[0]);
+            Car car(maps, m_car);
+            Navigation navigation;
+            navigation.setRouter(&car.router);
+            QObject::connect(&navigation, &Navigation::announceRequested, &navigation, [&](const QString &text) {
+                ret.prompts.push_back({static_cast<int>(ret.streets.size()), text});
+            });
+            car.start(south, 0, places);
+            const RouteResult way = *car.router.result(); /* over all stops */
+            int wait = 0;
+            for (const RouteSegment &segment : way.segments) {
+                for (std::size_t i = 1; i < segment.coords.size(); i++) {
+                    const Point2i a = segment.coords[i - 1], b = segment.coords[i];
+                    const int steps = std::max(qRound(map_distance(projection_mg, a, b) / 12), 1);
+                    for (int step = 0; step < steps; step++) {
+                        const Point2i place{a.x + (b.x - a.x) * step / steps, a.y + (b.y - a.y) * step / steps};
+                        navigation.setSpeed(43, Navigation::Time(1000 * ret.streets.size()));
+                        car.drive(to_geo(projection_mg, place), bearing(a, b), 43);
+                        if (car.router.destinationReached() == 1) {
+                            car.router.removeWaypoint(false);
+                            ret.stops++;
+                        }
+                        const RouteState state = car.state();
+                        const bool has_route = !state.lost && !state.outdated && !state.route->segments.empty();
+                        ret.streets << car.tracking.current().streetName;
+                        ret.distances.push_back(has_route ? state.progress.remainingDistance : -1);
+                        if (!swaps) continue;
+                        const std::optional<Maneuver> maneuver = navigation.nextManeuver();
+                        const bool is_good = !maneuver || maneuver->distance >= closest;
+                        if (is_good && ret.streets.size() % every == 0) {
+                            maps = MapCollection::open(builds[++ret.builds % 2], maps);
+                            car.router.setMaps(maps, PackageRouting::of(maps));
+                            car.tracking.setMaps(maps);
+                            wait = late;
+                        }
+                        if (wait-- > 0) continue;
+                        car.router.waitForIdle();
+                        QCoreApplication::processEvents();
+                    }
+                }
+            }
+            QObject::disconnect(&navigation, nullptr, nullptr, nullptr);
+            return ret;
+        };
+        const Driven expected = drive(false), result = drive(true);
+        QCOMPARE_GE(expected.prompts.size(), std::size_t(30));
+        QCOMPARE_GE(result.builds, 30);
+        QCOMPARE(expected.stops, 3);
+        QCOMPARE(result.stops, 3);
+        QCOMPARE(result.streets, expected.streets);
+        int others = 0;
+        for (std::size_t i = 0; i < expected.distances.size(); i++) {
+            QVERIFY(expected.distances[i] >= 0 && result.distances[i] >= 0);
+            /* each route is rounded on its own */
+            others += std::abs(result.distances[i] - expected.distances[i]) > 12;
+        }
+        /* It is only another way while the vehicle turns around at a stop. Navit doesn't choose that moment. */
+        QCOMPARE_LE(others, closest ? 0 : 20);
+        if (closest) {
+            QVERIFY(result.prompts == expected.prompts);
+            return;
+        }
+        /* A new route doesn't know that something was left out there. So it can be said a bit later, but nothing is
+         * missing or said twice. */
+        for (const Driven::Prompt &prompt : expected.prompts) {
+            QVERIFY2(
+                std::ranges::any_of(
+                    result.prompts,
+                    [&](const Driven::Prompt &other) {
+                        return other.text == prompt.text && std::abs(other.position - prompt.position) <= 3;
+                    }),
+                qPrintable(prompt.text));
+        }
+        QCOMPARE_LE(result.prompts.size(), expected.prompts.size() + 4);
+        for (std::size_t i = 1; i < result.prompts.size(); i++)
+            QVERIFY2(result.prompts[i].text != result.prompts[i - 1].text, qPrintable(result.prompts[i].text));
+    }
+
     void changesTheStops() {
         Car car(MapCollection({m_map}), m_car);
         car.start(south, 0, {north});

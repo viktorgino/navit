@@ -210,6 +210,18 @@ void Map::setActive(bool active, MapUse use) {
         m_state->display = active;
 }
 
+void Map::setEnabled(const Enabled &enabled) {
+    m_state->display = enabled.display;
+    m_state->route = enabled.route;
+    m_state->search = enabled.search;
+}
+
+std::function<bool()> Map::openCheck() const {
+    return [state = std::weak_ptr(m_state), routing = std::weak_ptr(m_state->routing)] {
+        return !state.expired() || !routing.expired();
+    };
+}
+
 Map find_map(std::span<const Map> maps, MapId id) {
     for (const Map &map : maps) {
         if (Map ret = map.withDriver(id)) return ret;
@@ -301,6 +313,16 @@ MapCollection MapCollection::open(
         if (map.package() && !map.package()->problem.isEmpty()) problems << map.package()->problem;
     }
     return MapCollection(std::move(maps), std::move(problems));
+}
+
+void MapCollection::keepEnabled(const MapCollection &last) {
+    for (Map &map : m_maps) {
+        if (!map.package() || std::ranges::find(last.m_maps, map) != last.m_maps.end()) continue;
+        const auto before = std::ranges::find_if(last.m_maps, [&](const Map &other) {
+            return other.package() && other.package()->region == map.package()->region;
+        });
+        if (before != last.m_maps.end()) map.setEnabled(before->enabled());
+    }
 }
 
 std::vector<Map> MapCollection::maps(MapUse use) const {

@@ -16,6 +16,7 @@
 #include <QUrl>
 
 #include "core/logging.h"
+#include "core/read_failures.h"
 #include "core/translations.h"
 #include "search_schema.h"
 
@@ -357,6 +358,9 @@ void SafeDatabase::stopped(int result) {
                 qCWarning(lcMap).noquote()
                     << "Not enough memory to search in" << m_file->path + ", some results are missing";
             return;
+        case SQLITE_IOERR:
+            if (!m_file->failed) ReadFailures::report(m_file->path);
+            [[fallthrough]];
         default:
             fail(sqlite3_errstr(result));
     }

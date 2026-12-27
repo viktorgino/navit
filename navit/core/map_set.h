@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -78,6 +79,16 @@ class Map {
     /** @brief Whether the user wants to have this map, also if it doesn't have the data. See isActive(). */
     bool isEnabled(MapUse use = MapUse::Display) const { return m_state->isEnabled(use); }
     void setActive(bool active, MapUse use = MapUse::Display);
+    /** @brief Everything that setActive() has changed, for another version of the same map */
+    struct Enabled {
+        bool display = true;
+        std::optional<bool> route, search; /**< Nothing if it is the same as `display` */
+    };
+    Enabled enabled() const { return {m_state->display, m_state->route, m_state->search}; }
+    void setEnabled(const Enabled &enabled);
+
+    /** @return Whether somebody still has the map or a part of it, so that its files are open */
+    std::function<bool()> openCheck() const;
 
    private:
     struct State {
@@ -159,6 +170,9 @@ class MapCollection {
     QStringList regionsWithoutSearch(const GeoCoord &center, double distance) const;
     /** What open() couldn't use of the packages, one text for the user for each of them */
     const QStringList &problems() const { return m_problems; }
+
+    /** @brief Switch the new builds of regions on or off like the ones that they replace */
+    void keepEnabled(const MapCollection &last);
 
     /** Whether it has the same maps in the same order */
     bool operator==(const MapCollection &other) const { return m_maps == other.m_maps; }

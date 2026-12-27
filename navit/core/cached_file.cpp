@@ -10,6 +10,7 @@
 
 #include "config.h"
 #include "core/logging.h"
+#include "core/read_failures.h"
 
 #ifdef HAVE_LZMA
 #include <lzma.h>
@@ -133,7 +134,10 @@ bool CachedFile::map() {
 
 bool CachedFile::readAt(qint64 offset, unsigned char *data, int size) const {
     std::lock_guard lock(m_mutex);
-    return m_file.seek(offset) && m_file.read(reinterpret_cast<char *>(data), size) == size;
+    if (m_file.seek(offset) && m_file.read(reinterpret_cast<char *>(data), size) == size) return true;
+    /* it had this part when it was opened */
+    ReadFailures::report(m_file.fileName());
+    return false;
 }
 
 CachedFile::Data CachedFile::read(qint64 offset, int size) const {

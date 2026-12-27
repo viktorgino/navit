@@ -43,6 +43,8 @@
 #include "core/attribute_type.h"
 
 class MapManager;
+class MapSwapper;
+enum class MapSwapState;
 
 class Navit : public QObject, public NavitInterface {
     Q_OBJECT
@@ -212,6 +214,8 @@ class Navit : public QObject, public NavitInterface {
 #ifdef NAVIT_USE_MAP_MANAGER
     std::unique_ptr<MapManager> m_map_manager;
 #endif
+    /** For the thread of the interface, like the one above */
+    std::unique_ptr<MapSwapper> m_map_swapper;
     QThreadPool m_opening; /**< For openMaps(), the core thread doesn't stop before it is done */
 
     int m_ready = 0;
@@ -243,6 +247,9 @@ class Navit : public QObject, public NavitInterface {
     void replaceMaps(const MapCollection &maps);
     void stopOpeningMaps();
     void startMapManager();
+    void startMapSwapper();
+    /** Whether the driver needs his route now, so that the maps should stay. For any thread. */
+    MapSwapState obstacleForOtherMaps();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
     void findWayAhead(NavitVehicleState &state);
     void updateWayAhead();
@@ -265,6 +272,7 @@ class Navit : public QObject, public NavitInterface {
     void save_destinations();
     void save_destinations(const std::vector<RouteWaypoint> &destinations);
     void endTrip();
+    void keepChosenWay();
     void chooseSameWay();
     void resume_navigation();
     void set_center_coord_screen(struct coord *c, struct point *p, int set_timeout_);
