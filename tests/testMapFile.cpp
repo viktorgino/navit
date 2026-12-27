@@ -296,10 +296,13 @@ class TestMapFile : public QObject {
             WaypackFile::pathOf(QUrl(WaypackFile::addressOf(strange).toString(QUrl::FullyEncoded), QUrl::StrictMode)),
             strange);
         for (const char *address :
-             {"file://server/share/one.waypack", "file:////server/share/one.waypack",
-              "file:///%5C%5Cserver/one.waypack", "https://example.org/one.waypack", "file:one.waypack", "", "file:///",
-              "one.waypack"})
+             {"file://server/share/one.waypack", "file:////server/share/one.waypack", "https://example.org/one.waypack",
+              "file:one.waypack", "", "file:///", "one.waypack"})
             QVERIFY2(WaypackFile::pathOf(QUrl(address)).isEmpty(), address);
+#ifdef Q_OS_WIN
+        /* elsewhere this is only a strange name on this device */
+        QVERIFY(WaypackFile::pathOf(QUrl("file:///%5C%5Cserver/one.waypack")).isEmpty());
+#endif
     }
 
 #pragma endregion
