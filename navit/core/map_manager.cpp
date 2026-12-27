@@ -486,7 +486,9 @@ void MapManager::wantInstead(const CatalogRegion &offered, const QString &chosen
         const bool is_same = last && last->manifest_sha256 == offered.manifest_sha256 && last->kind == chosen &&
                              last->isFromFile() == offered.manifest.isLocalFile();
         if (!is_same) {
-            const bool is_accepted = last && last->is_accepted && !last->key.isEmpty() && last->key == offered.key;
+            /* the key is public, so without a signature it says nothing */
+            const bool is_accepted = last && last->is_accepted && !last->key.isEmpty() && last->key == offered.key &&
+                                     !offered.signature.isEmpty();
             if (last) drop(region);
             want(region, offered, chosen, is_accepted);
         }

@@ -448,6 +448,29 @@ class TestMapFile : public QObject {
         QCOMPARE(program->region().installed_build, second_build);
     }
 
+    /** The key of a maker is public, so it says nothing without a signature */
+    void asksAgainWithoutASignature() {
+        std::vector<TarEntry> damaged = waypack(package(), &m_other, false),
+                              unsigned_one = waypack(package("xx-one", second_build, "New"), &m_other, false);
+        for (TarEntry &entry : damaged) {
+            if (entry.name == "tiles.pmtiles") entry.data.back() = static_cast<char>(entry.data.back() ^ 1);
+        }
+        std::erase_if(unsigned_one, [](const TarEntry &entry) { return entry.name == "manifest.json.sig"; });
+        const QString first = write(tar(damaged), "first.waypack"), second = write(tar(unsigned_one), "second.waypack");
+        const std::unique_ptr<Program> program = start();
+        QVERIFY(program);
+        MapManager &manager = *program->manager;
+        QVERIFY(manager.installFile(first));
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->state()), int(MapState::Asking), long_time);
+        manager.answer("xx-one", true);
+        QTRY_COMPARE_WITH_TIMEOUT(int(program->failure()), int(MapFailure::DamagedFile), long_time);
+        QVERIFY(manager.installFile(second));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            program->state() == MapState::Asking || program->state() == MapState::Installed, long_time);
+        QCOMPARE(int(program->state()), int(MapState::Asking));
+        QVERIFY(manager.question("xx-one")->key.isEmpty());
+    }
+
     /** What is wrong is only known when it is read. The map from before stays. */
     void refusesWrongContent_data() {
         QTest::addColumn<int>("kind");

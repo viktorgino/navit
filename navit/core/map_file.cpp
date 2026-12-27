@@ -164,6 +164,9 @@ MapFile describe_map_file(const QString &path, const RegionPackageReader &reader
     bool is_complete = file.condition() == WaypackFile::Condition::Good &&
                        read_exactly(signature_name, 64, region.signature) && read_exactly(key_name, 32, region.key);
 
+    /* everybody has the key of a maker, so it says nothing about him without a signature */
+    if (region.signature.isEmpty()) region.key.clear();
+
     QString error;
     for (const char *name : {"car", "all", "car-joined", "all-joined", "none"}) {
         const QString kind = QLatin1String(name);
