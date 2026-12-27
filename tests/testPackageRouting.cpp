@@ -44,8 +44,8 @@ constexpr GeoCoord south{45.2970, -29.9000}, east{45.3000, -29.8950}, north{45.3
 
 /* Places in data/routing/signs.osm */
 constexpr GeoCoord on_motorway{45.5000, -29.9340}, fish_lane{45.4960, -29.9050}, hill_motorway{45.4994, -29.8940},
-    mill_street{45.4985, -29.9100}, on_link{45.4980, -29.9150}, quay_road{45.4930, -29.8880},
-    dock_street{45.4938, -29.8850};
+    mill_street{45.4985, -29.9100}, on_link{45.4980, -29.9150}, sea_motorway{45.5006, -29.8940},
+    quay_road{45.4930, -29.8880}, dock_street{45.4938, -29.8850};
 
 bool is_same(const RouteResult &a, const RouteResult &b) {
     return std::ranges::equal(a.segments, b.segments, [](const RouteSegment &x, const RouteSegment &y) {
@@ -252,6 +252,41 @@ class TestPackageRouting : public QObject {
         QString street() const { return tracking.current().streetName; }
     };
 
+    struct ShownLanes {
+        QByteArray lanes;
+        int distance; /**< To the next junction with lanes when they have changed, in meters */
+    };
+    /** Drive the whole way, without a speed: only the distances decide when something is shown */
+    static std::vector<ShownLanes> drive(Car &car, const Navigation &navigation, const RouteResult &way) {
+        std::vector<ShownLanes> ret;
+        for (const RouteSegment &segment : way.segments) {
+            for (std::size_t i = 1; i < segment.coords.size(); i++) {
+                const Point2i a = segment.coords[i - 1], b = segment.coords[i];
+                const double length = map_distance(projection_mg, a, b);
+                for (double done = 0; done < length; done += 10) {
+                    const double part = done / length;
+                    car.router.setPosition(
+                        {a.x + static_cast<int>((b.x - a.x) * part), a.y + static_cast<int>((b.y - a.y) * part)},
+                        projection_mg, false);
+                    const QByteArray now = LaneText::of(navigation.lanes());
+                    if (!ret.empty() && ret.back().lanes == now) continue;
+                    const RouteState state = car.state();
+                    const RouteResult &route = *state.route;
+                    const auto next =
+                        std::ranges::lower_bound(route.lanes, state.progress.segment, {}, &RouteLanes::segment);
+                    int distance = 0;
+                    if (next != route.lanes.end()) {
+                        const RouteSegment &last = route.segments[next->segment];
+                        distance =
+                            last.distanceTo + last.length - (route.totalDistance - state.progress.remainingDistance);
+                    }
+                    ret.push_back({.lanes = now, .distance = distance});
+                }
+            }
+        }
+        return ret;
+    }
+
    private slots:
     void initTestCase() {
         QVERIFY(m_dir.isValid() && MapFixture::init());
@@ -445,6 +480,36 @@ class TestPackageRouting : public QObject {
         QVERIFY(navigation.lanes().empty());
         navigation.setRouter(nullptr);
         QVERIFY(navigation.lanes().empty());
+    }
+
+    /** The driver comes to the same junction twice. The lanes were shown there, but that is long ago. */
+    void showsTheLanesInTimeAgain_data() {
+        QTest::addColumn<bool>("misses");
+        QTest::newRow("after a missed exit") << true;
+        QTest::newRow("after a stop") << false;
+    }
+    void showsTheLanesInTimeAgain() {
+        QFETCH(bool, misses);
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        Car car(maps, m_car);
+        Navigation navigation;
+        navigation.setRouter(&car.router);
+        car.start(on_motorway, 90, misses ? std::vector{on_link} : std::vector{sea_motorway, on_link});
+        if (misses) {
+            car.router.setPosition(at({45.5000, -29.9210}), projection_mg, false);
+            QCOMPARE(LaneText::of(navigation.lanes()), "T|*T;sr|*sr");
+            car.router.setPosition(at({45.4930, -29.9100}), projection_mg, false); /* some km further on */
+            car.router.computeSync();
+        }
+        std::vector<int> distances;
+        for (const ShownLanes &shown : drive(car, navigation, *car.router.result())) {
+            if (!shown.lanes.isEmpty()) distances.push_back(shown.distance);
+        }
+        QCOMPARE(distances.size(), std::size_t(misses ? 1 : 2));
+        const int limit = navigation.announceThreshold(type_highway_land).level1;
+        for (const int distance : distances) QVERIFY2(distance <= limit, QByteArray::number(distance));
+        QCOMPARE_GE(distances.back(), limit - 50);
     }
 
     /** Below an instruction they would be taken for the lanes of that one */

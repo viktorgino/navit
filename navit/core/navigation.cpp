@@ -31,6 +31,9 @@ bool isPlace(const RouteManeuver &maneuver) {
     return maneuver.action == ManeuverAction::Waypoint || maneuver.action == ManeuverAction::Arrive;
 }
 
+/** In meters. Who is so much further away from a place than before has made a detour, and comes back to it. */
+constexpr int kDetour = 50;
+
 /** Whether something is at the same place on another version of a map */
 bool isSamePlace(projection pro, Point2i a, Point2i b) { return map_distance(pro, a, b) < 50; }
 
@@ -554,14 +557,19 @@ const RouteLanes *Navigation::findLanes(const Place &place) {
     const RouteSegment &last = route.segments[next->segment];
     if (last.coords.empty()) return nullptr;
     const Point2i junction = last.coords.back();
-    if (!m_lanesAt || !isSamePlace(route.pro, *m_lanesAt, junction)) {
-        const int distance = last.distanceTo + last.length - (route.totalDistance - place.progress.remainingDistance);
+    const int end = last.distanceTo + last.length;
+    const int distance = end - (route.totalDistance - place.progress.remainingDistance);
+    if (m_lanesAt && distance <= m_lanesAt->distance + kDetour &&
+        isSamePlace(route.pro, m_lanesAt->junction, junction)) {
+        m_lanesAt->distance = std::min(m_lanesAt->distance, distance);
+    }
+    else {
         int near = std::max(distancesOf(last.item.type, place.slowWays).level1, qRound(m_speed * m_times.level1));
         /* they come together with the prompt for the same place */
         if (m_next.maneuver && m_next.maneuver->segment == next->segment && place.announceAt)
             near = std::max(near, place.announceAt->level1);
         if (distance > near) return nullptr;
-        m_lanesAt = junction;
+        m_lanesAt = {.junction = junction, .distance = distance};
     }
     return &*next;
 }
@@ -637,8 +645,7 @@ void Navigation::announce(const Maneuver &next, bool imperial, bool isEnd) {
         m_toldSecond.reset();
     }
     /* somebody who comes back to it after a detour wants to hear it again */
-    constexpr int detour = 50;
-    const bool isTold = m_told && m_told->isAbout(next) && next.distance <= m_told->distance + detour;
+    const bool isTold = m_told && m_told->isAbout(next) && next.distance <= m_told->distance + kDetour;
     if (isTold) m_tellAnyway = false;
     int level = next.announceLevel >= 0 ? next.announceLevel : 3;
     if ((level == 3 && !m_tellAnyway) || (isTold && level >= m_told->level)) return;

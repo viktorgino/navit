@@ -237,8 +237,12 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
     Next m_next;
     std::optional<Told> m_told;       /**< The last one */
     std::optional<Told> m_toldSecond; /**< The one that was told together with it */
-    /** The junction of the lanes that are shown. A vehicle that gets slower would have come too early for them. */
-    std::optional<Point2i> m_lanesAt;
+    /** The junction of the lanes that were shown last. They stay if the vehicle gets slower. */
+    struct LanesAt {
+        Point2i junction{};
+        int distance = 0; /**< The shortest one until now, in meters */
+    };
+    std::optional<LanesAt> m_lanesAt;
 
     mutable std::mutex m_mutex;
     NavigationStatus m_status = NavigationStatus::NoDestination;
