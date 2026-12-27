@@ -195,6 +195,16 @@ class TestHomeAndWork : public QObject {
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Can't save"));
     }
 
+    /** The rows of a long function. Each half has a function of its own, so that they can be in different parts. */
+    static void addButtons(std::initializer_list<const char *> buttons) {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QSize>("size");
+        for (const char *button : buttons) {
+            for (const QSize size : {QSize(1280, 800), {800, 480}, {480, 800}})
+                QTest::addRow("%s, %dx%d", button, size.width(), size.height()) << button << size;
+        }
+    }
+
    private slots:
     void initTestCase() {
         for (const auto &[name, speed] : {std::pair("Parked", 0.), {"Moving", 55.}}) {
@@ -461,14 +471,7 @@ class TestHomeAndWork : public QObject {
     }
 
     /** Somebody taps twice, and the second tap isn't for what has come below the finger */
-    void ignoresTheSecondTap_data() {
-        QTest::addColumn<QString>("button");
-        QTest::addColumn<QSize>("size");
-        for (const char *button : {"My position", "Save as home", "Replace", "Cancel", "Delete", "Delete recent"}) {
-            for (const QSize size : {QSize(1280, 800), {800, 480}, {480, 800}})
-                QTest::addRow("%s, %dx%d", button, size.width(), size.height()) << button << size;
-        }
-    }
+    void ignoresTheSecondTap_data() { addButtons({"My position", "Save as home", "Replace"}); }
     void ignoresTheSecondTap() {
         QFETCH(QString, button);
         QFETCH(QSize, size);
@@ -523,6 +526,8 @@ class TestHomeAndWork : public QObject {
         QCOMPARE(m_places->home()->label() == old_home.label, button == "Cancel" || button == "Delete recent");
         QVERIFY(!child("placeQuestion"));
     }
+    void ignoresTheSecondTapInMenus_data() { addButtons({"Cancel", "Delete", "Delete recent"}); }
+    void ignoresTheSecondTapInMenus() { ignoresTheSecondTap(); }
 
     /** It takes a moment to find the address of the vehicle. Until then the user can choose something else. */
     void forgetsMyPosition_data() {

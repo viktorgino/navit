@@ -277,7 +277,7 @@ if(TARGET graphics_qt)
     target_link_libraries(test_driving PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # One search field for packages, from the first letter to the route
     navit_add_test_executable(test_search_field testSearchField.cpp ../navit/navit.qrc)
-    navit_add_test_parts(test_search_field 3)
+    navit_add_test_parts(test_search_field 4)
     set_target_properties(test_search_field PROPERTIES AUTORCC ON)
     target_link_libraries(test_search_field PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # The keys on the screen, for devices without a keyboard
@@ -311,7 +311,8 @@ if(TARGET graphics_qt)
     set_target_properties(test_trip_restart PROPERTIES AUTORCC ON)
     target_link_libraries(test_trip_restart PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # All of its screens, saved as pictures if NAVIT_TEST_SCREENSHOTS is set
-    navit_add_test(test_screens testScreens.cpp ../navit/navit.qrc)
+    navit_add_test_executable(test_screens testScreens.cpp ../navit/navit.qrc)
+    navit_add_test_parts(test_screens 3)
     set_target_properties(test_screens PROPERTIES AUTORCC ON)
     target_link_libraries(test_screens PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     if(TARGET translations)

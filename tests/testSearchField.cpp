@@ -144,6 +144,21 @@ class TestSearchField : public QObject {
         click(arrow, name);
     }
 
+    /* The rows of long functions. Each half has a function of its own, so that they can be in different parts. */
+    static void addSecondTaps(int pause) {
+        QTest::addColumn<QString>("way");
+        QTest::addColumn<int>("pause");
+        for (const char *way :
+             {"row", "arrow", "card back", "overview back", "driving row", "driving back", "category", "list back",
+              "only"})
+            QTest::addRow("%s, %d ms", way, pause) << way << pause;
+    }
+    static void addTrips(bool started) {
+        QTest::addColumn<bool>("started");
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"arrow", "card", "stop", "full list"}) QTest::newRow(way) << started << way;
+    }
+
     /**
      * Tap twice on the same place, like somebody who isn't sure whether the first one has worked. The test is skipped
      * if the computer is so slow that the second one comes when it counts again.
@@ -1084,14 +1099,7 @@ class TestSearchField : public QObject {
     }
 
     /** Only what was chosen in the list is taken back, and not the trip that was there before */
-    void backKeepsTheLastTrip_data() {
-        QTest::addColumn<bool>("started");
-        QTest::addColumn<QString>("way");
-        for (const char *way : {"arrow", "card", "stop", "full list"}) {
-            QTest::addRow("%s, started", way) << true << way;
-            QTest::addRow("%s, not started", way) << false << way;
-        }
-    }
+    void backKeepsTheLastTrip_data() { addTrips(true); }
     void backKeepsTheLastTrip() {
         QFETCH(bool, started);
         QFETCH(QString, way);
@@ -1158,18 +1166,11 @@ class TestSearchField : public QObject {
             QTRY_COMPARE(m_gui.destinationCount(), 0);
         }
     }
+    void backKeepsAPlannedTrip_data() { addTrips(false); }
+    void backKeepsAPlannedTrip() { backKeepsTheLastTrip(); }
 
     /** What appears below the finger was never meant */
-    void ignoresTheSecondTap_data() {
-        QTest::addColumn<QString>("way");
-        QTest::addColumn<int>("pause");
-        for (const char *way :
-             {"row", "arrow", "card back", "overview back", "driving row", "driving back", "category", "list back",
-              "only"}) {
-            for (const int pause : {0, 300}) QTest::addRow("%s, %d ms", way, pause) << way << pause;
-        }
-        QTest::newRow("row, 120 ms") << "row" << 120; /* the drawer is on its way */
-    }
+    void ignoresTheSecondTap_data() { addSecondTaps(0); }
     void ignoresTheSecondTap() {
         QFETCH(QString, way);
         QFETCH(int, pause);
@@ -1258,6 +1259,11 @@ class TestSearchField : public QObject {
             has_results();
         }
     }
+    void ignoresALaterTap_data() {
+        addSecondTaps(300);
+        QTest::newRow("row, 120 ms") << "row" << 120; /* the drawer is on its way */
+    }
+    void ignoresALaterTap() { ignoresTheSecondTap(); }
 
     /** The one for the last letters comes when the user has already decided for something else */
     void enterIsForgotten() {

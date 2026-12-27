@@ -30,6 +30,7 @@
 #include "gui_fixture.h"
 #include "index_map.h"
 #include "indexed_package.h"
+#include "test_parts.h"
 
 /** Animations only move when the test wants it, so that nobody has to wait for them */
 class ManualAnimations : public QAnimationDriver {
@@ -2197,9 +2198,11 @@ class TestScreens : public QObject {
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
     }
 
-    void hasNoWarnings() { QVERIFY2(m_gui.warnings.isEmpty(), qPrintable(m_gui.warnings.join('\n'))); }
-
-    void cleanupTestCase() { m_gui.stop(); }
+    void cleanupTestCase() {
+        const QString warnings = m_gui.warnings.join('\n');
+        m_gui.stop();
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings));
+    }
 };
 
 int main(int argc, char **argv) {
@@ -2207,7 +2210,7 @@ int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     GuiFixture::prepareApplication(app);
     TestScreens test;
-    return QTest::qExec(&test, argc, argv);
+    return run_test_part(test);
 }
 
 #include "testScreens.moc"

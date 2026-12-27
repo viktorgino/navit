@@ -21,8 +21,11 @@ inline int run_test_part(QObject &test) {
         const QMetaObject &meta = *test.metaObject();
         int count = 0;
         for (int i = meta.methodOffset(); i < meta.methodCount(); i++) {
-            const QByteArray name = meta.method(i).name();
-            const bool is_test = meta.method(i).access() == QMetaMethod::Private && !name.endsWith("_data") &&
+            const QMetaMethod method = meta.method(i);
+            const QByteArray name = method.name();
+            /* the same as in Qt, a function with parameters or a result only helps the others */
+            const bool is_test = method.access() == QMetaMethod::Private && method.parameterCount() == 0 &&
+                                 method.returnType() == QMetaType::Void && !name.endsWith("_data") &&
                                  !QByteArrayList{"init", "initTestCase", "cleanup", "cleanupTestCase"}.contains(name);
             if (is_test && count++ % parts == part - 1) arguments += name;
         }
