@@ -34,6 +34,8 @@ enum class MapFailure {
     Older,       /**< The server offers an older catalog than the last one */
     NotUsable,   /**< This version of Navit can't use it */
     LessThanNow, /**< It would replace a map that has more, for example the search */
+    NoFile,      /**< The WaypackFile can't be read, for example without the USB stick */
+    DamagedFile, /**< The WaypackFile isn't what its maker has promised, or it is incomplete */
     Unknown      /**< From a file of another version */
 };
 
@@ -64,6 +66,7 @@ struct MakerQuestion {
     QByteArray manifest = {}; /**< SHA-256 of what was signed or not */
     bool was_other = false;   /**< The map that is installed is from somebody else, or from Navit */
     bool is_catalog = false;  /**< It is about the list of all maps, and not about a single one */
+    bool is_file = false;     /**< The map comes from a WaypackFile, and not from a server */
 
     bool operator==(const MakerQuestion &) const = default;
 };
@@ -77,10 +80,13 @@ struct MapStoreOptions {
     qint64 reserve = 100'000'000;            /**< Stays free, for the rest of the system */
     std::function<qint64()> free_space = {}; /**< Instead of the one of the disk */
     qint64 largest_file = 0;                 /**< Instead of the limit of the file system */
+    qint64 flush_size = 16 * 1024 * 1024;    /**< After a power loss at most this much is copied again */
     /** Before each step after which the disk is different. The name is only for messages. */
     std::function<void(const char *step)> at_step = {};
     std::function<bool()> before_write = {}; /**< See UnpackWatcher */
     std::function<bool()> before_list = {};  /**< The same for installed.json */
+    /** Before each part of a WaypackFile is read, `false` if the stick isn't there any more */
+    std::function<bool()> before_read = {};
 };
 
 /** @brief Tells somebody how it goes on, and is told when to stop */
@@ -195,6 +201,14 @@ class NAVIT_CORE_EXPORT MapStore {
     /** @brief Check the manifest and the space, and take over what didn't change
      * @param accepted_key Of a maker who was accepted for all of his maps, in hexadecimal */
     Prepared prepare(const QString &region, const QByteArray &accepted_key, const MapWatcher &watcher);
+
+    /**
+     * @brief Copy a file out of a WaypackFile, instead of loading it from a server
+     *
+     * It goes on with what is there from an earlier try, and compares the hash of the whole file at the end. The
+     * watcher gets the bytes of this file.
+     */
+    MapProblem copyFile(const DownloadRequest &request, const MapWatcher &watcher) const;
 
     /** @brief Unpack and open the loaded files, and use them from now on */
     MapProblem finish(const QString &region, const MapWatcher &watcher);

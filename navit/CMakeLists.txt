@@ -215,6 +215,8 @@ if(NAVIT_USE_MAP_MANAGER)
         navit_core
         PRIVATE core/map_catalog.h
                 core/map_catalog.cpp
+                core/map_file.h
+                core/map_file.cpp
                 core/map_manager.h
                 core/map_manager.cpp
                 core/map_store.h
@@ -223,6 +225,8 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/signature.cpp
                 core/small_download.h
                 core/small_download.cpp
+                core/storage_drives.h
+                core/storage_drives.cpp
                 core/unpacker.h
                 core/unpacker.cpp)
     target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)

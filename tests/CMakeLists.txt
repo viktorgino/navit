@@ -110,17 +110,21 @@ endif()
 
 if(NAVIT_USE_MAP_MANAGER)
     navit_add_test(test_map_catalog testMapCatalog.cpp published_package.h ../navit/map/pmtiles/tile_address.cpp)
-    navit_add_test_executable(test_map_manager testMapManager.cpp published_package.h
+    navit_add_test_executable(test_map_manager testMapManager.cpp map_program.h published_package.h
                               ../navit/map/pmtiles/tile_address.cpp)
     navit_add_test_parts(test_map_manager 6)
+    navit_add_test(test_map_file testMapFile.cpp map_program.h published_package.h
+                   ../navit/map/pmtiles/tile_address.cpp)
     if(NAVIT_STATIC_PLUGINS)
-        # Most of its packages have no real index and no real routes, the plugins for them would refuse the packages
-        get_target_property(LIBRARIES test_map_manager LINK_LIBRARIES)
-        list(REMOVE_ITEM LIBRARIES navit_plugins)
-        set_target_properties(test_map_manager PROPERTIES LINK_LIBRARIES "${LIBRARIES}")
-        target_link_libraries(test_map_manager PRIVATE map_binfile map_textfile map_pmtiles)
+        # Most of their packages have no real index and no real routes, the plugins for them would refuse the packages
+        foreach(TEST_NAME test_map_manager test_map_file)
+            get_target_property(LIBRARIES ${TEST_NAME} LINK_LIBRARIES)
+            list(REMOVE_ITEM LIBRARIES navit_plugins)
+            set_target_properties(${TEST_NAME} PROPERTIES LINK_LIBRARIES "${LIBRARIES}")
+            target_link_libraries(${TEST_NAME} PRIVATE map_binfile map_textfile map_pmtiles)
+        endforeach()
     endif()
-    foreach(TEST_NAME test_map_catalog test_map_manager)
+    foreach(TEST_NAME test_map_catalog test_map_manager test_map_file)
         target_link_libraries(${TEST_NAME} PRIVATE Qt6::Network ZLIB::ZLIB)
         target_include_directories(${TEST_NAME} SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
     endforeach()

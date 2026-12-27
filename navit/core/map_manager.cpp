@@ -33,6 +33,8 @@ MapManager::MapManager(const QString &folder, MapManagerOptions options, QObject
     m_worker.setObjectName("map manager");
     m_saver.setMaxThreadCount(1);
     m_saver.setObjectName("map list");
+    m_looker.setMaxThreadCount(1);
+    m_looker.setObjectName("map files");
     connect(&m_tick, &QTimer::timeout, this, &MapManager::tick);
     readLastCatalog();
     work(
@@ -58,6 +60,7 @@ MapManager::MapManager(const QString &folder, MapManagerOptions options, QObject
 MapManager::~MapManager() {
     if (m_job) m_job->progress->stop = true;
     if (m_check) m_check->progress->stop = true;
+    *m_stops_looking = true;
     /* The pools wait for what is running and for what is still to be saved. The other steps go on after the next start.
      */
     m_worker.clear();
@@ -300,6 +303,10 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
         return ret;
     }
     ret.problem = {};
+    if (entry.wanted ? entry.wanted->isFromFile() : m_job->is_from_file) {
+        ret.is_from_file = true;
+        ret.new_download = ret.new_size = 0;
+    }
     if (!offered && found == m_found.end()) ret.names = entry.wanted ? entry.wanted->names : m_job->names;
     if (entry.wanted) {
         ret.build = entry.wanted->build;
@@ -324,8 +331,8 @@ std::optional<MapRegion> MapManager::region(const QString &id) const {
     }
     ret.state = MapState::Downloading;
     ret.total = m_job->total;
-    if ((m_job->step == Step::Manifest || m_job->step == Step::Files) && m_downloader) {
-        const DownloadStatus &status = m_downloader->status();
+    if (m_job->step == Step::Manifest || m_job->step == Step::Files) {
+        const DownloadStatus status = fileStatus();
         if (m_job->step == Step::Files) {
             ret.done = m_job->loaded + status.received;
             ret.loaded = std::max(ret.loaded, ret.done);
@@ -424,9 +431,18 @@ bool MapManager::install(const QString &region, const QString &kind) {
     if (!known || known->isGroup() || (!kind.isEmpty() && !known->kind(kind))) return false;
     const QString chosen = kind.isEmpty() ? kindFor(region, *known) : kind;
     if (!hasBetter(region, *known, chosen)) return false;
-    whenOpen(region, [this, region, chosen, offered = *known] {
+    wantInstead(*known, chosen);
+    return true;
+}
+
+/** Install a build, and not another one that may be wanted now */
+void MapManager::wantInstead(const CatalogRegion &offered, const QString &chosen) {
+    const QString region = offered.id;
+    /* Trying again after a failure would load it from the server. The row of the file is still there. */
+    whenOpen(offered.manifest.isLocalFile() ? QString() : region, [this, region, chosen, offered] {
         const std::optional<WantedMap> last = m_store.region(region).wanted;
-        const bool is_same = last && last->manifest_sha256 == offered.manifest_sha256 && last->kind == chosen;
+        const bool is_same = last && last->manifest_sha256 == offered.manifest_sha256 && last->kind == chosen &&
+                             last->isFromFile() == offered.manifest.isLocalFile();
         if (!is_same) {
             const bool is_accepted = last && last->is_accepted && !last->key.isEmpty() && last->key == offered.key;
             if (last) drop(region);
@@ -441,7 +457,6 @@ bool MapManager::install(const QString &region, const QString &kind) {
         m_problems.erase(region);
         startNext();
     });
-    return true;
 }
 
 void MapManager::want(const QString &region, const CatalogRegion &offered, const QString &kind, bool is_accepted) {
@@ -490,6 +505,16 @@ void MapManager::pause(const QString &region) {
 }
 
 void MapManager::resume(const QString &region) {
+    if (const std::optional<WantedMap> wanted = m_store.region(region).wanted; wanted && wanted->isFromFile()) {
+        /* never from the server instead. The stick can have another letter now. */
+        const auto same = [&](const MapFile &file) { return file.region.manifest_sha256 == wanted->manifest_sha256; };
+        if (const auto file = std::ranges::find_if(m_files, same); file != m_files.end()) {
+            changeRegion(region, [&](InstalledRegion &entry) {
+                if (entry.wanted) entry.wanted->manifest = file->region.manifest;
+            });
+        }
+        return queue(region);
+    }
     /* What was wanted may not exist on the server any more. The same build can also have been published again. */
     const CatalogRegion *const offered = m_catalog ? m_catalog->region(region) : nullptr;
     const std::optional<WantedMap> wanted = m_store.region(region).wanted;
@@ -498,8 +523,14 @@ void MapManager::resume(const QString &region) {
                            (offered->build == wanted->build && offered->manifest_sha256 != wanted->manifest_sha256));
     if (is_other && install(region, wanted && offered->kind(wanted->kind) ? wanted->kind : QString())) return;
     if (!wanted) return;
+    queue(region);
+}
+
+/** Go on with what is wanted */
+void MapManager::queue(const QString &region) {
     if (m_job && m_job->region == region && !m_job->is_ending) {
-        if (m_downloader && (m_job->step == Step::Manifest || m_job->step == Step::Files)) m_downloader->resume();
+        if (!m_job->is_from_file && m_downloader && (m_job->step == Step::Manifest || m_job->step == Step::Files))
+            m_downloader->resume();
         return;
     }
     whenOpen(region, [this, region] {
@@ -601,7 +632,9 @@ void MapManager::startNext() {
     m_job = Job();
     m_job->number = ++m_last_job;
     m_job->region = next;
-    m_job->names = m_store.region(next).wanted.value_or(WantedMap()).names;
+    const WantedMap wanted = m_store.region(next).wanted.value_or(WantedMap());
+    m_job->names = wanted.names;
+    m_job->is_from_file = wanted.isFromFile();
     updateTick();
     emit regionChanged(next);
     work(
@@ -620,10 +653,10 @@ void MapManager::startNext() {
 void MapManager::stopJob() {
     if (m_job->is_ending) return;
     if (m_job->step == Step::Files)
-        m_loaded[m_job->region] = std::max(m_loaded[m_job->region], m_job->loaded + m_downloader->status().received);
+        m_loaded[m_job->region] = std::max(m_loaded[m_job->region], m_job->loaded + fileStatus().received);
     m_job->is_ending = true;
     m_job->progress->stop = true;
-    if (m_job->step == Step::Manifest || m_job->step == Step::Files) m_downloader->pause();
+    if (!m_job->is_from_file && (m_job->step == Step::Manifest || m_job->step == Step::Files)) m_downloader->pause();
 }
 
 void MapManager::endJob() {
@@ -636,8 +669,10 @@ void MapManager::endJob() {
     startNext();
 }
 
-void MapManager::fail(const MapProblem &problem) {
+void MapManager::fail(const MapProblem &reason) {
     const QString region = m_job->region;
+    MapProblem problem = reason;
+    if (problem.failure == MapFailure::Damaged && m_job->is_from_file) problem.failure = MapFailure::DamagedFile;
     qCWarning(lcCore).noquote() << "Can't install the map" << region + ":" << problem.text();
     if (problem.failure == MapFailure::NoStorage || problem.failure == MapFailure::InUse ||
         problem.failure == MapFailure::NewerVersion) {
@@ -653,29 +688,52 @@ void MapManager::fail(const MapProblem &problem) {
     endJob();
 }
 
+DownloadStatus MapManager::fileStatus() const {
+    if (!m_job->is_from_file) return m_downloader ? m_downloader->status() : DownloadStatus();
+    DownloadStatus ret;
+    ret.state = DownloadState::Downloading;
+    ret.received = m_job->progress->done;
+    return ret;
+}
+
+void MapManager::copyFile(const DownloadRequest &request) {
+    m_job->progress->done = m_job->progress->total = 0;
+    work(
+        [this, request, watcher = watcher()] { return m_store.copyFile(request, watcher); },
+        [this, number = m_job->number, size = request.size](const MapProblem &problem) {
+            if (!isCurrent(number)) return;
+            if (m_job->is_ending) return endJob();
+            if (problem) return fail(problem);
+            fileIsThere(size);
+        });
+}
+
+void MapManager::fileIsThere(qint64 size) {
+    if (m_job->step == Step::Manifest) return prepare();
+    m_job->loaded += size;
+    m_job->next++;
+    loadNextFile();
+}
+
 void MapManager::download(const DownloadRequest &request) {
+    m_job->last_received = -1;
+    if (m_job->is_from_file) return copyFile(request);
     if (!m_downloader) {
         m_downloader = std::make_unique<Downloader>(m_options.downloads);
         connect(m_downloader.get(), &Downloader::statusChanged, this, &MapManager::downloadChanged);
     }
-    m_job->last_received = -1;
     m_downloader->start(request);
 }
 
 void MapManager::downloadChanged(const DownloadStatus &status) {
-    if (!m_job || (m_job->step != Step::Manifest && m_job->step != Step::Files)) return;
+    if (!m_job || m_job->is_from_file || (m_job->step != Step::Manifest && m_job->step != Step::Files)) return;
     const bool has_ended = status.state == DownloadState::Finished || status.state == DownloadState::Failed ||
                            status.state == DownloadState::Paused || status.state == DownloadState::Idle;
     if (m_job->is_ending) {
         if (has_ended) endJob();
         return;
     }
-    if (status.state == DownloadState::Finished) {
-        if (m_job->step == Step::Manifest) return prepare();
-        m_job->loaded += status.size;
-        m_job->next++;
-        return loadNextFile();
-    }
+    if (status.state == DownloadState::Finished) return fileIsThere(status.size);
     if (status.state != DownloadState::Failed) {
         emit regionChanged(m_job->region);
         return;
@@ -776,7 +834,7 @@ void MapManager::tick() {
     if (!m_job) return;
     if (m_job->step == Step::Files) {
         /* What was there already isn't a part of the speed. While it waits for the network, nothing comes. */
-        const DownloadStatus &status = m_downloader->status();
+        const DownloadStatus status = fileStatus();
         const bool is_waiting = status.state == DownloadState::Waiting;
         if (status.state == DownloadState::Downloading || is_waiting) {
             if (m_job->last_received >= 0)
@@ -787,6 +845,80 @@ void MapManager::tick() {
             m_job->last_received = -1;
     }
     emit regionChanged(m_job->region);
+}
+
+#pragma endregion
+#pragma region Files
+
+void MapManager::lookForFiles(bool reads_all) {
+    if (!m_options.drives || (m_is_looking && (m_reads_all || !reads_all))) return;
+    m_reads_all = reads_all;
+    if (reads_all) emit filesChanged();
+    /* it only looks at the names of the drives now, and then it begins again */
+    if (std::exchange(m_is_looking, true)) return;
+    struct Look {
+        std::vector<StorageDrive> drives = {};
+        std::vector<MapFile> files = {};
+        bool has_read = false;
+    };
+    m_looker.start([this, last = m_drives, reads_all, stop = m_stops_looking] {
+        Look look{.drives = m_options.drives()};
+        const auto is_same = [](const StorageDrive &a, const StorageDrive &b) { return a.isSame(b); };
+        look.has_read = !*stop && (reads_all || !std::ranges::equal(last, look.drives, is_same));
+        if (look.has_read) look.files = find_map_files(look.drives, m_options.store.reader, *stop);
+        QMetaObject::invokeMethod(
+            this,
+            [this, look, reads_all] {
+                m_is_looking = false;
+                m_drives = look.drives;
+                if (m_reads_all && !reads_all) {
+                    m_reads_all = false;
+                    return lookForFiles(true);
+                }
+                m_reads_all = false;
+                if (!look.has_read) return;
+                m_has_looked = true;
+                m_files = look.files;
+                emit filesChanged();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+MapFileUse MapManager::useOf(const MapFile &file) const {
+    if (file.region.id.isEmpty()) return MapFileUse::None;
+    const QString &id = file.region.id;
+    const InstalledRegion entry = m_store.region(id);
+    /* a download would be lost without a question */
+    if (entry.wanted &&
+        (entry.wanted->state != WantedState::Failed || entry.wanted->manifest_sha256 == file.region.manifest_sha256))
+        return MapFileUse::Running;
+    if (problemOf(file)) return MapFileUse::None;
+    const auto found = m_found.find(id);
+    const qint64 build = found == m_found.end() ? 0 : found->second.package->build;
+    if (!hasBetter(id, file.region, kindFor(id, file.region)))
+        return build > file.region.build ? MapFileUse::Older : MapFileUse::Installed;
+    if (!build && !brokenBuild(id)) return MapFileUse::New;
+    if (build > file.region.build) return MapFileUse::Older;
+    return build == file.region.build || !build ? MapFileUse::Repair : MapFileUse::Update;
+}
+
+MapProblem MapManager::problemOf(const MapFile &file) const {
+    if (file.problem) return file.problem;
+    /* A file can have other routes than the installed map. None at all would be less than before. */
+    const auto found = m_found.find(file.region.id);
+    const bool has_routes = found != m_found.end() && found->second.package->routing;
+    if (has_routes && kindFor(file.region.id, file.region) == QLatin1String("none")) return MapFailure::LessThanNow;
+    return {};
+}
+
+bool MapManager::installFile(const QString &path) {
+    const auto file = std::ranges::find(m_files, path, &MapFile::path);
+    if (file == m_files.end()) return false;
+    const MapFileUse use = useOf(*file);
+    if (use != MapFileUse::New && use != MapFileUse::Update && use != MapFileUse::Repair) return false;
+    wantInstead(file->region, kindFor(file->region.id, file->region));
+    return true;
 }
 
 #pragma endregion

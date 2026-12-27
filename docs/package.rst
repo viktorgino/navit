@@ -499,7 +499,44 @@ Everybody can make packages. To sign them, make a key of your own and offer its 
 * If the signature doesn't fit to the package, it is refused without a question.
 * The key proves that an update is from the same maker, and not who that is.
 
-This is only about maps that Navit installs. A package that you have copied yourself needs no signature.
+This is only about maps that Navit installs. A folder that you have copied yourself needs no signature.
+
+A package in one file
+~~~~~~~~~~~~~~~~~~~~~
+For a USB stick a whole package can be a single file. Its name should be ``<region>-<build>.waypack``, like
+``gb-wls-2026110101.waypack``. Navit only needs the ending.
+
+It is a plain tar (``ustar``) that isn't packed as a whole, with the same files that a server would have:
+
+.. code-block:: none
+
+  manifest.json              at the beginning, so that Navit finds it quickly
+  manifest.json.sig          64 bytes, can be left out
+  manifest.json.pub          32 bytes, only for a maker that Navit doesn't know
+  tiles.pmtiles
+  search.sqlite.zst
+  routing-car.tar.zst        or another kind, one is enough
+
+This makes such a file out of what is on the server:
+
+.. code-block:: sh
+
+  tar --format=ustar -cf gb-wls-2026110101.waypack manifest.json manifest.json.sig manifest.json.pub \
+      tiles.pmtiles search.sqlite.zst routing-car.tar.zst
+
+* **The names have no folder in front of them**, also not ``./``. Everything else in the file is skipped, and nothing is
+  ever written to a name that comes from it.
+* Each name is there once, and there are at most 100 entries. The size of an entry is a usual octal number, so it has less than
+  8 GB.
+* The two empty blocks of a tar are at the end. Without them Navit takes it for a copy that was interrupted.
+* The bytes have to be the ones that the manifest describes. A kind of routes that the manifest has but the file hasn't
+  isn't offered.
+* It needs less than 4 GB for a stick with FAT32. As a file of a release on GitHub it can have up to 2 GB.
+
+Navit looks for these files at the top of each drive and in its folder ``maps``. Then the steps in `Installing maps`_ are the
+same, only that the files are copied and not downloaded: the space, the signature, the hashes, the question about the maker. If
+the stick is taken out, what was copied stays, and it goes on when the stick is back. To try this without a stick, set the
+variable ``NAVIT_DRIVES`` to one or several folders, separated like the ones in ``PATH``. Navit takes these for its drives then.
 
 The list of maps
 ~~~~~~~~~~~~~~~~
@@ -578,4 +615,5 @@ Field                          Meaning
 * Compress the files with ``zstd -19 --long=27``. A window of more than 128 MB is refused, and so is a file with several frames
   or with anything behind the first one.
 
-The code is in ``navit/core/map_catalog.h``, ``navit/core/map_store.h`` and ``navit/core/map_manager.h``.
+The code is in ``navit/core/map_catalog.h``, ``navit/core/map_file.h``, ``navit/core/map_store.h`` and
+``navit/core/map_manager.h``.

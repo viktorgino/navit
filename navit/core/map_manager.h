@@ -16,9 +16,11 @@
 
 #include "core/downloader.h"
 #include "core/map_catalog.h"
+#include "core/map_file.h"
 #include "core/map_store.h"
 #include "core/map_swapper.h"
 #include "core/small_download.h"
+#include "core/storage_drives.h"
 #include "navit_core_export.h"
 
 /** @brief What happens with the map of a region. While there is a new one, the last one can still be used. */
@@ -54,6 +56,9 @@ struct MapRegion {
      * update usually loads less, that is only known when it has begun. */
     qint64 new_download = 0, new_size = 0;
     bool is_wanted = false; /**< It is being installed, or that was paused or has failed */
+    /** It #is_wanted from a MapFile. The state MapState::Downloading means that it is copied then, and #new_download
+     * and #new_size aren't known. */
+    bool is_from_file = false;
     /** Bytes that are on the disk already if it #is_wanted. MapManager::cancel() deletes them. Without what was taken
      * over from the installed build. It can be a few seconds old. */
     qint64 loaded = 0;
@@ -78,11 +83,23 @@ struct MapRegion {
     int seconds_left = -1; /**< Of the download, -1 if it isn't known */
 };
 
+/** @brief What a MapFile is good for */
+enum class MapFileUse {
+    None,   /**< It can't be installed, see MapManager::problemOf() */
+    New,    /**< There is no map of this region */
+    Update, /**< It is newer */
+    Repair, /**< The same build is damaged */
+    Running,
+    Installed,
+    Older
+};
+
 struct MapManagerOptions {
     QUrl catalog;         /**< The address of the list of all maps. Without one nothing is ever loaded. */
     QString catalog_file; /**< Where the last list is kept, for the time without a network. Can be empty. */
     MapStoreOptions store = {};
     DownloadOptions downloads = {}; /**< Only for tests */
+    DriveFinder drives = {};        /**< Where the user can have MapFiles. Nowhere if it is empty. */
 };
 
 /**
@@ -183,6 +200,30 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::optional<MakerQuestion> catalogQuestion() const;
     void answerCatalog(bool is_accepted);
 
+#pragma region Files
+
+    /** @return Whether there can be files() at all */
+    bool hasDrives() const { return static_cast<bool>(m_options.drives); }
+    /** @return What the last look has found on USB sticks and other drives */
+    const std::vector<MapFile> &files() const { return m_files; }
+    /**
+     * @brief Look for files with maps, filesChanged() tells when that is done
+     *
+     * @param reads_all Otherwise the drives are only read if there are other ones than the last time, so that they can
+     * sleep
+     */
+    void lookForFiles(bool reads_all);
+    bool isLookingForFiles() const { return m_is_looking && m_reads_all; }
+    /** The files() were looked for at least once */
+    bool hasLookedForFiles() const { return m_has_looked; }
+    MapFileUse useOf(const MapFile &file) const;
+    /** @return Why a file can't be installed here, also if it is only because of the map that is there */
+    MapProblem problemOf(const MapFile &file) const;
+    /** @brief Install one of the files(), with the same steps as from a server
+     * @return `false` if that makes no sense, see useOf() */
+    bool installFile(const QString &path);
+
+#pragma endregion
 #pragma region Used maps
 
     /** @return The one of all maps */
@@ -222,6 +263,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     void swapChanged();
     /** The checkMaps() has finished or was stopped */
     void checked();
+    /** Also isLookingForFiles() */
+    void filesChanged();
     /** Also catalogProblem(), catalogQuestion() and isLoadingCatalog() */
     void catalogChanged();
 
@@ -239,6 +282,7 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
         std::map<QString, QString> names; /**< The list of installed maps doesn't have them any more at the end */
         Step step = Step::Begin;
         std::shared_ptr<Progress> progress = std::make_shared<Progress>();
+        bool is_from_file = false; /**< The worker copies what is needed, and not the #m_downloader */
         std::vector<DownloadRequest> files;
         std::size_t next = 0;
         qint64 loaded = 0, total = 0; /**< Bytes, without the current file */
@@ -298,6 +342,13 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     std::optional<CatalogLoad> m_catalog_load;
     std::unique_ptr<SmallDownload> m_small_download;
 
+    std::vector<StorageDrive> m_drives;
+    std::vector<MapFile> m_files;
+    bool m_is_looking = false, m_reads_all = false, m_has_looked = false;
+    const std::shared_ptr<std::atomic<bool>> m_stops_looking = std::make_shared<std::atomic<bool>>(false);
+
+    /** Only looks for drives and files, because a disk can hang */
+    QThreadPool m_looker;
     /* They use everything above, and end before it. There is one thread each: a slow step must not delay that a pause
      * is written to the disk. */
     QThreadPool m_worker, m_saver;
@@ -326,6 +377,8 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     /** @return What is wrong with the active build of a region, `nullptr` if nothing is */
     const MapStore::Broken *brokenBuild(const QString &region) const;
     void want(const QString &region, const CatalogRegion &offered, const QString &kind, bool is_accepted);
+    void wantInstead(const CatalogRegion &offered, const QString &chosen);
+    void queue(const QString &region);
     void drop(const QString &region);
 
     void startNext();
@@ -336,6 +389,10 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     void endJob();
     void fail(const MapProblem &problem);
     void download(const DownloadRequest &request);
+    void copyFile(const DownloadRequest &request);
+    /** @return Bytes of the current file, and how that goes on */
+    DownloadStatus fileStatus() const;
+    void fileIsThere(qint64 size);
     void downloadChanged(const DownloadStatus &status);
     void prepare();
     void loadNextFile();
