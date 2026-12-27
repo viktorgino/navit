@@ -341,6 +341,28 @@ class TestOpeningTexts : public QObject {
         if (here != 9 * 3600) QCOMPARE(noteOf("Asia/Tokyo"), "The times are the ones at the place. It is 21:00 there.");
     }
 
+    /** The clock of the device has milliseconds. That must not look like another zone, whatever its offset is. */
+    void tableOfTheSameZone() {
+        for (const char *day : {"2026-11-16T12:00:00.500Z", "2027-07-05T11:00:00.001Z", "2027-07-05T11:00:00.999Z"}) {
+            const QDateTime now = QDateTime::fromString(day, Qt::ISODateWithMs);
+            QVERIFY(now.isValid() && now.time().msec() > 0);
+            /* any zone with the same time as the device, the tests also run elsewhere */
+            const int here = now.toLocalTime().offsetFromUtc();
+            int count = 0;
+            for (const char *zone :
+                 {"Europe/London", "Europe/Berlin", "Europe/Helsinki", "America/New_York", "America/Los_Angeles",
+                  "Asia/Tokyo", "Atlantic/Reykjavik", "Asia/Kolkata"}) {
+                OpeningTexts texts(now, formatOf("en_GB"));
+                const std::vector<HoursRow> table = hours_table(placeOf(office, zone), "", texts);
+                const bool has_note = table.back().kind == Kind::Note;
+                const bool is_here = QTimeZone(zone).offsetFromUtc(now) == here;
+                QCOMPARE(has_note, !is_here);
+                count += is_here;
+            }
+            if (!count) QSKIP("The device is in a zone that isn't in the list");
+        }
+    }
+
     /** What the map compiler can't evaluate */
     void readableHours_data() {
         QTest::addColumn<QString>("original");

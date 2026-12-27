@@ -209,7 +209,9 @@ std::vector<HoursRow> hours_table(const PlaceHours &place, const QString &origin
     if (clock.isWrong())
         add_note(translate("The date of this device is wrong, so it isn't known whether the place is open now"));
     const QDateTime there = clock.local();
-    if (there.isValid() && texts.now().secsTo(there) != texts.now().toLocalTime().offsetFromUtc())
+    /* both in whole seconds: the time of the device has milliseconds, and the one at the place hasn't */
+    const qint64 offset = there.toSecsSinceEpoch() - texts.now().toSecsSinceEpoch();
+    if (there.isValid() && offset != texts.now().toLocalTime().offsetFromUtc())
         add_note(translate("The times are the ones at the place. It is %1 there.").arg(format.time(there.time())));
     if (place.hours.mayDiffer()) add_note(translate("The hours may differ, for example on public holidays"));
     if (!original.isEmpty()) add_note(QStringLiteral("OpenStreetMap: ") + original);
@@ -241,5 +243,6 @@ QString readable_hours(const QString &original, const HoursFormat &format) {
         ret += word_for(match.captured());
         end = match.capturedEnd();
     }
-    return ret + QStringView(original).mid(end);
+    ret += QStringView(original).mid(end);
+    return ret;
 }
