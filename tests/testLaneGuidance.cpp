@@ -180,6 +180,17 @@ class TestLaneGuidance : public QObject {
         QVERIFY(has_choice(LaneText::lanes("L|*T")));
     }
 
+    void knowsOnWhichSideTheLanesAreWrong() {
+        using enum NextLanes::Side;
+        const Lanes exit = LaneText::lanes("sl|sl|*T|?T");
+        QVERIFY(is_side_wrong(exit, Left));
+        QVERIFY(!is_side_wrong(exit, Right)); /* it isn't the best one, but it goes there */
+        QVERIFY(!is_side_wrong(exit, Any));
+        QVERIFY(is_side_wrong(mirror(exit), Right));
+        QVERIFY(!is_side_wrong(mirror(exit), Left));
+        QVERIFY(!is_side_wrong({}, Left));
+    }
+
     void leavesOutLanesOfAWideRoad_data() {
         QTest::addColumn<QByteArray>("lanes");
         QTest::addColumn<int>("first");

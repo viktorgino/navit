@@ -3,13 +3,18 @@
 #include <vector>
 
 #include "core/item_type.h"
+#include "core/lane_guidance.h"
 #include "navit_core_export.h"
 
 struct RouteLanes;
+struct RouteManeuver;
 struct RouteResult;
 
 /** Whether a road is so unimportant that the arrows on the lanes often don't have it, like the way to a car park */
 bool is_minor_road(ItemType type);
+
+/** On which side of the road the driver has to be for a maneuver */
+NAVIT_CORE_EXPORT NextLanes::Side side_of(const RouteManeuver &maneuver);
 
 /**
  * @brief Find out which lanes the driver needs on a route

@@ -210,6 +210,11 @@ bool has_choice(const Lanes &lanes) {
     return std::ranges::any_of(lanes, [](const Lane &lane) { return lane.advice != LaneAdvice::Recommended; });
 }
 
+bool is_side_wrong(const Lanes &lanes, NextLanes::Side side) {
+    if (lanes.empty() || side == NextLanes::Side::Any) return false;
+    return (side == NextLanes::Side::Left ? lanes.front() : lanes.back()).advice == LaneAdvice::Wrong;
+}
+
 LaneRange visible_lanes(const Lanes &lanes, std::size_t most) {
     if (lanes.size() <= most) return {.first = 0, .count = lanes.size()};
     const auto isRight = [](const Lane &lane) { return lane.advice != LaneAdvice::Wrong; };

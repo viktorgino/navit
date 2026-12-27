@@ -91,6 +91,14 @@ NAVIT_CORE_EXPORT void prefer_lanes(Lanes &lanes, const NextLanes &next);
 /** Whether the driver has to know it: there is a lane that isn't recommended */
 NAVIT_CORE_EXPORT bool has_choice(const Lanes &lanes);
 
+/**
+ * @brief Whether the lane at this edge of the road is a wrong one
+ *
+ * If the driver has to turn off to this side soon after the junction, he would believe that he has to do it from one of
+ * the other lanes.
+ */
+NAVIT_CORE_EXPORT bool is_side_wrong(const Lanes &lanes, NextLanes::Side side);
+
 /** The lanes that are shown, the others are left out */
 struct LaneRange {
     std::size_t first = 0, count = 0;

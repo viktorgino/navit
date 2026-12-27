@@ -29,6 +29,7 @@ struct Junction {
     std::size_t segment; /**< The last one before it */
     int end;             /**< Where the driver has turned completely, from the start of the route in meters */
     Lanes lanes;
+    bool isPassed = false; /**< There is no maneuver */
 };
 
 class LaneFinder {
@@ -59,6 +60,7 @@ class LaneFinder {
             if (!hasAllRoads(arrows, junction)) return std::nullopt;
             ret.lanes = find_lanes(arrows, junction);
             if (!has_choice(ret.lanes)) return std::nullopt;
+            ret.isPassed = true;
         }
         if (ret.lanes.empty()) return std::nullopt;
         return ret;
@@ -206,8 +208,26 @@ class LaneFinder {
     }
 };
 
-/** Where the driver has to be after a junction because of the next maneuver */
-NextLanes::Side sideOf(const RouteManeuver &maneuver) {
+}  // namespace
+
+bool is_minor_road(ItemType type) {
+    switch (type) {
+        case type_street_service:
+        case type_street_parking_lane:
+        case type_track:
+        case type_track_paved:
+        case type_track_gravelled:
+        case type_track_unpaved:
+        case type_track_ground:
+        case type_track_grass:
+        case type_street_pedestrian:
+            return true;
+        default:
+            return false;
+    }
+}
+
+NextLanes::Side side_of(const RouteManeuver &maneuver) {
     using enum ManeuverAction;
     switch (maneuver.action) {
         case SlightLeft:
@@ -233,25 +253,6 @@ NextLanes::Side sideOf(const RouteManeuver &maneuver) {
     }
 }
 
-}  // namespace
-
-bool is_minor_road(ItemType type) {
-    switch (type) {
-        case type_street_service:
-        case type_street_parking_lane:
-        case type_track:
-        case type_track_paved:
-        case type_track_gravelled:
-        case type_track_unpaved:
-        case type_track_ground:
-        case type_track_grass:
-        case type_street_pedestrian:
-            return true;
-        default:
-            return false;
-    }
-}
-
 std::vector<RouteLanes> find_route_lanes(const RouteResult &route) {
     std::vector<RouteLanes> ret;
     if (route.lanes.empty()) return ret;
@@ -272,9 +273,9 @@ std::vector<RouteLanes> find_route_lanes(const RouteResult &route) {
             if (next && isSoon(nextLanes) && (maneuver == route.maneuvers.end() || nextLanes <= maneuver->distanceTo))
                 prefer_lanes(junction->lanes, {.lanes = next->lanes});
             else if (maneuver != route.maneuvers.end() && isSoon(maneuver->distanceTo))
-                prefer_lanes(junction->lanes, {.side = sideOf(*maneuver)});
+                prefer_lanes(junction->lanes, {.side = side_of(*maneuver)});
         }
-        ret.push_back({.segment = junction->segment, .lanes = junction->lanes});
+        ret.push_back({.segment = junction->segment, .lanes = junction->lanes, .isPassed = junction->isPassed});
         next = std::move(junction);
     }
     std::ranges::reverse(ret);

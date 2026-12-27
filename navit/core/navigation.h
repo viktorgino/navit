@@ -157,7 +157,8 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      *
      * It doesn't have to be the one of the next maneuver, see find_route_lanes(). They come at the time of the prompt
      * that is near (level 1), and stay until the vehicle is behind the junction. There are none as long as another
-     * maneuver comes first.
+     * maneuver comes first. If the driver only passes the junction, there are also none if he turns off soon after it
+     * to the side where the lanes are wrong: they would contradict the instruction.
      *
      * @return Empty if there is nothing to choose now, if the lanes aren't known or if the vehicle isn't on the route
      */

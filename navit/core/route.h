@@ -94,6 +94,7 @@ struct RouteSign {
 struct RouteLanes {
     std::size_t segment = 0; /**< The last one before the junction, index into RouteResult::segments */
     Lanes lanes;
+    bool isPassed = false; /**< The driver only goes on there, so they belong to none of the maneuvers */
 };
 
 /**

@@ -147,7 +147,9 @@ only the ones that also suit the next junction have that, the others only have a
 
 * They come at the same time as the announcement that is near, see ``announce_times`` in :doc:`configuration/index`, and are
   gone behind the junction. If there is another turn before it, they come after that one.
-* They are also shown where you only go on, if one of the lanes leads somewhere else there.
+* They are also shown where you only go on, if one of the lanes leads somewhere else there. But not if the next turn is
+  within a kilometre after it (or within the distance of its first announcement) to the side where the lanes are wrong: below
+  "take the exit on the left" everybody would believe that the left lanes are wrong for this exit.
 * **If the arrows in the map don't fit the roads, there are no lanes.** For example if you have to turn right and no arrow
   points there, or if there are more arrows than lanes. A wrong lane would be worse than none.
 * Many junctions have no lanes in OpenStreetMap, above all exits of motorways. Navit doesn't guess them.

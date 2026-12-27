@@ -512,6 +512,36 @@ class TestPackageRouting : public QObject {
         QCOMPARE_GE(distances.back(), limit - 50);
     }
 
+    /** Nobody knows that the wrong lanes at the exit before are something else than those for the next instruction */
+    void hasNoLanesThatContradictTheInstruction_data() {
+        QTest::addColumn<GeoCoord>("to");
+        QTest::addColumn<int>(
+            "early"); /**< The distance of the first prompt, the motorway splits 1560 m behind exit 12 */
+        QTest::addColumn<QByteArrayList>("lanes");
+        QTest::newRow("to the right, but the right lane leaves before")
+            << hill_motorway << 2000 << QByteArrayList{"", "sl|sl|*sr|*sr", ""};
+        QTest::newRow("there is still time")
+            << hill_motorway << 1200 << QByteArrayList{"", "*T|*T;sr|sr", "", "sl|sl|*sr|*sr", ""};
+        QTest::newRow("no other instruction") << sea_motorway << 2000 << QByteArrayList{"", "*T|*T;sr|sr", ""};
+    }
+    void hasNoLanesThatContradictTheInstruction() {
+        QFETCH(GeoCoord, to);
+        QFETCH(int, early);
+        QFETCH(QByteArrayList, lanes);
+        const MapCollection maps({openSigns()});
+        QVERIFY(!maps.all().empty() && maps.all().front());
+        Car car(maps, m_car);
+        Navigation navigation;
+        navigation.setAnnounceThreshold(type_highway_land, {300, 1000, early});
+        navigation.setRouter(&car.router);
+        car.start(on_motorway, 90, {to});
+        const RouteResult way = *car.router.result();
+        QCOMPARE(LaneText::of(way.lanes.at(0).lanes), "*T|*T;sr|sr");
+        QByteArrayList found;
+        for (const ShownLanes &shown : drive(car, navigation, way)) found << shown.lanes;
+        QCOMPARE(found, lanes);
+    }
+
     /** Below an instruction they would be taken for the lanes of that one */
     void hasNoLanesBeforeAnotherManeuver() {
         const MapCollection maps({openSigns()});

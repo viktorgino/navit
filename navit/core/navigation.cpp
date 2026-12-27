@@ -10,6 +10,7 @@
 #include "config_loader_navit.h"
 #include "core/geometry.h"
 #include "core/logging.h"
+#include "core/route_lanes.h"
 
 namespace {
 
@@ -33,6 +34,10 @@ bool isPlace(const RouteManeuver &maneuver) {
 
 /** In meters. Who is so much further away from a place than before has made a detour, and comes back to it. */
 constexpr int kDetour = 50;
+
+/** In meters. If a turn follows within this distance after a junction, the lanes there could be taken for the ones of
+ * the turn. It is more if the driver is told about the turn even earlier. */
+constexpr int kSameGlance = 1000;
 
 /** Whether something is at the same place on another version of a map */
 bool isSamePlace(projection pro, Point2i a, Point2i b) { return map_distance(pro, a, b) < 50; }
@@ -558,6 +563,10 @@ const RouteLanes *Navigation::findLanes(const Place &place) {
     if (last.coords.empty()) return nullptr;
     const Point2i junction = last.coords.back();
     const int end = last.distanceTo + last.length;
+    if (next->isPassed && m_next.maneuver && place.announceAt &&
+        m_next.maneuver->distanceTo - end <= std::max(kSameGlance, place.announceAt->level2) &&
+        is_side_wrong(next->lanes, side_of(*m_next.maneuver)))
+        return nullptr;
     const int distance = end - (route.totalDistance - place.progress.remainingDistance);
     if (m_lanesAt && distance <= m_lanesAt->distance + kDetour &&
         isSamePlace(route.pro, m_lanesAt->junction, junction)) {
