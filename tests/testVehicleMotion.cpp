@@ -135,6 +135,37 @@ class TestVehicleMotion : public QObject {
     Q_OBJECT
 
    private slots:
+    /** At the end of a tunnel, where the position was estimated and the vehicle was faster or slower */
+    void goesOnSmoothlyAfterAnEstimate_data() {
+        QTest::addColumn<double>("ahead");
+        QTest::newRow("much too far") << 180.;
+        QTest::newRow("a bit too far") << 40.;
+        QTest::newRow("too late") << -170.;
+    }
+    void goesOnSmoothlyAfterAnEstimate() {
+        QFETCH(double, ahead);
+        const Road road({{0, 0}, {0, 5000}});
+        constexpr double speed = 20;
+        View view;
+        double real = 500;
+        for (int i = 0; i < 30; i++, real += speed) {
+            const bool estimated = i < 5;
+            NavitVehicleState state = road.state(real + (estimated ? ahead : 0), speed, view.time);
+            state.estimated = estimated;
+            view.motion.addFix(state);
+            double last = view.place().y();
+            view.run(1, [&](const VehicleMotion::Sample &sample) {
+                const double now = to_place(sample.position).y();
+                QVERIFY2(now >= last - 0.1, qPrintable(QString("back from %1 to %2").arg(last).arg(now)));
+                /* it doesn't jump, either */
+                VERIFY_LESS(now - last, std::max(speed, std::abs(ahead)) * 1.5 * frame);
+                last = now;
+            });
+            if (QTest::currentTestFailed()) return;
+        }
+        VERIFY_LESS(std::abs(view.place().y() - real), 2.);
+    }
+
     void constantSpeedHasNoLag_data() {
         QTest::addColumn<double>("speed");
         QTest::addColumn<bool>("noise");

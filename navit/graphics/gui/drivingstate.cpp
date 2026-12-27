@@ -20,7 +20,8 @@ DrivingReader::DrivingReader(NavitInterface &navit, double speed) : m_navit(navi
 
 void DrivingReader::read() {
     const NavitVehicleState vehicle = m_navit.getVehicleState();
-    m_monitor.update(vehicle.valid ? std::optional(vehicle.speed) : std::nullopt, now());
+    /* the speed isn't known in a tunnel, and an estimated vehicle that waits at its end may still drive */
+    m_monitor.update(vehicle.valid && !vehicle.estimated ? std::optional(vehicle.speed) : std::nullopt, now());
     tell();
 }
 

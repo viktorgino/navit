@@ -184,6 +184,10 @@ add_library(
     core/tracking.cpp
     core/translations.cpp
     core/vehicle_profile.cpp
+    core/only_way.h
+    core/only_way.cpp
+    core/tunnel_drive.h
+    core/tunnel_drive.cpp
     core/way_ahead.h
     core/way_ahead.cpp
     graphics.cpp

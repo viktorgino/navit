@@ -35,6 +35,9 @@ static constexpr double heading_length = 4;
 static constexpr double parked_distance = 5;
 /** A vehicle that is this many meters and seconds too far ahead is moved back, it would have to wait too long */
 static constexpr double max_ahead = 10, max_wait = 3;
+/** The same if it was only estimated where it is, that is often wrong by more. A way back would look like a mistake of
+ * the driver. */
+static constexpr double max_wait_after_estimate = 15;
 /** In meters per second, more is an error of the receiver */
 static constexpr double max_speed = 100;
 /** In meters per square second, a car can't brake harder */
@@ -238,9 +241,14 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
         m_offset = {};
         m_turn = 0;
         m_returning = false;
+        m_estimated = state.estimated;
+        m_wait_long = false;
         return true;
     }
 
+    const bool was_estimated = m_estimated && !state.estimated;
+    m_estimated = state.estimated;
+    m_wait_long = was_estimated || (m_wait_long && m_distance > m_fix_distance);
     const bool is_close = isTooClose(fix, time - m_fix_time);
     const bool is_other_route = fix.progress && (!m_fix.progress || fix.progress->route != m_fix.progress->route);
     if (is_close) {
@@ -264,7 +272,8 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
     else {
         const QPointF moved = fix.position - m_fix.position;
         const double noise = way_width * m_scale;
-        const bool backwards = on_way
+        const bool backwards = was_estimated ? false
+                               : on_way
                                    ? place.distance < m_fix_distance - noise
                                    : length(moved) > noise &&
                                          QPointF::dotProduct(moved, unit_vector(fix.direction)) < -0.7 * length(moved);
@@ -296,7 +305,8 @@ bool VehicleMotion::addFix(const NavitVehicleState &state) {
     m_offset = shown.position - pointAt(m_distance);
     m_turn = angle_difference(headingAt(m_distance), shown.heading);
     const double too_far = m_distance - predict(m_time);
-    m_returning = m_backwards >= 2 || too_far > max_ahead * m_scale + max_wait * m_fix.speed * m_scale ||
+    const double wait = m_wait_long ? max_wait_after_estimate : max_wait;
+    m_returning = m_backwards >= 2 || too_far > max_ahead * m_scale + wait * m_fix.speed * m_scale ||
                   (m_returning && m_fix.speed == 0 && too_far > 0);
     return false;
 }

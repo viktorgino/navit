@@ -4,12 +4,14 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <numbers>
 
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/region_package.h"
 #include "core/router.h"
+#include "core/tunnel_drive.h"
 
 #include "core/attribute_type.h"
 #include "core/street_flags.h"
@@ -351,13 +353,7 @@ void Tracking::update(const VehicleFix &fix) {
         return;
     }
 
-    if (fix.fixType > 0) {
-        m_noGps = false;
-        m_extrapolatingTunnel = false;
-    }
-    else {
-        m_noGps = true;
-    }
+    m_noGps = fix.fixType <= 0;
 
     double speed = fix.speed;
     double direction = smoothDirection(fix.direction, speed);
@@ -371,22 +367,15 @@ void Tracking::update(const VehicleFix &fix) {
     m_currIn = *projected;
 
     // Static vehicle check (mirrors track.c)
-    if (speed < m_profile->static_speed && map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance) {
+    if (!m_current.estimated && speed < m_profile->static_speed &&
+        map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance) {
         m_current.validity = TrackingValidity::Static;
         m_current.speed = 0.0;
         emit updated(m_current);
         return;
     }
 
-    if (m_extrapolatingTunnel && m_config.tunnelExtrapolation > 0 && m_currStreetIndex) {
-        const CandidateStreet &st = m_streets[*m_currStreetIndex];
-        m_currIn = m_currOut;
-        speed = m_current.speed;
-        direction = m_anglePool[st.angleOffset + m_current.segmentIndex];
-        m_currIn =
-            point_in_direction(m_currIn, m_current.speed * m_config.tunnelExtrapolation / 36.0, m_current.direction);
-    }
-    else if (fix.lag > 0) {
+    if (fix.lag > 0) {
         double espeed = speed;
         double edirection = direction;
         if (fix.timestampSecs > 0 && m_lastTimeSecs > 0 && (fix.timestampSecs - m_lastTimeSecs) == 1) {
@@ -401,6 +390,7 @@ void Tracking::update(const VehicleFix &fix) {
 
     m_current.pro = m_pro;
     m_current.validity = TrackingValidity::Valid;
+    m_current.estimated = false;
     m_currAngle = static_cast<int>(direction);
     m_current.direction = direction;
     m_current.speed = speed;
@@ -450,8 +440,7 @@ void Tracking::update(const VehicleFix &fix) {
         m_current.segmentIndex = 0;
         m_current.offRouteDistance = bestStreet ? map_distance(m_pro, m_currIn, bestPoint) : 0.0;
         m_current.confidence = 0.0;
-        if (m_extrapolatingTunnel) m_current.speed = 0.0;
-        m_current.inTunnel = m_extrapolatingTunnel;
+        m_current.inTunnel = false;
         refreshStreetMetadata(std::nullopt);
     }
     else {
@@ -474,18 +463,15 @@ void Tracking::update(const VehicleFix &fix) {
                             angle <= kSureAngle && speed >= kSureSpeed;
         m_current.confidence = isSure ? 1.0 : 0.0;
 
-        const bool underground = (st.flags & AF_UNDERGROUND) != 0;
-        if (underground) {
-            if (m_noGps && m_config.tunnelExtrapolation > 0) m_extrapolatingTunnel = true;
-        }
-        else if (m_extrapolatingTunnel) {
-            m_current.speed = 0.0;
-        }
-        m_current.inTunnel = underground || m_extrapolatingTunnel;
+        m_current.inTunnel = (st.flags & AF_UNDERGROUND) != 0;
 
         refreshStreetMetadata(st.ref);
     }
+    finishUpdate();
+}
 
+/** The position and the street are known, tell what belongs to them */
+void Tracking::finishUpdate() {
     m_current.snappedMapCoord = m_currOut;
     m_current.snappedCoord = to_geo(m_pro, m_currOut);
     m_current.streetName = m_cachedStreetName;
@@ -494,4 +480,98 @@ void Tracking::update(const VehicleFix &fix) {
     m_current.countryId = m_cachedCountryId;
 
     emit updated(m_current);
+}
+
+void Tracking::useEstimate(const EstimatedPosition &estimate) {
+    const auto convert = [this](Point2i p) {
+        return m_pro == projection_mg ? p : convert_projection(p, projection_mg, m_pro);
+    };
+    const int direction = bearing(estimate.begin, estimate.end);
+    m_current.pro = m_pro;
+    m_current.validity = TrackingValidity::Valid;
+    m_current.estimated = true;
+    m_current.matchedItem = estimate.street;
+    m_current.streetFlags = estimate.streetFlags;
+    m_current.streetDirection = estimate.streetDirection;
+    m_current.segmentIndex = 0;
+    m_current.direction = direction;
+    m_current.matchedDirection = estimate.streetDirection < 0 ? (direction + 180) % 360 : direction;
+    m_current.speed = estimate.speed;
+    m_current.offRouteDistance = 0;
+    m_current.confidence = 0;
+    m_current.inTunnel = (estimate.streetFlags & AF_UNDERGROUND) != 0;
+    /* the next position is compared with this one */
+    m_currStreetIndex.reset();
+    m_currSeg[0] = convert(estimate.begin);
+    m_currSeg[1] = convert(estimate.end);
+    m_currIn = m_currOut = convert(estimate.position);
+    m_currAngle = direction;
+    m_dirHistCount = m_dirHistHead = 0;
+    refreshStreetMetadata(estimate.street);
+    finishUpdate();
+}
+
+OnlyWay Tracking::onlyWay(double reach, double rest) const {
+    OnlyWay ret;
+    const std::optional<ItemRef> &street = m_current.matchedItem;
+    if (!m_profile || !street || !m_current.streetDirection || street->type == type_street_service ||
+        street->type == type_street_parking_lane)
+        return ret;
+    const Map map = find_map(m_maps.all(), street->map);
+    if (!map) return ret;
+    const Point2i position = m_pro == projection_mg
+                                 ? m_current.snappedMapCoord
+                                 : convert_projection(m_current.snappedMapCoord, m_pro, projection_mg);
+    SingleItem item(m_maps.all(), *street, projection_mg);
+    if (!item) return ret;
+    PointList line;
+    std::ranges::copy(item->coords(), std::back_inserter(line));
+    if (m_current.streetDirection < 0) std::ranges::reverse(line);
+    const std::optional<ClosestPoint> closest = closest_point(line, position);
+    if (!closest) return ret;
+    line.erase(line.begin(), line.begin() + closest->segment);
+    line.front() = closest->point;
+    ret.streets.push_back(
+        {.item = *street, .direction = m_current.streetDirection, .flags = m_current.streetFlags, .line = line});
+
+    double driven = 0, limit = reach;
+    /* there are no tunnels with more streets, but a map can have an error */
+    for (int i = 0; i < 1000; i++) {
+        const OnlyWay::Street &last = ret.streets.back();
+        for (std::size_t p = 1; p < last.line.size(); p++)
+            driven += map_distance(projection_mg, last.line[p - 1], last.line[p]);
+        if (last.flags & AF_UNDERGROUND) limit = driven + rest;
+        if (driven >= limit || last.line.size() < 2) return ret;
+        std::optional<OnlyWay::Street> next = nextStreet(map, last);
+        if (!next) return ret;
+        ret.streets.push_back(std::move(*next));
+    }
+    return ret;
+}
+
+/** @return The street that goes on at the end of another one, nothing if there are several ones to choose from */
+std::optional<OnlyWay::Street> Tracking::nextStreet(const Map &map, const OnlyWay::Street &last) const {
+    const Point2i end = last.line.back();
+    std::optional<OnlyWay::Street> ret;
+    MapCursor cursor({map}, {.area = CoordRect{end.x - 1, end.y - 1, end.x + 1, end.y + 1}});
+    while (MapItem *item = cursor.next()) {
+        const std::optional<int> defaultFlags = item->type().defaultFlags();
+        if (!defaultFlags || item->ref() == last.item || !m_profile->road(item->type())) continue;
+        const std::span<const Point2i> coords = item->coordsInArea();
+        const bool isForward = !coords.empty() && coords.front() == end;
+        if (coords.size() < 2 || (!isForward && coords.back() != end)) continue;
+        const int flags = item->number(attr_flags).value_or(*defaultFlags);
+        if (!m_profile->allows(flags, true) && !m_profile->allows(flags, false)) continue;
+        OnlyWay::Street next{.item = item->ref(), .direction = isForward ? 1 : -1, .flags = flags, .line = {}};
+        /* the coordinates were only valid until the flags were read */
+        std::ranges::copy(item->coords(), std::back_inserter(next.line));
+        if (!isForward) std::ranges::reverse(next.line);
+        /* the other direction of the same street */
+        if (next.line[1] == last.line[last.line.size() - 2]) continue;
+        if (ret && next.line == ret->line) continue;
+        if (ret) return std::nullopt;
+        ret = std::move(next);
+    }
+    if (ret && !m_profile->allows(ret->flags, ret->direction > 0)) return std::nullopt;
+    return ret;
 }

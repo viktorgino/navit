@@ -47,6 +47,12 @@ RouteFollower::State RouteFollower::update(RoutePosition position) {
         m_misses = m_later = 0;
         return State::OnRoute;
     };
+    if (position.estimated) {
+        if (!m_known) m_known = m_progress;
+    }
+    else if (const std::optional<State> state = updateAfterEstimate(position)) {
+        return *state;
+    }
     const double moved = distanceTo(m_progress, position.point);
     if (const auto found = find(position, possible_way(moved))) return follow(*found);
     if (m_joined && !position.certain && isJustBehind(position)) {
@@ -83,6 +89,33 @@ RouteFollower::State RouteFollower::update(RoutePosition position) {
         m_progress = *closest;
         m_progress.onRoute = false;
     }
+    return State::Beside;
+}
+
+/**
+ * Use the first position after some that were estimated
+ *
+ * @return Nothing if they weren't, or if the vehicle isn't on the way where it was expected
+ */
+std::optional<RouteFollower::State> RouteFollower::updateAfterEstimate(const RoutePosition &position) {
+    if (!m_known) return std::nullopt;
+    const RouteProgress estimated = m_progress;
+    m_progress = *std::exchange(m_known, std::nullopt);
+    if (position.certain) return std::nullopt;
+    const double reach = m_progress.remainingDistance - estimated.remainingDistance +
+                         possible_way(distanceTo(estimated, position.point));
+    if (const auto found = find(position, reach)) {
+        m_progress = *found;
+        m_misses = m_later = 0;
+        return State::OnRoute;
+    }
+    /* the first ones behind a tunnel are often not exact, and it can also be another street there */
+    const std::optional<RouteProgress> closest =
+        m_locator->find(m_progress, position.point, std::nullopt, 100, 0, std::min(reach, distanceToWaypoint()));
+    m_progress = closest.value_or(estimated);
+    if (!closest) return std::nullopt;
+    m_progress.onRoute = false;
+    m_misses = 1;
     return State::Beside;
 }
 

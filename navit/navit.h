@@ -36,6 +36,7 @@
 #include "core/bookmarks_store.h"
 #include "core/map_transform.h"
 #include "core/paused_trip.h"
+#include "core/tunnel_drive.h"
 #include "graphics_displaylist.h"
 
 #include "coord.h"
@@ -236,6 +237,8 @@ class Navit : public QObject, public NavitInterface {
     NavitVehicleState m_vehicle_state;
     QString m_vehicle_name; /**< Name of the vehicle of m_plugins, can also be read if it is replaced */
 
+    TunnelDrive m_tunnel;
+    CoreTimer m_tunnel_timer{[this] { estimatePosition(); }};
     QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
 
     void requestDraw();
@@ -248,6 +251,10 @@ class Navit : public QObject, public NavitInterface {
     /** Whether the driver needs his route now, so that the maps should stay. For any thread. */
     MapSwapState obstacleForOtherMaps();
     void updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix);
+    void useVehiclePosition(
+        Vehicle *vehicle, const VehicleFix &fix, std::chrono::steady_clock::time_point time,
+        const EstimatedPosition *estimate = nullptr);
+    void estimatePosition();
     void findWayAhead(NavitVehicleState &state);
     void updateWayAhead();
     void load_layouts();

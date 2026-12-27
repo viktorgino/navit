@@ -1,0 +1,469 @@
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "config_loader.h"
+#include "core/geometry.h"
+#include "core/street_flags.h"
+#include "core/vehicle_profile.h"
+#include "map_fixture.h"
+#include "tunnel_trip.h"
+
+namespace {
+
+/** In meters to the east and the north of 48 N 11 E */
+struct Place {
+    double east, north;
+};
+
+Point2i on_map(Place place) {
+    const Point2i origin = *from_geo(projection_mg, {48, 11});
+    static const double unit = map_distance(projection_mg, origin, {origin.x + 10000, origin.y}) / 10000;
+    return {
+        origin.x + static_cast<int>(std::lround(place.east / unit)),
+        origin.y + static_cast<int>(std::lround(place.north / unit))};
+}
+
+VehicleFix moved(VehicleFix fix, double east, double north) {
+    const GeoCoord base = to_geo(projection_mg, on_map({0, 0})), other = to_geo(projection_mg, on_map({east, north}));
+    fix.coord.lat += other.lat - base.lat;
+    fix.coord.lng += other.lng - base.lng;
+    return fix;
+}
+
+const VehicleFix unknown{.valid = false, .fixType = 0};
+
+}  // namespace
+
+#define VERIFY_BETWEEN(value, low, high) \
+    QVERIFY2((value) >= (low) && (value) <= (high), qPrintable(QString::number(value)))
+
+/**
+ * A receiver without positions in a tunnel
+ *
+ * The road goes 1000 m to the east, then 2000 m through a tunnel with a bend. A side tunnel begins in the middle of it.
+ * Behind it there is a junction after 100 m, where the route turns off.
+ */
+class TestTunnelDrive : public QObject {
+    Q_OBJECT
+
+    static constexpr double entrance = 1000, fork = 2000, tunnel_end = 3000;
+
+    QTemporaryDir m_dir;
+    std::vector<VehicleProfile> m_profiles;
+    MapCollection m_maps;
+
+    struct Street {
+        const char *type, *name;
+        int flags;
+        std::vector<Place> line;
+    };
+    QByteArray m_text;
+    void add(const Street &street) {
+        m_text += QByteArray("type=") + street.type + " flags=" + QByteArray::number(AF_ALL | street.flags) +
+                  " street_name=\"" + street.name + "\"\n";
+        for (const Place &place : street.line) {
+            const GeoCoord geo = to_geo(projection_mg, on_map(place));
+            m_text += QByteArray::number(geo.lng, 'f', 7) + ' ' + QByteArray::number(geo.lat, 'f', 7) + '\n';
+        }
+    }
+
+    /** Everything that takes part in a trip */
+    struct Car {
+        Router router;
+        Tracking tracking;
+        Navigation navigation;
+        TunnelTrip trip{router, tracking, navigation};
+
+        Car(const MapCollection &maps, const VehicleProfile &profile) {
+            navigation.setRouter(&router);
+            tracking.setProfile(&profile);
+            tracking.setRouter(&router);
+            tracking.setMaps(maps);
+            router.setProfile(&profile);
+            router.setMaps(maps);
+        }
+        void goTo(Place start, Place end) {
+            router.setPosition(on_map(start), projection_mg, false);
+            router.setDestination({on_map(end), projection_mg, {}}, false);
+            trip.newRoutes = 0;
+        }
+    };
+    std::unique_ptr<Car> car() const { return std::make_unique<Car>(m_maps, m_profiles.front()); }
+    /** On the route through the tunnel, the destination is far behind it */
+    std::unique_ptr<Car> carOnRoute() const {
+        auto ret = car();
+        ret->goTo({0, 0}, {3090, 1990});
+        return ret;
+    }
+
+    /** The receiver finds its position again a bit behind the tunnel */
+    static bool isInside(double driven) { return driven >= entrance + 10 && driven < tunnel_end + 30; }
+    static std::optional<VehicleFix> loses(const VehicleFix &real, double driven, double) {
+        return isInside(driven) ? unknown : real;
+    }
+
+    static PointList line(const std::vector<Place> &places) {
+        PointList ret;
+        for (const Place &place : places) ret.push_back(on_map(place));
+        return ret;
+    }
+    static const TunnelTrip::Second *lastInside(const TunnelTrip &trip) {
+        const TunnelTrip::Second *ret = nullptr;
+        for (const TunnelTrip::Second &second : trip.seconds) {
+            if (second.driven <= tunnel_end) ret = &second;
+        }
+        return ret;
+    }
+
+   private slots:
+    void initTestCase() {
+        QVERIFY(MapFixture::init());
+        NavitVehicleProfilesConfig config;
+        QString error;
+        QVERIFY(ConfigLoader::loadVehicleProfiles(NAVIT_TEST_CONFIG_DIR "/navit_vehicleprofiles.json", config, &error));
+        m_profiles = VehicleProfile::fromConfig(config);
+        std::erase_if(m_profiles, [](const VehicleProfile &p) { return p.name != "car"; });
+        QCOMPARE(m_profiles.size(), std::size_t(1));
+
+        const char *road = "street_4_city";
+        add({road, "Approach", 0, {{0, 0}, {1000, 0}}});
+        add({road, "Main Tunnel", AF_UNDERGROUND, {{1000, 0}, {1500, 0}, {2000, 0}}});
+        add({road, "Main Tunnel", AF_UNDERGROUND, {{2000, 0}, {2400, 0}, {2600, 0}, {3000, 0}}});
+        add({road, "Exit Road", 0, {{3000, 0}, {3100, 0}}});
+        add({road, "Turning Road", 0, {{3100, 0}, {3100, 2000}}});
+        add({road, "Exit Road", 0, {{3100, 0}, {6000, 0}}});
+        add({road, "Side Tunnel", AF_UNDERGROUND, {{2000, 0}, {2300, -300}, {2300, -800}}});
+        add({road, "Side Road", 0, {{2300, -800}, {2300, -4000}}});
+        add({road, "Turning Road", 0, {{3100, 0}, {3100, -3000}, {2300, -3000}}});
+        add({"street_2_city", "Upper Street", 0, {{900, 70}, {2900, 70}}});
+        /* another one without a junction, but there is one behind it */
+        add({road, "Lonely Road", 0, {{0, 9000}, {1000, 9000}}});
+        add({road, "Lonely Tunnel", AF_UNDERGROUND, {{1000, 9000}, {1400, 9000}}});
+        add({road, "Lonely Tunnel", AF_UNDERGROUND, {{2000, 9000}, {1400, 9000}}});
+        add({"footway", "Emergency Exit", AF_UNDERGROUND, {{1400, 9000}, {1400, 9100}}});
+        add({road, "Lonely Road", 0, {{2000, 9000}, {3000, 9000}}});
+        add({road, "Left", 0, {{3000, 9000}, {4000, 9500}}});
+        add({road, "Right", 0, {{3000, 9000}, {4000, 8500}}});
+        /* a car park below a house */
+        add({"street_service", "Garage", AF_UNDERGROUND, {{0, 12000}, {500, 12000}}});
+        QFile file(m_dir.filePath("tunnel.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(m_text), m_text.size());
+        file.close();
+        const Map map = MapFixture::open("textfile", file.fileName());
+        QVERIFY(map);
+        m_maps = MapCollection({map});
+    }
+
+    /** What the receiver says is the last known speed. The real one is another one in the tunnel. */
+    void goesOnAlongTheRoute_data() {
+        QTest::addColumn<double>("factor");
+        QTest::addColumn<double>("largest"); /* meters */
+        QTest::newRow("same speed") << 1. << 60.;
+        QTest::newRow("faster") << 1.1 << 240.;
+        QTest::newRow("slower") << 0.9 << 200.;
+    }
+    void goesOnAlongTheRoute() {
+        QFETCH(double, factor);
+        QFETCH(double, largest);
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.speed = [&](double driven, double) { return isInside(driven) ? 80 * factor : 80.; };
+        trip.receiver = loses;
+        trip.run(trip.line(), 3700);
+        /* the same with all positions */
+        const auto known = carOnRoute();
+        known->trip.speed = trip.speed;
+        known->trip.run(trip.line(), 3700);
+
+        for (std::size_t i = 0; i < trip.seconds.size(); i++) {
+            const TunnelTrip::Second &now = trip.seconds[i];
+            const QByteArray where = QByteArray::number(now.driven, 'f', 0);
+            if (now.time < 1) continue;
+            QVERIFY2(now.valid, where);
+            QCOMPARE(now.estimated, isInside(now.driven));
+            QVERIFY2(std::abs(now.shown - now.driven) <= (now.estimated ? largest : 3), where);
+            /* it waits in the tunnel */
+            if (now.estimated) QVERIFY2(now.shown < tunnel_end, where);
+            /* 10 % of the time in the tunnel */
+            QVERIFY2(std::abs(now.arrival - known->trip.seconds[i].arrival) <= 15, where);
+        }
+        const TunnelTrip::Second *end = lastInside(trip);
+        qInfo() << "At the end of the tunnel:" << end->shown - end->driven << "m, step back" << trip.largestStepBack;
+        if (factor == 1) VERIFY_BETWEEN(end->shown - end->driven, -45., 1.);
+        QVERIFY(trip.largestStepBack < 0.7);
+        QCOMPARE(trip.newRoutes, 0);
+        QVERIFY(std::abs(trip.last().seen - trip.last().driven) < 3);
+    }
+
+    /** Also for the one directly behind the tunnel, the driver would hear it too late otherwise */
+    void tellsTheManeuverBehindTheTunnel() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.receiver = [](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            /* it needs some seconds until it works again */
+            return driven >= entrance && driven < tunnel_end + 80 ? unknown : real;
+        };
+        trip.run(trip.line(), 3400);
+        QStringList told;
+        for (const TunnelTrip::Prompt &prompt : trip.prompts) {
+            if (prompt.text.contains("Turning Road") && prompt.driven > entrance) told << prompt.text;
+        }
+        QVERIFY2(told.size() >= 2, qPrintable(told.join(" / ")));
+        /* the distance is the right one for the place where the vehicle really is */
+        const TunnelTrip::Second *now = trip.find([](const TunnelTrip::Second &s) { return s.driven >= 2500; });
+        QVERIFY(now && now->estimated);
+        VERIFY_BETWEEN(now->toManeuver, 580., 625.);
+    }
+
+    /** Nobody knows about it. The vehicle isn't shown behind the tunnel where it can't be, and not for ever. */
+    void waitsInTheTunnelInAJam() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        double lost = 0;
+        trip.speed = [](double driven, double) { return driven > 1800 && driven < tunnel_end ? 9. : 80.; };
+        trip.receiver = [&](const VehicleFix &real, double driven, double time) {
+            if (!lost && isInside(driven)) lost = time;
+            return loses(real, driven, time);
+        };
+        trip.run(trip.line(), 3700);
+        const TunnelTrip::Second *waits =
+            trip.find([](const TunnelTrip::Second &s) { return s.estimated && s.speed < 0.1; });
+        QVERIFY(waits);
+        VERIFY_BETWEEN(waits->shown, tunnel_end - 8, tunnel_end - 3);
+        const TunnelTrip::Second *unknown =
+            trip.find([](const TunnelTrip::Second &s) { return s.time > 1 && !s.valid; });
+        QVERIFY(unknown);
+        VERIFY_BETWEEN(unknown->time - lost, 179., 183.);
+        QVERIFY(!trip.last().estimated && trip.last().valid);
+        VERIFY_BETWEEN(trip.last().shown - trip.last().driven, -3., 3.);
+        QCOMPARE(trip.newRoutes, 0);
+    }
+
+    /** A hole in the roof, or a jam: the first position is far behind the one that was estimated */
+    void comesBackWithoutANewRoute() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.speed = [](double driven, double) { return driven > 1050 && driven < tunnel_end ? 40. : 80.; };
+        trip.receiver = [](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            return driven >= entrance && driven < 2200 ? unknown : real;
+        };
+        trip.run(trip.line(), 3700);
+        const auto *wrong = trip.find([](const TunnelTrip::Second &s) { return s.driven > 2150; });
+        QVERIFY(wrong && wrong->shown - wrong->driven > 600);
+        /* it is believed after three positions */
+        const auto *right = trip.find([](const TunnelTrip::Second &s) { return s.driven > 2260; });
+        QVERIFY(right && !right->estimated);
+        VERIFY_BETWEEN(right->shown - right->driven, -3., 3.);
+        QCOMPARE(trip.newRoutes, 0);
+        QVERIFY(std::abs(trip.last().seen - trip.last().driven) < 3);
+    }
+
+    /** The driver takes the other half of the fork in the tunnel */
+    void noticesAnotherWayOut() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        const PointList way = line({{0, 0}, {2000, 0}, {2300, -300}, {2300, -4000}});
+        const double exit = 2000 + 300 * std::numbers::sqrt2 + 500;
+        trip.receiver = [&](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            return driven >= entrance && driven < exit + 20 ? unknown : real;
+        };
+        trip.run(way, exit + 700);
+        const auto *seen = trip.find([&](const TunnelTrip::Second &s) { return s.driven > exit + 20 && !s.estimated; });
+        QVERIFY(seen);
+        QVERIFY2(seen->driven < exit + 120, qPrintable(QString::number(seen->driven - exit)));
+        QVERIFY(trip.newRoutes >= 1);
+        VERIFY_BETWEEN(trip.last().shown - trip.last().driven, -3., 3.);
+    }
+
+    /** Whatever the receiver makes of the lost signals, it is the same as without them */
+    void ignoresNonsense_data() {
+        QTest::addColumn<int>("kind");
+        QTest::newRow("nothing") << 0;
+        QTest::newRow("the last position again and again") << 1;
+        QTest::newRow("the same, and the vehicle seems to stand") << 2;
+        QTest::newRow("reflections beside the entrance") << 3;
+        QTest::newRow("jumps") << 4;
+        QTest::newRow("a position without a fix") << 5;
+        QTest::newRow("slowly back to the entrance") << 6;
+    }
+    void ignoresNonsense() {
+        QFETCH(int, kind);
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        std::optional<VehicleFix> last;
+        int count = 0;
+        trip.receiver = [&](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            if (!isInside(driven)) {
+                last = real;
+                return real;
+            }
+            VehicleFix fix = *last;
+            count++;
+            switch (kind) {
+                case 1:
+                    return fix;
+                case 2:
+                    fix.speed = 0;
+                    fix.timestampSecs = real.timestampSecs;
+                    return fix;
+                case 3:
+                    fix = moved(fix, count % 3 * 25 - 10, 55 + count % 4 * 15);
+                    fix.speed = 20 + count % 5;
+                    fix.timestampSecs = real.timestampSecs;
+                    return count < 20 ? fix : unknown;
+                case 4:
+                    if (count % 5) return unknown;
+                    fix = moved(real, count % 2 ? 900 : -1500, 400);
+                    return fix;
+                case 5:
+                    fix = moved(real, 0, 30);
+                    fix.fixType = 0;
+                    return fix;
+                case 6:
+                    fix = moved(fix, -3. * count, 5);
+                    fix.speed = 11;
+                    fix.timestampSecs = real.timestampSecs;
+                    return count < 15 ? fix : unknown;
+                default:
+                    return std::nullopt;
+            }
+        };
+        trip.run(trip.line(), 3700);
+        for (const TunnelTrip::Second &now : trip.seconds) {
+            if (now.time < 1) continue;
+            const QByteArray where = QByteArray::number(now.driven, 'f', 0) + " but " + QByteArray::number(now.shown);
+            QVERIFY2(now.valid && std::abs(now.shown - now.driven) < 60, where);
+        }
+        const TunnelTrip::Second *inside = trip.find([](const TunnelTrip::Second &s) { return s.driven > 1100; });
+        QVERIFY(inside && inside->estimated);
+        QCOMPARE(trip.newRoutes, 0);
+        QVERIFY(trip.largestStepBack < 0.7);
+    }
+
+    /** There are tunnels with transmitters, and vehicles whose receiver knows the speed of the wheels */
+    void believesAReceiverThatWorks() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.receiver = [](const VehicleFix &real, double driven, double) {
+            return moved(real, 0, isInside(driven) ? 12 : 0);
+        };
+        trip.speed = [](double driven, double) { return isInside(driven) ? 40. : 80.; };
+        trip.run(trip.line(), 3700);
+        QVERIFY(!trip.find([](const TunnelTrip::Second &s) { return s.estimated; }));
+        QCOMPARE(trip.newRoutes, 0);
+    }
+
+    /** It stands before the tunnel, and the position is lost there, too */
+    void staysWhereItHasStopped() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.speed = [](double driven, double time) {
+            if (driven < 800 || time > 90) return 60.;
+            return std::sqrt(std::max(2 * 2.5 * (960 - driven), 0.0)) * 3.6;
+        };
+        trip.receiver = [](const VehicleFix &real, double, double time) {
+            return time > 75 && time < 90 ? unknown : real;
+        };
+        trip.run(trip.line(), 1600);
+        QVERIFY(!trip.find([](const TunnelTrip::Second &s) { return s.estimated && s.time < 90; }));
+        for (const TunnelTrip::Second &now : trip.seconds) {
+            if (now.time > 76 && now.time < 90) QVERIFY(!now.valid);
+        }
+        QCOMPARE(trip.newRoutes, 0);
+    }
+
+    /** Below trees or between high houses. It is only lost then, like before. */
+    void onlyEstimatesInTunnels() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.receiver = [](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            return driven > 200 && driven < 500 ? unknown : real;
+        };
+        trip.run(trip.line(), 900);
+        QVERIFY(!trip.find([](const TunnelTrip::Second &s) { return s.estimated; }));
+        const auto *lost = trip.find([](const TunnelTrip::Second &s) { return s.driven > 250; });
+        QVERIFY(lost && !lost->valid);
+    }
+
+    /** Up to where the driver has to decide something */
+    void goesOnWithoutARoute() {
+        {
+            const auto c = car();
+            TunnelTrip &trip = c->trip;
+            trip.receiver = [](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+                return driven >= 900 && driven < 2020 ? unknown : real;
+            };
+            trip.run(line({{0, 9000}, {2900, 9000}}), 2600);
+            for (const TunnelTrip::Second &now : trip.seconds) {
+                if (now.time < 1) continue;
+                const QByteArray where = QByteArray::number(now.driven, 'f', 0);
+                QVERIFY2(now.valid && std::abs(now.shown - now.driven) < 60, where);
+                QCOMPARE(now.estimated, now.driven >= 900 && now.driven < 2020);
+            }
+        }
+        const auto c = car();
+        TunnelTrip &trip = c->trip;
+        trip.receiver = [](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            return driven >= entrance ? unknown : real;
+        };
+        trip.run(line({{0, 0}, {3000, 0}}), 2900);
+        QVERIFY(trip.last().estimated);
+        VERIFY_BETWEEN(trip.last().shown, fork - 8, fork);
+    }
+
+    void ignoresCarParks() {
+        const auto c = car();
+        TunnelTrip &trip = c->trip;
+        trip.speed = [](double, double) { return 20.; };
+        trip.receiver = [](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            return driven >= 100 ? unknown : real;
+        };
+        trip.run(line({{0, 12000}, {500, 12000}}), 400);
+        QVERIFY(!trip.find([](const TunnelTrip::Second &s) { return s.estimated; }));
+        QVERIFY(!trip.last().valid);
+    }
+
+    /** Somebody chooses another destination in the tunnel */
+    void takesTheWayOfANewRoute() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        const double exit = 2000 + 300 * std::numbers::sqrt2 + 500;
+        bool isChosen = false;
+        trip.receiver = [&](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            if (driven > 1500 && !std::exchange(isChosen, true))
+                c->router.setDestination({on_map({2300, -2500}), projection_mg, {}}, false);
+            return driven >= entrance && driven < exit + 20 ? unknown : real;
+        };
+        trip.run(line({{0, 0}, {2000, 0}, {2300, -300}, {2300, -4000}}), exit + 500);
+        for (const TunnelTrip::Second &now : trip.seconds) {
+            if (now.time < 1) continue;
+            const QByteArray where = QByteArray::number(now.driven, 'f', 0) + " but " + QByteArray::number(now.shown);
+            QVERIFY2(now.valid && std::abs(now.shown - now.driven) < 60, where);
+        }
+        QCOMPARE(trip.newRoutes, 1);
+    }
+
+    /** The trip ends where the vehicle is, and not where it is only expected */
+    void stopsBeforeAWaypoint() {
+        const auto c = car();
+        c->goTo({0, 0}, {2500, 0});
+        TunnelTrip &trip = c->trip;
+        trip.receiver = [](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+            return driven >= entrance ? unknown : real;
+        };
+        trip.run(line({{0, 0}, {3000, 0}}), 2900);
+        QVERIFY(trip.last().estimated);
+        VERIFY_BETWEEN(trip.last().shown, 2490., 2500.);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestTunnelDrive)
+#include "testTunnelDrive.moc"

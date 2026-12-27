@@ -16,10 +16,12 @@
 #include "core/geo_coord.h"
 #include "core/item_type.h"
 #include "core/map_set.h"
+#include "core/only_way.h"
 #include "core/vehicle_profile.h"
 #include "navit_core_export.h"
 
 class Router;
+struct EstimatedPosition;
 struct RegionPackage;
 
 /**
@@ -50,8 +52,7 @@ struct TrackingConfig {
     int routePref = 300;
     int overspeedPref = 0;
     int overspeedPercentPref = 0;
-    int tunnelExtrapolation = 0; /**< Tenths of a second; 0 disables extrapolation */
-    int cdfHistSize = 0;         /**< Bounded heading smoothing window (0..kMaxCdfHistSize) */
+    int cdfHistSize = 0; /**< Bounded heading smoothing window (0..kMaxCdfHistSize) */
 };
 
 /**
@@ -83,7 +84,8 @@ struct TrackingUpdate {
     QString streetName;
     QString streetNameSystematic;
     int countryId = 0;             /**< Country ID of the matched street, 0 if unknown */
-    bool inTunnel = false;         /**< True when underground (AF_UNDERGROUND) or extrapolating in a tunnel */
+    bool inTunnel = false;         /**< The street is underground (AF_UNDERGROUND) */
+    bool estimated = false;        /**< There is no position, see TunnelDrive. The raw fix is an older one. */
     double offRouteDistance = 0.0; /**< Meters between raw fix and snapped point (or nearest road if off-road) */
     /** How sure it is that the vehicle drives on the matched street, from 0 to 1. The matching only looks at one
      * position and doesn't know more than yes or no: it is 1 if the fix is close to the street, the vehicle drives
@@ -126,6 +128,17 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
 
     /** Number of candidate streets currently loaded around the vehicle */
     std::size_t candidateStreetCount() const { return m_streets.size(); }
+
+    /**
+     * @brief Get the way from the last position up to the next junction, so that the vehicle can't take another one
+     *
+     * This reads the streets of the map. It is only as long as necessary for a tunnel, see only_way().
+     *
+     * @return Empty if the vehicle isn't on a street, or if that is a part of a car park
+     */
+    OnlyWay onlyWay(double reach, double rest) const;
+    /** @brief Use a position that TunnelDrive has estimated instead of a fix, and emit updated() */
+    void useEstimate(const EstimatedPosition &estimate);
 
    public slots:
     /** Process a new vehicle fix, update internal state, and emit updated() */
@@ -172,7 +185,6 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     int m_currAngle = 0;
     qint64 m_lastTimeSecs = 0;
     bool m_noGps = false;
-    bool m_extrapolatingTunnel = false;
 
     // Bounded heading history ring buffer (zero heap allocations)
     std::array<double, TrackingConfig::kMaxCdfHistSize> m_dirHist{};
@@ -199,6 +211,8 @@ class NAVIT_CORE_EXPORT Tracking : public QObject {
     int scoreSegment(const CandidateStreet &street, int segIdx, Point2i &closestOut, int bestScore) const;
     int angleDelta(int vehicleAngle, int streetAngle, int streetFlags) const;
     double smoothDirection(double rawDirection, double speed);
+    void finishUpdate();
+    std::optional<OnlyWay::Street> nextStreet(const Map &map, const OnlyWay::Street &last) const;
 };
 
 Q_DECLARE_METATYPE(VehicleFix)

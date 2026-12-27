@@ -10,6 +10,7 @@
 #include "config_loader.h"
 #include "core/geometry.h"
 #include "core/tracking.h"
+#include "core/tunnel_drive.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 
@@ -277,8 +278,8 @@ class TestTracking : public QObject {
         QVERIFY(!tracking.current().matchedItem);
     }
 
-    /** Tunnel segment (AF_UNDERGROUND): sets inTunnel and extrapolates when GPS fix is lost */
-    void tunnelDetectionAndExtrapolation() {
+    /** Tunnel segment (AF_UNDERGROUND): sets inTunnel, and an estimated position can be used there */
+    void tunnelDetectionAndEstimate() {
         const SyntheticMap m = openTextMap(
             "tunnel.txt", "type=street_3_city street_name=\"Approach\" flags=" + QByteArray::number(AF_ALL) +
                               "\n"
@@ -296,9 +297,7 @@ class TestTracking : public QObject {
                               "11.5080 48.1000\n");
         QVERIFY(m.map);
 
-        TrackingConfig cfg;
-        cfg.tunnelExtrapolation = 10;  // 1.0 s step
-        Tracking tracking(cfg);
+        Tracking tracking;
         tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
@@ -307,22 +306,43 @@ class TestTracking : public QObject {
         QCOMPARE(tracking.current().streetName, QString("Approach"));
         QCOMPARE(tracking.current().inTunnel, false);
 
-        // Enter tunnel and lose GPS fix (fixType = 0)
         tracking.update(makeFix(48.1000, 11.5025, 54.0, 90.0, 0));
         QCOMPARE(tracking.current().streetName, QString("City Tunnel"));
         QCOMPARE(tracking.current().inTunnel, true);
         QVERIFY(tracking.current().streetFlags & AF_UNDERGROUND);
-        const Point2i tunnelPos1 = tracking.current().snappedMapCoord;
 
-        // Next update without GPS fix should extrapolate east along the tunnel (~15 m at 54 km/h)
-        tracking.update(makeFix(48.1000, 11.5025, 54.0, 90.0, 0));
-        QCOMPARE(tracking.current().inTunnel, true);
-        QVERIFY(tracking.current().snappedMapCoord.x > tunnelPos1.x);
+        // The only way goes on up to the end, because there is no junction
+        const OnlyWay way = tracking.onlyWay(100, 1000);
+        QCOMPARE(way.streets.size(), std::size_t(2));
+        QCOMPARE(way.streets[0].item, *tracking.current().matchedItem);
+        QCOMPARE(way.streets[0].line.front(), tracking.current().snappedMapCoord);
+        QCOMPARE(way.streets[1].line.front(), way.streets[0].line.back());
+        QVERIFY(!(way.streets[1].flags & AF_UNDERGROUND));
 
-        // Exit tunnel onto surface road with GPS fix restored
-        tracking.update(makeFix(48.1000, 11.5070, 54.0, 90.0, 2));
+        // Where the vehicle probably is, until there is a position again
+        const OnlyWay::Street &street = way.streets[0];
+        const Point2i end = street.line.back();
+        tracking.useEstimate(
+            {.street = street.item,
+             .streetFlags = street.flags,
+             .streetDirection = street.direction,
+             .begin = street.line.front(),
+             .end = end,
+             .position = {end.x - 10, end.y},
+             .speed = 20,
+             .ahead = {}});
+        QVERIFY(tracking.current().estimated && tracking.current().inTunnel);
+        QCOMPARE(tracking.current().validity, TrackingValidity::Valid);
+        QCOMPARE(tracking.current().snappedMapCoord, Point2i(end.x - 10, end.y));
+        QCOMPARE(tracking.current().streetName, QString("City Tunnel"));
+        QCOMPARE(tracking.current().speed, 20.);
+        QCOMPARE(tracking.current().confidence, 0.);
+
+        // It stands behind the tunnel. This is close to the estimate, but it isn't the same place.
+        tracking.update(makeFix(48.1000, 11.5061, 0.0, 90.0, 2));
         QCOMPARE(tracking.current().streetName, QString("Exit Road"));
         QCOMPARE(tracking.current().inTunnel, false);
+        QCOMPARE(tracking.current().estimated, false);
     }
 
     /** Noisy heading smoothing across 359/1 wraparound + extreme off-road fallback */

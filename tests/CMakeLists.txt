@@ -408,6 +408,8 @@ endif()
 if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))
     navit_add_test(test_vehicle_motion testVehicleMotion.cpp)
     target_link_libraries(test_vehicle_motion PRIVATE graphics_qt)
+    navit_add_test(test_tunnel_drive testTunnelDrive.cpp)
+    target_link_libraries(test_tunnel_drive PRIVATE graphics_qt)
     navit_add_test(test_camera_director testCameraDirector.cpp)
     target_link_libraries(test_camera_director PRIVATE graphics_qt)
 

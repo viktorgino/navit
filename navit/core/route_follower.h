@@ -23,6 +23,8 @@ struct RoutePosition {
      * vehicle is on one anyway, and only the heading tells its direction there. */
     bool lostStreet = false;
     bool certain = false; /**< The user has set it, so there is nothing to wait for */
+    /** There is no position. The vehicle probably is here, if it has gone on along the route, see TunnelDrive. */
+    bool estimated = false;
 
     bool operator==(const RoutePosition &) const = default;
 };
@@ -43,6 +45,9 @@ struct RoutePosition {
  *
  * While there is no route on new maps, the old one is followed. The streets can't be compared then, so only the place
  * and the direction of the vehicle are used.
+ *
+ * An estimated position moves the progress like any other one. The first real one after it is searched from the last
+ * real one on, so the vehicle can also be behind the estimate then, or far ahead of it, without having left the route.
  *
  * It only knows positions but no time, and what it does with one doesn't depend on the length of the route.
  */
@@ -84,11 +89,13 @@ class NAVIT_CORE_EXPORT RouteFollower {
    private:
     std::shared_ptr<const RouteLocator> m_locator;
     RouteProgress m_progress;
-    double m_start_distance = 0; /**< How far away the start is from the route, until the vehicle is on it */
-    bool m_joined = false;       /**< Was on the route */
-    int m_misses = 0;            /**< Number of positions in a row that weren't on the route */
-    int m_later = 0;             /**< How many of the last ones were on a part of the route that comes much later */
+    double m_start_distance = 0;          /**< How far away the start is from the route, until the vehicle is on it */
+    bool m_joined = false;                /**< Was on the route */
+    int m_misses = 0;                     /**< Number of positions in a row that weren't on the route */
+    std::optional<RouteProgress> m_known; /**< The last one with a real position, while they are estimated */
+    int m_later = 0; /**< How many of the last ones were on a part of the route that comes much later */
 
+    std::optional<State> updateAfterEstimate(const RoutePosition &position);
     void forgetUnknownStreet(RoutePosition &position) const;
     double distanceTo(const RouteProgress &progress, Point2i point) const;
     double distanceToWaypoint() const;
