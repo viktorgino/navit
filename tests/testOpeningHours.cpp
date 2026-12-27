@@ -828,6 +828,8 @@ class TestOpeningHours : public QObject {
         std::mt19937 random(538);
         const auto number = [&](int from, int to) { return std::uniform_int_distribution(from, to)(random); };
         int changes = 0, on_change_days = 0, none = 0, far = 0;
+        /* everything is looked at minute by minute, that takes minutes in builds that check the memory */
+        constexpr int tries = slower > 1 ? 120 : 600;
         /* with 29 February, and with the year in which Samoa has left out a day */
         for (const char *start : {"2011-06-01T00:00:00Z", "2027-02-01T00:00:00Z"}) {
             const SlowClock slow_clock(qPrintable(zone), utc(start));
@@ -839,7 +841,7 @@ class TestOpeningHours : public QObject {
                 const qint64 step = slow_clock.shown[i] - slow_clock.shown[i - 1];
                 if (step > 1 || (step == 0 && (jumps.empty() || i - jumps.back() > 1440))) jumps.push_back(i);
             }
-            for (int i = 0; i < 600; i++) {
+            for (int i = 0; i < tries; i++) {
                 const RandomHours text = randomHours(random);
                 const SlowHours slow(text.seasons);
                 const bool near_jump = !jumps.empty() && number(0, 1);
@@ -894,7 +896,7 @@ class TestOpeningHours : public QObject {
         qInfo(
             "%d with a change, %d of them around a change of the clock, %d after more than two weeks, %d without one",
             changes, on_change_days, far, none);
-        QVERIFY(changes > 800 && none > 20 && far > 20);
+        QVERIFY(changes > 800 * tries / 600 && none > 20 * tries / 600 && far > 20 * tries / 600);
     }
 
     /** The list of results asks for 100 places at once */
