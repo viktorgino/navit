@@ -426,6 +426,62 @@ class TestSpeech : public QObject {
         /* the last one is still running, and ends with the voice */
     }
 
+    /** Music gets quieter once for several prompts, and always gets louder again */
+    void groupsOfPrompts() {
+        QStringList signalLog;
+        connect(m_speech.get(), &SpeechService::speakingStarted, this, [&] { signalLog << "("; });
+        connect(m_speech.get(), &SpeechService::speakingEnded, this, [&] { signalLog << ")"; });
+        connect(m_speech.get(), &SpeechService::spoken, this, [&](const QString &text) { signalLog << text; });
+        const auto logged = [&] { return std::exchange(signalLog, {}).join(' '); };
+        m_speech->setPauseInGroup(1h);
+        m_speech->speak("a");
+        m_speech->speak("b");
+        QVERIFY(m_speech->isSpeaking());
+        m_voice->finish();
+        m_voice->finish();
+        /* another one follows before the end of the pause, and an urgent one interrupts it */
+        m_speech->speak("c");
+        m_speech->speak("d", {.urgency = Now, .place = 1});
+        m_speech->setPauseInGroup(1ms);
+        m_voice->finish();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_speech->isSpeaking(), timeout);
+        QCOMPARE(logged(), "( a b c d )");
+
+        /* whoever switches the voice off doesn't have to wait */
+        m_speech->setPauseInGroup(1h);
+        m_speech->speak("a");
+        m_speech->setEnabled(false);
+        QCOMPARE(logged(), "( a )");
+        m_speech->speak("b");
+        QCOMPARE(logged(), "");
+        m_speech->setEnabled(true);
+
+        m_speech->setPauseInGroup(1ms);
+        for (const bool isCrash : {true, false}) {
+            m_speech->speak("a", {.urgency = Near, .place = 2});
+            if (isCrash)
+                emit m_voice->failed(m_voice->number, "test");
+            else
+                m_speech->discard(0);
+            QTRY_VERIFY_WITH_TIMEOUT(!m_speech->isSpeaking(), timeout);
+            QCOMPARE(logged(), "( a )");
+        }
+
+        /* the reserve goes on with it */
+        auto [first, second] = twoVoices();
+        m_speech->speak("a");
+        emit first->failed(first->number, "test");
+        QCoreApplication::processEvents();
+        second->finish();
+        QTRY_VERIFY_WITH_TIMEOUT(!m_speech->isSpeaking(), timeout);
+        QCOMPARE(logged(), "( a )");
+
+        /* Navit ends */
+        m_speech->speak("a");
+        m_speech.reset();
+        QCOMPARE(logged(), "( a )");
+    }
+
     /** Every sentence arrives completely, and with nothing between them */
     void process() {
         const QString file = m_dir.filePath("process.txt");

@@ -41,6 +41,8 @@ Time add(Time time, Time duration) { return duration >= PromptInfo::unlimited - 
 SpeechService::SpeechService(QObject *parent) : QObject(parent), m_clock(steady_time) {
     m_limit.setSingleShot(true);
     m_beginning.setSingleShot(true);
+    m_groupEnd.setSingleShot(true);
+    connect(&m_groupEnd, &QTimer::timeout, this, &SpeechService::endGroup);
     connect(&m_limit, &QTimer::timeout, this, [this] { fail(QStringLiteral("it doesn't answer any more")); });
     connect(&m_beginning, &QTimer::timeout, this, [this] { fail(QStringLiteral("it is too slow")); });
     setBackend(nullptr);
@@ -138,6 +140,12 @@ void SpeechService::stop() {
     m_waiting.clear();
     m_last.reset();
     interrupt();
+    endGroup();
+}
+
+void SpeechService::endGroup() {
+    m_groupEnd.stop();
+    if (std::exchange(m_isSpeaking, false)) emit speakingEnded();
 }
 
 /** @brief Whether the driver hears it already, or has just heard it */
@@ -206,6 +214,7 @@ void SpeechService::next() {
         m_lastSpoken = entry.text;
         emit spoken(entry.text);
     }
+    if (m_isSpeaking && !m_current && !m_groupEnd.isActive()) m_groupEnd.start(m_pauseInGroup);
 }
 
 /** @brief Let a voice say something. If there is a reserve for it, it has to begin soon. */
@@ -213,6 +222,8 @@ void SpeechService::begin(const Entry &entry, std::size_t voice) {
     m_current = Current{entry, ++m_number, voice, m_clock()};
     m_limit.start(3 * PromptBuilder::duration(entry.text) + m_patience);
     if (choose(voice + 1)) m_beginning.start(m_maxDelay);
+    m_groupEnd.stop();
+    if (!std::exchange(m_isSpeaking, true)) emit speakingStarted();
     m_voices[voice].backend->say(m_number, entry.text);
 }
 

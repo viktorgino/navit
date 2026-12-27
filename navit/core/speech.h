@@ -33,6 +33,9 @@ struct NavitSpeechConfig;
  * doesn't begin in time, the next one says the same prompt if there is still time for it. After several failures in a
  * row it gets a longer pause.
  *
+ * Others may have to be quiet or be stopped while the voice speaks, like music. speakingStarted() and speakingEnded()
+ * are for them. Navit doesn't do it by itself, because Qt has no way for it that works on all systems.
+ *
  * Belongs to the thread that has created it, like the backends. The prompts come from the thread of the core.
  */
 class NAVIT_CORE_EXPORT SpeechService : public QObject {
@@ -65,6 +68,9 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     bool isAvailable() const { return choose(0).has_value(); }
     QString lastSpoken() const { return m_lastSpoken; }
 
+    /** Whether there was speakingStarted() without speakingEnded() */
+    bool isSpeaking() const { return m_isSpeaking; }
+
     /** Be quiet at once, and forget everything that waits */
     void stop();
 
@@ -72,6 +78,8 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     void setPatience(Time patience) { m_patience = patience; }
     /** When the next voice is used because there is no sound yet. The last one has all the time it needs. */
     void setMaxDelay(Time delay) { m_maxDelay = delay; }
+    /** For how long after a prompt another one still belongs to the same group, see speakingEnded() */
+    void setPauseInGroup(Time pause) { m_pauseInGroup = pause; }
     /** Use another clock than the one of the system. It must not go back. */
     void setClock(std::function<Time()> clock) { m_clock = std::move(clock); }
 
@@ -92,6 +100,11 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
    signals:
     /** The voice begins with a text. It isn't emitted again if another voice has to repeat it. */
     void spoken(const QString &text);
+    /** The voice is about to speak. Is emitted once before a group of prompts that follow directly one after the
+     * other, also if another voice has to go on with them. */
+    void speakingStarted();
+    /** All of the group was spoken, cancelled or has failed. Follows each speakingStarted(), also when Navit ends. */
+    void speakingEnded();
 
    private:
     struct Entry {
@@ -123,7 +136,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     bool m_enabled = true;
     QString m_lastSpoken;
     std::function<Time()> m_clock;
-    Time m_patience{5000}, m_maxDelay{1500};
+    Time m_patience{5000}, m_maxDelay{1500}, m_pauseInGroup{400};
 
     std::vector<Entry> m_waiting; /**< In the order in which they are spoken */
     std::optional<Current> m_current;
@@ -131,6 +144,8 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     int m_number = 0;
     QTimer m_limit;     /**< For the end of the current one */
     QTimer m_beginning; /**< For its begin */
+    bool m_isSpeaking = false;
+    QTimer m_groupEnd; /**< Until speakingEnded() */
 
     bool isKnown(const Entry &entry) const;
     std::optional<std::size_t> choose(std::size_t first) const;
@@ -139,4 +154,5 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     void interrupt();
     void finish(int number);
     void fail(const QString &reason);
+    void endGroup();
 };
