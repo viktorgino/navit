@@ -822,6 +822,14 @@ class TestHouseNumbers : public QObject {
         setMaps({package(map)});
         openNumbers();
         if (QTest::currentTestFailed()) return;
+        /* there is a limit for the time to read them, which can be too short with the tools that check memory */
+        for (int i = 0; i < 5 && !m_houses->isComplete(); i++) {
+            SignalCounter changes(m_houses, &NavitHousesModel::housesChanged);
+            m_houses->search();
+            QTRY_VERIFY(changes.count() > 0);
+        }
+        if (slower > 1 && !m_houses->isComplete()) QSKIP("This computer is too slow for so many houses");
+        QVERIFY(m_houses->isComplete() && !m_houses->isEmpty());
         qint64 longest = 0;
         QElapsedTimer timer;
         for (const char *text : {"1", "12", "123", "1234", "", "9", ""}) {
