@@ -26,6 +26,8 @@ NAVIT_CORE_EXPORT bool has_given_way(const std::vector<RouteWaypoint> &waypoints
  *    needs no streets.
  *  - Before it there is the way to where the vehicle gets back to it, see GivenWay::whereToJoin(). A place that is a
  *    bit farther ahead is taken if it is reached earlier.
+ *    That isn't done for somebody who hasn't been on it yet: he wants to begin at the start, however far it is. Only if
+ *    there is no route to the start it is a place behind it.
  *
  * RouteSegment::givenTo tells which of them are on the given way.
  *

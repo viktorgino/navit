@@ -116,7 +116,7 @@ GivenWay::Near GivenWay::whereToJoin(Point2i position) const {
             continue;
         }
         const double cost = distance + (isNew ? 0 : kSkipFactor * (there - begin));
-        if (cost < lowest) ret = {.at = there, .distance = distance}, lowest = cost;
+        if (cost < lowest) ret = {.at = there, .distance = distance, .has_begun = true}, lowest = cost;
     }
-    return ret.value_or(Near{.at = begin, .distance = away});
+    return ret.value_or(Near{.at = begin, .distance = away, .has_begun = !isNew});
 }

@@ -315,6 +315,34 @@ class TestTourGui : public QObject {
         QCOMPARE(destinations()[1].description, "East Village");
     }
 
+    /** The lines between them aren't a track, however many there are */
+    void keepsAllPlannedStops() {
+        const auto plan = [](int count, double step) {
+            QByteArray ret = "<gpx version='1.1' xmlns='http://www.topografix.com/GPX/1/1'><rte><name>Post</name>";
+            for (int i = 0; i < count; i++)
+                ret += "<rtept lat='51.5' lon='" + QByteArray::number(1.995 + (i % 30) * step, 'f', 5) +
+                       "'><name>House " + QByteArray::number(i + 1) + "</name></rtept>";
+            return ret + "</rte></gpx>";
+        };
+        writeFile("many.gpx", plan(30, 0.0035));
+        open("many.gpx");
+        QCOMPARE(m_tours->entries()[0].toMap()["canFollow"].toBool(), false);
+        clickButton("Calculate a route");
+        QTRY_COMPARE(destinations().size(), 30);
+        for (int i = 0; i < 30; i++) QCOMPARE(destinations()[i].description, QString("House %1").arg(i + 1));
+        QTRY_COMPARE(route().status, RouteStatus::Done);
+        QVERIFY(m_layout->findChild<QQuickItem *>("noRoute")->property("news").toString().isEmpty());
+
+        /* more than a router can take */
+        writeFile("many.gpx", plan(120, 0.0035));
+        open("many.gpx");
+        clickButton("Calculate a route");
+        QTRY_COMPARE(destinations().size(), 80);
+        QCOMPARE(destinations().back().description, "House 80");
+        QTRY_VERIFY(findText("The route only has the first 80 of 120 stops"));
+        QFile::remove(m_stick.filePath("many.gpx"));
+    }
+
     void savesThePlacesOnce() {
         open("forest.gpx");
         clickText("Places: 2");
@@ -380,6 +408,8 @@ class TestTourGui : public QObject {
         }
         const auto *notice = m_sheet->findChild<QQuickItem *>("tourNotice");
         QVERIFY(notice && notice->isVisible() && notice->property("text").toString().contains("where you live"));
+        QVERIFY(notice->property("text").toString().contains("Current route: It contains the place where you have"));
+        QVERIFY(!notice->property("truncated").toBool());
         const auto write = [&](const char *kind, TourFile &file) {
             const QStringList known = QDir(m_stick.path()).entryList(QDir::Files);
             const auto find = [&]() -> QQuickItem * {

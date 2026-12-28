@@ -38,8 +38,10 @@ namespace {
 
 using namespace std::chrono_literals;
 
-/** More stops are no plan of somebody, they are the points of a line */
+/** So many are enough to stay on a line. More points so close to each other are no plan of somebody, they are one. */
 constexpr std::size_t max_stops = 25;
+/** The stops that somebody has planned. Valhalla takes up to 99 of them, and the driver may add some on the way. */
+constexpr std::size_t max_planned = 80;
 /** Who is closer to the first stop is there, in meters */
 constexpr double at_start = 200;
 /** Who has recorded nothing for so many meters has two lines */
@@ -127,6 +129,12 @@ QString describe(const TourFile &file) {
                 "%1 points were left out because there are no such places", static_cast<int>(file.skipped)),
             qsizetype(file.skipped));
     return {};
+}
+
+/** How many stops somebody has chosen. 0 if the route is a line, then Navit chooses its stops like the ones of a track.
+ */
+std::size_t plannedStops(const Tour &tour) {
+    return tour.hasWay() && tour.stops.size() > max_stops ? 0 : tour.stops.size();
 }
 
 /** The stops of a route for somebody who may be at the first one already */
@@ -387,12 +395,12 @@ void TourController::showLines() {
     if (!lines.empty()) emit previewRequested();
 }
 
-void TourController::look(std::vector<RouteWaypoint> stops, const QString &problem) {
+void TourController::look(std::vector<RouteWaypoint> stops, const QString &problem, const QString &notice) {
     if (!m_navit) return;
     if (stops.empty()) return setMessage(problem, true);
     m_navit->getNavit().lookAtRoute(stops);
     close();
-    emit routeRequested();
+    emit routeRequested(notice);
 }
 
 void TourController::follow(int index) {
@@ -431,8 +439,10 @@ void TourController::calculate(int index) {
             const auto named = [&](const QString &stop, std::size_t number) {
                 return stop.isEmpty() ? Translations::translate("Stop %1").arg(number) : stop;
             };
-            if (!tour.stops.empty() && tour.stops.size() <= max_stops) {
-                for (const Tour::Stop &stop : tour.stops) {
+            /* the lines between stops that are far from each other lead over the fields, only the stops count */
+            if (const std::size_t planned = plannedStops(tour); planned > 0) {
+                const std::size_t count = std::min(planned, max_planned);
+                for (const Tour::Stop &stop : std::span(tour.stops).first(count)) {
                     if (const std::optional<Point2i> point = from_geo(projection_mg, stop.position))
                         add(*point, &stop == &tour.stops.back() && stop.name.isEmpty()
                                         ? name
@@ -451,8 +461,12 @@ void TourController::calculate(int index) {
                 add(stops[i], i + 1 == stops.size() ? name : named({}, ret.size() + 1));
             return without_start(std::move(ret), vehicle);
         },
-        [this](std::vector<RouteWaypoint> stops) {
-            look(std::move(stops), Translations::translate("There is no route for this"));
+        [this, count = plannedStops(m_content->file.tours[index])](std::vector<RouteWaypoint> stops) {
+            QString notice;
+            if (count > max_planned)
+                notice = Translations::translate("The route only has the first %1 of %2 stops")
+                             .arg(QLocale().toString(qulonglong(max_planned)), QLocale().toString(qulonglong(count)));
+            look(std::move(stops), Translations::translate("There is no route for this"), notice);
         });
 }
 
@@ -518,7 +532,8 @@ void TourController::showExport() {
                         QStringList{
                             split_label(known.route).first,
                             NavitHelper::distanceText(self->m_navit->getNavit(), known.length)}
-                            .join(QStringLiteral(" · ")));
+                            .join(QStringLiteral(" · ")),
+                        Translations::translate("It contains the place where you have started."));
                 if (known.favourites > 0)
                     list << export_entry(
                         "favourites", Translations::translate("Favourites"),

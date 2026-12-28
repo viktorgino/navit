@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <span>
 #include <vector>
 
 #include "config_loader.h"
@@ -90,6 +91,17 @@ double line_length(const RouteResult &route) {
     for (const RouteSegment &segment : route.segments) ret += segment.item.map == MapId::None ? segment.length : 0;
     return ret;
 }
+
+/** The streets of a map lead out of its area, but the router gives no route to a place there */
+class StreetsOfAnArea : public GraphRouting {
+   public:
+    StreetsOfAnArea(std::vector<Map> maps, std::function<bool(const GeoCoord &)> isInArea)
+        : GraphRouting(std::move(maps)), m_isInArea(std::move(isInArea)) {}
+    bool covers(std::span<const GeoCoord> places) const override { return std::ranges::all_of(places, m_isInArea); }
+
+   private:
+    std::function<bool(const GeoCoord &)> m_isInArea;
+};
 
 }  // namespace
 
@@ -450,6 +462,38 @@ class TestGivenWay : public QObject {
         QVERIFY(trip.router.result()->startReverse);
     }
 
+    /** The later parts are much nearer, but nobody should miss the first ones because of that */
+    void leavesNothingOutAtTheStart() {
+        const MapCollection maps = openMap({
+            {"Long Road", {{0, 0}, {0, 6000}}},
+            {"Long Road", {{0, 6000}, {0, 14000}}},
+            {"Side Road", {{0, 6000}, {-2000, 6000}}},
+            {"Bypass", {{-2000, 6000}, {-2000, 9000}, {0, 9000}}},
+        });
+        const auto way = record({{0, 0}, {0, 14000}});
+        Trip trip(maps, car());
+        trip.at(Place{-1000, 6000}, 90);
+        trip.router.setDestination(end_of(way), false);
+        std::shared_ptr<const RouteResult> route = trip.router.result();
+        QCOMPARE(route->status, RouteStatus::Done);
+        QCOMPARE_LT(std::abs(route->totalDistance - 1000 - 6000 - 14000), 50);
+        /* somebody who was there already goes on where it is best */
+        way->setDone(5000);
+        trip.router.setDestinations({}, false);
+        trip.router.setDestination(end_of(way), false);
+        route = trip.router.result();
+        QCOMPARE_LT(route->totalDistance, 1000 + 1100 + 9000);
+
+        /* there is no way to the start, it is on an island */
+        const auto island = record({{5000, 0}, {5000, 200}, {0, 6500}, {0, 14000}});
+        Trip other(openMap({{"Long Road", {{0, 6000}, {0, 14000}}}, {"Island", {{5000, -300}, {5000, 100}}}}), car());
+        other.at(Place{0, 6100}, 0);
+        other.router.setDestination(end_of(island), false);
+        route = other.router.result();
+        QCOMPARE(route->status, RouteStatus::Done);
+        QCOMPARE(route->segments.back().coords.back(), island->line().back());
+    }
+
     /** Somebody walks where the map of the car has nothing */
     void needsNoMap() {
         const Line line{{0, 0}, {0, 800}, {600, 900}};
@@ -493,6 +537,45 @@ class TestGivenWay : public QObject {
         /* not more than wanted, and the end is always one of them */
         stops = find_stops_on_way(backend, request, *record(line), 1, nullptr);
         QCOMPARE(stops, PointList{on_map(line.back())});
+    }
+
+    /** Navit has chosen them, so the driver can't do anything about a stop without a route */
+    void hasNoStopsBesideTheMap() {
+        const RouteRequest request{.profile = *car()};
+        const Line line{{0, 0}, {0, 1500}, {3000, 1500}, {3000, 100}};
+        const auto way = record(line);
+        const PointList all =
+            find_stops_on_way(std::make_shared<GraphRouting>(m_town.maps(MapUse::Route)), request, *way, 25, nullptr);
+        QCOMPARE_GE(all.size(), 2);
+        /* the first one is in the middle of something that doesn't belong to the area */
+        const Point2i first = all.front();
+        for (const double size : {20., 200., 2000.}) {
+            const auto isInArea = [&](const GeoCoord &place) {
+                const Point2i point = *from_geo(projection_mg, place);
+                return map_distance(projection_mg, point, first) > size || point == way->line().back();
+            };
+            const auto backend = std::make_shared<StreetsOfAnArea>(m_town.maps(MapUse::Route), isInArea);
+            const PointList stops = find_stops_on_way(backend, request, *way, 25, nullptr);
+            QCOMPARE(stops.back(), way->line().back());
+            QCOMPARE_LE(stops.size(), all.size() + 2);
+            if (size < 2000) QCOMPARE_GE(stops.size(), 2);
+            for (const Point2i &stop : stops) QVERIFY(isInArea(to_geo(projection_mg, stop)));
+        }
+    }
+
+    /** Lines between a few points in a file, which are a hundred kilometers long and only cross the streets */
+    void looksForStreetsQuickly() {
+        std::vector<Street> streets;
+        for (int i = 0; i < 40; i++) {
+            const double north = 500 + 2000. * i;
+            streets.push_back({"Street " + QByteArray::number(i), {{-3000, north}, {3000, north + 300}}});
+        }
+        streets.push_back({"Main Road", {{0, 90'000}, {0, 92'000}}});
+        const RouteRequest request{.profile = *car()};
+        const auto backend = std::make_shared<GraphRouting>(openMap(streets).maps(MapUse::Route));
+        const PointList stops = find_stops_on_way(backend, request, *record({{0, 0}, {0, 92'000}}), 25, nullptr);
+        QCOMPARE(stops.back(), on_map({0, 92'000}));
+        QCOMPARE_LE(stops.size(), 3);
     }
 
     /** The one who has recorded it has stood somewhere for some time, and the receiver was wrong */

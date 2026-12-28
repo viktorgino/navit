@@ -191,14 +191,11 @@ Rectangle {
         Note {
             objectName: "tourNotice"
             visible: text !== "" && __root.page === TourController.Export
-            text: {
-                for (const entry of __root.tours.exports) {
-                    if (entry.notice)
-                        return entry.name + ": " + entry.notice;
-
-                }
-                return "";
-            }
+            text: __root.tours.exports.filter((entry) => {
+                return entry.notice;
+            }).map((entry) => {
+                return entry.name + ": " + entry.notice;
+            }).join("\n")
             color: Theme.secondary
         }
 

@@ -3165,6 +3165,14 @@ msgid "Stop %1"
 msgstr "Zwischenziel %1"
 
 #. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The route only has the first %1 of %2 stops"
+msgstr "Die Route hat nur die ersten %1 von %2 Stopps"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml. The current route is written to a file.
+msgid "It contains the place where you have started."
+msgstr "Sie enthält den Ort, an dem Sie losgefahren sind."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
 msgid "There is no route for this"
 msgstr "Dafür gibt es keine Route"
 

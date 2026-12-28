@@ -127,8 +127,8 @@ class TourController : public QObject {
     void currentChanged();
     void exportsChanged();
     void messageChanged();
-    /** There is a route to look at now */
-    void routeRequested();
+    /** There is a route to look at now. @param notice Something that the user has to know about it, usually empty */
+    void routeRequested(const QString &notice);
     /** The map should show the #current entry. It gets the lines at the same time. */
     void previewRequested();
 
@@ -160,7 +160,7 @@ class TourController : public QObject {
     void search();
     void showContent(std::shared_ptr<const TourContent> content);
     void showLines();
-    void look(std::vector<RouteWaypoint> stops, const QString &problem);
+    void look(std::vector<RouteWaypoint> stops, const QString &problem, const QString &notice = {});
     /**
      * @brief Let another thread do something
      *

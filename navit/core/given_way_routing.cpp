@@ -34,6 +34,11 @@ constexpr double kNextPiece = 1000;
 constexpr double kGrowth = 4;
 /** How long the parts of the line are where there are no streets, in meters, before they are looked for again */
 constexpr double kFirstLine = 40, kLongestLine = 160;
+/** The next stop can be farther behind the streets, in meters, and so many times more after each part without one. The
+ * lines between a few points in a file can be a hundred kilometers long. */
+constexpr double kLongestSearch = 1280, kNextLine = 1.5;
+/** How exactly the border of a map is found, in meters */
+constexpr double kCoverStep = 50;
 /** The search has to end some time, also if somebody has made a way that fits to nothing */
 constexpr int kMaxSearches = 5000;
 /** A straight line gets a new segment after so many meters, so that positions on it are found quickly */
@@ -398,11 +403,13 @@ class Matcher {
     PointList stops() {
         PointList ret;
         const double end = m_way.length();
-        double at = 0;
+        double at = 0, line = kLongestLine;
         while (at < end - 1 && !is_canceled(m_canceled)) {
             double target = end;
             bool isFound = false;
-            while (!isFound && m_searches < kMaxSearches && !is_canceled(m_canceled)) {
+            /* the search for the whole rest takes much longer, so first it has to be a street at all */
+            const bool hasStreet = line == kLongestLine || isOnStreet(at);
+            while (hasStreet && !isFound && m_searches < kMaxSearches && !is_canceled(m_canceled)) {
                 std::optional<RouteResult> piece = search(placeAt(at), target);
                 double same = at;
                 if (piece) {
@@ -423,9 +430,13 @@ class Matcher {
                 target = next;
             }
             /* nobody can stay on it where there is no street, but behind that */
-            if (!isFound) target = std::min(end, at + kLongestLine);
-            at = target;
-            if (isFound || at >= end) ret.push_back(m_way.at(at));
+            if (!isFound) target = std::min(end, at + line);
+            line = isFound ? kLongestLine : std::min(kNextLine * line, kLongestSearch);
+            /* The streets of a map lead out of its area, but a stop there gets no route. The user hasn't chosen it, so
+             * it is a place before that, or none until the way is back in the area. */
+            const std::optional<double> stop = isFound && target < end ? lastCovered(at + kShortest, target) : target;
+            at = stop.value_or(target);
+            if (stop && (isFound || at >= end)) ret.push_back(m_way.at(at));
         }
         if (ret.empty() || ret.back() != m_way.at(end)) ret.push_back(m_way.at(end));
         return ret;
@@ -442,6 +453,24 @@ class Matcher {
 
     Point2i placeAt(double distance) const {
         return convert_projection(m_way.at(distance), projection_mg, m_request.pro);
+    }
+
+    /** Whether the way uses the streets for some meters after a distance, and doesn't only cross one */
+    bool isOnStreet(double at) {
+        const double target = std::min(m_way.length(), at + 2 * kLongestLine);
+        const std::optional<RouteResult> piece = search(placeAt(at), target);
+        if (!piece) return false;
+        const Comparison comparison(*piece, m_way, at, target);
+        return !comparison.pairs().empty() && comparison.pairs().back().way >= at + kShortestStreet;
+    }
+
+    /** The last place between two distances where a stop can be */
+    std::optional<double> lastCovered(double from, double to) const {
+        for (double at = to; at >= from; at -= kCoverStep) {
+            const GeoCoord place = to_geo(projection_mg, m_way.at(at));
+            if (m_backend->covers(std::span(&place, 1))) return at;
+        }
+        return std::nullopt;
     }
 
     std::optional<RouteResult> search(Point2i start, double target) {
@@ -688,6 +717,8 @@ RoutingBackend::Answer calculate_with_given_ways(
             for (const double ahead : kJoins) {
                 const double join = nearest.at + ahead;
                 if (!backend || (ahead > 0 && join >= way->length() - 1)) break;
+                /* what is before a later place would be left out without a word */
+                if (best && !nearest.has_begun) break;
                 const RouteResult after = KeptWay::from(*rest, nearest.at, join);
                 const RouteSegment &first = after.segments.front();
                 part.waypoints.assign(1, {.point = first.coords.front(), .pro = request.pro});

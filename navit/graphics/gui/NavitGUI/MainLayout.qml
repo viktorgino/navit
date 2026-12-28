@@ -623,7 +623,12 @@ Item {
                 __root.state = "";
             }
         }
-        onRouteRequested: navigation.routeOverview()
+        onRouteRequested: (notice) => {
+            navigation.routeOverview();
+            if (notice !== "")
+                noRoute.tell(notice);
+
+        }
         onPreviewRequested: navit1.zoomToRoute()
     }
 

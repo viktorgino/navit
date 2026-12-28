@@ -49,6 +49,8 @@ class NAVIT_CORE_EXPORT GivenWay {
     struct Near {
         double at;       /**< In meters from the start */
         double distance; /**< To it in meters */
+        /** Whether he is on the way, or has been. Otherwise it is the start, and nothing may be left out. */
+        bool has_begun;
     };
     /**
      * @brief Find where somebody who isn't on it gets back to it
