@@ -20,6 +20,7 @@
   "categories": {
     "fuel": ["gorsaf betrol", "gorsafoedd petrol", "gorsaf danwydd", "petrol", "tanwydd"],
     "charging": ["pwynt gwefru", "pwyntiau gwefru", "gwefru"],
+    "services": ["gwasanaethau", "gwasanaethau traffordd"],
     "parking": ["maes parcio", "meysydd parcio", "parcio"],
     "food": ["bwyd", "lle i fwyta", "llefydd bwyta"],
     "hotel": ["gwesty", "gwestai", "gwestyau"],

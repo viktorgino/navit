@@ -63,6 +63,7 @@
   "categories": {
     "fuel": ["fuel", "petrol", "petrol station", "petrol stations", "gas station", "gas stations", "filling station", "service station", "fuel station", "diesel", "garage"],
     "charging": ["charging", "charging station", "charging stations", "charging point", "charging points", "charger", "chargers", "ev charger", "ev chargers", "ev charging", "car charger", "electric car charging"],
+    "services": ["services", "motorway services", "service area", "service areas", "motorway service area", "rest area", "rest areas"],
     "parking": ["parking", "car park", "car parks", "carpark", "parking lot", "parking garage"],
     "food": ["food", "places to eat", "somewhere to eat"],
     "hotel": ["hotel", "hotels", "motel", "motels"],

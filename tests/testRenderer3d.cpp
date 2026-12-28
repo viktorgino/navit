@@ -3002,6 +3002,49 @@ class TestRenderer3d : public QObject {
         QVERIFY(shows(changes ? beside : place));
     }
 
+    void largeTownsComeFirst_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<ItemType>("type");
+        QTest::addColumn<bool>("shown");
+        QTest::newRow("smaller") << "Aberdeen" << ItemType(type_town_label_1e5) << false;
+        QTest::newRow("smaller, behind it in the alphabet") << "Zwickau" << ItemType(type_town_label_2e5) << false;
+        QTest::newRow("larger") << "Zagreb" << ItemType(type_town_label_1e6) << true;
+        QTest::newRow("a large district") << "Altona" << ItemType(type_district_label_5e6) << false;
+    }
+    /** Most layouts have the same size for towns of 100 000 and of 900 000 people. The number decides who stays if
+     * there isn't enough space for both, not the order in the map or the alphabet. */
+    void largeTownsComeFirst() {
+        QFETCH(QString, name);
+        QFETCH(ItemType, type);
+        QFETCH(bool, shown);
+        const Point2i place = *from_geo(projection_mg, map_center), beside{place.x + 10, place.y + 10};
+        const auto tile = [&](const std::vector<MemoryMap::Item> &items) {
+            const auto map = std::make_shared<MemoryMap>();
+            for (const MemoryMap::Item &item : items) map->add(item);
+            const std::atomic_bool canceled = false;
+            return std::shared_ptr<const TileMeshData>(
+                TileBuilder({Map(map, MapOptions{})})
+                    .build(TileKey::at(QPointF(place.x, place.y), 8), m_style, canceled));
+        };
+        const MemoryMap::Item town{.type = type_town_label_5e5, .points = {place}, .label = "Glasgow"};
+        const MemoryMap::Item other{.type = type, .points = {beside}, .label = name.toStdString()};
+        const QString expected = shown ? name : "Glasgow";
+        const auto one = tile({other, town}), first = tile({other}), second = tile({town});
+        QCOMPARE(one->labels.size(), size_t(2));
+        QCOMPARE(one->labels[0].text, expected);
+        /* also from two tiles */
+        for (const auto &tiles : {std::array{first, second}, std::array{second, first}}) {
+            LabelRequest request{.camera = make_camera(8, 0, 0)};
+            for (const auto &data : tiles) request.source.tiles.push_back({.data = data});
+            const std::vector<const TileLabel *> labels = sort_labels(request);
+            QCOMPARE(labels.size(), size_t(2));
+            QCOMPARE(labels[0]->text, expected);
+            /* what is there already stays, the map would flicker otherwise */
+            request.labels = {{.text = name, .coordinate = QPointF(beside.x, beside.y)}};
+            if (type != type_district_label_5e6) QCOMPARE(sort_labels(request)[0]->text, name);
+        }
+    }
+
     void labelsCanBeDifferentInTheNextPicture_data() {
         QTest::addColumn<bool>("fading");
         QTest::newRow("fading") << true;

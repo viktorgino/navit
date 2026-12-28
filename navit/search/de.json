@@ -36,6 +36,7 @@
   "categories": {
     "fuel": ["tankstelle", "tankstellen", "tanken", "benzin", "diesel"],
     "charging": ["ladestation", "ladestationen", "ladesäule", "ladesäulen", "stromtankstelle", "e tankstelle", "schnelllader"],
+    "services": ["raststätte", "raststätten", "autobahnraststätte", "rasthof", "rasthöfe", "rastplatz", "rastplätze"],
     "parking": ["parkplatz", "parkplätze", "parkhaus", "parkhäuser", "parken", "tiefgarage"],
     "food": ["essen", "essen gehen"],
     "hotel": ["hotel", "hotels", "motel"],

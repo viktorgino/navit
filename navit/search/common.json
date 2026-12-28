@@ -10,6 +10,7 @@
     {"id": "pharmacy", "tags": ["amenity=pharmacy"], "items": ["poi_pharmacy"], "open_first": true},
     {"id": "supermarket", "tags": ["shop=supermarket"], "items": ["poi_shopping"], "open_first": true},
     {"id": "cash_machine", "tags": ["amenity=atm"], "items": ["poi_atm"], "open_first": true},
+    {"id": "services", "tags": ["highway=services", "highway=rest_area"], "items": []},
     {"id": "restaurant", "tags": ["amenity=restaurant"], "items": ["poi_restaurant", "poi_dining"]},
     {"id": "fast_food", "tags": ["amenity=fast_food"], "items": ["poi_fastfood"]},
     {"id": "cafe", "tags": ["amenity=cafe", "shop=coffee"], "items": ["poi_cafe"]},

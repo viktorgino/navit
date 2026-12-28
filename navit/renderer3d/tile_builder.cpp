@@ -404,6 +404,13 @@ class TileMesher {
         return 600 + size + step * (static_cast<int>(rank) + (has_name ? 0 : 3));
     }
 
+    /** Layouts often have the same text size for towns of 100 000 and of 900 000 people */
+    static int size_class(item_type type) {
+        if (type >= type_town_label && type <= type_town_label_1e7) return type - type_town_label;
+        if (type >= type_district_label && type <= type_district_label_1e7) return type - type_district_label;
+        return 0;
+    }
+
     void addPointLabel(item_type type, const BuildItem &item, const MapStyle::Element &element) {
         if (!isInside(item.points.front())) return;
         TileLabel &label = m_point_labels[&item];
@@ -443,6 +450,7 @@ class TileMesher {
             }
         }
         label.priority = priority(type, rank, label.textSize, !item.name.isEmpty());
+        label.size_class = size_class(type);
     }
 
     /** The part of a segment that is in the tile, as a range from 0 to 1. It is empty if the segment is outside. */
@@ -563,7 +571,8 @@ class TileMesher {
         for (auto &[text, line] : m_line_labels) m_tile.labels.push_back(line.label);
         addStreets();
         std::ranges::sort(m_tile.labels, {}, [](const TileLabel &label) {
-            return std::make_tuple(label.priority, label.text, label.coordinate.x(), label.coordinate.y());
+            return std::make_tuple(
+                label.priority, -label.size_class, label.text, label.coordinate.x(), label.coordinate.y());
         });
     }
 

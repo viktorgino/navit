@@ -251,7 +251,8 @@ std::vector<const TileLabel *> sort_labels(const LabelRequest &request) {
             std::any_of(begin, end, [&](QPointF place) { return is_same_place(place, label->coordinate, tolerance); });
         entries.emplace_back(label->priority - (is_shown ? TileLabel::shown_bonus : 0), label);
     }
-    std::ranges::stable_sort(entries, {}, [](const auto &entry) { return entry.first; });
+    std::ranges::stable_sort(
+        entries, {}, [](const auto &entry) { return std::pair(entry.first, -entry.second->size_class); });
     std::vector<const TileLabel *> ret(entries.size());
     std::ranges::transform(entries, ret.begin(), [](const auto &entry) { return entry.second; });
     return ret;

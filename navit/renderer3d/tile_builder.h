@@ -34,7 +34,9 @@ struct TileLabel {
     int radius = 0;   /**< Of the circle marking the position, 0 if there is none */
     QColor color;
     QColor halo;
-    int priority = 0;  /**< Labels with a lower number are preferred */
+    int priority = 0; /**< Labels with a lower number are preferred */
+    int size_class =
+        0; /**< Of a town, by the number of people: the larger one is preferred if the #priority is the same */
     bool line = false; /**< This is the name of a street or similar. There may be more labels with the same text. */
     /** A renderer can draw this along the street instead, see TileMeshData::streets. There is no other label then. */
     bool along = false;

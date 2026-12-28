@@ -3430,6 +3430,24 @@ msgstr "Schwimmbad"
 msgid "Bay"
 msgstr "Bucht"
 
+msgid "Bridge"
+msgstr "Brücke"
+
+msgid "Tunnel"
+msgstr "Tunnel"
+
+msgid "Lake"
+msgstr "See"
+
+msgid "Headland"
+msgstr "Landspitze"
+
+msgid "Rest area"
+msgstr "Rastplatz"
+
+msgid "Service area"
+msgstr "Raststätte"
+
 msgid "Beach"
 msgstr "Strand"
 
@@ -3844,6 +3862,9 @@ msgstr "Tankstellen"
 
 msgid "Charging stations"
 msgstr "Ladestationen"
+
+msgid "Service areas"
+msgstr "Raststätten"
 
 msgid "Car parks"
 msgstr "Parkplätze"

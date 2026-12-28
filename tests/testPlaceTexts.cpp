@@ -160,6 +160,18 @@ class TestPlaceTexts : public QObject {
         QCOMPARE(tag_of_symbol(type_poi_bench), "");
     }
 
+    /** What packages have besides the kinds with a symbol of their own */
+    void landmarksHaveKinds() {
+        const std::array kinds = {
+            std::pair{"highway=rest_area", "Rest area"}, std::pair{"highway=services", "Service area"},
+            std::pair{"junction=yes", "Junction"},       std::pair{"man_made=bridge", "Bridge"},
+            std::pair{"man_made=tunnel", "Tunnel"},      std::pair{"natural=cape", "Headland"},
+            std::pair{"natural=water", "Lake"}};
+        for (const auto &[tag, title] : kinds) QCOMPARE(kind_title(tag), title);
+        QVERIFY(load("de"));
+        for (const auto &[tag, title] : kinds) QVERIFY2(!Translations::find(title).isEmpty(), title);
+    }
+
     /** Whoever adds a category to the search needs texts for it */
     void allCategoriesHaveTexts() {
         const SearchWords words = SearchWords::load({}, {}, QStringLiteral(NAVIT_TEST_CONFIG_DIR "/../search"));
