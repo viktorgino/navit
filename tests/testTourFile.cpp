@@ -420,13 +420,9 @@ class TestTourFile : public QObject {
             QVERIFY(
                 file.setFileTime(QDateTime::fromSecsSinceEpoch(1718966400 - age), QFileDevice::FileModificationTime));
         };
-        for (const auto &[name, age] :
-             {std::pair{"b.GPX", 2},
-              {"c.kmz", 1},
-              {"trips/a.kml", 3},
-              {"trips/old/d.gpx", 0},
-              {"notes.txt", 0},
-              {"gpx", 0}}) {
+        const std::vector<std::pair<QString, int>> files = {
+            {"b.GPX", 2}, {"c.kmz", 1}, {"trips/a.kml", 3}, {"trips/old/d.gpx", 0}, {"notes.txt", 0}, {"gpx", 0}};
+        for (const auto &[name, age] : files) {
             write(name, age);
             if (QTest::currentTestFailed()) return;
         }

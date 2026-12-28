@@ -452,17 +452,6 @@ class SecondProcess : public QObject {
             car.gui.stop();
             return;
         }
-        if (m_arguments.contains("given")) {
-            const std::shared_ptr<const GivenWay> way = GivenWay::of({{{48.0912, 11.501}, {48.102, 11.501}}});
-            QVERIFY(way);
-            way->setDone(500);
-            const struct pcoord end = GuiFixture::place(48.102, 11.501);
-            car.gui.navit->lookAtRoute(
-                {RouteWaypoint{.point = {end.x, end.y}, .pro = end.pro, .description = "Harbour", .way = way}});
-            car.gui.navit->startTrip();
-            CoreThread::run([] {}, true);
-            std::_Exit(3);
-        }
         if (m_arguments.contains("trip")) car.beginTrip();
         if (m_arguments.contains("flat")) {
             car.gui.navit->setShowBuildings(false);
@@ -472,7 +461,18 @@ class SecondProcess : public QObject {
             car.click("md-volume-high.svg");
             QTRY_VERIFY(BookmarksStore(BookmarksStore::defaultFile()).isVoiceMuted());
         }
-        car.choose("Harbour", 48.100);
+        if (m_arguments.contains("given")) {
+            const std::shared_ptr<const GivenWay> way = GivenWay::of({{{48.0912, 11.501}, {48.102, 11.501}}});
+            QVERIFY(way);
+            way->setDone(500);
+            const struct pcoord end = GuiFixture::place(48.102, 11.501);
+            car.gui.navit->lookAtRoute(
+                {RouteWaypoint{.point = {end.x, end.y}, .pro = end.pro, .description = "Harbour", .way = way}});
+            car.gui.navit->startTrip();
+        }
+        else {
+            car.choose("Harbour", 48.100);
+        }
         if (QTest::currentTestFailed()) return;
         CoreThread::run([] {}, true);
 #ifdef Q_OS_WIN
