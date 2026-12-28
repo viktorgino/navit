@@ -42,9 +42,9 @@ NAVIT_CORE_EXPORT AlertWay alert_way(
  *
  * Only what is certainly on it counts:
  *
- * - A level crossing is a point of the street and of a railway that is in use. One that is on another street, or a few
- *   meters beside the way, isn't on it. Trams are left out, they are a part of the traffic. Several tracks that are
- *   close together are one crossing.
+ * - A level crossing is a point of the street and of a railway that is in use. One that is on another street, a few
+ *   meters beside the way or below its bridge, isn't on it. Trams are left out, they are a part of the traffic, and so
+ * is a light rail that is in a street or has traffic signals. Several tracks that are close together are one crossing.
  * - A camera belongs to the street that is closest to it. If the map knows its direction it has to be the one of the
  *   vehicle.
  * - A school isn't a zone, and most of them are somewhere behind other houses. It counts if the way leads closely past
