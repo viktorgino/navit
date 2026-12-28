@@ -156,7 +156,7 @@ class NAVIT_CORE_EXPORT Performance : public QObject {
     DeviceInfo m_device;
     Details m_details = Details::Automatic;
     PerformancePreset m_preset = PerformancePreset::High;
-    QString m_reason;
+    QString m_reason, m_logged_graphics;
     PerformanceValues m_values;
 
     PresetChoice chooseAutomatic() const;

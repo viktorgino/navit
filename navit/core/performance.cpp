@@ -207,7 +207,9 @@ void Performance::choose() {
     else
         choice = chooseAutomatic();
     m_values = m_config.values(choice.preset);
-    if (choice.preset == m_preset && choice.reason == m_reason) return;
+    /* what draws the pictures is only known later, somebody who reads the log wants to know it as well */
+    if (choice.preset == m_preset && choice.reason == m_reason && m_device.graphics == m_logged_graphics) return;
+    m_logged_graphics = m_device.graphics;
     m_preset = choice.preset;
     m_reason = choice.reason;
     qCInfo(lcPerformance).noquote().nospace()

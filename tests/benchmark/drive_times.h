@@ -18,7 +18,7 @@ struct UsedResources {
 
 /** One drive with the whole program in a window, or full-screen where there are no windows */
 struct DriveOptions {
-    QString name;            /**< "parked", "town" or "motorway", for the output */
+    QString name;            /**< "parked", "jam", "town" or "motorway", for the output */
     QString preset;          /**< See "performance" in navit.json, empty for the default */
     QStringList performance; /**< Single values of that section, like "samples=2" */
     QString map;             /**< A binfile or the folder of a package, empty for the generated town */
@@ -27,6 +27,7 @@ struct DriveOptions {
     int seconds = 20;      /**< How long it is measured */
     int faster = 1;        /**< The vehicle drives so many times faster than a real one */
     bool parked = false;   /**< There is a route, but the vehicle stands at its start */
+    bool jam = false;      /**< 5 km/h, like in a traffic jam */
     bool motorway = false; /**< Begin where the route is fast, and not in the streets before it */
     bool night = false;
     bool covered = false; /**< The search is in front of the map */

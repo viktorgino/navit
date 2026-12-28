@@ -126,6 +126,8 @@ class TestPerformance : public QObject {
         QTest::ignoreMessage(
             QtInfoMsg, QRegularExpression("\"high\" because this device is fast enough.*32000 MB.*not known yet"));
         Performance performance({}, {.memory_mb = 32000, .cores = 8});
+        QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"high\" because .* graphics: A fast one"));
+        performance.setGraphics("A fast one", false);
         QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"low\" because the processor has to draw .*: llvmpipe"));
         performance.setGraphics("llvmpipe", false);
     }

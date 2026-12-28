@@ -270,13 +270,13 @@ Navit itself can be a bit faster. The last column is the part for copying the fi
 frames per second. It tells the time for the events between two frames, where the tiles and labels change, and the time for
 drawing them. ``--map`` can be a binfile or the folder of a package.
 
-``--drive town`` starts the whole program instead, and drives through the town. ``parked`` stands still, and ``motorway``
-begins where the route is fast. This one is shown, in a window or on all of the screen with ``eglfs``. It tells how many
-pictures of the map and of the window there were in a second, the time between two of them, how much of one core all
-threads needed together, and the memory. ``--preset low`` chooses the preset, and ``--performance samples=2`` changes a
-single value of it, see :doc:`/configuration/advanced`. ``--every 10 --faster 20`` shows the memory every 10 seconds
-instead, while the vehicle drives 20 times faster, and then with all of the country on the screen and back in the
-streets. It must not grow all the time.
+``--drive town`` starts the whole program instead, and drives through the town. ``parked`` stands still, ``jam`` drives
+with 5 km/h, and ``motorway`` begins where the route is fast. This one is shown, in a window or on all of the screen
+with ``eglfs``. It tells how many pictures of the map and of the window there were in a second, the time between two of
+them, how much of one core all threads needed together, and the memory. ``--preset low`` chooses the preset, and
+``--performance samples=2`` changes a single value of it, see :doc:`/configuration/advanced`. ``--every 10 --faster 20``
+shows the memory every 10 seconds instead, while the vehicle drives 20 times faster, and then with all of the country on
+the screen and back in the streets. It must not grow all the time.
 
 **All of it with one command**: ``--report`` measures the table of the frames and the drives with each preset. It takes
 about ten minutes and writes the table to the standard output. This is how to use it on a Raspberry Pi 4 or 5. Stop the

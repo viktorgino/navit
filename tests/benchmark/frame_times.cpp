@@ -230,7 +230,7 @@ static int report(const QStringList &arguments) {
     DriveOptions::printHead();
     std::fflush(stdout);
     for (const char *preset : {"low", "medium", "high"}) {
-        for (const char *drive : {"parked", "town", "motorway"})
+        for (const char *drive : {"parked", "jam", "town", "motorway"})
             ret = std::max(ret, run({"--drive", drive, "--preset", preset, "--no-head"}));
     }
     ret = std::max(ret, run({"--drive", "town", "--covered", "--no-head"}));
@@ -280,7 +280,7 @@ int main(int argc, char **argv) {
         {"report", "Measure everything that helps to choose the preset, this takes about ten minutes."},
         {"flight", "Only measure a flight over the map, which takes so many seconds.", "seconds"},
         {"center", "The place on this map, for example 51.481,-3.179.", "latitude,longitude", "0,0"},
-        {"drive", "Only measure a drive with the whole program: parked, town or motorway.", "name"},
+        {"drive", "Only measure a drive with the whole program: parked, jam, town or motorway.", "name"},
         {"to", "The end of the drive on this map.", "latitude,longitude"},
         {"preset", "For the drive: low, medium or high. It is chosen for the device without this.", "name"},
         {"performance", "For the drive: another value of \"performance\", for example samples=2.", "name=value"},
@@ -326,6 +326,7 @@ int main(int argc, char **argv) {
             .seconds = std::max(parser.value("seconds").toInt(), 1),
             .faster = std::max(parser.value("faster").toInt(), 1),
             .parked = name == "parked",
+            .jam = name == "jam",
             .motorway = name == "motorway",
             .night = parser.isSet("night"),
             .covered = parser.isSet("covered"),

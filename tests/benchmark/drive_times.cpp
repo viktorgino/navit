@@ -135,7 +135,10 @@ bool write_track(const QString &name, const RouteResult &route, const DriveOptio
     if (!file.open(QIODevice::WriteOnly)) return false;
     const DrivenWay way = DrivenWay::along(route);
     if (way.length() < 10) return false;
-    const std::vector<double> limits = way.speeds(1);
+    std::vector<double> limits = way.speeds(1);
+    if (options.jam) {
+        for (double &limit : limits) limit = std::min(limit, 5 / 3.6);
+    }
     PositionRecord record;
     record.fix = {.valid = true, .timestampSecs = 1'718'966'400};
     double driven = 0, speed = 0;
