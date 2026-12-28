@@ -7,7 +7,7 @@ Opening a file
 ==============
 
 * **Routes and Tracks** in the menu shows the files on a USB stick or a memory card, and the ones in your downloads and documents. Navit also looks into the folders there, but not deeper.
-* ``navit trip.gpx`` opens a file from the command line. If Navit runs already with the same configuration, that one opens it.
+* ``navit trip.gpx`` opens a file from the command line. If Navit runs already with the same configuration, that one opens it. The file has to be on this computer or on a drive that has a letter: Navit doesn't open one in a shared folder (``\\\\server\\folder``), so that no link can make your computer log in somewhere else.
 * The file manager offers Navit for these files. On Linux the desktop file of Navit tells that, on Windows use ``navit --register-links`` once, see :doc:`links`.
 
 Navit shows on the map what is in the file, and nothing is changed until you choose what to do with it. Files can only be opened while the vehicle is parked.

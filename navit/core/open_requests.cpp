@@ -4,10 +4,23 @@
 #include <QFileInfo>
 #include <QUrl>
 
+#include "core/coordinate_text.h"
 #include "core/logging.h"
 
+namespace {
+
+constexpr QLatin1String file_scheme{"file:"};
+
+/** Like "\\server\folder" on Windows, and the same with slashes */
+bool isSharedFolder(const QString &path) {
+    const auto isSlash = [](QChar c) { return c == u'/' || c == u'\\'; };
+    return path.size() > 1 && isSlash(path[0]) && isSlash(path[1]);
+}
+
+}  // namespace
+
 QString OpenRequests::fromArgument(const QString &argument) {
-    if (argument.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) return argument;
+    if (argument.startsWith(file_scheme, Qt::CaseInsensitive) || isOnAnotherComputer(argument)) return argument;
     /* the other Navit has another current folder */
     if (!pathOfFile(argument).isEmpty() || QFileInfo(argument).isFile())
         return QDir::cleanPath(QFileInfo(argument).absoluteFilePath());
@@ -16,15 +29,26 @@ QString OpenRequests::fromArgument(const QString &argument) {
 
 QString OpenRequests::pathOfFile(const QString &text) {
     QString path = text.trimmed();
-    if (path.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) {
-        const QUrl url(path);
-        /* the file of another computer would be asked with the name of the user */
-        path = url.isLocalFile() && url.host().isEmpty() ? url.toLocalFile() : QString();
+    if (isOnAnotherComputer(path)) return {};
+    if (path.startsWith(file_scheme, Qt::CaseInsensitive)) {
+        path = QUrl(path).toLocalFile();
+    }
+    else if (!QDir::isAbsolutePath(path) && (path.contains(QLatin1String("://")) || read_map_link(path))) {
+        /* "geo:0,0?q=Conwy.gpx" is a link, whatever its end looks like */
+        return {};
     }
     for (const QLatin1String suffix : {QLatin1String(".gpx"), QLatin1String(".kml"), QLatin1String(".kmz")}) {
-        if (path.endsWith(suffix, Qt::CaseInsensitive) && !path.contains(QLatin1String("://"))) return path;
+        if (path.endsWith(suffix, Qt::CaseInsensitive)) return path;
     }
     return {};
+}
+
+bool OpenRequests::isOnAnotherComputer(const QString &text) {
+    const QString path = text.trimmed();
+    if (!path.startsWith(file_scheme, Qt::CaseInsensitive)) return isSharedFolder(path);
+    const QUrl url(path);
+    /* "file:////server/folder" has no host, but its path is the one of a shared folder */
+    return !url.isLocalFile() || !url.host().isEmpty() || isSharedFolder(url.toLocalFile());
 }
 
 bool OpenRequests::add(const QString &text) {

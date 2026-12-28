@@ -20,6 +20,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+/* needs the one above */
+#include <aclapi.h>
 #endif
 
 namespace {
@@ -34,6 +36,34 @@ constexpr int max_connections = 4;
 void letComeToFront([[maybe_unused]] qint64 process) {
 #ifdef Q_OS_WIN
     AllowSetForegroundWindow(static_cast<DWORD>(process));
+#endif
+}
+
+/**
+ * @brief Whether the server belongs to the user of this program
+ *
+ * On Windows all users share the names of the servers, and somebody else could have taken this one to get the links. On
+ * other systems it is in a folder of the user.
+ */
+bool isOfThisUser([[maybe_unused]] const QLocalSocket &socket) {
+#ifdef Q_OS_WIN
+    PSID owner = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (GetSecurityInfo(
+            reinterpret_cast<HANDLE>(socket.socketDescriptor()), SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner,
+            nullptr, nullptr, nullptr, &descriptor) != ERROR_SUCCESS)
+        return false;
+    HANDLE token = nullptr;
+    alignas(TOKEN_USER) char user[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+    DWORD size = 0;
+    const bool ret = OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token) &&
+                     GetTokenInformation(token, TokenUser, user, sizeof user, &size) &&
+                     EqualSid(reinterpret_cast<const TOKEN_USER *>(user)->User.Sid, owner);
+    if (token) CloseHandle(token);
+    LocalFree(descriptor);
+    return ret;
+#else
+    return true;
 #endif
 }
 
@@ -71,6 +101,10 @@ bool RunningInstance::send(const QString &name, const QString &text) {
     QLocalSocket socket;
     socket.connectToServer(name);
     if (!socket.waitForConnected(static_cast<int>(deadline.remainingTime()))) return false;
+    if (!isOfThisUser(socket)) {
+        qCWarning(lcCore) << "Another user has taken the place of the running Navit, it doesn't get the link";
+        return false;
+    }
     const QByteArray hello = readLine(socket, deadline);
     if (!hello.startsWith(greeting)) return false;
     letComeToFront(hello.mid(static_cast<qsizetype>(qstrlen(greeting))).trimmed().toLongLong());

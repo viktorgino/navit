@@ -43,7 +43,8 @@ void print(const QString &text) {
 int registerLinks(bool wants) {
 #ifdef Q_OS_WIN
     QSettings classes(QLatin1String(LinkRegistration::registry), QSettings::NativeFormat);
-    LinkRegistration registration(classes, QCoreApplication::applicationFilePath());
+    const QSettings all_users(QStringLiteral("HKEY_LOCAL_MACHINE\\Software\\Classes"), QSettings::NativeFormat);
+    LinkRegistration registration(classes, QCoreApplication::applicationFilePath(), &all_users);
     print((wants ? registration.add() : registration.remove()).join('\n'));
     return classes.status() == QSettings::NoError ? 0 : 1;
 #else

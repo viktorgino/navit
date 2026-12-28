@@ -53,6 +53,13 @@ class TestOpenLinks : public QObject {
         QTest::newRow("address") << QUrl::fromLocalFile("/tours/Betws y Coed.kml").toString(QUrl::FullyEncoded)
                                  << "/tours/Betws y Coed.kml";
         QTest::newRow("another computer") << "file://example.org/tours/conwy.gpx" << "";
+        QTest::newRow("another computer without a host") << "file:////server.example.org/tours/conwy.gpx" << "";
+        QTest::newRow("another computer with backslashes") << "file:///%5C%5Cserver.example.org/tours/conwy.gpx" << "";
+        QTest::newRow("shared folder") << "\\\\server.example.org\\tours\\conwy.gpx" << "";
+        QTest::newRow("shared folder with slashes") << "//server.example.org/tours/conwy.gpx" << "";
+        QTest::newRow("link with a name like a file") << "geo:51.4,-3.1?q=Trail.gpx" << "";
+        QTest::newRow("link without a scheme") << "maps.google.com/?q=walk.kml" << "";
+        QTest::newRow("folder with the name of a website") << "/tours/osm.org/conwy.gpx" << "/tours/osm.org/conwy.gpx";
         QTest::newRow("website") << "https://example.org/conwy.gpx" << "";
         QTest::newRow("another type") << "C:/Windows/win.ini" << "";
         QTest::newRow("link") << "geo:53.28,-3.82" << "";
@@ -62,6 +69,9 @@ class TestOpenLinks : public QObject {
     void files() {
         QFETCH(QString, text);
         QTEST(OpenRequests::pathOfFile(text), "path");
+        const bool is_shared = QByteArray(QTest::currentDataTag()).contains("another computer") ||
+                               QByteArray(QTest::currentDataTag()).startsWith("shared folder");
+        QCOMPARE(OpenRequests::isOnAnotherComputer(text), is_shared);
     }
 
     /** The other Navit may have been started in another folder */
@@ -73,6 +83,10 @@ class TestOpenLinks : public QObject {
         QCOMPARE(OpenRequests::fromArgument("./x/../tour.gpx"), folder + "/tour.gpx");
         QCOMPARE(OpenRequests::fromArgument("geo:53.28,-3.82"), "geo:53.28,-3.82");
         QCOMPARE(OpenRequests::fromArgument("Conwy Castle"), "Conwy Castle");
+        QCOMPARE(OpenRequests::fromArgument("geo:0,0?q=Conwy.gpx"), "geo:0,0?q=Conwy.gpx");
+        /* nobody looks there, not even whether there is such a file */
+        const QString shared = R"(\\server.invalid\tours\conwy.gpx)";
+        QCOMPARE(OpenRequests::fromArgument(shared), shared);
         QCOMPARE(OpenRequests::fromArgument(""), "");
         QVERIFY(QDir::setCurrent(old));
     }
@@ -182,7 +196,7 @@ class TestOpenLinks : public QObject {
         QMap<QString, QString> expected = before;
         expected["geo/."] = "URL:geo";
         expected["geo/URL Protocol"] = "";
-        expected["geo/shell/open/command/."] = command;
+        expected["geo/shell/open/command/."] = expected["geo/Navit"] = command;
         expected["navit.track/."] = "Places and tracks";
         expected["navit.track/shell/open/command/."] = command;
         for (const char *suffix : {".gpx", ".kml", ".kmz"})
@@ -207,6 +221,45 @@ class TestOpenLinks : public QObject {
         QVERIFY(classes.contains(".gpx/OpenWithProgids/navit.track"));
         navit.remove();
         QCOMPARE(content(classes), before);
+    }
+
+    /** It isn't another program then */
+    void afterNavitWasMoved() {
+        QSettings classes(m_dir.filePath("moved.ini"), QSettings::IniFormat);
+        const QString command = "geo/shell/open/command/.";
+        QVERIFY(LinkRegistration(classes, "C:/Navit-41/navit.exe").add().value(0).startsWith("Navit opens links"));
+        const QMap<QString, QString> old = content(classes);
+        LinkRegistration navit(classes, "C:/Navit-42/navit.exe");
+        QVERIFY(navit.add().value(0).startsWith("Navit opens links"));
+        QCOMPARE(
+            classes.value(command).toString(), '"' + QDir::toNativeSeparators("C:/Navit-42/navit.exe") + "\" \"%1\"");
+        QCOMPARE(content(classes).size(), old.size());
+        /* the last one can take back what the first one has done */
+        QCOMPARE(LinkRegistration(classes, "C:/Navit-43/navit.exe").remove().size(), 2);
+        QVERIFY(classes.allKeys().isEmpty());
+
+        /* somebody else has replaced the command in the meantime */
+        navit.add();
+        classes.setValue(command, "\"C:\\Maps\\maps.exe\" \"%1\"");
+        QVERIFY(navit.add().value(0).startsWith("Another program"));
+        navit.remove();
+        QCOMPARE(classes.value(command).toString(), "\"C:\\Maps\\maps.exe\" \"%1\"");
+        QVERIFY(!classes.contains("geo/Navit"));
+    }
+
+    /** An entry of the user would hide the one that is for everybody */
+    void anotherProgramForAllUsers() {
+        QSettings classes(m_dir.filePath("user.ini"), QSettings::IniFormat);
+        QSettings all(m_dir.filePath("all.ini"), QSettings::IniFormat);
+        all.setValue("geo/shell/open/command/.", "\"C:\\Maps\\maps.exe\" \"%1\"");
+        const QMap<QString, QString> before = content(all);
+        LinkRegistration navit(classes, "C:/Navit/navit.exe", &all);
+        QVERIFY(navit.add().value(0).startsWith("Another program"));
+        QVERIFY(!classes.contains("geo/shell/open/command/."));
+        QVERIFY(classes.contains(".gpx/OpenWithProgids/navit.track"));
+        QCOMPARE(content(all), before);
+        all.clear();
+        QVERIFY(navit.add().value(0).startsWith("Navit opens links"));
     }
 
     void onlyBelowTheUser() { QCOMPARE(QString(LinkRegistration::registry), R"(HKEY_CURRENT_USER\Software\Classes)"); }

@@ -32,6 +32,10 @@ class NAVIT_CORE_EXPORT OpenRequests : public QObject {
      * something else, like a link to a map. Only files on this computer. */
     static QString pathOfFile(const QString &text);
 
+    /** @brief Whether a text names a file in a folder that another computer shares. Windows would ask that one with the
+     * name of the user, so a link must not do that. The file has to be copied first. */
+    static bool isOnAnotherComputer(const QString &text);
+
     /** @return Whether it will be opened */
     bool add(const QString &text);
     /** @brief The one that waits the longest, nothing if there is none */
