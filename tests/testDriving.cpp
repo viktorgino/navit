@@ -67,12 +67,12 @@ class TestDriving : public QObject {
     void waitForTheGuard() const { QTest::qWait(450); }
 
     void drive() {
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
         waitForTheGuard();
     }
     void park() {
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         QTRY_VERIFY(!m_state->isReduced());
         waitForTheGuard();
@@ -252,13 +252,13 @@ class TestDriving : public QObject {
         int positions = 0;
         QObject receiver;
         connect(&m_navit->getSignals(), &NavitSignals::vehicleMoved, &receiver, [&] { positions++; });
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(positions > 60);
         QVERIFY(m_state->isReduced());
         QCOMPARE(changed.size(), 1);
 
         /* another source knows nothing about it */
-        QVERIFY(m_navit->setVehicle("Unknown"));
+        QVERIFY(m_gui.setVehicle("Unknown"));
         QTRY_VERIFY(!m_state->isReduced());
         QTest::qWait(600);
         QCOMPARE(changed.size(), 2);
@@ -272,7 +272,7 @@ class TestDriving : public QObject {
     }
     void endsWhenTheVehicleHasStopped() {
         QFETCH(QString, vehicle);
-        QVERIFY(m_navit->setVehicle(vehicle));
+        QVERIFY(m_gui.setVehicle(vehicle));
         QTRY_VERIFY(m_state->isReduced());
         QTRY_COMPARE(m_navit->getVehicleState().speed, 0);
         QElapsedTimer timer;
@@ -284,7 +284,7 @@ class TestDriving : public QObject {
 
     /** It isn't known that the vehicle has stopped, but the core says that its speed is 0 */
     void goesOnInATunnel() {
-        QVERIFY(m_navit->setVehicle("Tunnel"));
+        QVERIFY(m_gui.setVehicle("Tunnel"));
         QTRY_VERIFY(m_state->isReduced());
         QTRY_VERIFY(!m_navit->getVehicleState().valid);
         QCOMPARE(m_navit->getVehicleState().speed, 0);
@@ -378,7 +378,7 @@ class TestDriving : public QObject {
         const QString before = distance_of(favourites);
         openSearch();
         QTRY_COMPARE(distance(), "200 m");
-        QVERIFY(m_navit->setVehicle("Evening")); /* it is closer */
+        QVERIFY(m_gui.setVehicle("Evening")); /* it is closer */
         const QStringList closer = {"160 m", "170 m", "180 m"};
         QTRY_VERIFY_WITH_TIMEOUT(closer.contains(distance()), 10000);
 
@@ -761,9 +761,9 @@ class TestDriving : public QObject {
         drive();
         if (QTest::currentTestFailed()) return;
         QCOMPARE(m_navit->set_layout_by_name("Car"), 0);
-        QVERIFY(m_navit->setVehicle("Evening"));
+        QVERIFY(m_gui.setVehicle("Evening"));
         QTRY_COMPARE(layout(), "Car-dark");
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_COMPARE(layout(), "Car");
     }
 
@@ -805,7 +805,7 @@ class TestDriving : public QObject {
     void canBeSwitchedOff() {
         const auto finished = qScopeGuard([this] { m_state->setRestrictions(m_restrictions); });
         m_state->setRestrictions({.enabled = false});
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_navit->getVehicleState().speed > 50);
         QTest::qWait(1000);
         QVERIFY(!m_state->isReduced());
@@ -814,7 +814,7 @@ class TestDriving : public QObject {
     /** A finger that was on its way when something has changed */
     void ignoresTouchesRightAfterAChange() {
         openSearch();
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
         /* the button is where the text was */
         m_gui.click(m_gui.findButton("I'm a passenger"));
@@ -844,7 +844,7 @@ class TestDriving : public QObject {
         const QPoint finger = rect(findText(touched)).center().toPoint();
         m_gui.window->grabWindow();
         QTest::mousePress(m_gui.window, Qt::LeftButton, {}, finger);
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
         QCOMPARE(rows(m_search).value(0), first.value(0));
         QTest::mouseRelease(m_gui.window, Qt::LeftButton, {}, finger);

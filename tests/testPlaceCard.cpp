@@ -242,7 +242,7 @@ class TestPlaceCard : public QObject {
         Translations::load(QStringLiteral("C"));
         Clock::set({});
         QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && !m_state->isReduced());
         m_place->setPrograms(true, true);
         m_index = places();
@@ -721,7 +721,7 @@ class TestPlaceCard : public QObject {
     void driving() {
         const OpenedAddresses opened;
         openShop();
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
         QTRY_VERIFY(!isShown("placeDetails"));
         QVERIFY(!isShown("detailsArea") && !isShown("detailsArrow"));
@@ -729,14 +729,14 @@ class TestPlaceCard : public QObject {
         QCOMPARE(
             texts(), (QStringList{"Alpha Market", "Supermarket \u00b7 " + m_place->distance(), "Navigate", "Save"}));
         /* the page of a website closes, too */
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(!m_state->isReduced());
         QVERIFY(!isShown("placeDetails"));
         tap(child("detailsArea"));
         QTRY_VERIFY(isShown("placeDetails"));
         tap(findText("alpha.example")->parentItem());
         QTRY_VERIFY(isShown("websitePage"));
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(!isShown("websitePage"));
         QVERIFY(!m_gui.findButton("Open website") && m_gui.findButton("Navigate"));
         /* the driver only gets whether it is open */

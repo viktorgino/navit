@@ -237,7 +237,7 @@ class TestFirstMap : public QObject {
         m_offer.server.http.answers = {{}, {.silent_after = 100}};
         QVERIFY(m_manager->install("gb-wls"));
         QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Downloading), long_time);
-        QVERIFY(m_gui.navit->setVehicle("moving"));
+        QVERIFY(m_gui.setVehicle("moving"));
         QTRY_VERIFY(driving->isReduced());
         QTRY_VERIFY(findText("Available when parked"));
         QVERIFY(!findText("Wales"));
@@ -245,7 +245,7 @@ class TestFirstMap : public QObject {
         QTRY_VERIFY(!page() && findText("Maps"));
         QVERIFY(!findText("Maps")->isEnabled());
         QVERIFY(m_maps->isBusy());
-        QVERIFY(m_gui.navit->setVehicle("parked"));
+        QVERIFY(m_gui.setVehicle("parked"));
         QTRY_VERIFY(!driving->isReduced());
         m_manager->cancel("gb-wls");
         QTRY_COMPARE_WITH_TIMEOUT(int(state("gb-wls")), int(MapState::Available), long_time);

@@ -162,9 +162,9 @@ class TestGui : public QObject {
     /** Where there are three routes, see GuiFixture::addRoads() */
     void parkInTheVillage() {
         /* a vehicle that stands at the same place as the last one has no position, see ReturnFixture::start() */
-        QVERIFY(m_navit->setVehicle("Too fast"));
+        QVERIFY(m_gui.setVehicle("Too fast"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 50);
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(
             m_navit->getVehicleState().valid && std::abs(m_navit->getVehicleState().position.lat - 51.5) < 0.01);
     }
@@ -211,10 +211,10 @@ class TestGui : public QObject {
             const auto moves = [this] {
                 return test.m_navit->getVehicleState().valid && test.m_navit->getVehicleState().speed > 50;
             };
-            QVERIFY(test.m_navit->setVehicle("Too fast"));
+            QVERIFY(test.m_gui.setVehicle("Too fast"));
             QTRY_VERIFY(moves());
             if (!drives) {
-                QVERIFY(test.m_navit->setVehicle("Parked"));
+                QVERIFY(test.m_gui.setVehicle("Parked"));
                 QTRY_VERIFY(test.m_navit->getVehicleState().valid && !moves());
             }
             /* a new one doesn't have to slow down first */
@@ -234,7 +234,7 @@ class TestGui : public QObject {
         void stop() {
             timer->setDelay(test.m_navit->getCenterTimeout());
             test.m_layout->setState("");
-            QVERIFY(test.m_navit->setVehicle("Demo"));
+            QVERIFY(test.m_gui.setVehicle("Demo"));
             CoreThread::run([] {}, true);
         }
 
@@ -1429,25 +1429,25 @@ class TestGui : public QObject {
         }
 
         /* a receiver knows better where the vehicle is */
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         const GeoCoord parked = track()[10];
         QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lng - parked.lng) < 0.0005);
         struct pcoord c = place(48.1030, 11.5031);
         m_navit->set_position(&c);
         CoreThread::run([] {}, true);
         QVERIFY(std::abs(m_navit->getVehicleState().position.lng - parked.lng) < 0.0005);
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
     }
 
     /** Replay a track, record it, and go back to the other vehicle */
     void switchesTheVehicle() {
         QCOMPARE(m_navit->getVehicleName(), "Demo");
         QVERIFY(m_navit->getVehicleNames().contains("Track"));
-        QVERIFY(!m_navit->setVehicle("Unknown"));
+        QVERIFY(!m_gui.setVehicle("Unknown"));
         SignalCounter changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
         struct pcoord end = place(48.1030, 11.5031);
         m_navit->set_destination(&end, "Destination", 1);
-        QVERIFY(m_navit->setVehicle("Track"));
+        QVERIFY(m_gui.setVehicle("Track"));
         QTRY_COMPARE(changed.count(), 1);
         QCOMPARE(m_navit->getVehicleName(), "Track");
         QCOMPARE(m_navit->getVehicleProfile()->name, "bike");
@@ -1463,7 +1463,7 @@ class TestGui : public QObject {
         QVERIFY(!findItem("SpeedGauge")->property("tooFast").toBool());
         QTRY_VERIFY(!m_navit->get_route()->result()->segments.empty());
 
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
         QTRY_COMPARE(changed.count(), 2);
         QCOMPARE(m_navit->getVehicleProfile()->name, "car");
         m_navit->set_destination(nullptr, nullptr, 0);
@@ -1490,7 +1490,7 @@ class TestGui : public QObject {
                    gauge->property("speedUnit").toString() == unit && gauge->property("tooFast").toBool() == too_fast;
         };
         m_layout->setState("");
-        QVERIFY(m_navit->setVehicle("Too fast"));
+        QVERIFY(m_gui.setVehicle("Too fast"));
         QTRY_VERIFY(shows(55, 30, "km/h", true));
         const QQuickItem *street = findItem("StreetLabel");
         QTRY_COMPARE(street->property("street").toString(), "Hafenweg");
@@ -1506,7 +1506,7 @@ class TestGui : public QObject {
         QTRY_VERIFY(street->isVisible());
 
         CoreThread::run([this] { m_navit->get_navigation()->setImperial(false); });
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
         QTRY_COMPARE(gauge->property("speedUnit").toString(), "km/h");
     }
 
@@ -1675,7 +1675,7 @@ class TestGui : public QObject {
     /** The profile "car_avoid_tolls" doesn't exist any more */
     void replacesTheOldProfileForTolls() {
         QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
-        QVERIFY(m_navit->setVehicle("Old"));
+        QVERIFY(m_gui.setVehicle("Old"));
         QTRY_COMPARE(m_navit->getRouteOptions().avoid, RoadKinds(RoadKind::Toll));
         QCOMPARE(m_navit->getVehicleProfile()->name, "car");
         QVERIFY(!m_navit->getBookmarks().routeOptions());
@@ -1684,11 +1684,11 @@ class TestGui : public QObject {
         m_navit->setAvoided(RoadKind::Toll, false);
         QTRY_COMPARE(m_navit->getBookmarks().routeOptions(), RouteOptions());
         SignalCounter changed(&m_navit->getSignals(), &NavitSignals::vehicleChanged);
-        QVERIFY(m_navit->setVehicle("Demo"));
-        QVERIFY(m_navit->setVehicle("Old"));
+        QVERIFY(m_gui.setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Old"));
         QTRY_COMPARE(changed.count(), 2);
         QCOMPARE(m_navit->getRouteOptions(), RouteOptions());
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
         QTRY_COMPARE(changed.count(), 3);
     }
 
@@ -1855,7 +1855,7 @@ class TestGui : public QObject {
         QCOMPARE(m_layout->state(), "routeOverview");
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_layout->state(), "");
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
         waitForTheDrawers();
     }
 
@@ -1893,7 +1893,7 @@ class TestGui : public QObject {
         }
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_layout->state(), "");
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
     }
 
     void tellsThatThereIsNoRoute() {
@@ -1926,7 +1926,7 @@ class TestGui : public QObject {
         QVERIFY(!m_gui.findButton("Start")->isEnabled());
         m_gui.click(m_gui.findButton("Close"));
         QCOMPARE(m_layout->state(), "");
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
     }
 
     void switchesTheLayout() {
@@ -1941,9 +1941,9 @@ class TestGui : public QObject {
 
         /* the track is recorded at night */
         QCOMPARE(m_navit->set_layout_by_name("Car"), 0);
-        QVERIFY(m_navit->setVehicle("Track"));
+        QVERIFY(m_gui.setVehicle("Track"));
         QTRY_COMPARE(m_navit->getCurrentLayout()->getName(), "Car-dark");
-        QVERIFY(m_navit->setVehicle("Demo"));
+        QVERIFY(m_gui.setVehicle("Demo"));
         QCOMPARE(m_navit->set_layout_by_name("Car-Modern"), 0);
     }
 

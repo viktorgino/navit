@@ -131,7 +131,7 @@ class TestMapSwap : public QObject {
     }
 
     void startToDrive() {
-        QVERIFY(m_navit->setVehicle("Driving"));
+        QVERIFY(m_gui.setVehicle("Driving"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 50);
         struct pcoord end = place(51.5, 2.105);
         m_navit->set_destination(&end, "End", 1);
@@ -140,7 +140,7 @@ class TestMapSwap : public QObject {
     void stopToDrive() {
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_gui.destinationCount(), 0);
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
     }
 
    private slots:
@@ -222,7 +222,7 @@ class TestMapSwap : public QObject {
     void usesTheNewBuild() {
         MapManager *const manager = m_navit->getMapManager();
         const MapCollection before = m_navit->getMaps();
-        QVERIFY(m_navit->setVehicle("Close"));
+        QVERIFY(m_gui.setVehicle("Close"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed > 20);
         struct pcoord end = place(51.5, 2.0);
         m_navit->set_destination(&end, "End", 1);
@@ -238,7 +238,7 @@ class TestMapSwap : public QObject {
         QCOMPARE(manager->region("xx-installed")->installed_build, 2026120101);
         QVERIFY(m_navit->getMaps() == before);
 
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_COMPARE_WITH_TIMEOUT(paths().last(), next, timeout);
         QTRY_VERIFY_WITH_TIMEOUT(manager->region("xx-installed")->is_used, timeout);
         QTRY_COMPARE(int(manager->swap()), int(MapSwapState::Done));
@@ -291,7 +291,7 @@ class TestMapSwap : public QObject {
     /** The streets of the new map have other numbers, but the driver still wants to go the same way */
     void keepsTheChosenWay() {
         use({copyOf("map.bin", "binfile"), copyOf("roads.txt", "textfile")});
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         NavitAlternativesModel alternatives;
         alternatives.setNavit(m_controller);
@@ -529,7 +529,7 @@ class TestMapSwap : public QObject {
     void pictureKnowsItsOwnView() {
         showView("MapView2D");
         if (QTest::currentTestFailed()) return;
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(m_navit->getVehicleState().valid);
         findView()->setProperty("followVehicle", false);
         const auto finished = qScopeGuard([&] { findView()->setProperty("followVehicle", true); });
@@ -673,7 +673,7 @@ class TestMapSwap : public QObject {
         QCOMPARE(find_pois(), 0);
         QCOMPARE(find_towns(), 0);
 
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         pcoord destination = end;
         m_navit->set_destination(&destination, "End", 1);
@@ -867,7 +867,7 @@ class TestMapSwap : public QObject {
     /** Without the streets there is no other route than the current one, and the driver has to know that */
     void hasNoOtherRouteWithoutTheStreets() {
         use({copyOf("map.bin", "binfile"), copyOf("roads.txt", "textfile")});
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         NavitAlternativesModel alternatives;
         alternatives.setNavit(m_controller);
@@ -944,7 +944,7 @@ class TestMapSwap : public QObject {
         QTRY_VERIFY(state->isRouteOutdated() && notice->isVisible());
         QVERIFY(!state->isRouteLost() && instructions->isVisible());
         /* when the vehicle isn't on it any more there are no instructions, until the user switches the map on again */
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         struct pcoord elsewhere = place(51.503, 1.991);
         m_navit->set_position(&elsewhere);
         QTRY_VERIFY(state->isRouteLost() && notice->isVisible());

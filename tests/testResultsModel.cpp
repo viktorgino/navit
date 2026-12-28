@@ -243,7 +243,7 @@ class TestResultsModel : public QObject {
         return item ? item->property("name").toString() : QString();
     }
     void driveTo(const char *vehicle, double lat) {
-        QVERIFY(m_navit->setVehicle(vehicle));
+        QVERIFY(m_gui.setVehicle(vehicle));
         QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lat - lat) < 0.001);
     }
     static QPoint middle(const QQuickItem *item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
@@ -275,7 +275,7 @@ class TestResultsModel : public QObject {
                            ? m_gui.engine->singletonInstance<NavitController *>("NavitGUI", "NavitController")
                            : nullptr;
         QVERIFY(m_controller);
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(m_navit->getVehicleState().valid);
     }
 

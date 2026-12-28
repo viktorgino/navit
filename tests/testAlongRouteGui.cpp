@@ -218,7 +218,7 @@ class TestAlongRouteGui : public QObject {
     void init() {
         m_navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_gui.destinationCount(), 0);
-        QVERIFY(m_navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(!m_layout->findChild<DrivingState *>()->isReduced());
         QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lng - 1.991) < 0.001);
         QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
@@ -313,7 +313,7 @@ class TestAlongRouteGui : public QObject {
         drive(2.104);
         QTRY_VERIFY(m_along->rowCount() == 0 || value(0, NavitAlongModel::SecondsRole).toInt() > before + 10);
         QCOMPARE(route()->number, number);
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
     }
 
     /** The title doesn't tell that one of them is a café */
@@ -457,7 +457,7 @@ class TestAlongRouteGui : public QObject {
     void whileDriving() {
         goTo(2.109);
         startTrip();
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_along->isReduced());
         openFuel();
         QTRY_VERIFY(areDetoursKnown());

@@ -1497,7 +1497,7 @@ class TestScreens : public QObject {
         /* the shop closes before the vehicle is there */
         reset();
         const auto *routes = m_layout->findChild<NavitAlternativesModel *>();
-        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
         struct pcoord end = GuiFixture::place(destination.lat, destination.lng);
         m_gui.navit->set_destination(&end, "Harbour Market, Hafenweg, Alphastadt", 1);
@@ -1511,7 +1511,7 @@ class TestScreens : public QObject {
         if (QTest::currentTestFailed()) return;
         m_gui.navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_layout->state(), "");
-        QVERIFY(m_gui.navit->setVehicle("Local GPS"));
+        QVERIFY(m_gui.setVehicle("Local GPS"));
         QTRY_VERIFY(m_gui.navit->getVehicleState().speed > 40);
 
         /* the driver only gets the state */
@@ -1555,7 +1555,7 @@ class TestScreens : public QObject {
             search->results()->reset();
             search->results()->setFinder({});
             along->setReduced(false);
-            m_gui.navit->setVehicle("Local GPS");
+            m_gui.setVehicle("Local GPS");
             if (!german) return;
             QCoreApplication::removeTranslator(&translator);
             Translations::load(QStringLiteral("C"));
@@ -1583,7 +1583,7 @@ class TestScreens : public QObject {
         all.push_back(IndexedPackage::of(index, {{{.lat = 51, .lng = 1}, {.lat = 52, .lng = 3}}}, "Hills"));
         m_gui.navit->setMaps(MapCollection(std::move(all)));
 
-        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
         struct pcoord end = GuiFixture::place(51.5, 2.109);
         m_gui.navit->set_destination(&end, "Harbour Market, Hafenweg, Alphastadt", 1);
@@ -1953,7 +1953,7 @@ class TestScreens : public QObject {
             places.addRecent({QString("Hafenweg %1, 80331 Alphastadt").arg(i), {48.1020 + 0.0001 * i, 11.5020}});
             places.addFavourite({QString("Friend %1").arg(i), {48.1020 + 0.0001 * i, 11.5010}});
         }
-        QVERIFY(m_gui.navit->setVehicle("Local GPS"));
+        QVERIFY(m_gui.setVehicle("Local GPS"));
         QTRY_VERIFY(m_gui.navit->getVehicleState().speed > 40);
         struct pcoord end = GuiFixture::place(48.1030, 11.5031);
         m_gui.navit->set_destination(&end, "Hafenweg 3, 80331 Alphastadt", 1);
@@ -2465,7 +2465,7 @@ class TestScreens : public QObject {
     void routes() {
         QQuickItem *preview = item("RoutePreview");
         const auto *model = m_layout->findChild<NavitAlternativesModel *>();
-        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
         struct pcoord end = GuiFixture::place(51.5, 2.109);
         m_gui.navit->set_destination(&end, "Bürgermeister-Reuter-Straße 112a, 80331 Alphastadt, Germany", 1);
@@ -2555,7 +2555,7 @@ class TestScreens : public QObject {
         });
 
         const auto *model = m_layout->findChild<NavitAlternativesModel *>();
-        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
         CoreThread::run([&] { m_gui.navit->setAvoided(RoadKind::Seasonal, true); }, true);
         struct pcoord end = GuiFixture::place(51.5, 2.109);
@@ -2635,7 +2635,7 @@ class TestScreens : public QObject {
         };
 
         const auto *model = m_layout->findChild<NavitAlternativesModel *>();
-        QVERIFY(m_gui.navit->setVehicle("Village"));
+        QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(std::abs(m_gui.navit->getVehicleState().position.lng - 1.991) < 0.001);
         for (const bool is_overview : {false, true}) {
             if (is_overview) {
@@ -3047,7 +3047,7 @@ class TestScreens : public QObject {
         /* nothing while driving */
         auto *driving = m_layout->findChild<DrivingState *>();
         const auto end = qScopeGuard([&] { driving->setRestrictions({.enabled = false}); });
-        QVERIFY(m_gui.navit->setVehicle("Local GPS"));
+        QVERIFY(m_gui.setVehicle("Local GPS"));
         QTRY_VERIFY_WITH_TIMEOUT(m_gui.navit->getVehicleState().speed > 40, page.long_time);
         driving->setRestrictions({.passenger_override = true});
         QTRY_VERIFY_WITH_TIMEOUT(driving->isReduced(), page.long_time);

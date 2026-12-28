@@ -207,11 +207,11 @@ class TestHouseNumbers : public QObject {
     bool hasCard() const { return m_sheet->isVisible() && !m_drawer->isVisible(); }
 
     void drive() {
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
     }
     void park() {
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         QTRY_VERIFY(!m_state->isReduced());
     }

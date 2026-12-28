@@ -79,7 +79,7 @@ class TestTunnelGui : public QObject {
 
     /** Begin a trip, and drive as soon as there is a route */
     void drive(double destination) {
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         const GeoCoord place = at(destination);
         struct pcoord point = GuiFixture::place(place.lat, place.lng);
@@ -88,7 +88,7 @@ class TestTunnelGui : public QObject {
         QTRY_COMPARE(route()->status, RouteStatus::Done);
         QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
         QTRY_COMPARE(m_layout->state(), "");
-        QVERIFY(m_navit->setVehicle("Drive"));
+        QVERIFY(m_gui.setVehicle("Drive"));
     }
 
    public:
@@ -235,7 +235,7 @@ class TestTunnelGui : public QObject {
         drive(road_end - 100);
         if (QTest::currentTestFailed()) return;
         QTRY_VERIFY_WITH_TIMEOUT(m_navit->getVehicleState().estimated, 20000 * slower);
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         QTest::qWait(1500);
         QVERIFY(!m_navit->getVehicleState().estimated);

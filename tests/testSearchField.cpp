@@ -209,13 +209,13 @@ class TestSearchField : public QObject {
     }
 
     void drive() {
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
     }
     /** There is no street here, so that the button can't be used */
     void start() const { QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started")); }
     void park() {
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         QTRY_VERIFY(std::abs(m_navit->getVehicleState().position.lat - 48.1012) < 0.001);
         QTRY_VERIFY(!m_state->isReduced());
@@ -657,7 +657,7 @@ class TestSearchField : public QObject {
                 ret[model.index(i, 0).data(name).toString()] = model.index(i, 0).data(distance).toString();
             return ret;
         };
-        QVERIFY(m_navit->setVehicle("Far"));
+        QVERIFY(m_gui.setVehicle("Far"));
         QTRY_VERIFY(m_navit->getVehicleState().position.lat > 48.3);
         openFullList();
         if (QTest::currentTestFailed()) return;

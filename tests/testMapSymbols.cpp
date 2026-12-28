@@ -249,7 +249,7 @@ class TestMapSymbols : public QObject {
         QTRY_COMPARE(destinations(), QStringList());
         QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
         m_layout->setState("");
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && !m_state->isReduced());
         m_index = places();
         setMaps(withIndex());
@@ -546,7 +546,7 @@ class TestMapSymbols : public QObject {
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         m_gui.clickSettled([&] { return m_gui.findButton("Close"); }, "Close");
         QTRY_COMPARE(m_layout->state(), "");
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
         showCloseUp();
         show(Fuel);

@@ -158,7 +158,7 @@ class TestTripRestart : public QObject {
     void initTestCase() { m_car.start(); }
 
     void init() {
-        QVERIFY(m_car.gui.navit->setVehicle("Parked"));
+        QVERIFY(m_car.gui.setVehicle("Parked"));
         m_car.gui.navit->set_destination(nullptr, nullptr, 0);
         QTRY_COMPARE(m_car.destinations(), QStringList());
         QTRY_COMPARE(m_car.gui.layout->state(), "");
@@ -266,7 +266,7 @@ class TestTripRestart : public QObject {
             if (number) m_car.gui.navit->chooseRoute(number);
             return number != 0;
         };
-        QVERIFY(m_car.gui.navit->setVehicle("Village"));
+        QVERIFY(m_car.gui.setVehicle("Village"));
         QTRY_VERIFY(m_car.gui.navit->getVehicleState().valid && m_car.gui.navit->getVehicleState().position.lng < 3);
         m_car.choose("East", 51.5, 2.109);
         if (QTest::currentTestFailed()) return;
@@ -307,7 +307,7 @@ class TestTripRestart : public QObject {
             const struct pcoord c = GuiFixture::place(51.5, lng);
             return RouteWaypoint{{c.x, c.y}, c.pro, name};
         };
-        QVERIFY(m_car.gui.navit->setVehicle("Moving"));
+        QVERIFY(m_car.gui.setVehicle("Moving"));
         QTRY_VERIFY(m_car.gui.navit->getVehicleState().valid);
         QTRY_VERIFY(std::abs(m_car.gui.navit->getVehicleState().position.lng - 2.004) < 0.003);
         m_car.gui.navit->setDestinations({waypoint("Stop", 2.03), waypoint("Bend", 2.05), waypoint("East", 2.109)});
@@ -411,7 +411,7 @@ class SecondProcess : public QObject {
         car.click("Start");
         QTRY_VERIFY(waiting->isVisible());
         QVERIFY(waiting->property("waiting").toBool());
-        QVERIFY(car.gui.navit->setVehicle("Parked"));
+        QVERIFY(car.gui.setVehicle("Parked"));
         QTRY_VERIFY(!waiting->isVisible());
         QCOMPARE(car.destinations(), QStringList{"Harbour"});
         QTRY_VERIFY(car.hasRoute());

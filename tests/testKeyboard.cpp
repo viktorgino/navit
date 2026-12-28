@@ -135,11 +135,11 @@ class TestKeyboard : public QObject {
         touch().release(0, finger - QPoint(0, 60));
     }
     void drive() {
-        QVERIFY(m_navit->setVehicle("Moving"));
+        QVERIFY(m_gui.setVehicle("Moving"));
         QTRY_VERIFY(m_state->isReduced());
     }
     void park() {
-        QVERIFY(m_navit->setVehicle("Parked"));
+        QVERIFY(m_gui.setVehicle("Parked"));
         QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().speed < 1);
         QTRY_VERIFY(!m_state->isReduced());
     }

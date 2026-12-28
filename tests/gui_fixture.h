@@ -97,6 +97,17 @@ class GuiFixture {
         CoreThread::run([&] { ret = navit->get_destination_count(); }, true);
         return ret;
     }
+    /**
+     * Use another vehicle. The core thread does it, and the last vehicle is still there until then. Afterwards there is
+     * no valid position until the new one has the first one. Without waiting for it, a test sees the old position,
+     * none, and the new one, and QTRY_VERIFY fails if its condition isn't true any more when it looks for the second
+     * time.
+     */
+    bool setVehicle(const QString &name) const {
+        const bool ret = navit->setVehicle(name);
+        CoreThread::run([] {}, true);
+        return ret;
+    }
     /** Where the core shows the map next */
     Transform view() const {
         std::optional<Transform> ret;
