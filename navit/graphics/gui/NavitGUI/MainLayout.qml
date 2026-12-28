@@ -580,17 +580,23 @@ Item {
         id: linkController
 
         navit: NavitController
-        onPlaceRequested: (coordinate, label, place) => {
-            if (searchDrawer.choosing !== "") {
+        onPlaceRequested: (coordinate, label, place, isTyped) => {
+            if (isTyped && searchDrawer.choosing !== "") {
                 searchDrawer.chooseAt(coordinate, label);
                 return ;
             }
             __root.leaveDrawers();
+            __root.choosingOnMap = "";
             __root.openPlace(coordinate, label);
             placeController.describe(place);
         }
-        onSearchRequested: (text, link) => {
+        onSearchRequested: (text, link, isTyped) => {
+            if (isTyped && searchDrawer.choosing !== "") {
+                searchDrawer.editLink(text, link);
+                return ;
+            }
             __root.leaveDrawers();
+            __root.choosingOnMap = "";
             __root.leavePlace();
             __root.prevState = __root.overview ? "routeOverview" : "";
             __root.state = __root.overview ? "routeOverviewPOIs" : "searchDrawerOpen";

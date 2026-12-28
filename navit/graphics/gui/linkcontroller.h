@@ -60,7 +60,7 @@ class LinkController : public QObject {
 
     /** @brief Open a link, a text with one or the path of a file. Asks the user before it asks a website. */
     Q_INVOKABLE void open(const QString &text);
-    /** @brief The same for somebody who has said yes already */
+    /** @brief The same for a link that the user has typed into the search field, and he has said yes already */
     Q_INVOKABLE void lookUp(const QString &text);
 
    public slots:
@@ -76,11 +76,16 @@ class LinkController : public QObject {
      * @param coordinate In the projection of the user interface
      * @param label Empty if the link only has a position
      * @param place For PlaceController::describe()
+     * @param is_typed It comes from lookUp(), so it is what the user was asked for. Otherwise nobody knows whether the
+     * link has anything to do with what is open, and nothing must be saved because of it.
      */
-    void placeRequested(QPoint coordinate, const QString &label, const FoundPlace &place);
-    /** @param link The same as a link for the search that knows more than the text: where the place is, or that it is
-     * the destination of a route. Empty if there isn't more. */
-    void searchRequested(const QString &text, const QString &link);
+    void placeRequested(QPoint coordinate, const QString &label, const FoundPlace &place, bool is_typed);
+    /**
+     * @param link The same as a link for the search that knows more than the text: where the place is, or that it is
+     * the destination of a route. Empty if there isn't more.
+     * @param is_typed See placeRequested()
+     */
+    void searchRequested(const QString &text, const QString &link, bool is_typed);
     /** @param path Navit doesn't know yet whether there is such a file, and what is in it */
     void fileRequested(const QString &path);
 
@@ -94,7 +99,10 @@ class LinkController : public QObject {
     std::unique_ptr<LinkLookup> m_lookup;
     std::function<QUrl(const QUrl &)> m_server;
 
+    bool m_is_typed = false; /**< See placeRequested() */
+
     void takeNext();
+    void read(const QString &text);
     void setState(State state, const QString &text = {});
     void show(const LinkedPlace &place);
 };

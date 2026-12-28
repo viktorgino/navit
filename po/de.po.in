@@ -3015,6 +3015,13 @@ msgstr "Er muss bei %1 nachgeschlagen werden"
 msgid "%1 is asked for the place ..."
 msgstr "%1 wird nach dem Ort gefragt ..."
 
+#. The link or the command line names a file in a shared folder
+msgid ""
+"Navit only opens files on this computer. Copy the file to it first."
+msgstr ""
+"Navit öffnet nur Dateien auf diesem Computer. Kopieren Sie die Datei zuerst "
+"dorthin."
+
 #. A short link to a place
 msgid "The link can't be looked up without a connection to the internet"
 msgstr "Der Link kann ohne Verbindung zum Internet nicht nachgeschlagen werden"

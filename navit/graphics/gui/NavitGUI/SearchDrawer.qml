@@ -164,7 +164,7 @@ Item {
         vehiclePlace.requestLabel();
     }
 
-    //* The place of a short link is the one that #choosing asks for
+    //* The user has typed a link, and its place is the one that #choosing asks for
     function chooseAt(coordinate, label) {
         vehiclePlace.select(coordinate, label);
         vehiclePlace.requestLabel();
@@ -184,6 +184,11 @@ Item {
     //* Search for the text of a link that was opened from outside, see LinkController.searchRequested()
     function openWith(text, link) {
         open();
+        editLink(text, link);
+    }
+
+    //* The search step by step only knows words
+    function editLink(text, link) {
         edit(oneField && link !== "" ? link : text);
     }
 

@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "core/core_thread.h"
+#include "core/geometry.h"
 #include "core/open_requests.h"
 #include "graphics/gui/linkcontroller.h"
 #include "graphics/gui/placecontroller.h"
@@ -189,6 +190,57 @@ class TestLinkGui : public QObject {
         QTRY_VERIFY(m_place->kind().startsWith("Only the destination of the route"));
     }
 
+    /** The link only says where the map was when somebody has searched for something */
+    void searchesAroundTheView() {
+        const Point2i town = from_geo(projection_mg, {48.1015, 11.5030}).value();
+        for (const char *link :
+             {"https://www.google.com/maps/search/Harbour+Fuels/@48.05,11.40,14z",
+              "https://maps.apple.com/?q=Harbour+Fuels&sll=48.05,11.40"}) {
+            open(link);
+            QTRY_VERIFY(findRow("Harbour Fuels"));
+            clickRow("Harbour Fuels");
+            QTRY_VERIFY(m_sheet->isVisible());
+            const QPoint found = m_place->coordinate();
+            QCOMPARE_LT(map_distance(projection_mg, town, {found.x(), found.y()}), 3000);
+        }
+    }
+
+    /** The user is about to tell where he lives, and a link comes from somewhere else. Only he can say that it is it.
+     */
+    void neverBecomesTheHome() {
+        const auto choose = [&] {
+            m_layout->setState("searchDrawerOpen");
+            QVERIFY(QMetaObject::invokeMethod(m_drawer, "choose", Q_ARG(QVariant, "home")));
+            QTRY_COMPARE(m_drawer->property("choosing").toString(), "home");
+        };
+        BookmarksStore &saved = m_navit->getBookmarks();
+        QVERIFY(!saved.home());
+        choose();
+        open("geo:0,0?q=48.1015,11.5030(Somewhere)");
+        checkCard("Somewhere", 48.1015, 11.5030);
+        QVERIFY(!m_gui.findButton("Save as home"));
+        choose();
+        open("geo:0,0?q=Harbour%20Fuels");
+        QTRY_VERIFY(findRow("Harbour Fuels"));
+        clickRow("Harbour Fuels");
+        QTRY_VERIFY(m_sheet->isVisible());
+        QVERIFY(m_layout->setProperty("choosingOnMap", "home"));
+        open("geo:0,0?q=48.1016,11.5030(Farm)");
+        checkCard("Farm", 48.1016, 11.5030);
+        QVERIFY(!m_gui.findButton("Save as home"));
+        QTest::qWait(300);
+        QVERIFY(!saved.home());
+
+        /* the same link is an answer if it is typed there */
+        choose();
+        paste("geo:0,0?q=48.1015,11.5030(Old%20Mill)");
+        QTRY_VERIFY(findRow("Old Mill"));
+        clickRow("Old Mill");
+        QTRY_VERIFY(saved.home());
+        QCOMPARE(saved.home()->label, "Old Mill");
+        saved.setHome({});
+    }
+
     void unknownLink() {
         open("https://example.org/somewhere");
         QTRY_COMPARE(m_links->state(), LinkController::Failed);
@@ -199,6 +251,14 @@ class TestLinkGui : public QObject {
         QTRY_COMPARE(m_links->state(), LinkController::Failed);
         open("geo:48.1015,11.5030");
         checkCard("", 48.1015, 11.5030);
+    }
+
+    void aFileOfAnotherComputer() {
+        QSignalSpy requested(m_links, SIGNAL(fileRequested(QString)));
+        open("file:////server.invalid/tours/conwy.gpx");
+        QTRY_VERIFY(findText("Navit only opens files on this computer. Copy the file to it first."));
+        QCOMPARE(requested.size(), 0);
+        clickButton("Close");
     }
 
     void aFile() {

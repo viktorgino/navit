@@ -17,6 +17,10 @@ QString linkFor(const LinkedPlace &place) {
     const QString text = QString::fromLatin1(QUrl::toPercentEncoding(place.text));
     if (place.is_route) return QStringLiteral("https://www.google.com/maps/dir/?api=1&destination=") + text;
     if (!place.position) return {};
+    /* "geo:" can't say that this is only where to search */
+    if (place.is_view)
+        return QStringLiteral("https://www.google.com/maps?q=%1&ll=%2,%3")
+            .arg(text, QString::number(place.position->lat, 'f', 6), QString::number(place.position->lng, 'f', 6));
     return QStringLiteral("geo:%1,%2?q=").arg(place.position->lat, 0, 'f', 6).arg(place.position->lng, 0, 'f', 6) +
            text;
 }
@@ -64,14 +68,22 @@ QString LinkController::ownerOf(const QString &text) {
 }
 
 void LinkController::open(const QString &text) {
+    m_is_typed = false;
+    read(text);
+}
+
+void LinkController::read(const QString &text) {
     close();
+    if (OpenRequests::isOnAnotherComputer(text))
+        return setState(
+            Failed, Translations::translate("Navit only opens files on this computer. Copy the file to it first."));
     if (const QString path = OpenRequests::pathOfFile(text); !path.isEmpty()) return emit fileRequested(path);
     const std::optional<LinkedPlace> link = read_map_link(text);
     if (!link) {
         const bool is_link = text.contains(QLatin1String("://")) || text.startsWith(QLatin1String("geo:"));
         if (is_link) return setState(Failed, Translations::translate("Navit doesn't know a place for this link"));
         /* like a postcode or coordinates */
-        return emit searchRequested(text.simplified().left(200), {});
+        return emit searchRequested(text.simplified().left(200), {}, m_is_typed);
     }
     /* what somebody has written around a short link doesn't help as much as the link */
     if (link->lookup.isEmpty()) return show(*link);
@@ -86,7 +98,8 @@ void LinkController::open(const QString &text) {
 }
 
 void LinkController::lookUp(const QString &text) {
-    open(text);
+    m_is_typed = true;
+    read(text);
     accept();
 }
 
@@ -141,9 +154,9 @@ void LinkController::show(const LinkedPlace &place) {
             .from_route = place.is_route,
         };
         if (const std::optional<Point2i> point = from_geo(projection_mg, *place.position))
-            return emit placeRequested(QPoint(point->x, point->y), place.name, found);
+            return emit placeRequested(QPoint(point->x, point->y), place.name, found, m_is_typed);
     }
     if (place.text.isEmpty())
         return setState(Failed, Translations::translate("Navit doesn't know a place for this link"));
-    emit searchRequested(place.text, linkFor(place));
+    emit searchRequested(place.text, linkFor(place), m_is_typed);
 }
