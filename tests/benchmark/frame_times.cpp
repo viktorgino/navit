@@ -2,6 +2,7 @@
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QTest>
+#include <QThread>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -15,6 +16,13 @@
 #include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
 #include "town_map.h"
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <psapi.h>
+#elif defined(Q_OS_LINUX)
+#include <unistd.h>
+#endif
 
 /** What a program returns to CTest if it can't do its work on this computer */
 static constexpr int skipped = 77;
@@ -42,6 +50,7 @@ struct Options {
     QByteArray api;
     int frames = 0;
     GeoCoord center;
+    int flight = 0; /**< Seconds */
 };
 
 /**
@@ -108,6 +117,94 @@ static bool measure(const Gpu &gpu, const NavitFixture &navit, const Options &op
     return true;
 }
 
+/** The memory of this program in megabytes, 0 if it isn't known */
+static double used_memory() {
+#ifdef Q_OS_LINUX
+    QFile file("/proc/self/statm");
+    if (!file.open(QIODevice::ReadOnly)) return 0;
+    return file.readAll().split(' ').value(1).toDouble() * sysconf(_SC_PAGESIZE) / 1048576;
+#elif defined(Q_OS_WIN)
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (!K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return 0;
+    return static_cast<double>(counters.WorkingSetSize) / 1048576;
+#else
+    return 0;
+#endif
+}
+
+/**
+ * A flight over the map as a driver would see it: 60 pictures per second, while the map moves, turns and zooms at once.
+ * What the program does between two pictures counts as well, the tiles and labels change all the time.
+ *
+ * @return Whether it could be measured
+ */
+static bool measure_flight(const Gpu &gpu, const NavitFixture &navit, const Options &options, QSize size) {
+    QElapsedTimer clock;
+    clock.start();
+    auto *controller = navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
+    const std::unique_ptr<OffscreenView> view = OffscreenView::create(
+        gpu, navit.engine(), "qrc:/NavitGUI/MapViewGpu.qml", size, {{"navit", QVariant::fromValue(controller)}});
+    if (!view) return false;
+    auto *camera = view->item()->property("controller").value<MapCameraController *>();
+    auto *tiles = view->item()->property("tileManager").value<MapTileManager *>();
+    auto *labels = view->item()->property("labelController").value<QObject *>();
+    /* streets have been labels like all others in older versions */
+    const auto label_count = [&] {
+        return labels->property("count").toInt() + labels->property("streetCount").toInt();
+    };
+    camera->setCenter(options.center);
+    camera->setZoomLevel(16);
+    QCoreApplication::processEvents();
+    if (!QTest::qWaitFor([&] { return tiles->visibleTiles() > 0 && !tiles->pendingTiles(); }, 120000)) return false;
+    view->render(OffscreenView::After::Wait);
+    const qint64 first_picture = clock.elapsed();
+    if (!QTest::qWaitFor([&] { return label_count() > 0; }, 5000)) std::printf("There are no labels\n");
+    const qint64 first_labels = clock.elapsed();
+
+    const QPointF start = mercator_from_geo(options.center);
+    std::vector<double> work, drawing;
+    double count = 0;
+    int most = 0;
+    QElapsedTimer timer;
+    clock.restart();
+    const auto process = [&] {
+        timer.start();
+        QCoreApplication::processEvents();
+        return timer.nsecsElapsed() / 1e6;
+    };
+    const int frames = std::max(options.flight, 1) * 60;
+    for (int i = 0; i < frames; i++) {
+        const double t = i / 60.;
+        timer.start();
+        /* about 200 km/h over the streets, with turns, and between a view from far away and one from near by */
+        camera->setCenter(geo_from_mercator(start + QPointF(1500 * std::sin(t * 0.09), 1100 * std::sin(t * 0.13))));
+        camera->setYaw(60 * std::sin(t * 0.31));
+        camera->setZoomLevel(15.8 + 1.2 * std::sin(t * 0.4));
+        camera->changePitch(27 + 27 * std::sin(t * 0.23) - camera->currentPitch());
+        double busy = timer.nsecsElapsed() / 1e6 + process();
+        timer.start();
+        view->render(OffscreenView::After::Wait);
+        drawing.push_back(timer.nsecsElapsed() / 1e6);
+        while (clock.nsecsElapsed() < (i + 1) * 1e9 / 60) {
+            busy += process();
+            QThread::usleep(200);
+        }
+        work.push_back(busy);
+        count += label_count();
+        most = std::max(most, label_count());
+    }
+    std::ranges::sort(work);
+    std::ranges::sort(drawing);
+    const auto part = [](const std::vector<double> &times, double p) { return times[(times.size() - 1) * p]; };
+    std::printf(
+        "%4d x %-4d  events %6.2f %6.2f %6.2f   drawing %6.2f %6.2f %6.2f   labels %4.0f, at most %d   first picture "
+        "%lld ms, labels %lld ms   %.0f MB\n",
+        size.width(), size.height(), part(work, 0.5), part(work, 0.95), work.back(), part(drawing, 0.5),
+        part(drawing, 0.95), drawing.back(), count / frames, most, first_picture, first_labels, used_memory());
+    std::fflush(stdout);
+    return true;
+}
+
 /**
  * Measures how long the graphics hardware needs for the map, for the sizes of usual screens, with and without smooth
  * edges. Nothing is shown, so that it doesn't wait for the screen.
@@ -125,21 +222,24 @@ int main(int argc, char **argv) {
     parser.addOptions({
         {"api", "The interface: opengl, gles (OpenGL ES), vulkan or d3d11.", "name", default_api},
         {"frames", "Frames to draw for each line.", "number", "300"},
-        {"map", "A binfile map instead of a generated town.", "file"},
+        {"map", "A binfile map or the folder of a package instead of a generated town.", "path"},
+        {"flight", "Only measure a flight over the map, which takes so many seconds.", "seconds"},
         {"center", "The place on this map, for example 51.481,-3.179.", "latitude,longitude", "0,0"},
     });
     parser.process(app);
     Options options{
         .api = parser.value("api").toLatin1(),
         .frames = std::max(parser.value("frames").toInt(), 1),
-        .center = TownMap::center};
+        .center = TownMap::center,
+        .flight = parser.value("flight").toInt()};
 
     NavitFixture navit;
     QString error;
     if (parser.isSet("map")) {
         const QStringList center = parser.value("center").split(',');
         options.center = {.lat = center.value(0).toDouble(), .lng = center.value(1).toDouble()};
-        error = navit.start("binfile", QFileInfo(parser.value("map")).absoluteFilePath());
+        const QFileInfo map(parser.value("map"));
+        error = navit.start(map.isDir() ? "package" : "binfile", map.absoluteFilePath());
     }
     else {
         error = navit.start(TownMap().data());
@@ -152,6 +252,14 @@ int main(int argc, char **argv) {
     int ret = 0;
     if (const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(options.api)) {
         std::printf("%s, %s\n", gpu->rhi()->backendName(), gpu->rhi()->driverInfo().deviceName.constData());
+        if (options.flight > 0) {
+            std::printf("Milliseconds per frame: the median, 95 %% and the longest one\n");
+            for (const QSize size : {QSize(800, 480), QSize(1280, 720)}) {
+                if (!ret && !measure_flight(*gpu, navit, options, size)) ret = 1;
+            }
+            navit.stop();
+            return ret;
+        }
         std::printf("Milliseconds per frame. \"copy\" is the part for getting the finished map to the window.\n");
         std::printf("size         edges      view        median      95 %%      copy\n");
         for (const QSize size : {QSize(1280, 720), QSize(1920, 1080)}) {
