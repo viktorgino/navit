@@ -53,7 +53,8 @@ struct LinkedPlace {
 /**
  * @brief Read a `geo:` link, or one of a website with a map, that is the text or a part of it
  *
- * Only what is written in the link counts, nothing is loaded. Websites that aren't known only count if they name the
+ * Only what is written in the link counts, nothing is loaded. If there are several ones, it is the first one that says
+ * something about a place. Websites that aren't known only count if they name the
  * numbers `lat` and `lon`: some of them have the longitude first.
  *
  * @return Nothing if there is no link in the text
@@ -62,6 +63,15 @@ std::optional<LinkedPlace> read_map_link(QStringView text);
 
 /** @brief Who makes the short links of a website, like "Google". Empty if it isn't one that Navit asks. */
 QString short_link_owner(const QUrl &link);
+
+/**
+ * @brief Whose website an address belongs to, if it may be asked where a short link of the same owner leads to
+ *
+ * That is a short list, and only with encryption. is_map_website() knows more of them, but these are only read.
+ *
+ * @return The same name as short_link_owner(), empty for all other websites
+ */
+QString link_owner(const QUrl &link);
 
 /** @brief Whether an address belongs to one of the websites whose links read_map_link() knows */
 bool is_map_website(const QUrl &link);

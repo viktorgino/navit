@@ -15,8 +15,9 @@
  *
  * Nothing is asked before start(), and the user has to want it: the website sees the address of his network.
  *
- * Only `https` and only the websites of short_link_owner() and is_map_website() are asked, also after a redirect. Only
- * the headers of an answer are read, never a page. As soon as an address tells the place, nobody is asked any more.
+ * Only `https` and only the websites that belong to the owner of the short link are asked, also after a redirect, see
+ * link_owner(). Only the headers of an answer are read, never a page. As soon as an address tells the place, nobody is
+ * asked any more, whatever website it is.
  * Nothing in the request tells anything about the user, see DownloadRules.
  */
 class NAVIT_CORE_EXPORT LinkLookup : public QObject {

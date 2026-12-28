@@ -356,8 +356,29 @@ QString nameBehind(QStringView rest) {
     return rest.startsWith(u'_') ? rest.sliced(1).toString().section(u'_', 0, 0).trimmed() : QString();
 }
 
+/**
+ * @brief "51,48,-3,18" from a program that writes numbers in the way of the language: 51.48 and -3.18
+ *
+ * No link has four whole numbers for something else. Read as a position with a height it would be another country.
+ *
+ * @return The text itself if it is something else, nothing if nobody knows what its numbers are
+ */
+std::optional<QString> withPoints(const QString &text) {
+    static const QRegularExpression whole_numbers(
+        QStringLiteral(R"(^\s*[-+]?\d{1,20}(?:\s*,\s*[-+]?\d{1,20}){3,20}\s*$)"));
+    if (!whole_numbers.matchView(text).hasMatch()) return text;
+    static const QRegularExpression two_numbers(
+        QStringLiteral(R"(^\s*([-+]?\d{1,3}),(\d{1,20}),\s*([-+]?\d{1,3}),(\d{1,20})\s*$)"));
+    const QRegularExpressionMatch match = two_numbers.match(text);
+    if (!match.hasMatch()) return std::nullopt;
+    return match.captured(1) + u'.' + match.captured(2) + u',' + match.captured(3) + u'.' + match.captured(4);
+}
+
 /** The position in a part of a link, it can have a height, a zoom level or a name behind it */
-std::optional<PlaceText> linkedPlace(const QString &text, bool longitude_first = false) {
+std::optional<PlaceText> linkedPlace(const QString &linked_text, bool longitude_first = false) {
+    const std::optional<QString> known = withPoints(linked_text);
+    if (!known) return std::nullopt;
+    const QString &text = *known;
     static const QRegularExpression expression(
         QStringLiteral(R"(^(?:loc:|ll\.|point\.|pos\.)?\s*([-+]?\d{1,3}(?:\.\d{1,20})?)\s*[,~_]\s*)"
                        R"(([-+]?\d{1,3}(?:\.\d{1,20})?)(?![\d.°])(.*)$)"),
@@ -462,6 +483,11 @@ const std::vector<MapSite> &mapSites() {
     return sites;
 }
 
+/** Whether a host is a website or something below it, both in small letters */
+bool belongsTo(QStringView host, QLatin1StringView website) {
+    return host == website || (host.endsWith(website) && host[host.size() - website.size() - 1] == u'.');
+}
+
 /** @param host In small letters */
 const MapSite *findSite(QStringView host) {
     if (host.startsWith(u"www.")) host = host.sliced(4);
@@ -469,13 +495,12 @@ const MapSite *findSite(QStringView host) {
     static const QRegularExpression google(QStringLiteral(R"(^(?:maps\.)?google(?:\.[a-z]{2,3}){1,2}$)"));
     if (google.matchView(host).hasMatch()) return &mapSites().front();
     for (const MapSite &site : mapSites()) {
-        const QLatin1StringView name(site.host);
-        if (host == name || (host.endsWith(name) && host[host.size() - name.size() - 1] == u'.')) return &site;
+        if (belongsTo(host, QLatin1StringView(site.host))) return &site;
     }
     return nullptr;
 }
 
-/** The websites that make short links for places, nobody else is ever asked */
+/** The websites that make short links for places */
 struct ShortLinks {
     const char *host;
     const char *path; /**< Its beginning */
@@ -486,6 +511,15 @@ constexpr ShortLinks short_links[] = {
     {"maps.apple", "/p/", "Apple"},     {"her.is", "/", "HERE"},
     {"binged.it", "/", "Bing"},
 };
+
+/** The other websites of the same owners, which their short links can lead to. All names below them belong to them.
+ * The ones of single countries aren't here: nobody can be sure that all of them stay with the same owner. */
+struct OwnedWebsite {
+    const char *host;
+    const char *owner;
+};
+constexpr OwnedWebsite owned_websites[] = {
+    {"google.com", "Google"}, {"maps.apple.com", "Apple"}, {"here.com", "HERE"}, {"bing.com", "Bing"}};
 
 LinkedPlace readGeoLink(QStringView link) {
     LinkedPlace ret;
@@ -515,7 +549,7 @@ LinkedPlace readGeoLink(QStringView link) {
 /**
  * @brief The destination of a route in the path of a link of Google
  *
- * @param stops What is between `dir` and the view, not empty
+ * @param stops What is between `dir` and the view, the last one isn't empty
  * @param data The last part of the path
  */
 LinkedPlace readRoute(const QStringList &stops, const QString &data) {
@@ -537,6 +571,25 @@ LinkedPlace readRoute(const QStringList &stops, const QString &data) {
     if (!positions.empty() &&
         (std::cmp_equal(positions.size(), with_name) || std::cmp_equal(positions.size(), stops.size())))
         ret.position = positions.back();
+    return ret;
+}
+
+/**
+ * @brief The stops of a route in the path of a link of Google
+ *
+ * @return Empty if there is no destination. In "dir/Tenby//@51.8,-3.6,9z" somebody has only chosen the start.
+ */
+QStringList stopsOf(const QString &path) {
+    QStringList ret = path.section(QLatin1StringView("/dir/"), 1).split(u'/');
+    const auto end = std::ranges::find_if(
+        ret, [](const QString &part) { return part.startsWith(u'@') || part.startsWith(QLatin1StringView("data=")); });
+    /* the one behind the last slash isn't a stop */
+    if (end != ret.end())
+        ret.erase(end, ret.end());
+    else if (ret.last().isEmpty())
+        ret.removeLast();
+    if (ret.size() < 2 || ret.last().isEmpty()) return {};
+    ret.removeAll(QString());
     return ret;
 }
 
@@ -587,6 +640,12 @@ LinkedPlace readSiteLink(const QUrl &url) {
         return ret;
     }
 
+    /* its view is somewhere on the way */
+    if (!value("saddr").isEmpty()) {
+        ret.is_route = true;
+        return ret;
+    }
+
     /* .../place/Cardiff+Castle/@51.482,-3.183,17z/data=..., with "dir" there are several places */
     const QStringList path = url.path(QUrl::FullyEncoded).split(u'/', Qt::SkipEmptyParts);
     const auto isPath = [&path](qsizetype i, const char *name) {
@@ -604,6 +663,9 @@ LinkedPlace readSiteLink(const QUrl &url) {
     /* here.com/directions/drive/Tenby:51.67,-4.70/Cardiff-Castle:51.48,-3.18, and share.here.com/r/... */
     if (site->host == QLatin1StringView("here.com") && path.size() > 1 && (ret.is_route || isPath(0, "r"))) {
         ret.is_route = true;
+        /* "directions/drive/Tenby:51.67,-4.70" only has the start */
+        const bool has_stop = path[1].contains(u':') || path[1].contains(u',') || path[1].contains(u'.');
+        if (isPath(0, "directions") && path.size() < 4 && !has_stop) return ret;
         const QString last = decoded(path.last());
         static const QRegularExpression named(
             QStringLiteral(R"(^([^:]{0,200}):(-?\d{1,2}\.\d{1,20},-?\d{1,3}\.\d{1,20})$)"));
@@ -629,8 +691,10 @@ LinkedPlace readSiteLink(const QUrl &url) {
             return part.startsWith(u'@') || part.startsWith(QLatin1StringView("data="));
         });
         const QString data = end != path.end() && !path.last().startsWith(u'@') ? path.last() : QString();
-        if (*action == QLatin1StringView("dir"))
-            return action + 1 != end ? readRoute(QStringList(action + 1, end), data) : ret;
+        if (*action == QLatin1StringView("dir")) {
+            const QStringList stops = stopsOf(url.path(QUrl::FullyEncoded));
+            return stops.isEmpty() ? ret : readRoute(stops, data);
+        }
 
         if (action + 1 != end) ret.text = decoded(action[1]);
         if (const std::optional<PlaceText> place = linkedPlace(ret.text))
@@ -677,6 +741,72 @@ LinkedPlace readSiteLink(const QUrl &url) {
     return ret;
 }
 
+constexpr QStringView geo_scheme = u"geo:";
+
+/**
+ * @brief The link in a word of a message: "(https://...).", "*https://...*" or "[here](https://...)"
+ *
+ * @return The word without its quotes and brackets if there is no scheme in it
+ */
+QStringView linkIn(QStringView word) {
+    qsizetype begin = -1;
+    for (const QStringView scheme : {QStringView(u"https://"), QStringView(u"http://"), geo_scheme}) {
+        const qsizetype at = word.indexOf(scheme, 0, Qt::CaseInsensitive);
+        /* "Ageo:" is something else, but Chinese has no spaces */
+        if (scheme == geo_scheme && at > 0 && word[at - 1].unicode() < 0x250 && word[at - 1].isLetterOrNumber())
+            continue;
+        /* and not in the parameter of another link */
+        if (at >= 0 && (begin < 0 || at < begin)) begin = at;
+    }
+    QChar mark;
+    if (begin < 0) {
+        word = withoutBrackets(word);
+    }
+    else {
+        if (begin > 0) mark = word[begin - 1];
+        word = word.sliced(begin);
+    }
+    /* a link never has these, so something else begins there */
+    for (const QStringView next : {QStringView(u"<"), QStringView(u">"), QStringView(u"](")}) {
+        if (const qsizetype at = word.indexOf(next); at >= 0) word = word.first(at);
+    }
+    /* What is around a link in a sentence, also in Chinese, Arabic and Hindi. Some links end with "_", "~" or "-". */
+    constexpr QStringView behind =
+        u".,;:!?*'\"\u2026\u00BB\u00AB\u201C\u201D\u2018\u2019\u3002\uFF0C\u3001\uFF01\uFF1F\uFF1B\uFF1A\uFF09"
+        u"\u300D\u300F\u060C\u061B\u061F\u0964";
+    const auto isUnmatched = [&](QChar opening, QChar closing) {
+        return word.back() == closing && word.count(closing) > word.count(opening);
+    };
+    while (word.size() > geo_scheme.size() &&
+           (behind.contains(word.back()) || isUnmatched(u'(', u')') || isUnmatched(u'[', u']') ||
+            isUnmatched(u'{', u'}') || ((mark == u'_' || mark == u'~') && word.back() == mark)))
+        word.chop(1);
+    return word;
+}
+
+/** @param word Has no spaces. @return Nothing if there is no link in it */
+std::optional<LinkedPlace> readWord(QStringView word) {
+    word = linkIn(word);
+    if (word.startsWith(geo_scheme, Qt::CaseInsensitive)) return readGeoLink(word.sliced(geo_scheme.size()));
+    const qsizetype slash = word.indexOf(u'/');
+    if (slash <= 0) return std::nullopt;
+    const bool has_scheme =
+        word.startsWith(u"https://", Qt::CaseInsensitive) || word.startsWith(u"http://", Qt::CaseInsensitive);
+    const auto url = [&] { return QUrl(has_scheme ? word.toString() : QStringLiteral("https://") + word.toString()); };
+    if (!short_link_owner(url()).isEmpty()) {
+        /* in some languages there is no space behind it, and it only has simple letters */
+        const auto end = std::ranges::find_if(word, [](QChar c) { return c.unicode() <= 0x20 || c.unicode() >= 0x7F; });
+        word = word.first(end - word.begin());
+        LinkedPlace ret{.lookup = url()};
+        ret.lookup.setScheme(QStringLiteral("https"));
+        ret.lookup.setPort(-1);
+        /* nothing is left of it */
+        return short_link_owner(ret.lookup).isEmpty() ? LinkedPlace() : ret;
+    }
+    if (has_scheme || findSite(word.first(slash).toString().toLower())) return readSiteLink(url());
+    return std::nullopt;
+}
+
 }  // namespace
 
 QString short_link_owner(const QUrl &link) {
@@ -692,51 +822,61 @@ QString short_link_owner(const QUrl &link) {
     return {};
 }
 
+QString link_owner(const QUrl &link) {
+    if (link.scheme() != "https" || !link.userInfo().isEmpty() || (link.port() != -1 && link.port() != 443)) return {};
+    if (const QString owner = short_link_owner(link); !owner.isEmpty()) return owner;
+    const QString host = link.host().toLower();
+    for (const OwnedWebsite &website : owned_websites) {
+        if (belongsTo(host, QLatin1StringView(website.host))) return QLatin1StringView(website.owner);
+    }
+    return {};
+}
+
 bool is_map_website(const QUrl &link) { return findSite(link.host().toLower()) != nullptr; }
 
 std::optional<LinkedPlace> read_map_link(QStringView text) {
     text = text.first(std::min(text.size(), max_link_length)).trimmed();
-    constexpr QStringView geo = u"geo:";
     const auto cleaned = [](LinkedPlace place) {
         place.text = clean_text(place.text);
         /* a card has two lines for it */
         place.name = clean_text(place.name, max_name_length);
         return place;
     };
-    /* its text can have spaces */
-    if (text.startsWith(geo, Qt::CaseInsensitive)) return cleaned(readGeoLink(text.sliced(geo.size()).trimmed()));
+    const auto isUseful = [](const LinkedPlace &place) {
+        return place.position || !place.text.isEmpty() || !place.lookup.isEmpty();
+    };
+    /* its text can have spaces, but there can also be a sentence behind it */
+    std::optional<LinkedPlace> whole, first;
+    if (text.startsWith(geo_scheme, Qt::CaseInsensitive)) {
+        whole = readGeoLink(text.sliced(geo_scheme.size()).trimmed());
+        if (whole->position) return cleaned(std::move(*whole));
+        if (whole->text.isEmpty()) first = std::exchange(whole, std::nullopt);
+    }
 
+    /* A message can have several ones, and the first one can be of a shop. It only counts if no other one says more. */
+    QStringList around;
     for (qsizetype start = 0; start < text.size();) {
         const auto end = std::find_if(text.begin() + start, text.end(), [](QChar c) { return c.isSpace(); });
-        const QStringView whole_word = text.sliced(start, end - text.begin() - start);
-        const QStringView word = withoutBrackets(whole_word);
-        const bool has_scheme =
-            word.startsWith(u"https://", Qt::CaseInsensitive) || word.startsWith(u"http://", Qt::CaseInsensitive);
-        const qsizetype slash = word.indexOf(u'/');
-        std::optional<LinkedPlace> ret;
-        if (word.startsWith(geo, Qt::CaseInsensitive)) {
-            ret = readGeoLink(word.sliced(geo.size()));
+        const QStringView word = text.sliced(start, end - text.begin() - start);
+        start += word.size() + 1;
+        std::optional<LinkedPlace> ret = readWord(word);
+        if (!ret) {
+            if (!word.isEmpty()) around << word.toString();
+            continue;
         }
-        else if (slash > 0) {
-            const QUrl url(has_scheme ? word.toString() : QStringLiteral("https://") + word.toString());
-            if (!short_link_owner(url).isEmpty()) {
-                ret.emplace(LinkedPlace{.lookup = url});
-                ret->lookup.setScheme(QStringLiteral("https"));
-                ret->lookup.setPort(-1);
+        if (whole ? ret->position.has_value() : isUseful(*ret)) {
+            if (ret->text.isEmpty()) {
+                if (start < text.size()) around << text.sliced(start).toString();
+                ret->text = around.join(u' ');
             }
-            else if (has_scheme || findSite(word.first(slash).toString().toLower())) {
-                ret = readSiteLink(url);
-            }
-        }
-        if (ret) {
-            if (ret->text.isEmpty())
-                ret->text =
-                    (text.first(start).toString() + text.sliced(start + whole_word.size()).toString()).trimmed();
             return cleaned(std::move(*ret));
         }
-        start += whole_word.size() + 1;
+        if (!first) first = std::move(ret);
     }
-    return std::nullopt;
+    if (whole) return cleaned(std::move(*whole));
+    if (!first) return std::nullopt;
+    first->text = around.join(u' ');
+    return cleaned(std::move(*first));
 }
 
 #pragma endregion

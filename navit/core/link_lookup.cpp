@@ -27,17 +27,15 @@ class LinkLookupWorker : public QObject {
    private:
     const LinkLookup::Options m_options;
     QUrl m_link; /**< The one that is asked now */
+    const QString m_owner = short_link_owner(m_link);
     QTimer m_silence{this};
     std::unique_ptr<QNetworkAccessManager> m_network; /**< Has to be created by the thread */
     QNetworkReply *m_reply = nullptr;
     int m_redirections = 0;
     bool m_reads_only_begin = false; /**< The website doesn't know requests without a page */
 
-    static bool isAllowed(const QUrl &link) {
-        if (link.scheme() != "https" || !link.userInfo().isEmpty() || (link.port() != -1 && link.port() != 443))
-            return false;
-        return !short_link_owner(link).isEmpty() || is_map_website(link);
-    }
+    /** The user has only agreed to the owner of the first link */
+    bool isAllowed(const QUrl &link) const { return !m_owner.isEmpty() && link_owner(link) == m_owner; }
 
     void ask(const QUrl &link) {
         closeReply();

@@ -116,6 +116,9 @@ class TestLinkLookup : public QObject {
         QTest::addColumn<QByteArray>("address");
         QTest::newRow("another website") << QByteArray("https://example.org/maps/AbC123");
         QTest::newRow("only looks like one") << QByteArray("https://maps.app.goo.gl.example.org/AbC123");
+        QTest::newRow("a name like one of a country") << QByteArray("https://google.abc.xyz/AbC123");
+        QTest::newRow("another map") << QByteArray("https://yandex.ru/AbC123");
+        QTest::newRow("another owner") << QByteArray("https://her.is/AbC123");
         QTest::newRow("a user") << QByteArray("https://maps.app.goo.gl@example.org/AbC123");
         QTest::newRow("without encryption") << QByteArray("http://maps.google.com/AbC123");
         QTest::newRow("another port") << QByteArray("https://maps.google.com:8080/AbC123");
@@ -131,8 +134,8 @@ class TestLinkLookup : public QObject {
         QCOMPARE(ask(google).failure, Failure::Unknown);
         QCOMPARE(m_asked, QList<QUrl>{google});
         QCOMPARE(m_server.requests.size(), 1);
-        /* also not if the user gives it */
-        if (address.isEmpty()) return;
+        /* also not if the user gives it, except for the one that is a short link itself */
+        if (address.isEmpty() || !short_link_owner(QUrl(address)).isEmpty()) return;
         QCOMPARE(ask(QUrl(address)).failure, Failure::Unknown);
         QVERIFY(m_asked.isEmpty());
     }
