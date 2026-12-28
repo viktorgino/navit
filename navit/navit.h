@@ -44,6 +44,7 @@
 #include "core/attribute_type.h"
 
 class MapManager;
+class VoiceManager;
 class MapSwapper;
 enum class MapSwapState;
 
@@ -125,6 +126,7 @@ class Navit : public QObject, public NavitInterface {
     MapCollection getMaps() const override { return m_plugins.getMaps(); }
     void setMapActive(Map map, bool active) override;
     MapManager *getMapManager() const override;
+    VoiceManager *getVoiceManager() const override;
 
     bool setVehicle(const QString &name) override;
     QString getVehicleName() const override;
@@ -214,6 +216,7 @@ class Navit : public QObject, public NavitInterface {
     std::shared_ptr<std::atomic<bool>> m_opening_canceled; /**< `nullptr` if no maps are being opened */
 #ifdef NAVIT_USE_MAP_MANAGER
     std::unique_ptr<MapManager> m_map_manager;
+    std::unique_ptr<VoiceManager> m_voice_manager; /**< Uses the SpeechService of #m_plugins */
 #endif
     /** For the thread of the interface, like the one above */
     std::unique_ptr<MapSwapper> m_map_swapper;
@@ -251,6 +254,7 @@ class Navit : public QObject, public NavitInterface {
     void replaceMaps(const MapCollection &maps);
     void stopOpeningMaps();
     void startMapManager();
+    void startVoiceManager();
     void startMapSwapper();
     /** Whether the driver needs his route now, so that the maps should stay. For any thread. */
     MapSwapState obstacleForOtherMaps();

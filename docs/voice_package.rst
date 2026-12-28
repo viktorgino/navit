@@ -1,10 +1,50 @@
 Natural voices
 ==============
 A natural voice sounds like a person. It is a file of 20 to 120 MB that a program of its own turns into speech, see
-:doc:`development/speech_engine`. Navit comes with neither of them. This page is about the voices: their packages, and the list
-that Navit can download them from.
+:doc:`development/speech_engine`. Navit comes with neither of them. As long as one of the two is missing, the voice of the
+system speaks. This page is about the voices: how to choose one, their packages, and the list that Navit can download them from.
 
 **A voice is data.** Navit never starts anything from a package or a list, and never downloads a program.
+
+How to choose a voice
+---------------------
+The page is in the menu at **Settings**, **Voice**, while the car is parked. It shows the language, the size and the licence of each
+voice before anything is downloaded. Tap on its name for more, and to listen to it: every voice says the same sentence.
+
+* **Download** loads a voice, and **Use** lets it speak from then on, also after a restart. The sentence that is just spoken ends
+  before. An interrupted download goes on where it was. If **Download only with Wi-Fi** is on at the page for maps, voices wait
+  for Wi-Fi as well.
+* There is one choice for each language. If Navit gets another language, the voice for that one speaks, or the one of the system.
+* **Import** copies a voice from a USB stick, a card or the folder for downloads. It is found at the top there, in
+  a folder, or in a folder in ``voices``. That can be a package as described here, or the files ``.onnx`` and ``.onnx.json`` of a voice for Piper, best with
+  their ``MODEL_CARD``. This needs no list and no internet.
+* If the program for the voices is missing, or if it fails, the page says so and the voice of the system speaks.
+
+**The program has to be installed once.** Navit takes the first one of these:
+
+1. ``program`` in ``speech.voices.engine`` of ``navit.json``, see :doc:`configuration/advanced`
+2. in the folder ``voice-engine`` beside the one of the voices, usually ``.navit/voice-engine`` in your home folder:
+   ``navit-voice-engine`` (``navit-voice-engine.exe`` on Windows), or an environment of Python with ``piper_engine.py`` in it
+3. a program ``navit-voice-engine`` in one of the folders of ``PATH``
+
+This makes such an environment with Piper on Linux. It is a separate program with a licence of its own, the GNU General Public
+License 3.0:
+
+.. code-block:: sh
+
+  python3 -m venv ~/.navit/voice-engine
+  ~/.navit/voice-engine/bin/pip install piper-tts
+  cp contrib/speech/piper_engine.py ~/.navit/voice-engine/
+
+And on Windows, in PowerShell:
+
+.. code-block:: powershell
+
+  py -m venv $HOME\.navit\voice-engine
+  & $HOME\.navit\voice-engine\Scripts\pip install piper-tts
+  copy contrib\speech\piper_engine.py $HOME\.navit\voice-engine
+
+Then tap on **Look again** on the page.
 
 The package of a voice
 ----------------------
@@ -67,7 +107,7 @@ Navit says so then. The model itself is read by the program that speaks, which s
 
 Where the voices are
 --------------------
-Navit keeps them in ``voices`` beside the folder of the maps, or where the variable ``NAVIT_VOICES_DIR`` says. Each build has a
+Navit keeps them in ``.navit/voices`` in your home folder, or where the variable ``NAVIT_VOICES_DIR`` says. Each build has a
 folder ``<voice>/<build>``. While it is loaded this is ``<build>.part``, and it gets its name when all files are there and right.
 So a voice is always complete, also after a power loss. If there are several builds, the highest one is used and the others are
 deleted as soon as nobody speaks with them. You can also copy a package there yourself.

@@ -2,6 +2,8 @@ Speech engines
 ==============
 Navit can speak with a program that runs all the time and turns text into sound, see ``process`` in :doc:`../configuration/advanced`. The program only makes the sound. Navit decides what is said and when, and plays it.
 
+The voices that the user can choose on the page **Voice** need such a program, too, :doc:`../voice_package` tells where Navit looks for it. Its last argument is the path of the model, ``voice.onnx``, and its settings are beside it in ``voice.onnx.json``. For a model with several speakers there is ``--speaker=<name>`` before. The files are from the internet or a stick. Navit checks the settings and the hashes, but the program reads the model itself, so it should have as few rights as possible.
+
 The program is always a process of its own. It is never linked, so it can be written in any language and have any licence, and a crash doesn't stop Navit. It is started without a shell, and texts are never a part of a command line.
 
 What a program has to do

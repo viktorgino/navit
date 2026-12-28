@@ -39,7 +39,8 @@ class NavitFixture {
         qputenv("QT_D3D_MAX_FRAME_LATENCY", "0");
         qputenv("NAVIT_USER_DATADIR", m_dir.path().toLocal8Bit());
         qputenv("NAVIT_MAPS_DIR", m_dir.filePath("maps").toLocal8Bit()); /* not the ones of the developer */
-        qputenv("NAVIT_DRIVES", "none");                                 /* the same for his drives */
+        qputenv("NAVIT_VOICES_DIR", m_dir.filePath("voices").toLocal8Bit());
+        qputenv("NAVIT_DRIVES", "none"); /* the same for his drives */
         for (const QString &name : QDir(NAVIT_TEST_CONFIG_DIR).entryList({"*.json"})) {
             if (!QFile::copy(QString(NAVIT_TEST_CONFIG_DIR "/") + name, m_dir.filePath(name)))
                 return name + " can't be copied";

@@ -175,10 +175,11 @@ void initEnvironment(const QString &program) {
         setDefault("NAVIT_USER_DATADIR", home + QStringLiteral("/.navit"));
     }
     setDefault("NAVIT_MAPS_DIR", home + QStringLiteral("/.navit/maps"));
+    setDefault("NAVIT_VOICES_DIR", home + QStringLiteral("/.navit/voices"));
 
     for (const char *name :
          {"NAVIT_LIBDIR", "NAVIT_SHAREDIR", "NAVIT_LOCALEDIR", "NAVIT_USER_DATADIR", "NAVIT_LOGFILE", "NAVIT_LIBPREFIX",
-          "NAVIT_MAPS_DIR"})
+          "NAVIT_MAPS_DIR", "NAVIT_VOICES_DIR"})
         qCInfo(lcCore, "%s: %s", name, qUtf8Printable(qEnvironmentVariable(name)));
 }
 

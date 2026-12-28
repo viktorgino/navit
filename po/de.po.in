@@ -5749,3 +5749,229 @@ msgstr "Verwendete Karten"
 #, c-format
 #~ msgid "%d m"
 #~ msgstr "%d m"
+
+#. The page for voices, see NavitVoicesModel, VoiceManager and Voices.qml
+msgid "Quality: very simple"
+msgstr "Qualität: sehr einfach"
+
+msgid "Quality: simple"
+msgstr "Qualität: einfach"
+
+msgid "Quality: good"
+msgstr "Qualität: gut"
+
+msgid "Quality: very good, but it needs a faster device"
+msgstr "Qualität: sehr gut, braucht aber ein schnelleres Gerät"
+
+msgid "The licence isn't known"
+msgstr "Die Lizenz ist nicht bekannt"
+
+msgid "From: %1"
+msgstr "Von: %1"
+
+msgid "Licence: %1"
+msgstr "Lizenz: %1"
+
+msgid "Delete a voice that you don't need or other files, then try again."
+msgstr "Löschen Sie eine Stimme, die Sie nicht brauchen, oder andere Dateien, und versuchen Sie es dann noch einmal."
+
+msgid "There may be a newer one. Refresh the list of voices, then try again."
+msgstr "Vielleicht gibt es eine neuere. Aktualisieren Sie die Liste der Stimmen und versuchen Sie es dann noch einmal."
+
+msgid "Put the USB stick back in, then try again."
+msgstr "Stecken Sie den USB-Stick wieder ein und versuchen Sie es dann noch einmal."
+
+msgid "Is being copied"
+msgstr "Wird kopiert"
+
+msgid "Speaks when Navit has its language"
+msgstr "Spricht, wenn Navit ihre Sprache hat"
+
+msgid "Speaks now"
+msgstr "Spricht jetzt"
+
+msgid "Is getting ready"
+msgstr "Wird vorbereitet"
+
+msgid "Chosen"
+msgstr "Ausgewählt"
+
+msgid "Update: %1"
+msgstr "Aktualisierung: %1"
+
+msgid "The one that you have is used until then."
+msgstr "Bis dahin wird die verwendet, die Sie haben."
+
+msgid "Listen"
+msgstr "Anhören"
+
+msgid "Navit doesn't speak, that is switched off in its configuration."
+msgstr "Navit spricht nicht, das ist in seiner Konfiguration abgeschaltet."
+
+msgid "Navit can't play a sound here, so the voice of the system speaks."
+msgstr "Navit kann hier keinen Ton abspielen, deshalb spricht die Stimme des Systems."
+
+msgid "The voice that you have chosen can't be used any more, so the voice of the system speaks."
+msgstr "Die Stimme, die Sie ausgewählt haben, kann nicht mehr verwendet werden, deshalb spricht die Stimme des Systems."
+
+msgid "The voice that you have chosen doesn't work now, so the voice of the system speaks."
+msgstr "Die Stimme, die Sie ausgewählt haben, funktioniert gerade nicht, deshalb spricht die Stimme des Systems."
+
+msgid "Natural voices need a program that isn't installed here, the manual of Navit says how to get it."
+msgstr "Natürliche Stimmen brauchen ein Programm, das hier nicht installiert ist. Wie man es bekommt, steht im Handbuch von Navit."
+
+msgid "Look again"
+msgstr "Neu suchen"
+
+msgid "Voice of the system"
+msgstr "Stimme des Systems"
+
+msgid "Needs no download"
+msgstr "Muss nicht geladen werden"
+
+msgid "Slower"
+msgstr "Langsamer"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Faster"
+msgstr "Schneller"
+
+msgid "Speed"
+msgstr "Geschwindigkeit"
+
+msgid "To download"
+msgstr "Zum Laden"
+
+msgid "Other languages"
+msgstr "Andere Sprachen"
+
+msgid "Voices: %1"
+msgstr "Stimmen: %1"
+
+msgid "No list of voices is set, but you can import a voice from a USB stick or the folder Downloads."
+msgstr "Es ist keine Liste von Stimmen eingestellt, aber Sie können eine Stimme von einem USB-Stick oder aus dem Ordner Downloads übernehmen."
+
+msgid "The list of voices is from %1."
+msgstr "Die Liste der Stimmen ist vom %1."
+
+msgid "The list of voices is on the server %1. Navit only connects to it if you want that."
+msgstr "Die Liste der Stimmen ist auf dem Server %1. Navit verbindet sich nur mit ihm, wenn Sie das wollen."
+
+msgid "Show voices"
+msgstr "Stimmen zeigen"
+
+msgid "The list of voices is being downloaded"
+msgstr "Die Liste der Stimmen wird geladen"
+
+msgid "That can be a mistake of the maker, or an attempt to hide new voices from you."
+msgstr "Das kann ein Fehler des Herstellers sein, oder ein Versuch, neue Stimmen vor Ihnen zu verbergen."
+
+msgid "Nothing of it is used. Ask the maker of the voices."
+msgstr "Nichts davon wird verwendet. Fragen Sie den Hersteller der Stimmen."
+
+msgid "Import a voice"
+msgstr "Eine Stimme übernehmen"
+
+msgid "Looking for voices on USB sticks and in the folder Downloads"
+msgstr "Auf USB-Sticks und im Ordner Downloads wird nach Stimmen gesucht"
+
+msgid "There is no voice on a USB stick or in the folder Downloads now. Copy the folder of a voice there, also one of Piper with its MODEL_CARD."
+msgstr "Auf einem USB-Stick oder im Ordner Downloads ist jetzt keine Stimme. Kopieren Sie den Ordner einer Stimme dorthin, auch einer von Piper mit ihrer MODEL_CARD."
+
+msgid "Found on a USB stick or in the folder Downloads:"
+msgstr "Auf einem USB-Stick oder im Ordner Downloads gefunden:"
+
+msgid "This voice is being installed already."
+msgstr "Diese Stimme wird schon installiert."
+
+msgid "You have this voice already."
+msgstr "Diese Stimme haben Sie schon."
+
+msgid "Import"
+msgstr "Übernehmen"
+
+msgid "More voices"
+msgstr "Mehr Stimmen"
+
+msgid "Import the voice %1?"
+msgstr "Die Stimme %1 übernehmen?"
+
+msgid "Nobody has checked who has made this voice. Only go on if you trust whoever has given it to you."
+msgstr "Niemand hat geprüft, wer diese Stimme gemacht hat. Machen Sie nur weiter, wenn Sie dem vertrauen, von dem Sie sie haben."
+
+msgid "Its licence is %1."
+msgstr "Ihre Lizenz ist %1."
+
+msgid "Its files don't say clearly what you may do with it. Ask its maker if you want to give it to somebody else."
+msgstr "Ihre Dateien sagen nicht klar, was Sie mit ihr tun dürfen. Fragen Sie den Hersteller, wenn Sie sie weitergeben wollen."
+
+msgid "Don't import"
+msgstr "Nicht übernehmen"
+
+msgid "The voice of the system speaks instead of it."
+msgstr "Statt ihr spricht die Stimme des Systems."
+
+msgid "It isn't in the list of the server, so it can't be downloaded again."
+msgstr "Sie ist nicht in der Liste des Servers und kann deshalb nicht noch einmal geladen werden."
+
+msgid "Delete the voice %1?"
+msgstr "Die Stimme %1 löschen?"
+
+msgid "The voices are from somebody else now"
+msgstr "Die Stimmen sind jetzt von jemand anderem"
+
+msgid "These voices aren't from Navit"
+msgstr "Diese Stimmen sind nicht von Navit"
+
+msgid "There isn't enough space for the voice, %1 MB more are needed."
+msgstr "Der Platz reicht nicht für die Stimme, es fehlen %1 MB."
+
+msgid "The storage with the voices isn't there."
+msgstr "Der Speicher mit den Stimmen ist nicht da."
+
+msgid "Another Navit is changing the voices."
+msgstr "Ein anderes Navit ändert gerade die Stimmen."
+
+msgid "The voice can't be written to the storage."
+msgstr "Die Stimme kann nicht auf den Speicher geschrieben werden."
+
+msgid "There is something else where the voice should be."
+msgstr "Wo die Stimme sein sollte, ist etwas anderes."
+
+msgid "The voice is damaged."
+msgstr "Die Stimme ist beschädigt."
+
+msgid "The signature is wrong. Somebody may have changed the list."
+msgstr "Die Signatur ist falsch. Vielleicht hat jemand die Liste geändert."
+
+msgid "The list of voices has no signature."
+msgstr "Die Liste der Stimmen hat keine Signatur."
+
+msgid "The server has an older list of voices than the last one."
+msgstr "Der Server hat eine ältere Liste der Stimmen als die letzte."
+
+msgid "The voice needs a newer version of Navit."
+msgstr "Die Stimme braucht eine neuere Version von Navit."
+
+msgid "The files of the voice can't be read any more."
+msgstr "Die Dateien der Stimme können nicht mehr gelesen werden."
+
+msgid "The voice couldn't be installed."
+msgstr "Die Stimme konnte nicht installiert werden."
+
+msgid "The sample is damaged."
+msgstr "Das Beispiel ist beschädigt."
+
+msgid "Navit can't play a sound here."
+msgstr "Navit kann hier keinen Ton abspielen."
+
+msgid "The voice doesn't work."
+msgstr "Die Stimme funktioniert nicht."
+
+msgid "The list of voices is damaged (%1)."
+msgstr "Die Liste der Stimmen ist beschädigt (%1)."
+
+msgid "The list of voices needs a newer version of Navit."
+msgstr "Die Liste der Stimmen braucht eine neuere Version von Navit."

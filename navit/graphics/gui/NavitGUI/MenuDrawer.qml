@@ -47,6 +47,7 @@ Item {
         case "settings":
         case "layers":
         case "regions":
+        case "voices":
             return !driving.reduced;
         case "deleteHome":
             return places.home.isSet && !places.home.saving;
@@ -79,6 +80,8 @@ Item {
             return maps.status;
         case "voice":
             return voice.muted ? qsTr("Muted") : qsTr("On");
+        case "voices":
+            return voice.name;
         case "buildings":
             return buildings.shown ? qsTr("On") : qsTr("Off");
         default:
@@ -110,6 +113,9 @@ Item {
             break;
         case "voice":
             __root.voice.muted = !__root.voice.muted;
+            break;
+        case "voices":
+            menuStack.push(voicesView);
             break;
         case "buildings":
             __root.buildings.shown = !__root.buildings.shown;
@@ -209,6 +215,9 @@ Item {
                 menuModel.remove(i);
 
         }
+        if (!voice.choosable)
+            menuSettingsModel.remove(menuSettingsModel.count - 1);
+
         updateBuildings();
     }
 
@@ -436,6 +445,18 @@ Item {
 
     }
 
+    Component {
+        id: voicesView
+
+        Voices {
+            driving: __root.driving
+            onBackRequested: menuStack.pop()
+            onCloseRequested: __root.closeMenu()
+            onEntriesMoved: __root.entriesMoved()
+        }
+
+    }
+
     ListModel {
         //        ListElement {
         //            name: "Height Profile"
@@ -550,6 +571,7 @@ Item {
     }
 
     ListModel {
+        // the voice stays the last one, it is removed if none can be chosen
         id: menuSettingsModel
 
         ListElement {
@@ -574,6 +596,12 @@ Item {
             name: qsTr("Home and Work")
             action: "ownPlaces"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-home.svg"
+        }
+
+        ListElement {
+            name: qsTr("Voice")
+            action: "voices"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-volume-high.svg"
         }
 
     }

@@ -28,6 +28,7 @@
 class Transform;
 class BookmarksStore;
 class MapManager;
+class VoiceManager;
 class Navigation;
 class Router;
 class SpeechService;
@@ -239,4 +240,6 @@ class NavitInterface {
     /** Installs maps, only for the thread of the interface. `nullptr` if Navit was built without it, if no folder for
      * maps is set, and while the program ends. */
     virtual MapManager *getMapManager() const = 0;
+    /** The same for natural voices */
+    virtual VoiceManager *getVoiceManager() const = 0;
 };

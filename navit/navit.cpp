@@ -31,6 +31,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 
 #include "navit.h"
 #include "core/bookmarks_import.h"
@@ -46,6 +47,7 @@
 #include "core/plugin_registry.h"
 #include "core/stop_position.h"
 #include "core/sun.h"
+#include "core/voice_manager.h"
 #include "core/way_ahead.h"
 #include "runtime_paths.h"
 
@@ -144,6 +146,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 #endif
     startMapManager();
     startMapSwapper();
+    startVoiceManager();
 }
 
 void Navit::startMapManager() {
@@ -180,6 +183,59 @@ void Navit::startMapManager() {
 MapManager *Navit::getMapManager() const {
 #ifdef NAVIT_USE_MAP_MANAGER
     return m_map_manager.get();
+#else
+    return nullptr;
+#endif
+}
+
+void Navit::startVoiceManager() {
+    const NavitVoicesConfig &config = m_config.speech.voices;
+    SpeechService *const speech = m_plugins.getSpeech();
+    if (config.folder.isEmpty() || !speech) return;
+#ifdef NAVIT_USE_MAP_MANAGER
+    const auto expand = [](const QString &path) {
+        return path.isEmpty() ? path : QDir::cleanPath(NavitPaths::expand(path).value(0));
+    };
+    const QString folder = expand(config.folder);
+    VoiceManagerOptions options;
+    if (!config.catalog.isEmpty()) {
+        options.catalog = QUrl(config.catalog, QUrl::StrictMode);
+        if (options.catalog.scheme() != QLatin1String("https") || options.catalog.host().isEmpty()) {
+            qCWarning(lcConfig) << "The catalog of the voices needs an address with https, not" << config.catalog;
+            options.catalog.clear();
+        }
+    }
+    options.settings_file = VoiceSettings::defaultFile();
+    options.catalog_file = QFileInfo(options.settings_file).dir().filePath("voices.json");
+    options.store.may_create_folder = folder.startsWith(QDir::homePath() + u'/');
+    options.engine.program = expand(config.engine.program);
+    for (const QString &argument : config.engine.arguments)
+        options.engine.arguments
+            << (argument.startsWith(u'~') || argument.contains(u'$') ? expand(argument) : argument);
+    options.engine_folder = QFileInfo(folder).dir().filePath("voice-engine");
+    options.network = std::make_shared<SystemNetwork>();
+    options.drives = find_drives;
+    if (!qEnvironmentVariableIsSet("NAVIT_DRIVES"))
+        options.folders << QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (const Navigation *navigation = m_plugins.getNavigation()) options.language = navigation->promptLanguage();
+    options.output = expand(m_config.speech.process.output);
+    options.rate = m_config.speech.rate;
+    options.volume = m_config.speech.volume;
+    options.is_enabled = m_config.speech.enabled;
+    m_voice_manager = std::make_unique<VoiceManager>(*speech, folder, std::move(options));
+    m_voice_manager->setNeedsWifi(m_config.map_manager.wifi_only);
+    if (MapManager *const maps = m_map_manager.get()) {
+        /* there is one setting for all downloads */
+        const auto update = [this, maps] { m_voice_manager->setNeedsWifi(maps->needsWifi()); };
+        connect(maps, &MapManager::settingsChanged, m_voice_manager.get(), update);
+        update();
+    }
+#endif
+}
+
+VoiceManager *Navit::getVoiceManager() const {
+#ifdef NAVIT_USE_MAP_MANAGER
+    return m_voice_manager.get();
 #else
     return nullptr;
 #endif
@@ -1856,6 +1912,7 @@ int Navit::get_blocked() { return m_blocked; }
 void Navit::shutdown() {
 #ifdef NAVIT_USE_MAP_MANAGER
     m_map_manager.reset();
+    m_voice_manager.reset();
 #endif
     QThread *caller = QThread::currentThread();
     CoreThread::run(

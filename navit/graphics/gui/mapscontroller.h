@@ -111,6 +111,8 @@ class MapsController : public QObject {
     static Problem describeList(const MapProblem &problem);
     /** @return Like "161 MB", with a space where no line can end */
     static QString sizeText(qint64 bytes);
+    /** @return Groups of four digits, that can be compared with what the maker has published */
+    static QString fingerprint(const QByteArray &hexadecimal);
 
     /** Only tests need another one. For #noMaps, in ms. */
     void setPatience(int milliseconds) { m_empty_timer.setInterval(milliseconds); }

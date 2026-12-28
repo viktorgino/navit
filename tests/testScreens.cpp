@@ -39,7 +39,9 @@
 #ifdef NAVIT_USE_MAP_MANAGER
 #include "graphics/gui/mapscontroller.h"
 #include "graphics/gui/navitregionsmodel.h"
+#include "graphics/gui/navitvoicesmodel.h"
 #include "map_offer.h"
+#include "voice_fixture.h"
 /* the server brings the macros of Windows */
 #undef near
 #endif
@@ -2908,6 +2910,142 @@ class TestScreens : public QObject {
         controller->run("install", "gb-wls");
         QTRY_COMPARE_WITH_TIMEOUT(model()->rowOf("problem"), 0, long_time);
         SHOW("maps-no-card");
+#undef SHOW
+        QVERIFY2(german.missing().isEmpty(), qPrintable(german.missing()));
+    }
+
+    void voices_data() { maps_data(); }
+    /** The page for voices in all of its states. The voices are invented, and nobody hears them. */
+    void voices() {
+        QFETCH(const QString, language);
+        const bool is_german = language.startsWith("de");
+        const auto name = [&](const char *state) { return QByteArray(state) + (is_german ? "-german" : ""); };
+        qputenv("LC_ALL", language.toLatin1());
+        German german({"NavitVoicesModel", "Voices", "VoiceState", "MapsQuestion"});
+        if (is_german) QCoreApplication::installTranslator(&german);
+#ifdef NAVIT_TEST_LOCALE_DIR
+        if (is_german) Translations::load("de", NAVIT_TEST_LOCALE_DIR);
+#endif
+        const auto end = qScopeGuard([&] {
+            Translations::load("C");
+            QCoreApplication::removeTranslator(&german);
+            m_gui.engine->retranslate();
+            qunsetenv("LC_ALL");
+        });
+        m_gui.engine->retranslate();
+
+        constexpr int long_time = 30000 * slower;
+        constexpr const char *tiny = "en_GB-tiny-low", *longest = "en_US-friedrichshafen_waldburg-high";
+        TinyVoice::Server server;
+        server.is_known = false; /* so that the page has to ask */
+        for (const char *id : {tiny, longest, "de_DE-klein-medium", "hu_HU-kicsi-x_low"}) {
+            TinyVoice::Package package(id);
+            package.manifest["quality"] = QString(id).section('-', 2, 2);
+            package.manifest["author"] = "The project for very small voices of an invented university";
+            package.manifest["licence"] =
+                QJsonObject{{"name", "CC-BY-SA-4.0"}, {"url", "https://creativecommons.org/licenses/by-sa/4.0/"}};
+            server.publish(package);
+        }
+        const QTemporaryDir folder;
+        QVERIFY(TinyVoice::Package("en_GB-stick-low").write(folder.filePath("stick/voice")));
+        QPointer<TinyVoice::SilentVoice> backend;
+        VoiceManagerOptions options;
+        options.catalog = server.address;
+        options.settings_file = folder.filePath("settings.json");
+        options.store.may_create_folder = true;
+        options.store.reserve = 0;
+        options.downloads.allow_local_http = true;
+        options.engine.program = QCoreApplication::applicationFilePath();
+        options.folders = {folder.filePath("stick")};
+        options.language = "en";
+        options.create = [&](const QString &, const QStringList &arguments, const QString &output) {
+            auto voice = std::make_unique<TinyVoice::SilentVoice>(arguments, output);
+            backend = voice.get();
+            return voice;
+        };
+        VoiceManagerOptions nothing = options;
+        nothing.catalog = QUrl();
+        nothing.engine = {};
+        nothing.folders.clear();
+
+        SpeechService speech;
+        std::unique_ptr<VoiceManager> manager;
+        const auto model = [&] { return item("Voices")->findChild<NavitVoicesModel *>(); };
+        const auto toggle = [&](const QString &key) { model()->toggle(model()->rowOf(key)); };
+        const auto open = [&](const VoiceManagerOptions &used) {
+            manager = std::make_unique<VoiceManager>(speech, folder.filePath("voices"), used);
+            QVERIFY(QMetaObject::invokeMethod(
+                item("MenuDrawer"), "menuItemClicked", QVariant("Voice"), QVariant("voices"), QVariant(),
+                QVariant(-1)));
+            m_layout->setState("menuDrawerOpen");
+            finishAnimations();
+            QVERIFY(item("Voices"));
+            model()->setManager(manager.get());
+            QTRY_VERIFY_WITH_TIMEOUT(model()->rowOf("system") >= 0 && !manager->isLooking(), long_time);
+        };
+#define SHOW(what)                        \
+    show(name(what), item("MenuDrawer")); \
+    if (QTest::currentTestFailed()) return
+
+        reset();
+        open(nothing);
+        if (QTest::currentTestFailed()) return;
+        SHOW("voices-nothing");
+        reset();
+
+        open(options);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(item("Voices"), "run", QVariant("loadList"), QVariant("")));
+        QTRY_VERIFY_WITH_TIMEOUT(!model()->question().isEmpty(), long_time);
+        SHOW("voices-question");
+        model()->answer(model()->question()["key"].toString(), true);
+        QTRY_VERIFY_WITH_TIMEOUT(model()->rowOf("offers") > 0, long_time);
+        toggle(QString("offer/") + longest);
+        SHOW("voices-offers");
+
+        server.http.answers = {{}, {}, {}, {}, {.silent_after = 3000}};
+        model()->run("install", longest);
+        const QString own = QString("own/") + longest;
+        QTRY_COMPARE_WITH_TIMEOUT(manager->voice(longest)->done > 3000, true, long_time);
+        toggle(own);
+        SHOW("voices-loading");
+        model()->run("cancel", longest);
+        QTRY_COMPARE_WITH_TIMEOUT(model()->rowOf(own), -1, long_time);
+
+        for (const char *id : {tiny, "de_DE-klein-medium"}) {
+            model()->run("install", id);
+            QTRY_COMPARE_WITH_TIMEOUT(manager->voice(id)->state, NaturalVoiceState::Installed, long_time);
+            QVERIFY(manager->choose(id));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(backend, long_time);
+        backend->becomeReady();
+        toggle(QString("own/") + tiny);
+        SHOW("voices-installed");
+        QQuickItem *list = item("Voices")->findChild<QQuickItem *>("voices");
+        QVERIFY(list);
+        toggle("others");
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
+        SHOW("voices-import");
+
+        const auto ask = [&](const char *action, const QString &id) {
+            QVERIFY(QMetaObject::invokeMethod(item("Voices"), "run", QVariant(action), QVariant(id)));
+        };
+        ask("remove", tiny);
+        SHOW("voices-delete");
+        QVERIFY(item("Voices")->setProperty("confirmation", QVariantMap()));
+        ask("import", folder.filePath("stick/voice"));
+        SHOW("voices-import-question");
+        QVERIFY(item("Voices")->setProperty("confirmation", QVariantMap()));
+
+        backend->is_ready = false;
+        emit backend->broken("no module named onnxruntime");
+        emit backend->availabilityChanged();
+        server.http.stop();
+        ask("loadList", {});
+        QTRY_VERIFY_WITH_TIMEOUT(manager->catalogProblem(), long_time);
+        toggle("state");
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
+        SHOW("voices-problems");
 #undef SHOW
         QVERIFY2(german.missing().isEmpty(), qPrintable(german.missing()));
     }

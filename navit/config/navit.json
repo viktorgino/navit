@@ -200,7 +200,11 @@
     },
     "speech": {
         "enabled": true,
-        "type": "qt"
+        "type": "qt",
+        "voices": {
+            "catalog": "",
+            "folder": "$NAVIT_VOICES_DIR"
+        }
     },
     "speed_warning": {
         "tolerance": 5,
