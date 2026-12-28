@@ -721,12 +721,21 @@ Item {
         active: placeSheet.visible
     }
 
-    // The place that the driver is told about. Its sign doesn't cover the arrow of the vehicle when that is there.
+    // The place that the driver is told about, as long as its sign doesn't cover the arrow of the vehicle
     MapPin {
+        id: alertPin
+
+        readonly property bool covering: {
+            const vehicle = position ? __root.navit1.positionOf(alertState.vehicle) : undefined;
+            return vehicle !== undefined && Math.hypot(vehicle.x - position.x, vehicle.y - position.y) < Theme.touchSize * 0.7;
+        }
+
         objectName: "alertPin"
         map: __root.navit1
         coordinate: alertState.coordinate
-        active: alertSign.visible && alertState.meters > 40
+        active: alertSign.visible
+        visible: position !== undefined && !covering
+        opacity: alertSign.brightness
         source: alertState.active ? "assets/alert-" + alertState.image + ".svg" : ""
     }
 

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "core/camera_rules.h"
+#include "core/coordinates.h"
 #include "core/countries.h"
 #include "core/navigation.h"
 #include "core/prompt_parts.h"
@@ -15,7 +16,12 @@ void AlertReader::read() {
     const NavitVehicleState vehicle = m_navit.getVehicleState();
     const Navigation *navigation = m_navit.get_navigation();
     const Reading reading{
-        .alert = vehicle.alert, .imperial = navigation && navigation->isImperial(), .country = vehicle.country};
+        .alert = vehicle.alert,
+        .vehicle = vehicle.alert
+                       ? from_geo(projection_mg, {vehicle.position.lat, vehicle.position.lng}).value_or(Point2i{})
+                       : Point2i{},
+        .imperial = navigation && navigation->isImperial(),
+        .country = vehicle.country};
     if (m_last == reading) return;
     m_last = reading;
     emit alertRead(reading);

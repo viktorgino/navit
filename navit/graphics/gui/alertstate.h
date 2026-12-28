@@ -21,6 +21,7 @@ class AlertReader : public QObject {
     /** What the interface needs to know */
     struct Reading {
         std::optional<DriverAlert> alert;
+        Point2i vehicle{}; /**< In projection_mg, only with an alert */
         bool imperial = false;
         int country = 0; /**< See NavitVehicleState::country */
 
@@ -51,10 +52,10 @@ class AlertState : public QObject {
     Q_PROPERTY(QString image READ image NOTIFY changed)
     /** Like "300 m". Empty in a school zone. */
     Q_PROPERTY(QString distance READ distance NOTIFY changed)
-    /** The same in meters */
-    Q_PROPERTY(int meters READ meters NOTIFY changed)
     /** In projection_mg */
     Q_PROPERTY(QPoint coordinate READ coordinate NOTIFY changed)
+    /** Where the vehicle is, in projection_mg */
+    Q_PROPERTY(QPoint vehicle READ vehicle NOTIFY changed)
     /** Of a camera in the unit of the user, 0 if it isn't known */
     Q_PROPERTY(int limit READ limit NOTIFY changed)
 
@@ -77,8 +78,8 @@ class AlertState : public QObject {
     bool isActive() const { return m_reading.alert.has_value(); }
     QString image() const;
     QString distance() const;
-    int meters() const { return m_reading.alert ? m_reading.alert->distance : 0; }
     QPoint coordinate() const;
+    QPoint vehicle() const { return {m_reading.vehicle.x, m_reading.vehicle.y}; }
     int limit() const;
     QString cameraNotice() const;
 

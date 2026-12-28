@@ -187,12 +187,14 @@ class TestAlertGui : public QObject {
 
     /** It comes in time, it is said once, and it is gone behind the place. There is no route. */
     void levelCrossing() {
+        m_navit->zoom_level(5, nullptr); /* the crossing is some way from the vehicle on the screen */
         drive(51.5, 5);
         if (QTest::currentTestFailed()) return;
         QTRY_VERIFY_WITH_TIMEOUT(sign()->isVisible(), 10000 * slower);
         QVERIFY(sign()->property("image").toString().startsWith("crossing"));
         QVERIFY(sign()->property("distance").toString().endsWith(" m"));
-        QTRY_VERIFY(!pin()->isVisible() || pin()->property("coordinate").toPoint() != QPoint());
+        /* the mark is on the map until the arrow of the vehicle is there */
+        QTRY_VERIFY(pin()->isVisible());
         QTRY_VERIFY_WITH_TIMEOUT(isBehind(crossing + 30), 40000 * slower);
         QTRY_VERIFY(!sign()->isVisible());
         QVERIFY(!pin()->isVisible());

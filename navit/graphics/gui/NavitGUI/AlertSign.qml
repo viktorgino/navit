@@ -11,6 +11,8 @@ Rectangle {
     //* Of a camera, 0 if it isn't known
     property int limit: 0
     readonly property real signSize: Theme.touchSize * 1.25
+    //* As white as beside the road it would dazzle the driver at night
+    readonly property real brightness: 1 - Theme.night * 0.2
 
     implicitWidth: Math.max(signSize, metrics.width) + 2 * Theme.spacing
     implicitHeight: content.height + 2 * Theme.spacing
@@ -32,8 +34,7 @@ Rectangle {
             height: width * 0.94
             anchors.horizontalCenter: parent.horizontalCenter
             source: __root.image !== "" ? "assets/alert-" + __root.image + ".svg" : ""
-            // as white as beside the road it would dazzle the driver at night
-            opacity: 1 - Theme.night * 0.2
+            opacity: __root.brightness
 
             Rectangle {
                 objectName: "alertLimit"
