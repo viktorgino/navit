@@ -8,8 +8,10 @@
 #include "navit_core_export.h"
 #include "point2i.h"
 
+class Map;
 class Router;
 class Tracking;
+struct VehicleProfile;
 
 /**
  * @brief The way from a position on which there is nothing to decide: along the route, or up to the next junction
@@ -20,6 +22,7 @@ struct OnlyWay {
         int direction = 1; /**< The one of the vehicle: 1 like the item, -1 against it */
         int flags = 0;     /**< AF_* */
         PointList line;    /**< In projection_mg and in the direction of the vehicle, at least two points */
+        int limit = -1;    /**< In km/h, -1 if it isn't known. Only what streets_after() has found has it. */
     };
     /** Each one begins where the last one ends, and the first one at the position */
     std::vector<Street> streets;
@@ -34,6 +37,15 @@ struct OnlyWay {
  * @return It is empty if the vehicle has to turn around
  */
 NAVIT_CORE_EXPORT OnlyWay only_way(const RouteResult &route, const RouteProgress &progress, double reach, double rest);
+
+/**
+ * @brief Read the streets into which the vehicle could drive at the end of another one
+ *
+ * @return Without the way back, but with the one-way streets that only lead to there. The caller has to look at
+ * VehicleProfile::allows().
+ */
+NAVIT_CORE_EXPORT std::vector<OnlyWay::Street> streets_after(
+    const Map &map, const VehicleProfile &profile, const OnlyWay::Street &last);
 
 /** @brief Whether the vehicle follows the current route. A position that is a bit beside it is on it, too, it can be
  * wrong just before a tunnel. */

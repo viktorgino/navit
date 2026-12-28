@@ -1,14 +1,20 @@
 #include "core/only_way.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
+#include <span>
+#include <utility>
 
 #include "core/coordinates.h"
 #include "core/geometry.h"
+#include "core/map_set.h"
 #include "core/route_follower.h"
 #include "core/router.h"
 #include "core/street_flags.h"
 #include "core/tracking.h"
 #include "core/tunnel_drive.h"
+#include "core/vehicle_profile.h"
 
 OnlyWay only_way(const RouteResult &route, const RouteProgress &progress, double reach, double rest) {
     OnlyWay ret{.streets = {}, .route = route.number};
@@ -36,6 +42,31 @@ OnlyWay only_way(const RouteResult &route, const RouteProgress &progress, double
         if (street.line.size() < 2) continue;
         if (segment.flags & AF_UNDERGROUND) limit = distance + rest;
         ret.streets.push_back(std::move(street));
+    }
+    return ret;
+}
+
+std::vector<OnlyWay::Street> streets_after(const Map &map, const VehicleProfile &profile, const OnlyWay::Street &last) {
+    const Point2i end = last.line.back();
+    std::vector<OnlyWay::Street> ret;
+    MapCursor cursor({map}, {.area = CoordRect{end.x - 1, end.y - 1, end.x + 1, end.y + 1}});
+    while (MapItem *item = cursor.next()) {
+        const std::optional<int> defaultFlags = item->type().defaultFlags();
+        if (!defaultFlags || item->ref() == last.item || !profile.road(item->type())) continue;
+        const std::span<const Point2i> coords = item->coordsInArea();
+        const bool isForward = !coords.empty() && coords.front() == end;
+        if (coords.size() < 2 || (!isForward && coords.back() != end)) continue;
+        const int flags = item->number(attr_flags).value_or(*defaultFlags);
+        if (!profile.allows(flags, true) && !profile.allows(flags, false)) continue;
+        OnlyWay::Street next{.item = item->ref(), .direction = isForward ? 1 : -1, .flags = flags, .line = {}};
+        next.limit = item->number(attr_maxspeed).value_or(-1);
+        /* the coordinates were only valid until the flags were read */
+        std::ranges::copy(item->coords(), std::back_inserter(next.line));
+        if (!isForward) std::ranges::reverse(next.line);
+        /* the other direction of the same street */
+        if (next.line[1] == last.line[last.line.size() - 2]) continue;
+        if (std::ranges::any_of(ret, [&](const OnlyWay::Street &other) { return other.line == next.line; })) continue;
+        ret.push_back(std::move(next));
     }
     return ret;
 }

@@ -319,6 +319,8 @@ the other ones. What you search for is never in the log.
 
 Don't change the files of a package while Navit uses it. A new build belongs into a folder of its own.
 
+.. _opening_hours:
+
 Opening hours
 ~~~~~~~~~~~~~
 The card of a place says in one line whether it is open, for example "Open until 18:00", "Closes in 20 min" or "Closed for the

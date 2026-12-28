@@ -229,6 +229,48 @@ class TestPmtiles : public QObject {
         for (const ReadItem &item : items) QVERIFY(!item.cut);
     }
 
+    /** Today's maps don't have them, see docs/pmtiles.rst */
+    void readsWhatIsForAlerts() {
+        const Map map = openTile({
+            {Kind::Points, {{"type", "tec_common"}, {"maxspeed", 80.}, {"direction", 359.7}}, {{{10, 10}}}},
+            {Kind::Points, {{"type", "tec_common"}, {"maxspeed", 5000.}, {"direction", -5.}}, {{{20, 10}}}},
+            {Kind::Points, {{"type", "tec_common"}}, {{{30, 10}}}},
+            {Kind::Points, {{"type", "poi_level_crossing"}, {"barrier", "no"}}, {{{40, 10}}}},
+            {Kind::Points, {{"type", "poi_fuel"}, {"barrier", "no"}, {"maxspeed", 80.}}, {{{50, 10}}}},
+            {Kind::Lines,
+             {{"type", "street_1_city"}, {"hazard", "school_zone"}, {"hours", "Mo-Fr 08:00-09:00"}, {"maxspeed", 30.}},
+             {{{0, 100}, {500, 100}}}},
+            {Kind::Lines, {{"type", "street_1_city"}, {"hours", "Mo-Fr 08:00-09:00"}}, {{{0, 200}, {500, 200}}}},
+        });
+        struct Found {
+            std::optional<int> limit, direction;
+            QString barrier, hazard, hours;
+        };
+        std::vector<Found> found;
+        const std::unique_ptr<ItemReader> reader = map.driver().read(std::nullopt);
+        for (ItemReader::Step step; (step = reader->next()) != ItemReader::Step::End;) {
+            if (step != ItemReader::Step::Item) continue;
+            MapItem item(*reader);
+            found.push_back(
+                {.limit = item.number(attr_maxspeed),
+                 .direction = item.number(attr_direction),
+                 .barrier = item.text(attr_crossing_barrier),
+                 .hazard = item.text(attr_street_hazard),
+                 .hours = item.text(attr_open_hours)});
+        }
+        QCOMPARE(found.size(), 7u);
+        QCOMPARE(found[0].limit, 80);
+        QCOMPARE(found[0].direction, 0);
+        for (const int without : {1, 2, 4, 5, 6}) {
+            QVERIFY(!found[without].limit && !found[without].direction);
+            QCOMPARE(found[without].barrier, QString());
+        }
+        QCOMPARE(found[3].barrier, "no");
+        QCOMPARE(found[5].hazard, "school_zone");
+        QCOMPARE(found[5].hours, "Mo-Fr 08:00-09:00");
+        QCOMPARE(found[6].hours, QString());
+    }
+
     /** The map can be newer than Navit, or not be made for it */
     void leavesOutWhatItDoesNotKnow() {
         const std::vector<ReadItem> items = read(openTile({

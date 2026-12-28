@@ -54,7 +54,52 @@ Attribute                      Meaning
 ``roundabout``, ``tunnel``     Whether the street is one, or is in one
 ``height``                     Of a building, in meters
 ``levels``                     The number of floors, for buildings without ``height``
+``maxspeed``, ``direction``    Of a camera (``tec_common``), see `Alerts for the driver`_
+``barrier``                    Of a level crossing (``poi_level_crossing``)
+``hazard``, ``hours``          Of a street in a school zone
 ============================== ===================================================================
+
+Alerts for the driver
+~~~~~~~~~~~~~~~~~~~~~
+Navit tells the driver about level crossings, schools and cameras on his way, see :doc:`configuration/alerts`. It takes
+them from the tiles of the level 14. The maps of today only have points for them, without any attributes:
+
+=============== ================= ================= =================
+In the map      Wales             Scotland          England
+=============== ================= ================= =================
+Level crossings 878               792               6970
+Schools         1741              2702              25485
+Cameras         117               235               3153
+=============== ================= ================= =================
+
+About 79 % of the crossings are on a street for cars and on a railway that is in use, the other ones are left out. No
+crossing says whether it has barriers, no camera has a direction or a limit, and there are no school zones. Navit reads
+the following attributes already. All of them are optional, and without them it does what it can.
+
+This is a **proposal for the program that makes the maps**. Everything is only needed at the zoom level 14, and only for
+the few items that have it:
+
+``poi_level_crossing``
+  From ``railway=level_crossing``. ``barrier`` is ``no`` if the crossing has none (``crossing:barrier=no``), and ``yes``
+  for ``half``, ``full``, ``double_half`` and ``gate``. It is left out if the tag is missing. Navit shows another sign for
+  ``no``. Crossings where no way of a street that a car may use goes through the same node can be left out.
+``tec_common``
+  From ``highway=speed_camera``. ``maxspeed`` is the limit in km/h, from ``maxspeed`` at the node, otherwise from a relation
+  with ``type=enforcement`` and ``enforcement=maxspeed`` that has the node in the role ``device``. ``direction`` is the one
+  in degrees into which the vehicles **drive** that are measured, from 0 to 359. In the relation it is the one of the way
+  from the member ``from`` to the member ``to``. The tag ``direction`` at the node is where the camera *looks*: it is only
+  of use if it is known whether it looks at the front or the back of the vehicles, so leave it out in doubt. A camera that
+  measures both directions doesn't have it. Relations with ``enforcement=traffic_signals`` or ``average_speed`` are something
+  else.
+Streets
+  ``hazard`` is ``school_zone`` for a way with ``hazard=school_zone``, and for one with a limit that depends on the time
+  (``maxspeed:conditional``) if there is a school closer than 100 m. ``hours`` is when it counts, in the format of
+  :ref:`opening hours <opening_hours>` in a package. As soon as there are zones near the vehicle, the points of the schools
+  aren't used there.
+Railways
+  Navit only needs the type of today: ``rail_disused``, ``rail_abandoned`` and ``rail_tram`` have no trains that somebody
+  has to wait for. ``service=yard`` and ``service=siding`` would help to leave out crossings in harbours and factories, for
+  example with the attribute ``service`` at the line.
 
 Borders of the tiles
 ~~~~~~~~~~~~~~~~~~~~

@@ -39,6 +39,8 @@ add_library(
     core/cached_file.cpp
     core/clock.cpp
     core/coordinates.cpp
+    core/camera_rules.h
+    core/camera_rules.cpp
     core/countries.cpp
     core/attribute_type.cpp
     core/coordinate_text.h
@@ -67,6 +69,10 @@ add_library(
     core/map_swapper.h
     core/map_swapper.cpp
     core/map_transform.cpp
+    core/alert_places.h
+    core/alert_places.cpp
+    core/alert_watcher.h
+    core/alert_watcher.cpp
     core/along_route.h
     core/along_route.cpp
     core/announce_times.h
@@ -175,6 +181,8 @@ add_library(
     core/speech_player.cpp
     core/speech_process.h
     core/speech_process.cpp
+    core/driver_alerts.h
+    core/driver_alerts.cpp
     core/driving_monitor.h
     core/driving_monitor.cpp
     core/speed_monitor.h
