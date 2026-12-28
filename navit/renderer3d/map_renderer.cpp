@@ -25,7 +25,7 @@ struct MapRenderer::FrameValues {
     float heightScale; /**< From the units of the map to meters */
     /* distances of a building from the camera */
     float sinkNear, sinkFar;   /**< It gets lower between them */
-    float closeNear, closeFar; /**< It is transparent before them */
+    float closeNear, closeFar; /**< It disappears between them, nothing of it is closer */
     float pixel[2];            /**< Size of one in the picture, which is 1 wide and high */
     float padding[2];
 };
@@ -49,6 +49,12 @@ static constexpr double free_margin = 8;                                /**< Aro
 /** The texture with it has one pixel for so many of the picture, in both directions */
 static constexpr int free_scale = 4;
 
+/**
+ * Buildings disappear between these parts of the distance to the lower edge of the picture. Only the ones that are
+ * nearly half as high as the camera get that close to it. They would cover a large part of the picture otherwise.
+ */
+static constexpr double close_near = 0.3, close_far = 0.6;
+
 static QShader load_shader(const QString &name) {
     QFile file(":/NavitGUI/shaders/" + name);
     if (!file.open(QIODevice::ReadOnly)) return {};
@@ -70,6 +76,13 @@ static QColor mix(const QColor &a, const QColor &b, float part) {
     const auto channel = [&](float from, float to) { return from + (to - from) * part; };
     return QColor::fromRgbF(
         channel(a.redF(), b.redF()), channel(a.greenF(), b.greenF()), channel(a.blueF(), b.blueF()));
+}
+
+/** Get the distance along the view from the camera to the ground at the lower edge of the picture */
+static double edge_distance(const MapCamera &camera) {
+    const double half_view = qDegreesToRadians(MapCamera::field_of_view / 2);
+    return camera.scenePosition(camera.center).y() * std::cos(half_view) /
+           std::cos(qDegreesToRadians(std::min(camera.pitch, MapCamera::max_orbit)) - half_view);
 }
 
 float MapRenderer::buildingRise(double pitch) {
@@ -553,6 +566,9 @@ void MapRenderer::addTiles(
         ground.values.flatGround = 1;
         draws.ground.push_back(ground);
         if (rise <= 0) continue;
+        if (m_frame.fadeBuildings)
+            matrix = m_rhi->clipSpaceCorrMatrix() *
+                     m_frame.camera.viewProjection(key.origin(), edge_distance(m_frame.camera) * close_near);
         matrix.scale(1, rise, 1);
         Draw buildings{.mesh = &tile.buildings, .indexCount = tile.buildings.indexCount};
         copy_matrix(matrix, buildings.values.matrix);
@@ -666,12 +682,9 @@ void MapRenderer::addBuildingValues(FrameValues &values) const {
     }
     values.sinkFar = static_cast<float>(buildingEnd(camera));
     values.sinkNear = values.sinkFar * 0.7f;
-    /* Of the ground at the lower edge of the picture. A building there has to be nearly half as high as the camera. */
-    const double half_view = qDegreesToRadians(MapCamera::field_of_view / 2);
-    const double edge = camera.scenePosition(camera.center).y() * std::cos(half_view) /
-                        std::cos(qDegreesToRadians(std::min(camera.pitch, MapCamera::max_orbit)) - half_view);
-    values.closeNear = static_cast<float>(edge * 0.3);
-    values.closeFar = static_cast<float>(edge * 0.6);
+    const double edge = edge_distance(camera);
+    values.closeNear = static_cast<float>(edge * close_near);
+    values.closeFar = static_cast<float>(edge * close_far);
 }
 
 /** Has to be called once for all pictures, the buffer can't be changed between them */

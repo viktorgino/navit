@@ -717,34 +717,40 @@ class TestMapRenderer : public QObject {
         }
     }
 
-    void buildingsAtTheCameraAreTransparent_data() { Gpu::addApis(); }
-    void buildingsAtTheCameraAreTransparent() {
+    void buildingsAtTheCameraDisappear_data() { Gpu::addApis(); }
+    void buildingsAtTheCameraDisappear() {
         QFETCH(QByteArray, api);
         const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const TileKey key = TileKey::at(map_center, 14);
         const MapCamera camera = make_camera(17, 0, 75);
-        /* one that is just in front of it, and one in the middle, both are higher than the camera */
-        const double height = camera.scenePosition(camera.center).y(), distance = camera.distance();
+        /* all of them are higher than the camera */
+        const double height = 2 * camera.scenePosition(camera.center).y();
         MapRenderer renderer;
-        for (const bool close : {true, false}) {
-            const QPointF place = map_center + QPointF(-100, close ? -distance * 0.9 : 0);
+        quint64 id = 1;
+        const auto draw = [&](const std::vector<double> &depths) {
             MeshBuffer buildings;
-            /* only the first one can be seen, although it is drawn after the others */
-            for (const double behind : {10., 5., 0.})
-                add_building(buildings, key, QRectF(place + QPointF(0, behind), QSizeF(200, 2)), height * 2);
+            for (const double depth : depths) {
+                /* so far away from the camera, as a part of the distance to the center */
+                const double y = (depth - 1) * camera.distance() / std::sin(qDegreesToRadians(camera.pitch));
+                add_building(buildings, key, QRectF(map_center + QPointF(-100, y), QSizeF(200, 0.5)), height);
+            }
             renderer.setFrame(
                 {.camera = camera,
                  .background = Qt::white,
                  .buildings = red_and_blue,
                  .fadeBuildings = true,
-                 .tiles = {make_tile(close ? 1 : 2, key, MeshBuffer(), buildings)}});
-            const QColor color = color_at(gpu->draw(renderer), QPointF(400, 250));
-            if (close)
-                QVERIFY2(std::abs(color.red() - 204) <= 3, qPrintable(color.name()));
-            else
-                QCOMPARE(color, blue);
-        }
+                 .tiles = {make_tile(id++, key, MeshBuffer(), buildings)}});
+            return color_at(gpu->draw(renderer), QPointF(400, 250));
+        };
+        QCOMPARE(draw({1}), blue);
+        QCOMPARE(draw({0.12}), QColor(Qt::white));
+        /* what is behind it is still there */
+        QCOMPARE(draw({0.12, 1}), blue);
+        /* it doesn't end suddenly, and only the first of several ones can be seen, although it is drawn last */
+        const QColor first = draw({0.24});
+        QVERIFY2(first.red() > 30 && first.red() < 225, qPrintable(first.name()));
+        QCOMPARE(draw({0.32, 0.28, 0.24}), first);
     }
 
     void buildingsAppearStepByStep_data() { Gpu::addApis(); }
