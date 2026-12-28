@@ -22,6 +22,7 @@ MapTileManager::MapTileManager(QObject *parent) : QAbstractListModel(parent) {
     m_wait_timer.setSingleShot(true);
     connect(&m_wait_timer, &QTimer::timeout, this, [this] { m_fade ? finishFade() : showNext(false); });
     connect(this, &MapTileManager::styleChanged, this, &MapTileManager::fadeChanged);
+    connect(this, &MapTileManager::limitsChanged, this, &MapTileManager::useLimits);
 }
 
 void MapTileManager::setThreads(int threads) {
@@ -145,9 +146,7 @@ void MapTileManager::setCamera(MapCameraController *camera) {
     if (m_camera) disconnect(m_camera, nullptr, this, nullptr);
     m_camera = camera;
     if (camera) {
-        connect(camera, &MapCameraController::cameraChanged, this, [this] {
-            if (m_watched) scheduleUpdate();
-        });
+        connect(camera, &MapCameraController::cameraChanged, this, &MapTileManager::scheduleUpdate);
         connect(camera, &MapCameraController::originChanged, this, [this] {
             if (!m_tiles.empty()) emit dataChanged(index(0), index(rowCount() - 1), {PositionRole});
         });
@@ -233,6 +232,7 @@ std::vector<TileKey> MapTileManager::tilesAhead(const MapCamera &camera, const s
     if (!m_move_timer.isValid()) m_move_timer.start();
     const QPointF moved = camera.center - m_last_center;
     m_last_center = camera.center;
+    if (!m_watched) return {};
     if (seconds <= 0) return m_ahead;
 
     /* it stood still or jumped to another place */
@@ -299,14 +299,9 @@ void MapTileManager::setPaced(bool paced) {
 void MapTileManager::setWatched(bool watched) {
     if (std::exchange(m_watched, watched) == watched) return;
     setUploading(m_uploading);
-    if (watched) {
-        /* not with the next event, there could be a picture before that */
-        updateTiles();
-        return;
-    }
-    if (m_fade) finishFade();
-    /* what is needed for another layout goes on, see isWaiting() */
-    if (!isWaiting()) cancelJobs();
+    if (!watched && m_fade) finishFade();
+    /* not with the next event, there could be a picture before that */
+    updateTiles();
 }
 
 /** Uploading many tiles at once would delay a frame */
@@ -477,6 +472,14 @@ void MapTileManager::updateVisibility() {
     removeOutdated();
     m_visible_count = std::ranges::count_if(m_tiles, [this](const Tile &tile) { return isShown(tile); });
     emit tilesChanged();
+}
+
+/** There can be fewer tiles than before, and a parked vehicle doesn't need any other ones */
+void MapTileManager::useLimits() {
+    const int count = rowCount();
+    evict();
+    /* the graphics hardware only forgets them with the next picture */
+    if (rowCount() != count) emit tilesChanged();
 }
 
 /** Forget the tiles that weren't used for the longest time */

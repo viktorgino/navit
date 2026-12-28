@@ -222,7 +222,7 @@ These are the values of the presets. Each of them can be set on its own as well,
 
 **Map Details** in the display settings of the menu is for the driver: **Less** uses the preset ``low`` and **More** uses ``high``, but the single values in the configuration still win. **Automatic** is the preset of the configuration. The map changes at once, without a restart.
 
-The map isn't drawn at all while the search covers it, and while the window is hidden or minimized. The guidance goes on. The map that the processor draws (``"renderer": "cpu"``) doesn't use these values, except for ``map_cache_mb``.
+The map isn't drawn at all while the search covers it, and while the window is hidden or minimized. The guidance goes on, and the squares of the map around the vehicle are still prepared, so that the map is complete as soon as somebody can see it. The map that the processor draws (``"renderer": "cpu"``) doesn't use these values, except for ``map_cache_mb``. It has no **Map Details** in the menu, and is also drawn behind the search.
 
 :doc:`/development/building` tells how to measure what a device can do.
 

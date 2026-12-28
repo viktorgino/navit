@@ -102,9 +102,10 @@ class MapTileManager : public QAbstractListModel {
     /**
      * @brief Whether anybody can see the map
      *
-     * As long as this is `false`, no tiles are built for where the camera moves to. The ones that are there are still
-     * replaced if the layout or the maps change, so that the first picture afterwards isn't an old one. It has the
-     * right colours at once, nothing fades.
+     * The tiles for the place of the camera are still built while this is `false`, so that the first picture afterwards
+     * is complete. It moves only once per second then, with each position of the vehicle. The tiles are also replaced
+     * if the layout or the maps change. The picture has the right colours at once, nothing fades. But nothing is
+     * prepared for where the camera may move to, that isn't needed for a picture.
      */
     void setWatched(bool watched);
 
@@ -247,6 +248,7 @@ class MapTileManager : public QAbstractListModel {
     void addTile(Picture &picture, std::unique_ptr<TileMeshData> data);
     void removeRow(int row);
     void removeOutdated();
+    void useLimits();
     void updateVisibility();
     void evict();
     bool isTooLarge() const { return m_bytes > qsizetype(m_max_megabytes) * 1048576; }

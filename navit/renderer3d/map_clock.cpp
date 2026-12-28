@@ -50,9 +50,19 @@ void MapClock::setWindow(QQuickWindow *window) {
 }
 
 bool MapClock::eventFilter(QObject *object, QEvent *event) {
-    /* The window gets it first. It is also sent if the window gets hidden or minimized. */
-    if (event->type() == QEvent::Expose || event->type() == QEvent::Hide || event->type() == QEvent::Show)
-        QMetaObject::invokeMethod(this, &MapClock::updateWatched, Qt::QueuedConnection);
+    switch (event->type()) {
+        case QEvent::Expose:
+        case QEvent::Hide:
+        case QEvent::Show:
+        case QEvent::WindowStateChange:
+            /* The window draws at once if it can be seen again, everything has to be at its place before that. It may
+             * not know yet that it is hidden. */
+            updateWatched();
+            QMetaObject::invokeMethod(this, &MapClock::updateWatched, Qt::QueuedConnection);
+            break;
+        default:
+            break;
+    }
     return QObject::eventFilter(object, event);
 }
 
@@ -148,7 +158,9 @@ void MapClock::readScreen() {
 }
 
 void MapClock::updateWatched() {
-    const bool is_exposed = m_window && m_window->isExposed();
+    /* not each system tells that nobody can see a minimized window */
+    const bool is_minimized = m_window && m_window->windowStates().testFlag(Qt::WindowMinimized);
+    const bool is_exposed = m_window && m_window->isExposed() && !is_minimized;
     m_was_exposed |= is_exposed;
     const bool is_suspended = qGuiApp && QGuiApplication::applicationState() == Qt::ApplicationSuspended;
     const bool watched = !m_covered && (is_exposed || !m_was_exposed) && !is_suspended;

@@ -3,6 +3,7 @@
 #include <QTest>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
@@ -478,8 +479,7 @@ class TestMapView : public QObject {
             minimize ? window->showMinimized() : window->hide();
             QTest::qWait(50);
             setLayout("Car-dark");
-            /* Qt doesn't notice that a window is minimized with Vulkan. Then nothing moves until it is shown again. */
-            if (!minimize) QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 1., timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 1., timeout);
             QTest::qWait(100);
             window->showNormal();
             QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 1., timeout);
@@ -490,7 +490,7 @@ class TestMapView : public QObject {
             setLayout("Car-Modern");
             QTRY_VERIFY_WITH_TIMEOUT(view.tiles()->isFading(), timeout);
             minimize ? window->showMinimized() : window->hide();
-            if (!minimize) QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 0., timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 0., timeout);
             QTest::qWait(100);
             window->showNormal();
             QTRY_COMPARE_WITH_TIMEOUT(difference_of_views(window->grabWindow(), day), QString(), timeout);
@@ -583,7 +583,7 @@ class TestMapView : public QObject {
 #endif
 
     void standsStillWhileCovered_data() { Gpu::addApis(); }
-    /** Nothing is built or drawn, and the first picture afterwards is the right one, with the right colours */
+    /** Nothing is drawn, and the first picture afterwards is the right one, with the right colours */
     void standsStillWhileCovered() {
         QFETCH(QByteArray, api);
         const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
@@ -604,17 +604,28 @@ class TestMapView : public QObject {
         offscreen->item()->setProperty("covered", true);
         offscreen->grab();
         const quint64 pictures = scene->pictureCount();
-        view.moveTo(other);
-        view.moveTo({"nowhere near", {3000, 3000}, 16.4, 0, 0});
-        view.moveTo(other);
+        /* its tiles were never needed before */
+        const Place unknown{"not seen yet", {-900, 700}, 16.1, 20, 30};
+        QVERIFY(view.show(unknown));
         for (int i = 0; i < 5; i++) {
             QCoreApplication::processEvents();
-            QCOMPARE(view.tiles()->pendingTiles(), 0);
             offscreen->render();
         }
         QCOMPARE(scene->pictureCount(), pictures);
+        offscreen->item()->setProperty("covered", false);
+        view.hideLabels();
+        const QImage first = offscreen->grabFrame();
+        QCOMPARE(scene->pictureCount(), pictures + 1);
+        QCOMPARE(difference_of_views(offscreen->grab(), first), QString());
+        const std::unique_ptr<OffscreenView> usual = createView(*gpu, view_size);
+        const MapView usual_view(usual->item());
+        QVERIFY(usual_view.show(unknown));
+        QCOMPARE(difference_of_views(first, usual->grab()), QString());
+        QVERIFY(difference_of_views(first, expected) != "");
 
         /* the tiles of this place are still in the memory */
+        offscreen->item()->setProperty("covered", true);
+        view.moveTo(other);
         offscreen->item()->setProperty("covered", false);
         view.hideLabels();
         QCOMPARE(difference_of_views(offscreen->grabFrame(), expected_other), QString());
@@ -898,6 +909,55 @@ class TestMapView : public QObject {
         for (int i = 0; i < 121; i++) camera->tick(1 / 60.);
         const double zoom = camera->zoomLevel();
         QVERIFY2(std::abs(zoom - usual) < 0.01, qPrintable(QString("%1 instead of %2").arg(zoom).arg(usual)));
+    }
+
+    void firstPictureOfAWindowIsRight_data() { addWindowApis(false); }
+    /** The window draws as soon as it can be seen again, and everything is already at its place then */
+    void firstPictureOfAWindowIsRight() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<QQuickWindow> window = createWindow(api);
+        if (!window) QSKIP("There is no graphics hardware");
+        const MapView view(window->findChild<QObject *>("map"));
+        QObject *map = window->findChild<QObject *>("map");
+        const auto *clock = map->property("clock").value<MapClock *>();
+        const auto *scene = map->property("view").value<MapRhiItem *>();
+        QVERIFY(view.show(center_place));
+        QVERIFY(view.isRouteIn(grabMap(*window, view)));
+        /* what the first picture of the window has */
+        std::atomic<bool> done = true, watched = false;
+        std::atomic<int> missing = 0;
+        std::atomic<quint64> drawn = 0;
+        connect(
+            window.get(), &QQuickWindow::afterRendering, window.get(),
+            [&] {
+                if (done) return;
+                drawn = scene->pictureCount();
+                done = true;
+            },
+            Qt::DirectConnection);
+        connect(
+            window.get(), &QQuickWindow::beforeSynchronizing, window.get(),
+            [&] {
+                if (done) return;
+                watched = clock->isWatched();
+                missing = view.tiles()->pendingTiles();
+            },
+            Qt::DirectConnection);
+        for (const bool minimize : {false, true}) {
+            minimize ? window->showMinimized() : window->hide();
+            QTRY_VERIFY_WITH_TIMEOUT(!clock->isWatched(), timeout);
+            QTest::qWait(100);
+            const quint64 pictures = scene->pictureCount();
+            QVERIFY(view.show({"not seen yet", {minimize ? 900. : -900., 700}, 16.1, 20, 30}));
+            QTest::qWait(100);
+            QCOMPARE(scene->pictureCount(), pictures);
+            done = false;
+            window->showNormal();
+            QTRY_VERIFY_WITH_TIMEOUT(done, timeout);
+            QVERIFY(watched);
+            QCOMPARE(missing, 0);
+            QCOMPARE(drawn, pictures + 1);
+        }
     }
 
     void windowCanBeHidden_data() { addWindowApis(); }
