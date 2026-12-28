@@ -12,7 +12,7 @@ Opening a file
 
 Navit shows on the map what is in the file, and nothing is changed until you choose what to do with it. Files can only be opened while the vehicle is parked.
 
-* **Follow as it is** leads you exactly along the track. Where it uses roads you get the usual instructions. Where there is no road, Navit shows the line and tells how far away from it you are. If you leave the track, Navit leads you back to the nearest place of it that is still ahead. It never replaces it with a faster route, so the settings for tolls, motorways and ferries, closed roads and the traffic don't change it. The track can't be longer than 3000 km or lead over the date line.
+* **Follow as it is** leads you exactly along the track. Where it uses roads you get the usual instructions. Where there is no road, Navit shows the line and tells how far away from it you are. It also tells where the track leaves the road. If you leave the track, Navit leads you back to the nearest place of it that is still ahead. It never replaces it with a faster route, so the settings for tolls, motorways and ferries, closed roads and the traffic don't change it. The track can't be longer than 3000 km or lead over the date line.
 * **Calculate a route** makes a usual route with the stops of a route. For a track Navit finds the few stops that are needed so that the route is about the same.
 * **Save the places as favourites** puts them into a folder with the name of the file. If you open the file again, only the new places are added. The whole folder can be deleted in the menu of one of its places.
 

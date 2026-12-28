@@ -78,9 +78,20 @@ static QString line_hint(const RouteState &state, const NavitVehicleState &vehic
     while (current + 1 < route.segments.size() && route.segments[current].length == 0) current++;
     if (current >= route.segments.size()) return {};
     /* a vehicle that needs no streets always has a line */
-    const RouteSegment &segment = route.segments[current];
-    const bool is_given = std::ranges::any_of(route.waypoints, [](const auto &stop) { return stop.way != nullptr; });
-    if (segment.item.map != MapId::None || !is_given) return {};
+    const auto is_line = [](const RouteSegment &segment) { return segment.item.map == MapId::None; };
+    if (std::ranges::none_of(route.waypoints, [](const auto &stop) { return stop.way != nullptr; })) return {};
+    if (!is_line(route.segments[current])) {
+        /* most of the time there is no turn that could be told, the road bends and the line goes straight on */
+        const double done = route.totalDistance - state.progress.remainingDistance;
+        for (std::size_t i = current + 1; i < route.segments.size(); i++) {
+            const double ahead = route.segments[i].distanceTo - done;
+            if (ahead > 300) break;
+            if (is_line(route.segments[i]) && ahead > 0)
+                return Translations::translate("The way leaves the road in %1. Follow the line then.")
+                    .arg(Navigation::formatDistance(static_cast<int>(ahead), imperial));
+        }
+        return {};
+    }
     const std::optional<GeoCoord> position = vehicle.knownPosition();
     const std::optional<Point2i> point = position ? from_geo(route.pro, *position) : std::nullopt;
     const double distance = point ? map_distance(route.pro, *point, state.progress.position) : 0;

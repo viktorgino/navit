@@ -277,6 +277,23 @@ class TestTourGui : public QObject {
         QTRY_VERIFY(m_navit->getVehicleState().position.lat < 51.505);
     }
 
+    void tellsWhereTheWayLeavesTheRoad() {
+        writeFile(
+            "farm.gpx",
+            "<gpx><trk><trkseg><trkpt lat='51.5' lon='1.991'/><trkpt lat='51.5' lon='1.9935'/>"
+            "<trkpt lat='51.51' lon='1.9935'/></trkseg></trk></gpx>");
+        open("farm.gpx");
+        QFile::remove(m_stick.filePath("farm.gpx"));
+        clickButton("Follow as it is");
+        QTRY_COMPARE(route().status, RouteStatus::Done);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
+        const auto *hint = m_layout->findChild<QQuickItem *>("noRoute");
+        QVERIFY(hint);
+        QTRY_VERIFY(hint->property("line").toString().startsWith("The way leaves the road in "));
+        QTRY_VERIFY(hint->isVisible());
+    }
+
     void calculatesARoute() {
         open("forest.gpx");
         clickButton("Calculate a route");

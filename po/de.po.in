@@ -3204,6 +3204,10 @@ msgid "There is no road here. Follow the line."
 msgstr "Hier ist keine Straße. Folgen Sie der Linie."
 
 #. Where a track that the user follows leads over a field
+msgid "The way leaves the road in %1. Follow the line then."
+msgstr "In %1 führt der Weg von der Straße weg. Folgen Sie dann der Linie."
+
+#. Where a track that the user follows leads over a field
 msgid "There is no road here. The line is %1 away."
 msgstr "Hier ist keine Straße. Die Linie ist %1 entfernt."
 
