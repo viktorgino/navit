@@ -7,6 +7,7 @@
 #include <QMutex>
 
 #include "place_pins.h"
+#include "tile_builder.h"
 
 /** The layouts use the units of the CPU renderer, see GraphicsQt::font_new */
 static int text_pixels(int text_size) { return text_size * 20 * 400 / 72 / 64; }
@@ -79,8 +80,21 @@ static void add_pins(
 static BuildingColors building_colors(const Layout &layout) {
     BuildingColors ret = BuildingColors::usual(layout.isDark());
     const QHash<QString, QColor> &colors = layout.getBuildingColors();
-    if (const QColor roof = colors["roof"]; roof.isValid()) ret = {.roof = roof, .wall = roof};
+    if (const QColor roof = colors["roof"]; roof.isValid()) ret = {.roof = roof, .wall = roof, .plan = roof};
     if (const QColor wall = colors["wall"]; wall.isValid()) ret.wall = wall;
+    return ret;
+}
+
+/** What the layout draws at the place of a building where they have no height */
+static QColor building_plan_color(const MapStyle &style) {
+    QColor ret = style.background;
+    for (const MapStyle::Group &group : style.groups) {
+        if (!group.isVisible(TileBuilder::min_building_lod) || !std::ranges::count(group.types, type_poly_building))
+            continue;
+        for (const MapStyle::Element &element : group.elements) {
+            if (element.type == LayoutElementType::Polygon) ret = element.color;
+        }
+    }
     return ret;
 }
 
@@ -105,6 +119,7 @@ std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
             }
         }
     }
+    style->buildings.plan = building_plan_color(*style);
     return style;
 }
 

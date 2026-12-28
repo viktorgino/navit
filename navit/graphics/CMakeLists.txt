@@ -186,6 +186,8 @@ if(NAVIT_USE_GPU_RENDERER)
         ../renderer3d/shaders/building.frag
         ../renderer3d/shaders/fade.vert
         ../renderer3d/shaders/fade.frag
+        ../renderer3d/shaders/free.vert
+        ../renderer3d/shaders/free.frag
         ../renderer3d/shaders/label.vert
         ../renderer3d/shaders/label.frag
         ../renderer3d/shaders/ribbon.vert
@@ -197,6 +199,8 @@ if(NAVIT_USE_GPU_RENDERER)
         building.frag.qsb
         fade.vert.qsb
         fade.frag.qsb
+        free.vert.qsb
+        free.frag.qsb
         label.vert.qsb
         label.frag.qsb
         ribbon.vert.qsb

@@ -14,13 +14,15 @@
 struct BuildingColors {
     QColor roof;
     QColor wall;
+    /** Of the ground below them. The ones that are far away have no height, and this colour. */
+    QColor plan;
 
     bool operator==(const BuildingColors &) const = default;
 
     /** The usual ones for the day or for the night */
     static BuildingColors usual(bool is_dark) {
         const QColor color = is_dark ? QColor(0x4a, 0x50, 0x5c) : QColor(0xe8, 0xe6, 0xe1);
-        return {.roof = color, .wall = color};
+        return {.roof = color, .wall = color, .plan = color};
     }
 };
 

@@ -324,6 +324,8 @@ class TestMapView : public QObject {
             const std::unique_ptr<OffscreenView> quick3d = createView(*gpu, view_size, "MapView3D.qml", smooth);
             const std::unique_ptr<OffscreenView> renderer = createView(*gpu, view_size, "MapViewGpu.qml", smooth);
             QVERIFY(quick3d && renderer);
+            /* only one of them can do that */
+            QVERIFY(renderer->item()->property("view").value<QObject *>()->setProperty("fadeBuildings", false));
             const MapView expected_view(quick3d->item()), view(renderer->item());
             QCOMPARE(view.tiles()->night(), night ? 1. : 0.);
             for (const Place &place : places) {

@@ -9,18 +9,25 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QtMath>
 
+#include "core/coordinates.h"
 #include "mesh_buffer.h"
 #include "tile_selection.h"
 #include "vehicle_marker.h"
 
 /** Values for the shaders that are the same for all meshes, with the layout std140 */
-struct FrameValues {
+struct MapRenderer::FrameValues {
     float fogColor[4];
     float fogNear;
     float fogFar;
     float fogStrength;
-    float padding;
+    float heightScale; /**< From the height of a building to the part of the height of the camera */
+    /* distances of a building from the camera */
+    float sinkNear, sinkFar;   /**< It gets lower between them */
+    float closeNear, closeFar; /**< It rises between them */
+    float pixel[2];            /**< Size of one in the picture, which is 1 wide and high */
+    float padding[2];
 };
 
 /** The same for the shader of the labels */
@@ -34,6 +41,12 @@ struct LabelValues {
 static constexpr double route_half_width = 5;
 static constexpr double route_border_half_width = 8;
 static constexpr double vehicle_size = 44;
+
+/* No building hides this around the route and the vehicle. It fades out from 0.4 of it, see free.frag. */
+static constexpr double free_half_width = 10, free_radius = 12;         /**< In meters */
+static constexpr double min_free_half_width = 20, min_free_radius = 55; /**< In pixels */
+/** The texture with it has one pixel for so many of the picture, in both directions */
+static constexpr int free_scale = 4;
 
 static QShader load_shader(const QString &name) {
     QFile file(":/NavitGUI/shaders/" + name);
@@ -63,6 +76,16 @@ float MapRenderer::buildingRise(double pitch) {
     return rise > 0.02 ? static_cast<float>(rise) : 0;
 }
 
+double MapRenderer::buildingEnd(const MapCamera &camera) {
+    /* a tile gets more details if the middle between its center and its closest corner is closer than this */
+    const TileKey without{.lod = TileBuilder::min_building_lod - 1};
+    const double middle = camera.distance() * std::exp2(camera.zoom - without.lod - 0.5);
+    const double pitch = qDegreesToRadians(camera.pitch), yaw = qDegreesToRadians(camera.yaw);
+    const double from_middle_to_corner =
+        without.size() / 4 * (std::abs(std::sin(yaw)) + std::abs(std::cos(yaw))) * std::sin(pitch);
+    return std::max(middle - from_middle_to_corner, 1.);
+}
+
 float MapRenderer::fogStrength(double pitch) { return static_cast<float>(std::clamp((pitch - 20) / 20, 0.0, 1.0)); }
 
 MapRenderer::~MapRenderer() { setRhi(nullptr); }
@@ -84,12 +107,14 @@ void MapRenderer::releaseResources() {
     m_tiles.clear();
     m_next_tiles.clear();
     m_fade.reset();
+    m_free = {};
     m_labels = {};
     m_routes.clear();
     m_vehicle = {};
     m_ground_pipeline.reset();
     m_route_pipeline.reset();
     m_building_pipeline.reset();
+    m_building_depth_pipeline.reset();
     m_vehicle_pipeline.reset();
     m_bindings.reset();
     m_uniforms.reset();
@@ -116,34 +141,62 @@ bool MapRenderer::resizeUniforms(quint32 size) {
         m_uniforms->setSize(size);
         if (m_uniforms->create()) return true;
     }
+    m_free = {};
     m_uniforms.reset();
     m_bindings.reset();
     return false;
 }
 
 std::unique_ptr<QRhiGraphicsPipeline> MapRenderer::createPipeline(
-    QRhiRenderTarget *target, const QString &shader, const QRhiVertexInputLayout &layout, bool use_depth,
-    QRhiShaderResourceBindings *bindings, const QRhiGraphicsPipeline::TargetBlend *blend) const {
+    QRhiRenderTarget *target, const PipelineOptions &options) const {
+    using Depth = PipelineOptions::Depth;
     std::unique_ptr<QRhiGraphicsPipeline> pipeline(m_rhi->newGraphicsPipeline());
     pipeline->setShaderStages(
-        {{QRhiShaderStage::Vertex, load_shader(shader + ".vert.qsb")},
-         {QRhiShaderStage::Fragment, load_shader(shader + ".frag.qsb")}});
-    pipeline->setVertexInputLayout(layout);
-    pipeline->setDepthTest(use_depth);
-    pipeline->setDepthWrite(use_depth);
+        {{QRhiShaderStage::Vertex, load_shader(options.vertexShader + ".vert.qsb")},
+         {QRhiShaderStage::Fragment, load_shader(options.fragmentShader + ".frag.qsb")}});
+    pipeline->setVertexInputLayout(options.layout);
+    pipeline->setDepthTest(options.depth != Depth::None);
+    pipeline->setDepthWrite(options.depth != Depth::None);
     pipeline->setSampleCount(target->sampleCount());
-    if (blend) {
-        pipeline->setTargetBlends({*blend});
-        if (blend->srcColor == QRhiGraphicsPipeline::ConstantColor)
+    if (options.depth == Depth::Behind) {
+        pipeline->setDepthBias(1);
+        pipeline->setSlopeScaledDepthBias(1);
+        QRhiGraphicsPipeline::TargetBlend no_color;
+        no_color.colorWrite = {};
+        pipeline->setTargetBlends({no_color});
+    }
+    if (options.blend) {
+        pipeline->setTargetBlends({*options.blend});
+        if (options.blend->srcColor == QRhiGraphicsPipeline::ConstantColor)
             pipeline->setFlags(QRhiGraphicsPipeline::UsesBlendConstants);
     }
-    pipeline->setShaderResourceBindings(bindings);
+    pipeline->setShaderResourceBindings(options.bindings);
     pipeline->setRenderPassDescriptor(target->renderPassDescriptor());
     if (!pipeline->create()) {
-        qWarning() << "The map can't be drawn, the graphics hardware doesn't accept the shaders" << shader;
+        qWarning() << "The map can't be drawn, the graphics hardware doesn't accept the shaders" << options.vertexShader
+                   << options.fragmentShader;
         return nullptr;
     }
     return pipeline;
+}
+
+static QRhiVertexInputLayout mesh_layout() {
+    QRhiVertexInputLayout ret;
+    ret.setBindings({{sizeof(MeshBuffer::Vertex)}});
+    ret.setAttributes(
+        {{0, 0, QRhiVertexInputAttribute::Float3, offsetof(MeshBuffer::Vertex, x)},
+         {0, 1, QRhiVertexInputAttribute::Float2, offsetof(MeshBuffer::Vertex, u)}});
+    return ret;
+}
+
+/** See RouteRibbon::Vertex */
+static QRhiVertexInputLayout ribbon_layout() {
+    QRhiVertexInputLayout ret;
+    ret.setBindings({{sizeof(RouteRibbon::Vertex)}});
+    ret.setAttributes(
+        {{0, 0, QRhiVertexInputAttribute::Float2, offsetof(RouteRibbon::Vertex, x)},
+         {0, 1, QRhiVertexInputAttribute::Float2, offsetof(RouteRibbon::Vertex, nx)}});
+    return ret;
 }
 
 /** A pipeline can only be used for targets with the same format */
@@ -155,24 +208,26 @@ void MapRenderer::updatePipelines(QRhiRenderTarget *target) {
     m_fade.reset();
     m_labels.pipeline.reset();
     m_labels.is_failed = false;
+    m_free.hasPipelines = false;
     m_target_samples = target->sampleCount();
 
-    QRhiVertexInputLayout mesh;
-    mesh.setBindings({{sizeof(MeshBuffer::Vertex)}});
-    mesh.setAttributes(
-        {{0, 0, QRhiVertexInputAttribute::Float3, offsetof(MeshBuffer::Vertex, x)},
-         {0, 1, QRhiVertexInputAttribute::Float2, offsetof(MeshBuffer::Vertex, u)}});
-    QRhiVertexInputLayout ribbon;
-    ribbon.setBindings({{sizeof(RouteRibbon::Vertex)}});
-    ribbon.setAttributes(
-        {{0, 0, QRhiVertexInputAttribute::Float2, offsetof(RouteRibbon::Vertex, x)},
-         {0, 1, QRhiVertexInputAttribute::Float2, offsetof(RouteRibbon::Vertex, nx)}});
-
     /* the ground is flat, it is drawn in the order of the layout, and the routes on top of it */
-    m_ground_pipeline = createPipeline(target, "tile", mesh, false, m_bindings.get());
-    m_route_pipeline = createPipeline(target, "ribbon", ribbon, false, m_bindings.get());
-    m_building_pipeline = createPipeline(target, "building", mesh, true, m_bindings.get());
-    m_vehicle_pipeline = createPipeline(target, "tile", mesh, true, m_bindings.get());
+    m_ground_pipeline = createPipeline(target, {"tile", "tile", mesh_layout(), m_bindings.get()});
+    m_route_pipeline = createPipeline(target, {"ribbon", "ribbon", ribbon_layout(), m_bindings.get()});
+    m_vehicle_pipeline =
+        createPipeline(target, {"tile", "tile", mesh_layout(), m_bindings.get(), PipelineOptions::Depth::Test});
+}
+
+/** They need the texture of the FreeGround, and are only made when there is a building */
+void MapRenderer::createBuildingPipelines(QRhiRenderTarget *target) {
+    using Depth = PipelineOptions::Depth;
+    m_free.hasPipelines = true;
+    const QRhiVertexInputLayout mesh = mesh_layout();
+    QRhiGraphicsPipeline::TargetBlend blend;
+    blend.enable = true; /* the default values are the ones for colours that are multiplied by their alpha */
+    QRhiShaderResourceBindings *bindings = m_free.bindings.get();
+    m_building_depth_pipeline = createPipeline(target, {"building", "building", mesh, bindings, Depth::Behind});
+    m_building_pipeline = createPipeline(target, {"building", "building", mesh, bindings, Depth::Test, blend});
 }
 
 MapRenderer::Mesh MapRenderer::uploadMesh(
@@ -284,7 +339,7 @@ bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *targe
     blend.srcAlpha = QRhiGraphicsPipeline::One;
     blend.dstAlpha = QRhiGraphicsPipeline::Zero;
     std::unique_ptr<QRhiGraphicsPipeline> pipeline =
-        createPipeline(target, "fade", layout, false, m_fade->bindings.get(), &blend);
+        createPipeline(target, {"fade", "fade", layout, m_fade->bindings.get(), PipelineOptions::Depth::None, blend});
     if (!pipeline) return false;
 
     /* a triangle that is larger than the target, with the place in the texture that is drawn there */
@@ -298,6 +353,61 @@ bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *targe
     if (!m_fade->area.indexCount) return false;
     m_fade->pipeline = std::move(pipeline);
     return true;
+}
+
+/**
+ * @brief Make the texture that shows where the ground has to be seen, and what is needed to draw it
+ *
+ * @param size Of the picture
+ *
+ * @return Whether it can be used. The buildings aren't drawn without it, so that they never hide the route.
+ */
+bool MapRenderer::updateFreeGround(QSize size, QRhiResourceUpdateBatch *updates) {
+    if (m_free.isFailed) return false;
+    const QSize wanted((size.width() + free_scale - 1) / free_scale, (size.height() + free_scale - 1) / free_scale);
+    if (m_free.pipeline) {
+        if (m_free.texture->pixelSize() == wanted) return true;
+        m_free.texture->setPixelSize(wanted);
+        m_free.isFailed = !m_free.texture->create() || !m_free.target->create();
+        return !m_free.isFailed;
+    }
+    m_free.isFailed = true;
+    /* one byte for each pixel, or four where the hardware doesn't have that */
+    const bool has_bytes = m_rhi->isTextureFormatSupported(QRhiTexture::R8, QRhiTexture::RenderTarget);
+    m_free.texture.reset(
+        m_rhi->newTexture(has_bytes ? QRhiTexture::R8 : QRhiTexture::RGBA8, wanted, 1, QRhiTexture::RenderTarget));
+    m_free.sampler.reset(m_rhi->newSampler(
+        QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None, QRhiSampler::ClampToEdge,
+        QRhiSampler::ClampToEdge));
+    if (!m_free.texture->create() || !m_free.sampler->create()) return false;
+    m_free.target.reset(m_rhi->newTextureRenderTarget({QRhiColorAttachment(m_free.texture.get())}));
+    m_free.format.reset(m_free.target->newCompatibleRenderPassDescriptor());
+    m_free.target->setRenderPassDescriptor(m_free.format.get());
+    m_free.bindings.reset(m_rhi->newShaderResourceBindings());
+    const auto stages = QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
+    m_free.bindings->setBindings(
+        {QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(
+             0, QRhiShaderResourceBinding::VertexStage, m_uniforms.get(), sizeof(DrawValues)),
+         QRhiShaderResourceBinding::uniformBuffer(1, stages, m_uniforms.get(), 0, sizeof(FrameValues)),
+         QRhiShaderResourceBinding::sampledTexture(
+             2, QRhiShaderResourceBinding::FragmentStage, m_free.texture.get(), m_free.sampler.get())});
+    if (!m_free.target->create() || !m_free.bindings->create()) return false;
+
+    /* parts of the route cover each other in a bend */
+    QRhiGraphicsPipeline::TargetBlend blend;
+    blend.enable = true;
+    blend.srcColor = blend.dstColor = blend.srcAlpha = blend.dstAlpha = QRhiGraphicsPipeline::One;
+    blend.opColor = blend.opAlpha = QRhiGraphicsPipeline::Max;
+    m_free.pipeline = createPipeline(
+        m_free.target.get(), {"free", "free", ribbon_layout(), m_bindings.get(), PipelineOptions::Depth::None, blend});
+
+    const RouteRibbon::Vertex corners[] = {{0, 0, -1, -1}, {0, 0, 1, -1}, {0, 0, -1, 1}, {0, 0, 1, 1}};
+    const quint32 indices[] = {0, 1, 2, 2, 1, 3};
+    m_free.dot = uploadMesh(
+        QByteArray(reinterpret_cast<const char *>(corners), sizeof(corners)),
+        QByteArray(reinterpret_cast<const char *>(indices), sizeof(indices)), updates);
+    m_free.isFailed = !m_free.pipeline || !m_free.dot.indexCount;
+    return !m_free.isFailed;
 }
 
 /** Make everything for the labels that doesn't depend on them */
@@ -344,7 +454,8 @@ bool MapRenderer::createLabels(QRhiRenderTarget *target) {
          {0, 3, QRhiVertexInputAttribute::Float2, offsetof(LabelMesh::Vertex, scale)}});
     QRhiGraphicsPipeline::TargetBlend blend;
     blend.enable = true; /* the default values are the ones for colours that are multiplied by their alpha */
-    m_labels.pipeline = createPipeline(target, "label", layout, false, m_labels.bindings.get(), &blend);
+    m_labels.pipeline = createPipeline(
+        target, {"label", "label", layout, m_labels.bindings.get(), PipelineOptions::Depth::None, blend});
     m_labels.is_failed = !m_labels.pipeline;
     return !m_labels.is_failed;
 }
@@ -446,7 +557,38 @@ void MapRenderer::addTiles(
         copy_matrix(matrix, buildings.values.matrix);
         copy_color(colors.roof, buildings.values.color);
         copy_color(colors.wall, buildings.values.wall);
+        copy_color(colors.plan, buildings.values.plan);
         draws.buildings.push_back(buildings);
+    }
+}
+
+/** @param half_width In the units of the map */
+void MapRenderer::addRoute(std::vector<Draw> &draws, const Route &route, const QColor &color, double half_width) const {
+    const Mesh &mesh = m_routes.at(route.ribbon);
+    if (!mesh.indexCount) return;
+    const RouteRibbon::Start &start = route.start;
+    for (const RouteRibbon::Part &part : route.ribbon->parts) {
+        const quint32 end = part.firstIndex + part.indexCount;
+        if (end <= start.firstIndex) continue;
+        const QMatrix4x4 matrix = m_rhi->clipSpaceCorrMatrix() * m_frame.camera.viewProjection(part.origin);
+        Draw draw{.mesh = &mesh, .firstIndex = std::max(part.firstIndex, start.firstIndex)};
+        copy_matrix(matrix, draw.values.matrix);
+        copy_color(color, draw.values.color);
+        draw.values.halfWidth = static_cast<float>(half_width);
+        if (part.firstIndex <= start.firstIndex && !start.direction.isNull()) {
+            /* only this line is shortened, others may also lead to what is behind the start */
+            Draw line = draw;
+            line.indexCount = RouteRibbon::line_size;
+            const QPointF position = start.coordinate - part.origin;
+            line.values.start[0] = static_cast<float>(position.x());
+            line.values.start[1] = static_cast<float>(-position.y());
+            line.values.direction[0] = static_cast<float>(start.direction.x());
+            line.values.direction[1] = static_cast<float>(-start.direction.y());
+            draws.push_back(line);
+            draw.firstIndex += line.indexCount;
+        }
+        draw.indexCount = end - draw.firstIndex;
+        draws.push_back(draw);
     }
 }
 
@@ -454,37 +596,26 @@ void MapRenderer::addRoutes(Draws &draws) const {
     const double resolution = m_frame.camera.resolution();
     for (const Route &route : m_frame.routes) {
         if (!route.ribbon) continue;
-        const Mesh &mesh = m_routes.at(route.ribbon);
-        if (!mesh.indexCount) continue;
         /* all of the border first, a route can cross itself */
-        for (const auto &[color, half_width] :
-             {std::pair(route.borderColor, route_border_half_width), {route.color, route_half_width}}) {
-            const RouteRibbon::Start &start = route.start;
-            for (const RouteRibbon::Part &part : route.ribbon->parts) {
-                const quint32 end = part.firstIndex + part.indexCount;
-                if (end <= start.firstIndex) continue;
-                const QMatrix4x4 matrix = m_rhi->clipSpaceCorrMatrix() * m_frame.camera.viewProjection(part.origin);
-                Draw draw{.mesh = &mesh, .firstIndex = std::max(part.firstIndex, start.firstIndex)};
-                copy_matrix(matrix, draw.values.matrix);
-                copy_color(color, draw.values.color);
-                draw.values.halfWidth = static_cast<float>(half_width * resolution);
-                if (part.firstIndex <= start.firstIndex && !start.direction.isNull()) {
-                    /* only this line is shortened, others may also lead to what is behind the start */
-                    Draw line = draw;
-                    line.indexCount = RouteRibbon::line_size;
-                    const QPointF position = start.coordinate - part.origin;
-                    line.values.start[0] = static_cast<float>(position.x());
-                    line.values.start[1] = static_cast<float>(-position.y());
-                    line.values.direction[0] = static_cast<float>(start.direction.x());
-                    line.values.direction[1] = static_cast<float>(-start.direction.y());
-                    draws.routes.push_back(line);
-                    draw.firstIndex += line.indexCount;
-                }
-                draw.indexCount = end - draw.firstIndex;
-                draws.routes.push_back(draw);
-            }
-        }
+        addRoute(draws.routes, route, route.borderColor, route_border_half_width * resolution);
+        addRoute(draws.routes, route, route.color, route_half_width * resolution);
     }
+}
+
+/** Has nothing if no building can be in front of anything */
+void MapRenderer::addFreeGround(Draws &draws) const {
+    if (!m_frame.fadeBuildings || draws.buildings.empty()) return;
+    const double resolution = m_frame.camera.resolution(), meter = mercator_scale(m_frame.camera.center.y());
+    for (const Route &route : m_frame.routes) {
+        if (route.ribbon && route.isFree)
+            addRoute(draws.free, route, {}, std::max(free_half_width * meter, min_free_half_width * resolution));
+    }
+    if (!m_frame.vehicle) return;
+    const QMatrix4x4 matrix = m_rhi->clipSpaceCorrMatrix() * m_frame.camera.viewProjection(m_frame.vehicle->coordinate);
+    Draw dot{.mesh = &m_free.dot, .indexCount = 6};
+    copy_matrix(matrix, dot.values.matrix);
+    dot.values.halfWidth = static_cast<float>(std::max(free_radius * meter, min_free_radius * resolution));
+    draws.free.push_back(dot);
 }
 
 void MapRenderer::addVehicle(Draws &draws) const {
@@ -503,8 +634,9 @@ MapRenderer::Draws MapRenderer::collectDraws(
     addTiles(ret, tiles, wanted, buildings);
     addRoutes(ret);
     addVehicle(ret);
-    for (std::vector<Draw> *draws : {&ret.ground, &ret.routes, &ret.buildings, &ret.vehicles})
+    for (std::vector<Draw> *draws : {&ret.ground, &ret.routes, &ret.vehicles, &ret.buildings})
         std::erase_if(*draws, [](const Draw &draw) { return !draw.indexCount; });
+    addFreeGround(ret);
     return ret;
 }
 
@@ -513,8 +645,30 @@ quint32 MapRenderer::uniformStride() const {
     return m_rhi->ubufAligned(std::max(sizeof(DrawValues), sizeof(FrameValues)));
 }
 
+/** Where the buildings get lower or transparent because of their distance from the camera */
+void MapRenderer::addBuildingValues(FrameValues &values) const {
+    const MapCamera &camera = m_frame.camera;
+    values.heightScale = buildingRise(camera.pitch) / camera.scenePosition(camera.center).y();
+    if (!m_frame.fadeBuildings) {
+        /* nothing is there, but not so far away that the shaders can't divide by it */
+        values.sinkNear = 1e9f;
+        values.sinkFar = 2e9f;
+        values.closeNear = -2e9f;
+        values.closeFar = -1e9f;
+        return;
+    }
+    values.sinkFar = static_cast<float>(buildingEnd(camera));
+    values.sinkNear = values.sinkFar * 0.7f;
+    /* of the ground at the lower edge of the picture */
+    const double half_view = qDegreesToRadians(MapCamera::field_of_view / 2);
+    const double edge = camera.scenePosition(camera.center).y() * std::cos(half_view) /
+                        std::cos(qDegreesToRadians(std::min(camera.pitch, MapCamera::max_orbit)) - half_view);
+    values.closeNear = static_cast<float>(edge * 0.4);
+    values.closeFar = static_cast<float>(edge * 0.9);
+}
+
 /** Has to be called once for all pictures, the buffer can't be changed between them */
-bool MapRenderer::updateUniforms(std::span<const Picture> pictures, QRhiResourceUpdateBatch *updates) {
+bool MapRenderer::updateUniforms(std::span<const Picture> pictures, QSize size, QRhiResourceUpdateBatch *updates) {
     const quint32 stride = uniformStride();
     size_t count = 0;
     for (const Picture &picture : pictures) count += picture.draws.count();
@@ -525,12 +679,16 @@ bool MapRenderer::updateUniforms(std::span<const Picture> pictures, QRhiResource
     frame.fogNear = static_cast<float>(m_frame.camera.clipFar() * 0.43);
     frame.fogFar = static_cast<float>(m_frame.camera.clipFar() * 0.95);
     frame.fogStrength = currentFog();
+    addBuildingValues(frame);
+    frame.pixel[0] = 1.f / size.width();
+    frame.pixel[1] = 1.f / size.height();
 
     QByteArray data(stride * (count + 1), 0);
     char *position = data.data();
     std::memcpy(position, &frame, sizeof(frame));
     for (const auto &[background, draws] : pictures) {
-        for (const std::vector<Draw> *list : {&draws.ground, &draws.routes, &draws.buildings, &draws.vehicles}) {
+        for (const std::vector<Draw> *list :
+             {&draws.free, &draws.ground, &draws.routes, &draws.vehicles, &draws.buildings}) {
             for (const Draw &draw : *list) std::memcpy(position += stride, &draw.values, sizeof(draw.values));
         }
     }
@@ -540,15 +698,16 @@ bool MapRenderer::updateUniforms(std::span<const Picture> pictures, QRhiResource
 
 void MapRenderer::draw(
     QRhiCommandBuffer *commands, QSize size, QRhiGraphicsPipeline *pipeline, std::span<const Draw> draws,
-    quint32 first_uniform) const {
+    quint32 first_uniform, QRhiShaderResourceBindings *bindings) const {
     if (!pipeline || draws.empty()) return;
+    if (!bindings) bindings = m_bindings.get();
     commands->setGraphicsPipeline(pipeline);
     /* has to follow the pipeline: with Vulkan it also sets the scissor, but only if there is a pipeline */
     commands->setViewport(QRhiViewport(0, 0, size.width(), size.height()));
     quint32 uniform = first_uniform;
     for (const Draw &draw : draws) {
         const QRhiCommandBuffer::DynamicOffset offset(0, uniform++ * uniformStride());
-        commands->setShaderResources(m_bindings.get(), 1, &offset);
+        commands->setShaderResources(bindings, 1, &offset);
         const QRhiCommandBuffer::VertexInput input(draw.mesh->vertices.get(), 0);
         commands->setVertexInput(0, 1, &input, draw.mesh->indices.get(), 0, QRhiCommandBuffer::IndexUInt32);
         commands->drawIndexed(draw.indexCount, 1, draw.firstIndex);
@@ -557,14 +716,16 @@ void MapRenderer::draw(
 
 void MapRenderer::drawPicture(
     QRhiCommandBuffer *commands, QSize size, const Draws &draws, quint32 first_uniform) const {
-    for (const auto &[pipeline, list] :
-         {std::pair(m_ground_pipeline.get(), &draws.ground),
-          {m_route_pipeline.get(), &draws.routes},
-          {m_building_pipeline.get(), &draws.buildings},
-          {m_vehicle_pipeline.get(), &draws.vehicles}}) {
-        draw(commands, size, pipeline, *list, first_uniform);
-        first_uniform += list->size();
-    }
+    const quint32 ground = first_uniform + draws.free.size(), routes = ground + draws.ground.size(),
+                  vehicles = routes + draws.routes.size(), buildings = vehicles + draws.vehicles.size();
+    draw(commands, size, m_ground_pipeline.get(), draws.ground, ground);
+    draw(commands, size, m_route_pipeline.get(), draws.routes, routes);
+    draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles);
+    /* The colours are only blended once at a pixel, for what is closest. Without the depths of all buildings, walls
+     * behind a transparent one would be seen or not, depending on the order of the triangles. */
+    if (!draws.free.empty())
+        draw(commands, size, m_building_depth_pipeline.get(), draws.buildings, buildings, m_free.bindings.get());
+    draw(commands, size, m_building_pipeline.get(), draws.buildings, buildings, m_free.bindings.get());
 }
 
 /** Draw the copy of the first picture over the next one */
@@ -601,10 +762,19 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
         const NextPicture &next = *m_frame.next;
         pictures.push_back({next.background, collectDraws(m_next_tiles, next.tiles, next.buildings)});
     }
-    if (updateUniforms(pictures, updates)) {
+    bool has_buildings =
+        std::ranges::any_of(pictures, [](const Picture &picture) { return !picture.draws.buildings.empty(); });
+    if (updateUniforms(pictures, target->pixelSize(), updates)) {
         updatePipelines(target);
+        if (has_buildings && !updateFreeGround(target->pixelSize(), updates)) {
+            has_buildings = false;
+            m_building_pipeline.reset();
+            m_building_depth_pipeline.reset();
+        }
+        if (has_buildings && !m_free.hasPipelines) createBuildingPipelines(target);
     }
     else {
+        has_buildings = false;
         for (Picture &picture : pictures) picture.draws = {};
         finished = nullptr;
     }
@@ -617,6 +787,16 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
 
     /* the first values are the ones of the frame */
     quint32 first_uniform = 1;
+    /* it is the same for both pictures, but one of them may have no buildings yet */
+    if (has_buildings) {
+        quint32 first = first_uniform;
+        auto it = pictures.begin();
+        for (; it->draws.buildings.empty(); ++it) first += it->draws.count();
+        commands->beginPass(m_free.target.get(), Qt::black, {1, 0}, updates);
+        updates = nullptr;
+        draw(commands, m_free.texture->pixelSize(), m_free.pipeline.get(), it->draws.free, first);
+        commands->endPass();
+    }
     for (const auto &[background, draws] : pictures) {
         const bool blended = finished && &background != &pictures.front().background;
         if (blended) {

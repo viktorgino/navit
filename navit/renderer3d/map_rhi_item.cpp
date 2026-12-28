@@ -34,6 +34,7 @@ MapRenderer::Frame MapRhiItem::frame() const {
     MapRenderer::Frame frame;
     frame.horizon = m_horizon_color;
     frame.showBuildings = m_show_buildings;
+    frame.fadeBuildings = m_fade_buildings;
     if (m_camera) {
         frame.camera = m_camera->camera();
         if (m_camera->vehicleValid())
@@ -56,7 +57,7 @@ MapRenderer::Frame MapRhiItem::frame() const {
             frame.routes.push_back({other.ribbon, m_other_route_color, m_other_route_border_color, other.start});
         /* on top of the others */
         if (!m_route->isEmpty())
-            frame.routes.push_back({m_route->ribbon(), m_route_color, m_route_border_color, m_route->start()});
+            frame.routes.push_back({m_route->ribbon(), m_route_color, m_route_border_color, m_route->start(), true});
     }
     if (m_labels) frame.labels = m_labels->streetMesh();
     return frame;
@@ -113,4 +114,11 @@ void MapRhiItem::setShowBuildings(bool show) {
     m_show_buildings = show;
     update();
     emit showBuildingsChanged();
+}
+
+void MapRhiItem::setFadeBuildings(bool fade) {
+    if (m_fade_buildings == fade) return;
+    m_fade_buildings = fade;
+    update();
+    emit fadeBuildingsChanged();
 }
