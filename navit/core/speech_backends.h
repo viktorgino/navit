@@ -6,6 +6,7 @@
 #include <QStringList>
 
 #include "NavitSpeechPlugin.h"
+#include "core/speech_player.h"
 #include "navit_core_export.h"
 
 class QProcess;
@@ -36,6 +37,14 @@ NAVIT_CORE_EXPORT std::unique_ptr<NavitSpeechBackend> createCommand(const QStrin
  */
 NAVIT_CORE_EXPORT std::unique_ptr<NavitSpeechBackend> createProcess(
     const QString &program, const QStringList &arguments, const QString &output);
+/**
+ * @brief Plays one sound for each text, to hear a sample of a voice
+ *
+ * @param output See SpeechPlayer::create()
+ * @return `nullptr` if nothing can play it
+ */
+NAVIT_CORE_EXPORT std::unique_ptr<NavitSpeechBackend> createSound(
+    const SoundFormat &format, const QByteArray &samples, const QString &output);
 /**
  * @brief Let a backend work on a thread of its own, for one that starts programs or plays sound
  *

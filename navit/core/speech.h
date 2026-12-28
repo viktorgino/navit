@@ -63,6 +63,19 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
      * is another one: a voice that is late is better than none. */
     void setBackends(std::vector<std::unique_ptr<NavitSpeechBackend>> backends);
 
+    /**
+     * @brief Let this voice speak, and the other ones only if it can't
+     *
+     * What is being spoken is finished first. If there was such a voice before, it goes on until this one is ready or
+     * has failed, so that the driver doesn't hear a third one in between. The last one is destroyed as soon as that
+     * takes no time.
+     *
+     * @param backend `nullptr` if only the others should speak
+     */
+    void setNaturalVoice(std::unique_ptr<NavitSpeechBackend> backend);
+    /** @brief Let all voices speak faster or slower. @param change Is added to the rate of the configuration. */
+    void setSpeed(double change);
+
     /** Whoever switches it off wants it to be quiet at once */
     void setEnabled(bool enabled);
     bool isEnabled() const { return m_enabled; }
@@ -142,6 +155,12 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
         std::unique_ptr<NavitSpeechBackend> backend; /**< Never `nullptr` */
         int failures = 0;                            /**< In a row */
         Time pausedUntil = Time::min();              /**< Not used before that if there is another one */
+        bool isNatural = false;                      /**< See setNaturalVoice(), only the first one can be that */
+    };
+    /** Takes the place of the natural voice as soon as it is ready and nothing is spoken */
+    struct NextVoice {
+        std::unique_ptr<NavitSpeechBackend> backend; /**< `nullptr` for none */
+        bool isReady = false;                        /**< Or it has failed */
     };
     struct Last {
         Entry entry;
@@ -149,6 +168,10 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     };
 
     std::vector<Voice> m_voices; /**< The first one is the best, there is at least one */
+    std::optional<NextVoice> m_nextVoice;
+    std::vector<std::unique_ptr<NavitSpeechBackend>> m_retired; /**< Until NavitSpeechBackend::ended() */
+    QString m_language;
+    double m_rate = 0, m_speed = 0, m_volume = 1; /**< The speed is added to the rate */
     bool m_enabled = true;
     bool m_isMuted = false;
     QString m_lastSpoken;
@@ -167,6 +190,9 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
 
     bool isKnown(const Entry &entry) const;
     void prepareVoices();
+    void connectVoice(NavitSpeechBackend &backend);
+    void exchangeVoice();
+    void retire(std::unique_ptr<NavitSpeechBackend> backend);
     std::optional<std::size_t> choose(std::size_t first) const;
     void begin(const Entry &entry, std::size_t voice);
     void next();
