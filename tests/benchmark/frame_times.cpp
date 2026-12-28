@@ -313,6 +313,10 @@ int main(int argc, char **argv) {
     };
     if (parser.isSet("drive")) {
         const QString name = parser.value("drive");
+        if (!QStringList{"parked", "jam", "town", "motorway"}.contains(name)) {
+            std::fprintf(stderr, "There is no drive \"%s\"\n", qPrintable(name));
+            return 1;
+        }
         const QStringList size = parser.value("size").split(',');
         /* the default is right for the platform, but not each one can be used for a window */
         if (parser.isSet("api") && !choose_api(parser.value("api"))) return skipped;
