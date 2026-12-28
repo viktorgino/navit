@@ -8,6 +8,9 @@ Item {
 
     required property NavitResultsModel results
     required property DrivingState driving
+    required property LinkController links
+    //* Who knows the place of the short link in the text, empty if there is none
+    readonly property string linkOwner: links.ownerOf(results.text)
     property int boxRadius: 10
     //* The user is where only the other maps can have something, so the way to them comes first
     property bool otherMapsFirst: false
@@ -23,7 +26,7 @@ Item {
     //* There was not enough time, so somebody may miss something
     readonly property bool isPartial: !results.complete && !results.searching
     //* Nothing was found, or not everything could be searched. A single letter is only the beginning of a text.
-    readonly property bool hasMessage: list.count === 0 && results.searchedText !== "" && (results.failedRegions.length > 0 || !results.complete || results.searchedText.trim().length > 1)
+    readonly property bool hasMessage: list.count === 0 && linkOwner === "" && results.searchedText !== "" && (results.failedRegions.length > 0 || !results.complete || results.searchedText.trim().length > 1)
     readonly property string failedText: {
         const names = results.failedRegions;
         if (names.length === 0)
@@ -119,6 +122,20 @@ Item {
 
             }
 
+        }
+
+        // Navit doesn't ask a website by itself, so this is the question
+        PlaceRow {
+            objectName: "shortLink"
+            Layout.fillWidth: true
+            visible: __root.linkOwner !== "" && !__root.driving.reduced
+            radius: __root.boxRadius
+            index: -1
+            name: qsTr("Open this link")
+            detail: qsTr("It has to be looked up at %1").arg(__root.linkOwner)
+            distance: ""
+            icon: "assets/ionicons/md-search.svg"
+            onClicked: __root.links.lookUp(__root.results.text)
         }
 
         // The kind of places, and where. A driver sees the closest ones below it, the list has nothing more for him.

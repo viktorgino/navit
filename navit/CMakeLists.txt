@@ -205,6 +205,12 @@ add_library(
     core/tracking.cpp
     core/translations.cpp
     core/vehicle_profile.cpp
+    core/link_registration.h
+    core/link_registration.cpp
+    core/open_requests.h
+    core/open_requests.cpp
+    core/running_instance.h
+    core/running_instance.cpp
     core/only_way.h
     core/only_way.cpp
     core/tunnel_drive.h
@@ -251,7 +257,7 @@ endif()
 if(NAVIT_ENABLE_DOWNLOADS)
     target_sources(navit_core PRIVATE core/download_rules.h core/download_rules.cpp core/downloader.h
                                       core/downloader.cpp core/link_lookup.h core/link_lookup.cpp)
-    target_link_libraries(navit_core PUBLIC Qt6::Network)
+    target_compile_definitions(navit_core PUBLIC NAVIT_ENABLE_DOWNLOADS=1)
 endif()
 
 # Changes the class Navit, so that everything that uses it needs to know it
@@ -311,7 +317,8 @@ if(TARGET Qt6::Multimedia)
     target_compile_definitions(navit_core PRIVATE NAVIT_HAVE_QT_MULTIMEDIA=1)
     target_link_libraries(navit_core PRIVATE Qt6::Multimedia)
 endif()
-target_link_libraries(navit_core PUBLIC ${NAVIT_LIBS})
+# Another start of Navit gives its link to the one that runs, also without the downloads
+target_link_libraries(navit_core PUBLIC ${NAVIT_LIBS} Qt6::Network)
 
 target_include_directories(navit_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/
                                              ${CMAKE_CURRENT_SOURCE_DIR}/includes/ ${CMAKE_BINARY_DIR})

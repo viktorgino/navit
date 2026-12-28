@@ -30,6 +30,7 @@ Navit is highly customizable, from map layouts and on-screen display to the deta
 
    basic_configuration
    maps
+   links
    configuration/index
 
 

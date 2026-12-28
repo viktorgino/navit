@@ -135,6 +135,17 @@ Item {
         settlingEverywhere.restart();
     }
 
+    //* Something was opened with Navit, so nothing else is in front of it
+    function leaveDrawers() {
+        if (!drawerOpen)
+            return ;
+
+        menuDrawer.close();
+        searchDrawer.close();
+        closeDrawer();
+        settlingEverywhere.restart();
+    }
+
     function backToResults() {
         settling.restart();
         resultsBehind = false;
@@ -537,6 +548,28 @@ Item {
         id: mapsController
 
         navit: NavitController
+    }
+
+    LinkController {
+        id: linkController
+
+        navit: NavitController
+        onPlaceRequested: (coordinate, label, place) => {
+            if (searchDrawer.choosing !== "") {
+                searchDrawer.chooseAt(coordinate, label);
+                return ;
+            }
+            __root.leaveDrawers();
+            __root.openPlace(coordinate, label);
+            placeController.describe(place);
+        }
+        onSearchRequested: (text, link) => {
+            __root.leaveDrawers();
+            __root.leavePlace();
+            __root.prevState = __root.overview ? "routeOverview" : "";
+            __root.state = __root.overview ? "routeOverviewPOIs" : "searchDrawerOpen";
+            searchDrawer.openWith(text, link);
+        }
     }
 
     Timer {
@@ -1383,6 +1416,7 @@ Item {
             visible: false
             compact: keyPad.visible
             driving: drivingState
+            links: linkController
             places: savedPlaces
             // the map shows the route then
             hasMap: __root.prevState !== "routeOverview"
@@ -1470,6 +1504,11 @@ Item {
             places: savedPlaces
             driving: drivingState
             onAccepted: __root.endChoice()
+        }
+
+        LinkQuestion {
+            anchors.fill: parent
+            links: linkController
         }
 
         // Usually only in front of the drawers, nothing else changes

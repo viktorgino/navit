@@ -36,6 +36,7 @@
 #include "core/alert_watcher.h"
 #include "core/bookmarks_store.h"
 #include "core/map_transform.h"
+#include "core/open_requests.h"
 #include "core/paused_trip.h"
 #include "core/tunnel_drive.h"
 #include "graphics_displaylist.h"
@@ -135,6 +136,7 @@ class Navit : public QObject, public NavitInterface {
     NavitVehicleState getVehicleState() const override;
     NavitSignals &getSignals() override { return m_signals; }
     BookmarksStore &getBookmarks() override { return m_bookmarks; }
+    OpenRequests &getOpenRequests() override { return m_open_requests; }
 
     // Other public functions
     /**
@@ -182,6 +184,7 @@ class Navit : public QObject, public NavitInterface {
 
    private:
     NavitSignals m_signals;
+    OpenRequests m_open_requests;
     NavitConfig &m_config;
     /** They are not changed after Navit has started. Declared first, because the vehicle, the graphics and the display
      * list keep pointers to them and to their parts, so they have to be destroyed last. */

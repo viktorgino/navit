@@ -2995,6 +2995,42 @@ msgstr "Ungefähr"
 msgid "Only the destination of the route"
 msgstr "Nur das Ziel der Route"
 
+#. A short link to a place, %1 is a company like Google
+msgid "This link has to be looked up at %1. Open it?"
+msgstr "Dieser Link muss bei %1 nachgeschlagen werden. Öffnen?"
+
+#. A short link in the search field
+msgid "Open this link"
+msgstr "Diesen Link öffnen"
+
+#. The button for a short link
+msgid "Open link"
+msgstr "Link öffnen"
+
+#. A short link in the search field, %1 is a company like Google
+msgid "It has to be looked up at %1"
+msgstr "Er muss bei %1 nachgeschlagen werden"
+
+#. A short link to a place
+msgid "%1 is asked for the place ..."
+msgstr "%1 wird nach dem Ort gefragt ..."
+
+#. A short link to a place
+msgid "The link can't be looked up without a connection to the internet"
+msgstr "Der Link kann ohne Verbindung zum Internet nicht nachgeschlagen werden"
+
+#. A short link to a place, %1 is a company like Google
+msgid "%1 doesn't know a place for this link"
+msgstr "%1 kennt keinen Ort für diesen Link"
+
+#. A link that was opened with Navit
+msgid "Navit doesn't know a place for this link"
+msgstr "Navit kennt keinen Ort für diesen Link"
+
+#. A link that was opened with Navit
+msgid "This version of Navit can't look up short links"
+msgstr "Diese Version von Navit kann keine kurzen Links nachschlagen"
+
 #. The page with the house numbers of a street, see SearchNumbers.qml
 msgid "Middle of the street"
 msgstr "Mitte der Straße"

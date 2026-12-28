@@ -7,6 +7,7 @@ Item {
 
     required property NavitSearchModel addresses
     required property DrivingState driving
+    required property LinkController links
     property alias boxRadius: results.boxRadius
     readonly property alias isCut: results.isCut
     //* The user looks for his home. A place is only chosen, whatever he does with it, so there is no menu for it.
@@ -152,7 +153,7 @@ Item {
         results: __root.addresses
         reduced: __root.driving.reduced
         canView: !__root.choosing
-        emptyText: goThere.visible && __root.driving.reduced ? "" : __root.emptyText
+        emptyText: __root.links.isLink(__root.addresses.searchQuery) || goThere.visible && __root.driving.reduced ? "" : __root.emptyText
         failedText: __root.failedText !== "" ? __root.failedText : __root.addresses.hasMore ? qsTr("There are more, type more letters") : ""
         onItemClicked: (index) => {
             // nothing can be typed for the next step while driving, the route is shown at once then
@@ -163,6 +164,25 @@ Item {
         onViewRequested: (index) => {
             __root.addresses.viewResultOnMap(index);
         }
+    }
+
+    // Nobody finds a town with the name of a link
+    PlaceRow {
+        objectName: "openLink"
+        visible: !__root.driving.reduced && __root.links.isLink(__root.addresses.searchQuery)
+        radius: __root.boxRadius
+        index: -1
+        name: qsTr("Open this link")
+        detail: {
+            const owner = __root.links.ownerOf(__root.addresses.searchQuery);
+            return owner !== "" ? qsTr("It has to be looked up at %1").arg(owner) : "";
+        }
+        distance: ""
+        icon: "assets/ionicons/md-search.svg"
+        anchors.top: results.top
+        anchors.left: results.left
+        anchors.right: results.right
+        onClicked: __root.links.lookUp(__root.addresses.searchQuery)
     }
 
     // The next step is to type something, so that there is nothing else to do with it while driving. Otherwise it is

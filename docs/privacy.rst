@@ -8,4 +8,6 @@ Maps are only loaded from the internet if ``map_manager`` in ``navit.json`` has 
 
 Location data will only be used locally. If background usage is permitted the data is only used while the app is running which is indicated by a notification.
 
+A short link to a place, like ``maps.app.goo.gl/...``, doesn't say where the place is, only the website that made it knows. Navit asks you before it looks it up there, each time. It only does this at the websites of Google, Apple, HERE and Bing, with an encrypted connection, and it only reads to which address the link leads and never a page. The request doesn't say who you are, but the website sees the address of your internet connection and which link it is. Links that contain the place are never looked up.
+
 The card of a place can show a phone number and a website from the map. Navit never loads anything from the website. If you open one of them, another program of your device does this, for example the browser. Navit shows the whole address of a website before.

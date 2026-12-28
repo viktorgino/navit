@@ -7,6 +7,7 @@ Item {
 
     required property DrivingState driving
     required property SavedPlaces places
+    required property LinkController links
     //* The user tells where "home" or "work" is, empty otherwise. No place can become a destination then.
     property string choosing: ""
     //* A place can also be chosen on the map
@@ -163,6 +164,12 @@ Item {
         vehiclePlace.requestLabel();
     }
 
+    //* The place of a short link is the one that #choosing asks for
+    function chooseAt(coordinate, label) {
+        vehiclePlace.select(coordinate, label);
+        vehiclePlace.requestLabel();
+    }
+
     //* Somebody wants to type
     function open() {
         vehiclePlace.clear();
@@ -172,6 +179,12 @@ Item {
         else if (state === "")
             state = searchController.results.text === "" ? "textOpen" : "resultsOpen";
         openSearch();
+    }
+
+    //* Search for the text of a link that was opened from outside, see LinkController.searchRequested()
+    function openWith(text, link) {
+        open();
+        edit(oneField && link !== "" ? link : text);
     }
 
     function edit(text) {
@@ -981,6 +994,7 @@ Item {
             boxRadius: contentRect.radius / 2
             addresses: searchController.addresses
             driving: __root.driving
+            links: __root.links
             choosing: __root.choosing !== ""
             onFinished: {
                 __root.closeDrawer();
@@ -1000,6 +1014,7 @@ Item {
             otherMapsFirst: __root.otherMapsFirst
             hasMap: __root.hasMap || __root.choosing === ""
             canBeAlong: __root.canUseAlong
+            links: __root.links
             onAlongRequested: (text) => {
                 __root.openAlong(text);
             }

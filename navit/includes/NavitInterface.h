@@ -30,6 +30,7 @@ class Transform;
 class BookmarksStore;
 class MapManager;
 class Navigation;
+class OpenRequests;
 class Router;
 class SpeechService;
 class Tracking;
@@ -235,6 +236,8 @@ class NavitInterface {
     virtual NavitSignals &getSignals() = 0;
     /** Can be used by any thread */
     virtual BookmarksStore &getBookmarks() = 0;
+    /** The links and files that the user opens with Navit. Only for the thread of the user interface. */
+    virtual OpenRequests &getOpenRequests() = 0;
 
     /** Can be called from any thread. A layout stays the same after the start, only its layers are shown or hidden. */
     virtual Layout *getCurrentLayout() = 0;
