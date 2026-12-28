@@ -20,11 +20,12 @@ class PicturePacer {
     /** How many times addRefresh() has to be called until the grid fits */
     static constexpr int needed_refreshes = 9;
     /**
-     * The first and the longest time until it has to be done again, in seconds. The screen isn't as exact as the number
-     * that the system tells: 59.94 Hz are often called 60 Hz, and the grid is wrong by a whole refresh after 17 s then.
-     * Each time tells better how fast it really is, so it can wait longer afterwards.
+     * How long the grid can be used at first, in refreshes, and the longest time in seconds. The screen isn't as exact
+     * as the number that the system tells: 59.94 Hz are often called 60 Hz or 59 Hz. The first time is so short that
+     * not even half a refresh is missing until the next one, it wouldn't be known how many there were otherwise. Each
+     * time tells better how fast the screen really is, so it can wait twice as long afterwards.
      */
-    static constexpr double first_time = 2, longest_time = 40;
+    static constexpr double first_refreshes = 12, longest_time = 40;
 
     /** @param limit In pictures per second, 0 for no limit */
     static int refreshesPerPicture(double refresh_rate, double limit);
@@ -50,5 +51,8 @@ class PicturePacer {
     double m_refresh = 1 / 60.; /**< Time between two refreshes, as exact as it is known */
     double m_grid = 0;          /**< The time of one of them */
     double m_valid_time = 0;    /**< How long the grid can be used, 0 if it was never checked */
+    int m_restarts = 0;         /**< How often the grid was somewhere else than expected */
     std::vector<double> m_times;
+
+    void moveGrid(double grid);
 };

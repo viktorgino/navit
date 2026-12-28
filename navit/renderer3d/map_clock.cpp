@@ -183,6 +183,8 @@ bool MapClock::isNeeded() const {
 void MapClock::setEveryPicture(bool every) {
     if (m_every_picture == every) return;
     m_every_picture = every;
+    /* the last picture of the map was at the refresh before, whatever was left of the last time */
+    m_pictures = 0;
     emit everyPictureChanged();
 }
 

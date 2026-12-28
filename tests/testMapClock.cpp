@@ -182,6 +182,72 @@ class TestMapClock : public QObject {
         QTest::newRow("59.94 Hz") << 59.94 << 60. << 30.;
     }
 
+    /** What a system tells isn't always right, and the time until it is found out is short */
+    void findsTheRateOfTheScreen_data() {
+        QTest::addColumn<double>("rate");
+        QTest::addColumn<double>("told");
+        const auto row = [](double rate, double told) {
+            QTest::addRow("%g Hz, called %g Hz", rate, told) << rate << told;
+        };
+        row(60, 60);
+        row(59.94, 60);
+        row(59.94, 59);
+        row(60, 59);
+        row(60.3, 60);
+        row(59.7, 60);
+        row(60.5, 60);
+        row(49.95, 50);
+        row(74.97, 75);
+        row(143.98, 143);
+        row(143.86, 144);
+    }
+    void findsTheRateOfTheScreen() {
+        QFETCH(double, rate);
+        QFETCH(double, told);
+        std::mt19937 random(1);
+        const auto late = [&] { return 0.0002 + 0.0008 * static_cast<double>(random() % 10000) / 10000; };
+        const Screen screen(rate, 0);
+        PicturePacer pacer;
+        pacer.setRate(told, 30);
+        double now = 100, last = now, stop = 160;
+        int refreshes = 0;
+        while (now < 700) {
+            if (now > stop) {
+                /* the vehicle stops from time to time, that doesn't undo what is known */
+                now += 100.0037;
+                stop = now + 60;
+                last = now;
+            }
+            for (; pacer.needsRefreshes(now); refreshes++) {
+                last = now = screen.refreshAfter(now) + late();
+                pacer.addRefresh(now);
+            }
+            now = last = std::max(now, pacer.nextTime(last, now));
+            /* each one begins in the first half of a refresh, the last half is the reserve */
+            const double part = std::fmod(now * rate, 1.);
+            if (now > 105)
+                QVERIFY2(part < 0.5, qPrintable(QString("%1 of a refresh after %2 s").arg(part).arg(now - 100)));
+        }
+        QVERIFY2(refreshes < 300, qPrintable(QString::number(refreshes)));
+    }
+
+    /** Some screens refresh when there is a picture. It isn't tried again and again to find out when that is. */
+    void screenWithoutAFixedRate() {
+        std::mt19937 random(1);
+        PicturePacer pacer;
+        pacer.setRate(60, 30);
+        int refreshes = 0;
+        double now = 100;
+        for (double last = now; now < 400; last = now) {
+            while (pacer.needsRefreshes(now)) {
+                pacer.addRefresh(now += 0.01 + static_cast<double>(random() % 1000) / 1e5);
+                refreshes++;
+            }
+            now = std::max(now, pacer.nextTime(last, now));
+        }
+        QVERIFY2(refreshes < 300, qPrintable(QString::number(refreshes)));
+    }
+
     void showsPicturesEvenly() {
         QFETCH(double, rate);
         QFETCH(double, told);
@@ -476,10 +542,74 @@ class TestMapClock : public QObject {
         if (!QTest::qWaitForWindowExposed(&window)) QSKIP("There is no screen");
         QCoreApplication::processEvents();
         QVERIFY(clock.isWatched());
-        window.hide();
-        QTRY_VERIFY(!clock.isWatched());
+        int first = -1;
+        connect(
+            &window, &QQuickWindow::beforeSynchronizing, &window,
+            [&] {
+                if (first < 0) first = clock.isWatched();
+            },
+            Qt::DirectConnection);
+        for (const bool minimize : {false, true}) {
+            minimize ? window.showMinimized() : window.hide();
+            QTRY_VERIFY(!clock.isWatched());
+            /* it stays like that */
+            QTest::qWait(50);
+            QVERIFY(!clock.isWatched());
+            first = -1;
+            window.showNormal();
+            window.update();
+            QTRY_VERIFY(clock.isWatched());
+            /* everything is at its place in the first picture already */
+            QTRY_VERIFY(first >= 0);
+            QCOMPARE(first, 1);
+        }
+    }
+
+    /** The window is drawn for some refreshes to find out when they are, the map still only gets every second one */
+    void countsTheRefreshesOfTheWindow() {
+        QQuickWindow window;
+        QQuickItem item(window.contentItem());
+        window.setGeometry(100, 100, 200, 100);
         window.show();
-        QTRY_VERIFY(clock.isWatched());
+        if (!QTest::qWaitForWindowExposed(&window)) QSKIP("There is no screen");
+        double now = 1000;
+        MapCameraController camera;
+        camera.setClock([&] {
+            return VehicleMotion::Time(
+                std::chrono::duration_cast<VehicleMotion::Time::duration>(std::chrono::duration<double>(now)));
+        });
+        camera.setViewport({1280, 720});
+        MapClock clock;
+        clock.setScreen(60, [&] { return now; });
+        clock.setLimit(30);
+        clock.setView(&item);
+        clock.setCamera(&camera);
+        camera.updateVehicle(GeoCoord{53.23, -0.54}, 0, 50);
+        QVERIFY(clock.needsEveryPicture());
+        std::vector<double> ticks;
+        const Listener listener(clock, SIGNAL(ticked()), [&] { ticks.push_back(now); });
+        std::optional<double> due;
+        for (int refresh = 1; refresh < 1200; refresh++) {
+            now = 1000 + refresh / 60.;
+            if (refresh % 30 == 0) camera.updateVehicle(GeoCoord{53.23 + refresh * 2.08e-6, -0.54}, 0, 50);
+            if (clock.needsEveryPicture()) {
+                clock.nextPicture(1 / 60.);
+            }
+            else if (due && *due <= now + 0.5 / 60) {
+                /* the timer, it is a bit later than the refresh */
+                now = *due;
+                clock.tick();
+            }
+            else {
+                continue;
+            }
+            due = clock.nextTime();
+        }
+        QVERIFY2(ticks.size() > 500, qPrintable(QString::number(ticks.size())));
+        for (std::size_t i = 1; i < ticks.size(); i++) {
+            const int refreshes = static_cast<int>(std::lround((ticks[i] - ticks[i - 1]) * 60));
+            QVERIFY2(refreshes == 2, qPrintable(QString("%1 before the picture %2").arg(refreshes).arg(i)));
+        }
     }
 };
 
