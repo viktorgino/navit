@@ -16,6 +16,7 @@
 #include "core/street_flags.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "test_parts.h"
 #include "tunnel_trip.h"
 
 namespace {
@@ -631,5 +632,10 @@ class TestTunnelDrive : public QObject {
     }
 };
 
-QTEST_GUILESS_MAIN(TestTunnelDrive)
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    TestTunnelDrive test;
+    return run_test_part(test);
+}
+
 #include "testTunnelDrive.moc"

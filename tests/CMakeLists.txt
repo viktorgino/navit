@@ -428,13 +428,16 @@ endif()
 if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))
     navit_add_test(test_vehicle_motion testVehicleMotion.cpp)
     target_link_libraries(test_vehicle_motion PRIVATE graphics_qt)
-    navit_add_test(test_tunnel_drive testTunnelDrive.cpp)
+    navit_add_test_executable(test_tunnel_drive testTunnelDrive.cpp)
+    navit_add_test_parts(test_tunnel_drive 3)
     target_link_libraries(test_tunnel_drive PRIVATE graphics_qt)
-    navit_add_test(test_camera_director testCameraDirector.cpp)
+    navit_add_test_executable(test_camera_director testCameraDirector.cpp)
+    navit_add_test_parts(test_camera_director 4)
     target_link_libraries(test_camera_director PRIVATE graphics_qt)
 
     # The names and numbers along the streets, without graphics hardware
-    navit_add_test(test_street_labels testStreetLabels.cpp)
+    navit_add_test_executable(test_street_labels testStreetLabels.cpp)
+    navit_add_test_parts(test_street_labels 3)
     target_link_libraries(test_street_labels PRIVATE graphics_qt Qt6::Quick)
 
     # Areas of maps that consist of tiles, in both renderers

@@ -9,6 +9,7 @@
 
 #include "renderer3d/camera_director.h"
 #include "renderer3d/map_camera.h"
+#include "test_parts.h"
 
 namespace {
 
@@ -1113,5 +1114,10 @@ class TestCameraDirector : public QObject {
     }
 };
 
-QTEST_GUILESS_MAIN(TestCameraDirector)
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    TestCameraDirector test;
+    return run_test_part(test);
+}
+
 #include "testCameraDirector.moc"

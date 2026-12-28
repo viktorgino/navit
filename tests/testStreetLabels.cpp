@@ -26,6 +26,7 @@
 #include "renderer3d/street_labels.h"
 #include "sanitizers.h"
 #include "test_fonts.h"
+#include "test_parts.h"
 
 /** Other programs may keep the processor busy, and the threads that build the tiles have a low priority */
 static constexpr int timeout = 60000 * slower;
@@ -1243,5 +1244,10 @@ class TestStreetLabels : public QObject {
     }
 };
 
-QTEST_MAIN(TestStreetLabels)
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    TestStreetLabels test;
+    return run_test_part(test);
+}
+
 #include "testStreetLabels.moc"
