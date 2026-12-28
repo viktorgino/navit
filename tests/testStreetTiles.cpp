@@ -85,7 +85,7 @@ class TestStreetTiles : public QObject {
         }
         /* so that every byte of the texts is used */
         std::string buffer;
-        const StreetTiles::Names names = StreetTiles::names(*street, buffer);
+        const StreetTiles::Names names = tiles.names(*street, buffer);
         const std::string text = std::string(names.name) + std::string(names.numbers);
         if (text.find('\0') != std::string::npos) qFatal("A text without an end");
         StreetTiles::layer(*street);
@@ -160,6 +160,42 @@ class TestStreetTiles : public QObject {
             longest = std::max(longest, found.size());
         }
         QVERIFY(longest < all.size()); /* the ones that are far away are left out */
+    }
+
+    /** A slip road has only the number of a European road where nobody has entered its own one. These numbers aren't on
+     * the signs of the United Kingdom and Ireland. */
+    void knowsTheNumbersOnTheSigns() {
+        const LastPage file("streets.tar");
+        const std::span<char> data = file.data();
+        const TileIndex index = read_tile_index(std::as_bytes(data), std::nullopt);
+        const StreetTiles tiles(index.tiles);
+        std::vector<std::uint64_t> all;
+        for (const StreetTiles::List &list : tiles.lists(std::nullopt)) tiles.read(list, std::nullopt, all);
+        const auto numbersOf = [&](std::uint64_t street) {
+            std::string buffer;
+            return std::string(tiles.names(*tiles.find(street), buffer).numbers);
+        };
+        const auto motorway = std::ranges::find(all, "M4", numbersOf);
+        QVERIFY(motorway != all.end());
+        /* these streets have no country, and all of them have their own number */
+        const TileStreet street = *tiles.find(*motorway);
+        QCOMPARE(tiles.country(street), "");
+        char *country = nullptr;
+        for (std::size_t i = 0; i + 1 < data.size() && !country; i++) {
+            const char old[] = {std::exchange(data[i], 'G'), std::exchange(data[i + 1], 'B')};
+            if (tiles.country(street) == "GB") country = &data[i];
+            data[i] = old[0];
+            data[i + 1] = old[1];
+        }
+        QVERIFY(country);
+        constexpr std::string_view own("M4\0", 3);
+        for (auto text = std::ranges::search(data, own); !text.empty(); text = std::ranges::search(data, own))
+            text[0] = '\0';
+        for (const auto &[name, numbers] : {std::pair("GB", ""), std::pair("IE", ""), std::pair("DE", "E 30")}) {
+            std::memcpy(country, name, 2);
+            QCOMPARE(tiles.country(street), name);
+            QCOMPARE(numbersOf(*motorway), numbers);
+        }
     }
 
     /**
