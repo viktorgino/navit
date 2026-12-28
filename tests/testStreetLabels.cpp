@@ -482,6 +482,11 @@ class TestStreetLabels : public QObject {
         const MeasuredLine corner = line_on_screen(camera, {{-200, 0}, {0, 0}, {0, 200}});
         QVERIFY(!place_text(projection, corner, corner.length() / 2, *text, 16, false, 30));
         QVERIFY(place_text(projection, corner, corner.length() / 4, *text, 16, false, 30));
+        /* a name around the corner of a street is found, also if none of its letters turns much */
+        const MeasuredLine round = line_on_screen(camera, {{-200, 0}, {-12, 0}, {-3, 3}, {3, 12}, {3, 200}});
+        const auto around = place_text(projection, round, round.length() / 2, *text, 16, false, 90);
+        QVERIFY(around && around->corner > max_new_corner);
+        QVERIFY(placed->corner < max_new_corner);
         const MeasuredLine tight = line_on_screen(camera, arc(15, 90, 450));
         QVERIFY(!place_text(projection, tight, tight.length() / 2, *text, 16, false, 30));
     }
@@ -785,11 +790,14 @@ class TestStreetLabels : public QObject {
         view.labels.tick();
         for (int i = 0; i < 20; i++) {
             const QPointF vehicle = *view.camera.camera().groundToScreen(view.camera.vehicleCoordinate());
-            const TurnedBox box = TurnedBox::from(QRectF(vehicle - QPointF(18, 18), QSizeF(36, 36)));
+            const TurnedBox box = TurnedBox::from(QRectF(vehicle - QPointF(28, 28), QSizeF(56, 56)));
             for (const StreetLabels::Shown &s : view.labels.streets().shown()) {
                 QVERIFY(s.id != id);
                 for (const TurnedBox &other : s.placed.boxes) QVERIFY(!box.intersects(other));
             }
+            /* also no pin and no name of a town */
+            for (int row = 0; row < view.labels.count(); row++)
+                QVERIFY(!box.intersects(TurnedBox::from(view.labels.boxOf(row))));
             view.now += 0.1;
             QVERIFY(view.choose());
         }

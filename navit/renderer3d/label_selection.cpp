@@ -335,6 +335,7 @@ class Selector {
         m_choice.source = m_request.source;
         m_choice.network = m_request.network;
         if (m_request.network) findLost(labels);
+        for (const QRectF &obstacle : m_request.obstacles) m_space.take(obstacle);
         const std::size_t max_count = std::max(m_request.maxLabels, 0);
         const auto count = [&] { return m_choice.labels.size(); };
         /* labels would pile up at the horizon */
@@ -530,7 +531,6 @@ class Selector {
 
     void addStreets() {
         if (!m_request.network || !m_shapes) return;
-        for (const QRectF &obstacle : m_request.obstacles) m_space.take(obstacle);
         const double area = m_screen.width() * m_screen.height();
         Limits limits{static_cast<int>(area / name_area), static_cast<int>(area / number_area)};
 
@@ -682,7 +682,7 @@ class Selector {
                             m_projection, line, candidate.position, true, text.get(), nullptr, max_new_bend);
                         if (!placed) continue;
                     }
-                    if (placed->text.bend > 100) continue;
+                    if (placed->text.bend > 100 || placed->text.corner > max_new_corner) continue;
                     candidate.cost += placed->text.bend + placed->text.sharpest * 2;
                 }
                 const bool is_inside = std::ranges::all_of(

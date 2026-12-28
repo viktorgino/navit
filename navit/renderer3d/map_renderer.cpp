@@ -23,6 +23,13 @@ struct FrameValues {
     float padding;
 };
 
+/** The same for the shader of the labels */
+struct LabelValues {
+    float matrix[16];
+    float pixelRatio;
+    float padding[3];
+};
+
 /* sizes on the screen in pixels */
 static constexpr double route_half_width = 5;
 static constexpr double route_border_half_width = 8;
@@ -77,6 +84,7 @@ void MapRenderer::releaseResources() {
     m_tiles.clear();
     m_next_tiles.clear();
     m_fade.reset();
+    m_labels = {};
     m_routes.clear();
     m_vehicle = {};
     m_ground_pipeline.reset();
@@ -125,7 +133,8 @@ std::unique_ptr<QRhiGraphicsPipeline> MapRenderer::createPipeline(
     pipeline->setSampleCount(target->sampleCount());
     if (blend) {
         pipeline->setTargetBlends({*blend});
-        pipeline->setFlags(QRhiGraphicsPipeline::UsesBlendConstants);
+        if (blend->srcColor == QRhiGraphicsPipeline::ConstantColor)
+            pipeline->setFlags(QRhiGraphicsPipeline::UsesBlendConstants);
     }
     pipeline->setShaderResourceBindings(bindings);
     pipeline->setRenderPassDescriptor(target->renderPassDescriptor());
@@ -143,6 +152,8 @@ void MapRenderer::updatePipelines(QRhiRenderTarget *target) {
     /* also remembered if it fails, it would fail for each frame */
     m_target_format = format;
     m_fade.reset();
+    m_labels.pipeline.reset();
+    m_labels.is_failed = false;
     m_target_samples = target->sampleCount();
 
     QRhiVertexInputLayout mesh;
@@ -285,6 +296,122 @@ bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *targe
     if (!m_fade->area.indexCount) return false;
     m_fade->pipeline = std::move(pipeline);
     return true;
+}
+
+/** Make everything for the labels that doesn't depend on them */
+bool MapRenderer::createLabels(QRhiRenderTarget *target) {
+    if (m_labels.pipeline || m_labels.is_failed) return m_labels.pipeline != nullptr;
+    m_labels.is_failed = true;
+    if (!m_labels.texture) {
+        /* one byte for each pixel, or four where the hardware doesn't have that */
+        const QRhiTexture::Format format =
+            m_rhi->isTextureFormatSupported(QRhiTexture::R8) ? QRhiTexture::R8 : QRhiTexture::RGBA8;
+        m_labels.texture.reset(m_rhi->newTexture(format, m_frame.labels.glyphs->size));
+        m_labels.sampler.reset(m_rhi->newSampler(
+            QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None, QRhiSampler::ClampToEdge,
+            QRhiSampler::ClampToEdge));
+        m_labels.uniforms.reset(
+            m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, m_rhi->ubufAligned(sizeof(LabelValues))));
+        m_labels.bindings.reset(m_rhi->newShaderResourceBindings());
+        m_labels.bindings->setBindings(
+            {QRhiShaderResourceBinding::uniformBuffer(
+                 0, QRhiShaderResourceBinding::VertexStage, m_labels.uniforms.get()),
+             QRhiShaderResourceBinding::sampledTexture(
+                 1, QRhiShaderResourceBinding::FragmentStage, m_labels.texture.get(), m_labels.sampler.get())});
+        m_labels.lastSerial = 0;
+        if (!m_labels.texture->create() || !m_labels.sampler->create() || !m_labels.uniforms->create() ||
+            !m_labels.bindings->create()) {
+            qWarning() << "The names of the streets can't be drawn, there is no space for the letters";
+            m_labels.texture.reset();
+            return false;
+        }
+    }
+
+    QRhiVertexInputLayout layout;
+    layout.setBindings({{sizeof(LabelMesh::Vertex)}});
+    layout.setAttributes(
+        {{0, 0, QRhiVertexInputAttribute::Float2, offsetof(LabelMesh::Vertex, x)},
+         {0, 1, QRhiVertexInputAttribute::Float2, offsetof(LabelMesh::Vertex, u)},
+         {0, 2, QRhiVertexInputAttribute::UNormByte4, offsetof(LabelMesh::Vertex, color)},
+         {0, 3, QRhiVertexInputAttribute::Float2, offsetof(LabelMesh::Vertex, scale)}});
+    QRhiGraphicsPipeline::TargetBlend blend;
+    blend.enable = true; /* the default values are the ones for colours that are multiplied by their alpha */
+    m_labels.pipeline = createPipeline(target, "label", layout, false, m_labels.bindings.get(), &blend);
+    m_labels.is_failed = !m_labels.pipeline;
+    return !m_labels.is_failed;
+}
+
+/** Copy the new letters into the texture. It keeps the others. */
+void MapRenderer::updateGlyphs(const GlyphAtlas::Content &glyphs, QRhiResourceUpdateBatch *updates) {
+    const bool has_bytes = m_labels.texture->format() == QRhiTexture::R8;
+    std::vector<QRhiTextureUploadEntry> entries;
+    for (const GlyphAtlas::Content::Entry &entry : glyphs.entries) {
+        if (entry.serial <= m_labels.lastSerial) continue;
+        QByteArray pixels = entry.field->pixels;
+        if (!has_bytes) {
+            pixels.resize(4 * entry.field->pixels.size());
+            for (qsizetype i = 0; i < pixels.size(); i++) pixels[i] = entry.field->pixels[i / 4];
+        }
+        QRhiTextureSubresourceUploadDescription picture(pixels);
+        picture.setSourceSize(QSize(entry.field->width, entry.field->height));
+        picture.setDataStride(entry.field->width * (has_bytes ? 1 : 4));
+        picture.setDestinationTopLeft(entry.position);
+        entries.emplace_back(0, 0, picture);
+    }
+    if (entries.empty()) return;
+    QRhiTextureUploadDescription description;
+    description.setEntries(entries.begin(), entries.end());
+    updates->uploadTexture(m_labels.texture.get(), description);
+    m_labels.lastSerial = glyphs.entries.back().serial;
+}
+
+void MapRenderer::updateLabels(QRhiRenderTarget *target, QRhiResourceUpdateBatch *updates) {
+    const LabelMesh &mesh = m_frame.labels;
+    m_labels.rectangles = 0;
+    if (!mesh.rectangles || !mesh.glyphs || !createLabels(target)) return;
+    updateGlyphs(*mesh.glyphs, updates);
+
+    /* both buffers get larger in steps, they are rarely made again */
+    constexpr int step = 1024;
+    const int size = (mesh.rectangles + step - 1) / step * step;
+    if (!m_labels.vertices || size > m_labels.indexedCount) {
+        m_labels.vertices.reset(m_rhi->newBuffer(
+            QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, size * 4 * quint32(sizeof(LabelMesh::Vertex))));
+        m_labels.indices.reset(
+            m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, size * 6 * quint32(sizeof(quint32))));
+        m_labels.indexedCount = 0;
+        if (!m_labels.vertices->create() || !m_labels.indices->create()) {
+            m_labels.vertices.reset();
+            return;
+        }
+        m_labels.indexedCount = size;
+        std::vector<quint32> indices;
+        indices.reserve(size * 6);
+        for (quint32 first = 0; first < quint32(size) * 4; first += 4) {
+            for (const quint32 corner : {0, 1, 2, 2, 1, 3}) indices.push_back(first + corner);
+        }
+        updates->uploadStaticBuffer(m_labels.indices.get(), indices.data());
+    }
+    updates->updateDynamicBuffer(m_labels.vertices.get(), 0, mesh.vertices.size(), mesh.vertices.constData());
+
+    const QSizeF viewport = m_frame.camera.viewport;
+    QMatrix4x4 matrix = m_rhi->clipSpaceCorrMatrix();
+    matrix.ortho(0, viewport.width(), viewport.height(), 0, -1, 1);
+    LabelValues values{};
+    copy_matrix(matrix, values.matrix);
+    values.pixelRatio = static_cast<float>(target->pixelSize().width() / viewport.width());
+    updates->updateDynamicBuffer(m_labels.uniforms.get(), 0, sizeof(values), &values);
+    m_labels.rectangles = mesh.rectangles;
+}
+
+void MapRenderer::drawLabels(QRhiCommandBuffer *commands, QSize size) const {
+    if (!m_labels.rectangles) return;
+    commands->setGraphicsPipeline(m_labels.pipeline.get());
+    commands->setViewport(QRhiViewport(0, 0, size.width(), size.height()));
+    commands->setShaderResources(m_labels.bindings.get());
+    const QRhiCommandBuffer::VertexInput input(m_labels.vertices.get(), 0);
+    commands->setVertexInput(0, 1, &input, m_labels.indices.get(), 0, QRhiCommandBuffer::IndexUInt32);
+    commands->drawIndexed(m_labels.rectangles * 6);
 }
 
 /** How much of the next picture can be seen */
@@ -463,6 +590,7 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
         for (Picture &picture : pictures) picture.draws = {};
         finished = nullptr;
     }
+    updateLabels(target, updates);
     /* the next picture is shown at once if it isn't possible */
     if (!finished)
         m_fade.reset();
@@ -480,6 +608,7 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
         commands->beginPass(target, mix(background, m_frame.horizon, currentFog()), {1, 0}, updates);
         updates = nullptr;
         drawPicture(commands, target->pixelSize(), draws, first_uniform);
+        drawLabels(commands, target->pixelSize());
         if (blended) drawFade(commands, target->pixelSize(), part);
         commands->endPass();
         first_uniform += draws.count();

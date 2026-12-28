@@ -236,12 +236,14 @@ std::vector<StreetLabels::Other> LabelOverlayController::others() const {
     return ret;
 }
 
-/** Where nothing is written along the streets */
+/** Where nothing can be, the labels would be above it */
 std::vector<QRectF> LabelOverlayController::obstacles() const {
     if (!m_camera->vehicleValid()) return {};
     const std::optional<QPointF> vehicle = m_camera->camera().groundToScreen(m_camera->vehicleCoordinate());
     if (!vehicle) return {};
-    constexpr double size = 40; /* of the arrow that shows it */
+    /* the arrow that shows it is larger if the map is tilted and it is in the lower half */
+    const MapCamera &camera = m_camera->camera();
+    const double size = 60 * camera.distance() / camera.depth(m_camera->vehicleCoordinate());
     return {QRectF(vehicle->x() - size / 2, vehicle->y() - size / 2, size, size)};
 }
 

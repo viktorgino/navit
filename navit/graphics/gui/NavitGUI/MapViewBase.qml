@@ -209,6 +209,11 @@ Item {
         onTriggered: tiles.tick(frameTime)
     }
 
+    FrameAnimation {
+        running: labels.changing
+        onTriggered: labels.tick()
+    }
+
     LabelOverlay {
         // above the scene, which is added later
         z: 1

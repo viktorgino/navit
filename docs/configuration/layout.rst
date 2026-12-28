@@ -59,6 +59,8 @@ If there isn't enough space for all of them, the map drawn by the graphics hardw
 
 The names of the places are ``circle`` elements with a ``radius`` of 0 and a ``text_size``. A ``house_number`` shows its number, also if the map has a name for this address. A name without its pin doesn't tell much, so its ``order`` shouldn't begin before the one of the ``icon``. The layouts of Navit show what drivers need first: petrol stations and hospitals from order 12, stations and landmarks from 13, car parks, hotels and churches from 14 (in the layouts Car, Car-dark and Bike car parks already from 12 and churches from 13), cafés, restaurants and supermarkets from 15, other shops, bus stops and traffic lights from 16, and benches from 17.
 
+The map drawn by the graphics hardware writes the names of streets, rivers and railways along their lines. They have the colours and the ``text_size`` of the ``text`` element, but never less than 11 pixels. The number of a road isn't a part of its name there, it is on a shield, see :ref:`road_shields`. The other ways to draw the map show the name or the number upright beside the line.
+
 The colour of the spot depends on the group that the kind belongs to. There are colours for the day and for the night, Navit takes the ones that fit to the ``color`` of the layout. It can have its own, the ones that it doesn't name stay as they are:
 
 .. code-block:: json

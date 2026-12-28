@@ -10,6 +10,9 @@
  * street that goes straight up otherwise. */
 static constexpr double turn_reserve = 0.174;
 
+/** A name moves by so many pixels at most if its street is shorter in other tiles. It disappears if it had to jump. */
+static constexpr double max_step = 10;
+
 void StreetLabels::addTo(LabelRequest &request) const {
     request.streets.clear();
     for (const Shown &shown : m_shown) {
@@ -65,7 +68,7 @@ bool StreetLabels::place(const GroundProjection &projection, const MapCamera &ca
         /* it can move a bit if there isn't enough of the street any more, but it doesn't jump */
         const std::optional<QPointF> before = projection.toScreen(shown.coordinate);
         const QPointF way = placed->middle - before.value_or(placed->middle);
-        if (std::hypot(way.x(), way.y()) > 24) return false;
+        if (std::hypot(way.x(), way.y()) > max_step) return false;
     }
     shown.coordinate = coordinate;
     if (projection.depth(shown.coordinate) > max_street_depth(camera) * 1.15) return false;
@@ -116,7 +119,12 @@ void StreetLabels::apply(
     for (const QRectF &obstacle : obstacles) space.take(obstacle);
     for (const Other &other : others) space.take(other.box);
     for (Shown &shown : m_shown) {
-        if (!place(projection, camera, shown)) continue;
+        if (!place(projection, camera, shown)) {
+            /* it goes now, so that the same name isn't added again near by in this picture */
+            leave(shown, now - disappearing);
+            shown.opacity = 0;
+            continue;
+        }
         for (const TurnedBox &box : shown.placed.boxes) space.take(box);
     }
     for (Shown &shown : added) {
@@ -160,8 +168,8 @@ std::vector<std::size_t> StreetLabels::update(
     }
     std::ranges::stable_sort(items, {}, &Item::rank);
     std::vector<std::size_t> hidden;
-    LabelSpace space, blocked;
-    for (const QRectF &obstacle : obstacles) blocked.take(obstacle);
+    LabelSpace space;
+    for (const QRectF &obstacle : obstacles) space.take(obstacle);
     for (const Item &item : items) {
         if (item.index < others.size()) {
             const QRectF &box = others[item.index].box;
@@ -173,7 +181,7 @@ std::vector<std::size_t> StreetLabels::update(
         }
         const std::size_t index = item.index - others.size();
         const std::vector<TurnedBox> &boxes = m_shown[index].placed.boxes;
-        if (space.areFree(boxes) && blocked.areFree(boxes)) {
+        if (space.areFree(boxes)) {
             for (const TurnedBox &box : boxes) space.take(box);
         }
         else {

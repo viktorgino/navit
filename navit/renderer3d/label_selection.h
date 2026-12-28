@@ -131,7 +131,7 @@ struct LabelRequest {
     /** Without it there are no streets along their lines, but labels for them like for all other places */
     std::shared_ptr<const StreetNetwork> network;
     std::vector<ShownStreet> streets;
-    std::vector<QRectF> obstacles; /**< Where no street is written, like on the vehicle */
+    std::vector<QRectF> obstacles; /**< Where nothing can be, like on the vehicle */
 
     std::vector<Hidden> hidden;
     double now = 0;
@@ -229,3 +229,5 @@ std::optional<PlacedStreet> place_street(
 double max_street_depth(const MapCamera &camera);
 /** The largest angle between two letters of a name in degrees, a bit more for one that is there already */
 inline constexpr double max_new_bend = 22, max_shown_bend = 30;
+/** The same for letters that are close together, a name isn't written around the corner of a street */
+inline constexpr double max_new_corner = 45;

@@ -111,6 +111,7 @@ struct PlacedText {
     std::vector<TurnedBox> boxes;  /**< Around all of it */
     double bend = 0;               /**< The sum of all angles between two letters, in degrees */
     double sharpest = 0;           /**< The largest one of them */
+    double corner = 0;             /**< The largest one of two letters that are close together */
 
     /** From the first letter to the last one */
     QPointF direction() const;

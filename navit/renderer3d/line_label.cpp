@@ -360,11 +360,18 @@ std::optional<PlacedText> place_text(
              half_height + beside});
         first = last + 1;
     };
+    const auto angle_between = [&](std::size_t a, std::size_t b) {
+        const double cosine = std::clamp(dot(ret.clusters[a].direction, ret.clusters[b].direction), -1.0, 1.0);
+        return std::acos(cosine) * 180 / std::numbers::pi;
+    };
+    const double close = text_size * 2.2;
+    std::size_t closest = 0; /* the first letter that is so close to the current one */
     for (std::size_t i = 0; i < ret.clusters.size(); i++) {
         if (ret.clusters[i].direction.isNull()) return std::nullopt;
         if (!i) continue;
-        const double cosine = std::clamp(dot(ret.clusters[i - 1].direction, ret.clusters[i].direction), -1.0, 1.0);
-        const double angle = std::acos(cosine) * 180 / std::numbers::pi;
+        const double angle = angle_between(i - 1, i);
+        while (length_of(ret.clusters[i].middle - ret.clusters[closest].middle) > close) closest++;
+        for (std::size_t j = closest; j < i; j++) ret.corner = std::max(ret.corner, angle_between(j, i));
         if (angle > max_bend) return std::nullopt;
         ret.sharpest = std::max(ret.sharpest, angle);
         ret.bend += angle;
