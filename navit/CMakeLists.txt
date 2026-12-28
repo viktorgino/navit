@@ -275,8 +275,14 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/voice_catalog.cpp
                 core/voice_engine.h
                 core/voice_engine.cpp
+                core/voice_manager.h
+                core/voice_manager.cpp
                 core/voice_package.h
-                core/voice_package.cpp)
+                core/voice_package.cpp
+                core/voice_settings.h
+                core/voice_settings.cpp
+                core/voice_store.h
+                core/voice_store.cpp)
     target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)
     target_include_directories(navit_core SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
     target_link_libraries(navit_core PUBLIC navit_monocypher ${NAVIT_ZSTD_LIBRARY})
