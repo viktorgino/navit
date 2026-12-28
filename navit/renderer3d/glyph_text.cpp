@@ -88,6 +88,9 @@ std::shared_ptr<const GlyphText> GlyphShaper::shape(const QString &text, bool is
         std::vector<Shaped> part;
         for (const QGlyphRun &run : line.glyphRuns(static_cast<int>(start), static_cast<int>(end - start), flags)) {
             const QRawFont raw = run.rawFont();
+            /* On a system without any fonts Qt has boxes instead of letters. They have no size, and Qt crashes if
+             * somebody asks for the name of their font. */
+            if (!raw.isValid() || raw.pixelSize() <= 0) continue;
             if (font_name.isEmpty() || raw != last_font) {
                 font_name = font_key(raw);
                 last_font = raw;

@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
@@ -238,6 +239,14 @@ class TestStreetLabels : public QObject {
 
    private slots:
     void initTestCase() {
+        /* some systems have no fonts, the names are missing there */
+        QVERIFY(GlyphShaper().shape("Mill Lane")->width >= 0);
+#ifndef Q_OS_WIN
+        const QDir fonts(NAVIT_TEST_CONFIG_DIR "/../fonts");
+        for (const char *name : {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"})
+            QVERIFY(QFontDatabase::addApplicationFont(fonts.filePath(name)) >= 0);
+        QGuiApplication::setFont(QFont("Liberation Sans"));
+#endif
         const QString error = m_navit.start(town_map());
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QVERIFY(controller());
