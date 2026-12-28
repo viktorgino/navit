@@ -297,6 +297,13 @@ part of the route where it is fast, so that needs another route, for example ``-
 --to 51.6700,-3.9300``. ``get_throttled`` should still say ``0x0``, the board was too hot or had too little power
 otherwise.
 
+With ``eglfs`` the window of the drives is always as large as the screen, and the table tells its real size. To compare
+the drives at 1280x720 and 1920x1080, set the resolution of the screen, for example with ``{"outputs": [{"name": "HDMI1",
+"mode": "1280x720"}]}`` in a file whose path is in ``QT_QPA_EGLFS_KMS_CONFIG``. The table of the frames has both sizes
+in any case, because they aren't shown.
+
+The last line tells which preset Navit chooses for this device with ``auto``, and why.
+
 What the results mean for the choice of the preset:
 
 * **driving, 95 %** has to be shorter than a picture is visible, with about a third of it left for the rest of the user

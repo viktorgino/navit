@@ -233,6 +233,7 @@ static int report(const QStringList &arguments) {
         for (const char *drive : {"parked", "jam", "town", "motorway"})
             ret = std::max(ret, run({"--drive", drive, "--preset", preset, "--no-head"}));
     }
+    /* this one also tells the preset that Navit chooses itself */
     ret = std::max(ret, run({"--drive", "town", "--covered", "--no-head"}));
     return ret;
 }
@@ -284,7 +285,8 @@ int main(int argc, char **argv) {
         {"to", "The end of the drive on this map.", "latitude,longitude"},
         {"preset", "For the drive: low, medium or high. It is chosen for the device without this.", "name"},
         {"performance", "For the drive: another value of \"performance\", for example samples=2.", "name=value"},
-        {"size", "Of the window for the drive.", "width,height", "1280,720"},
+        {"size", "Of the window for the drive. It is always as large as the screen with eglfs.", "width,height",
+         "1280,720"},
         {"seconds", "How long the drive is measured.", "seconds", "20"},
         {"no-head", "Don't print the names of the columns for the drive."},
         {"faster", "The vehicle drives so many times faster than a real one.", "factor", "1"},

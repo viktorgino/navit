@@ -171,6 +171,7 @@ struct Line {
     double seconds = 0;
     std::vector<double> times; /**< Of the pictures */
     int pictures = 0;          /**< Of the map */
+    QSize size;                /**< Of the window in pixels. It isn't always the one that was asked for. */
     QString graphics;          /**< The driver says what draws them */
     UsedResources before, after;
 
@@ -183,10 +184,10 @@ struct Line {
         };
         std::printf(
             "%-8s %-8s %4d x %-4d  %5.1f  %5.1f   %5.1f %5.1f %5.1f   %5.1f   %4.0f %4.0f   %s\n",
-            options.preset.isEmpty() ? "auto" : qPrintable(options.preset), qPrintable(options.name),
-            options.size.width(), options.size.height(), pictures / seconds,
-            static_cast<double>(times.size()) / seconds, part(0.05), part(0.5), part(0.95),
-            100 * (after.processor - before.processor) / seconds, after.memory, after.highest, qPrintable(graphics));
+            options.preset.isEmpty() ? "auto" : qPrintable(options.preset), qPrintable(options.name), size.width(),
+            size.height(), pictures / seconds, static_cast<double>(times.size()) / seconds, part(0.05), part(0.5),
+            part(0.95), 100 * (after.processor - before.processor) / seconds, after.memory, after.highest,
+            qPrintable(graphics));
         std::fflush(stdout);
     }
 };
@@ -341,8 +342,23 @@ QString measure_drive(const DriveOptions &options) {
         line.pictures = static_cast<int>(scene->pictureCount() - first);
         line.times = times.take();
         line.after = UsedResources::now();
-        line.graphics = navit.navit().getPerformance().device().graphics;
+        line.size = window->size() * window->effectiveDevicePixelRatio();
+        const Performance &performance = navit.navit().getPerformance();
+        const DeviceInfo device = performance.device();
+        line.graphics = device.graphics;
         line.print(options);
+        if (line.size != options.size)
+            std::printf(
+                "The window has this size instead of %d x %d, the system has decided that.\n", options.size.width(),
+                options.size.height());
+        if (options.preset.isEmpty()) {
+            const PresetChoice choice = performance.automaticChoice();
+            std::printf(
+                "\"auto\" is \"%s\" on this device because %s: %d MB of memory, %d cores, %s\n",
+                qPrintable(to_string(choice.preset)), qPrintable(choice.reason), device.memory_mb, device.cores,
+                qPrintable(device.graphics));
+        }
+        std::fflush(stdout);
     }
     if (!options.picture.isEmpty()) window->grabWindow().save(options.picture);
     return stop({});
