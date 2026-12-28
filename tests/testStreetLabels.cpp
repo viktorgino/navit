@@ -390,6 +390,60 @@ class TestStreetLabels : public QObject {
         QVERIFY2(different <= ink / 50, qPrintable(message));
     }
 
+    void namesFromOtherFontsBend_data() {
+        QTest::addColumn<QString>("text");
+        QTest::newRow("Latin") << "Mill Lane";
+        QTest::newRow("Cyrillic") << QString::fromUtf8("\u0423\u043b\u0438\u0446\u0430 \u041c\u0438\u0440\u0430");
+        QTest::newRow("Hindi") << QString::fromUtf8("\u0928\u0947\u0939\u0930\u0942 \u0928\u0917\u0930");
+        QTest::newRow("Hindi, three words") << QString::fromUtf8(
+            "\u092e\u0939\u093e\u0924\u094d\u092e\u093e \u0917\u093e\u0902\u0927\u0940 "
+            "\u092e\u093e\u0930\u094d\u0917");
+        QTest::newRow("Chinese") << QString::fromUtf8("\u4eba\u6c11 \u5357\u8def \u5927\u8857");
+        QTest::newRow("Korean") << QString::fromUtf8("\uc11c\uc6b8 \uac15\ub0a8\ub300\ub85c");
+        QTest::newRow("Thai") << QString::fromUtf8(
+            "\u0e16\u0e19\u0e19 \u0e2a\u0e38\u0e02\u0e38\u0e21\u0e27\u0e34\u0e17");
+        QTest::newRow("Arabic") << QString::fromUtf8(
+            "\u0634\u0627\u0631\u0639 \u0627\u0644\u0645\u062d\u0637\u0629 12");
+    }
+    /** The usual font has the space, but the letters are often from another one. They must not be one stiff block. */
+    void namesFromOtherFontsBend() {
+        QFETCH(QString, text);
+        GlyphShaper shaper;
+        const std::shared_ptr<const GlyphText> shaped = shaper.shape(text);
+        QVERIFY(!shaped->clusters.empty());
+        float end = 0, sum = 0;
+        for (const GlyphText::Cluster &cluster : shaped->clusters) {
+            QVERIFY2(
+                cluster.width <= 2.2 * GlyphField::em,
+                qPrintable(QString("%1 is too wide").arg(double(cluster.width))));
+            QVERIFY(cluster.left >= end - 0.2 * GlyphField::em);
+            end = std::max(end, cluster.left + cluster.width);
+            sum += cluster.width;
+        }
+        QVERIFY(std::abs(sum - shaped->width) < 0.1 * shaped->width);
+        const auto words = text.split(' ').size();
+        QVERIFY(qsizetype(shaped->clusters.size()) >= 3 * words - 1);
+        /* each letter is there once */
+        for (std::size_t i = 0; i < shaped->glyphs.size(); i++) {
+            const GlyphText::Glyph &glyph = shaped->glyphs[i];
+            QVERIFY(glyph.cluster >= 0 && glyph.cluster < int(shaped->clusters.size()));
+            for (std::size_t j = 0; j < i; j++)
+                QVERIFY(
+                    shaped->glyphs[j].field != glyph.field || shaped->glyphs[j].x != glyph.x ||
+                    shaped->glyphs[j].y != glyph.y);
+        }
+
+        const MapCamera camera = make_camera();
+        const MeasuredLine line = line_on_screen(camera, arc(150, 180, 360));
+        const auto placed =
+            place_text(GroundProjection(camera), line, line.length() / 2, *shaped, 16, false, max_new_bend);
+        QVERIFY(placed);
+        for (const PlacedText::Cluster &cluster : placed->clusters) {
+            const QPointF way = cluster.middle - QPointF(400, 300);
+            QVERIFY(QPointF::dotProduct(QPointF(cluster.direction.y(), -cluster.direction.x()), way) / 150 > 0.99);
+        }
+    }
+
     void linesAreJoined() {
         /* one of them has the other direction, and there is a crossing where one goes straight on */
         const std::vector<LinePoints> joined =

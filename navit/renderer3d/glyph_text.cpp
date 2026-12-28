@@ -9,6 +9,7 @@
 #include <QGlyphRun>
 #include <QGuiApplication>
 #include <QRawFont>
+#include <QTextBoundaryFinder>
 #include <QTextLayout>
 #include <QTextOption>
 
@@ -72,53 +73,77 @@ std::shared_ptr<const GlyphText> GlyphShaper::shape(const QString &text, bool is
 
     struct Shaped {
         GlyphText::Glyph glyph;
-        qsizetype index; /**< Of the first character it belongs to */
+        quint32 number; /**< In its font */
         double left, right;
     };
-    std::vector<Shaped> shaped;
+    /* Qt also tells which characters each letter belongs to, but not after the font has changed. A space is enough for
+     * that if the usual font doesn't have the script. So it is asked for each character with its accents. */
+    std::vector<std::vector<Shaped>> parts;
     const double origin = line.x(), base = line.y() + line.ascent();
-    const auto flags =
-        QTextLayout::RetrieveGlyphIndexes | QTextLayout::RetrieveGlyphPositions | QTextLayout::RetrieveStringIndexes;
-    for (const QGlyphRun &run : line.glyphRuns(-1, -1, flags)) {
-        const QRawFont raw = run.rawFont();
-        const QByteArray font_name = font_key(raw);
-        const QList<quint32> glyphs = run.glyphIndexes();
-        const QList<QPointF> positions = run.positions(), advances = raw.advancesForGlyphIndexes(glyphs);
-        const QList<qsizetype> indices = run.stringIndexes();
-        for (qsizetype i = 0; i < glyphs.size(); i++) {
-            std::weak_ptr<const GlyphField> &known = m_fields[{font_name, glyphs[i]}];
-            std::shared_ptr<const GlyphField> field = known.lock();
-            if (!field) {
-                known = field = GlyphField::create(raw.pathForGlyph(glyphs[i]));
-                if (!field->isEmpty()) m_made_count++;
+    const auto flags = QTextLayout::RetrieveGlyphIndexes | QTextLayout::RetrieveGlyphPositions;
+    QRawFont last_font;
+    QByteArray font_name;
+    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, text);
+    for (qsizetype start = 0, end; (end = finder.toNextBoundary()) > start; start = end) {
+        std::vector<Shaped> part;
+        for (const QGlyphRun &run : line.glyphRuns(static_cast<int>(start), static_cast<int>(end - start), flags)) {
+            const QRawFont raw = run.rawFont();
+            if (font_name.isEmpty() || raw != last_font) {
+                font_name = font_key(raw);
+                last_font = raw;
             }
-            const double x = positions[i].x() - origin;
-            shaped.push_back(
-                {.glyph =
-                     {.field = std::move(field),
-                      .x = static_cast<float>(x),
-                      .y = static_cast<float>(positions[i].y() - base)},
-                 .index = i < indices.size() ? indices[i] : i,
-                 .left = x,
-                 .right = x + (i < advances.size() ? advances[i].x() : 0)});
+            const QList<quint32> glyphs = run.glyphIndexes();
+            const QList<QPointF> positions = run.positions(), advances = raw.advancesForGlyphIndexes(glyphs);
+            for (qsizetype i = 0; i < glyphs.size() && i < positions.size(); i++) {
+                std::weak_ptr<const GlyphField> &known = m_fields[{font_name, glyphs[i]}];
+                std::shared_ptr<const GlyphField> field = known.lock();
+                if (!field) {
+                    known = field = GlyphField::create(raw.pathForGlyph(glyphs[i]));
+                    if (!field->isEmpty()) m_made_count++;
+                }
+                const double x = positions[i].x() - origin;
+                part.push_back(
+                    {.glyph =
+                         {.field = std::move(field),
+                          .x = static_cast<float>(x),
+                          .y = static_cast<float>(positions[i].y() - base)},
+                     .number = glyphs[i],
+                     .left = x,
+                     .right = x + (i < advances.size() ? advances[i].x() : 0)});
+            }
+        }
+        if (part.empty()) continue;
+        /* a ligature is returned for each of its characters */
+        const auto is_known = [&](const Shaped &shaped) {
+            return !parts.empty() && std::ranges::any_of(parts.back(), [&](const Shaped &other) {
+                return other.number == shaped.number && other.left == shaped.left && other.glyph.y == shaped.glyph.y;
+            });
+        };
+        if (std::ranges::any_of(part, is_known)) {
+            std::erase_if(part, is_known);
+            std::ranges::move(part, std::back_inserter(parts.back()));
+        }
+        else {
+            parts.push_back(std::move(part));
         }
     }
-    std::ranges::stable_sort(shaped, {}, &Shaped::left);
+    const auto left_of = [](const std::vector<Shaped> &part) { return std::ranges::min(part, {}, &Shaped::left).left; };
+    std::ranges::stable_sort(parts, {}, left_of);
 
-    /* An accent has the index of its letter, or no width of its own. Its place can be a bit before the letter. */
-    qsizetype last_index = -1;
     double end = 0;
-    for (Shaped &s : shaped) {
-        const bool is_mark = s.right - s.left < 0.5 && !ret->clusters.empty();
-        if (s.index != last_index && !is_mark) {
-            ret->clusters.push_back({.left = static_cast<float>(s.left)});
-            end = s.left;
+    for (std::vector<Shaped> &part : parts) {
+        const double left = left_of(part), right = std::ranges::max(part, {}, &Shaped::right).right;
+        /* an accent without a width of its own stays with the letter before it */
+        if (right - left >= 0.5 || ret->clusters.empty()) {
+            ret->clusters.push_back({.left = static_cast<float>(left)});
+            end = left;
         }
-        if (!is_mark) last_index = s.index;
-        end = std::max(end, s.right);
+        end = std::max(end, right);
         ret->clusters.back().width = static_cast<float>(end) - ret->clusters.back().left;
-        s.glyph.cluster = static_cast<int>(ret->clusters.size()) - 1;
-        if (!s.glyph.field->isEmpty()) ret->glyphs.push_back(std::move(s.glyph));
+        for (Shaped &shaped : part) {
+            shaped.glyph.cluster = static_cast<int>(ret->clusters.size()) - 1;
+            if (!shaped.glyph.field->isEmpty()) ret->glyphs.push_back(std::move(shaped.glyph));
+        }
     }
     return m_texts[key] = std::move(ret);
 }
