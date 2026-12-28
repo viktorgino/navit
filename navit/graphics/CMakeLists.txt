@@ -17,6 +17,8 @@ navit_add_plugin(
     graphics_qt.cpp
     navitcontroller.h
     navitcontroller.cpp
+    gui/entriesmodel.h
+    gui/entriesmodel.cpp
     gui/externalprograms.h
     gui/externalprograms.cpp
     gui/buildingstate.h
@@ -232,6 +234,7 @@ endif()
 set(NAVIT_GUI_QML_FILES
     DebugTexts.qml
     DrivingNotice.qml
+    EntryList.qml
     GlanceList.qml
     Instructions.qml
     JunctionInfo.qml

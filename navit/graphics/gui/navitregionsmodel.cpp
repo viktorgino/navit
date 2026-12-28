@@ -54,7 +54,7 @@ void MapPlacesReader::read() {
 #pragma endregion
 #pragma region Model
 
-NavitRegionsModel::NavitRegionsModel(QObject *parent) : QAbstractListModel(parent) {
+NavitRegionsModel::NavitRegionsModel(QObject *parent) : EntriesModel(parent) {
     m_space_timer.setInterval(10000);
 #ifdef NAVIT_USE_MAP_MANAGER
     connect(&m_space_timer, &QTimer::timeout, this, [this] {
@@ -63,67 +63,6 @@ NavitRegionsModel::NavitRegionsModel(QObject *parent) : QAbstractListModel(paren
         m_maps->manager()->lookForFiles(false);
     });
 #endif
-}
-
-int NavitRegionsModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : count(); }
-
-QHash<int, QByteArray> NavitRegionsModel::roleNames() const {
-    return {
-        {KindRole, "kind"},       {KeyRole, "key"},
-        {RegionRole, "region"},   {DepthRole, "depth"},
-        {NameRole, "name"},       {DetailRole, "detail"},
-        {ProblemRole, "problem"}, {AdviceRole, "advice"},
-        {MoreRole, "more"},       {ProgressRole, "progress"},
-        {OpenRole, "open"},       {CanOpenRole, "canOpen"},
-        {ActionRole, "action"},   {MoreActionsRole, "moreActions"},
-        {ActiveRole, "active"},
-    };
-}
-
-QVariant NavitRegionsModel::data(const QModelIndex &index, int role) const {
-    if (!checkIndex(index, CheckIndexOption::IndexIsValid)) return {};
-    static const char *const kinds[] = {"heading", "group", "region", "file", "switch", "message"};
-    const Row &row = m_rows[index.row()];
-    const auto to_map = [](const Action &action) {
-        return QVariantMap{{u"action"_s, action.action}, {u"text"_s, action.text}};
-    };
-    switch (role) {
-        case KindRole:
-            return QString::fromLatin1(kinds[static_cast<int>(row.kind)]);
-        case KeyRole:
-            return row.key;
-        case RegionRole:
-            return row.region;
-        case DepthRole:
-            return row.depth;
-        case NameRole:
-            return row.name;
-        case DetailRole:
-            return row.detail;
-        case ProblemRole:
-            return row.problem;
-        case AdviceRole:
-            return row.advice;
-        case MoreRole:
-            return row.more;
-        case ProgressRole:
-            return row.progress;
-        case OpenRole:
-            return row.is_open;
-        case CanOpenRole:
-            return row.can_open;
-        case ActionRole:
-            return to_map(row.action);
-        case MoreActionsRole: {
-            QVariantList ret;
-            for (const Action &action : row.more_actions) ret << to_map(action);
-            return ret;
-        }
-        case ActiveRole:
-            return row.is_active;
-        default:
-            return {};
-    }
 }
 
 void NavitRegionsModel::setMaps(MapsController *maps) {
@@ -135,10 +74,10 @@ void NavitRegionsModel::setMaps(MapsController *maps) {
     m_positions.clear();
     m_destinations.clear();
     if (maps) {
-        connect(maps, &MapsController::changed, this, [this] { update(); });
+        connect(maps, &MapsController::changed, this, [this] { update(false); });
         connect(maps, &MapsController::progressChanged, this, &NavitRegionsModel::updateRegion);
         connect(maps, &MapsController::moveProgressed, this, &NavitRegionsModel::updateMove);
-        connect(maps, &MapsController::availableChanged, this, [this] { update(); });
+        connect(maps, &MapsController::availableChanged, this, [this] { update(false); });
         if (maps->navit()) {
             m_reader.reset(new MapPlacesReader(maps->navit()->getNavit()));
             connect(m_reader.get(), &MapPlacesReader::placesRead, this, &NavitRegionsModel::setPlaces);
@@ -155,7 +94,7 @@ void NavitRegionsModel::setMaps(MapsController *maps) {
     }
     else
         m_space_timer.stop();
-    update();
+    update(false);
     emit mapsChanged();
 }
 
@@ -163,25 +102,13 @@ void NavitRegionsModel::setSearch(const QString &search) {
     if (std::exchange(m_search, search) == search) return;
     const QStringList words = normalised_words(search);
     emit searchChanged();
-    if (std::exchange(m_words, words) != words) update();
+    if (std::exchange(m_words, words) != words) update(false);
 }
 
 void NavitRegionsModel::setPlaces(const QList<GeoCoord> &positions, const QList<GeoCoord> &destinations) {
     m_positions = positions;
     m_destinations = destinations;
-    update();
-}
-
-void NavitRegionsModel::toggle(int row) {
-    if (row < 0 || row >= count() || !m_rows[row].can_open) return;
-    const QString key = m_rows[row].key;
-    if (!m_open.remove(key)) m_open.insert(key);
-    update(true);
-}
-
-int NavitRegionsModel::rowOf(const QString &key) const {
-    const auto found = std::ranges::find(m_rows, key, &Row::key);
-    return found == m_rows.end() ? -1 : static_cast<int>(found - m_rows.begin());
+    update(false);
 }
 
 /** By their name, with small differences of the language of the user */
@@ -218,12 +145,10 @@ void NavitRegionsModel::updateRegion(const QString &region) {
     const auto found = m_maps->regions().find(region);
     if (found == m_maps->regions().end()) return;
     for (int i = 0; i < count(); i++) {
-        const Row &last = m_rows[i];
+        const Row &last = rows()[i];
         if (last.kind != Kind::Region || last.region != region) continue;
         Row row = regionRow(found->second, last.key.section(u'/', 0, 0), last.depth, last.note);
-        if (row == last) continue;
-        m_rows[i] = std::move(row);
-        emit dataChanged(index(i), index(i));
+        setRow(i, std::move(row));
     }
 }
 
@@ -231,69 +156,23 @@ void NavitRegionsModel::updateMove() {
 #ifdef NAVIT_USE_MAP_MANAGER
     const int i = rowOf(u"move"_s);
     if (i < 0 || !m_maps->manager()->move()) return;
-    m_rows[i] = moveRow();
-    emit dataChanged(index(i), index(i));
+    setRow(i, moveRow());
 #endif
 }
 
-/** Changes the rows into the new ones, and leaves alone what stays the same */
 void NavitRegionsModel::update(bool is_toggled) {
     sortRegions();
     readNames();
 #ifdef NAVIT_USE_MAP_MANAGER
     m_space = m_maps && m_maps->manager() ? m_maps->manager()->availableSpace() : std::nullopt;
 #endif
-    std::vector<Row> rows = makeRows();
-    const int last_count = count();
-    bool has_moved = false;
-
-    QSet<QString> keys;
-    for (const Row &row : rows) keys.insert(row.key);
-    for (int last = count() - 1; last >= 0; last--) {
-        if (keys.contains(m_rows[last].key)) continue;
-        int first = last;
-        while (first > 0 && !keys.contains(m_rows[first - 1].key)) first--;
-        beginRemoveRows({}, first, last);
-        m_rows.erase(m_rows.begin() + first, m_rows.begin() + last + 1);
-        endRemoveRows();
-        has_moved = true;
-        last = first;
-    }
-
-    keys.clear();
-    for (const Row &row : m_rows) keys.insert(row.key);
-    const int size = static_cast<int>(rows.size());
-    for (int i = 0; i < size; i++) {
-        if (!keys.contains(rows[i].key)) {
-            int end = i + 1;
-            while (end < size && !keys.contains(rows[end].key)) end++;
-            beginInsertRows({}, i, end - 1);
-            m_rows.insert(m_rows.begin() + i, rows.begin() + i, rows.begin() + end);
-            endInsertRows();
-            has_moved = true;
-            i = end - 1;
-            continue;
-        }
-        if (m_rows[i].key != rows[i].key) {
-            /* only if a region has got another name */
-            const int from = rowOf(rows[i].key);
-            beginMoveRows({}, from, from, {}, i);
-            std::rotate(m_rows.begin() + i, m_rows.begin() + from, m_rows.begin() + from + 1);
-            endMoveRows();
-            has_moved = true;
-        }
-        if (m_rows[i] == rows[i]) continue;
-        m_rows[i] = std::move(rows[i]);
-        emit dataChanged(index(i), index(i));
-    }
+    setRows(makeRows(), is_toggled);
 
     const bool is_searchable = m_maps && std::ranges::any_of(m_maps->regions(), [](const auto &entry) {
                                    return !entry.second.is_group && entry.second.new_size > 0;
                                });
     const int search_row = is_searchable ? rowOf(u"all"_s) : -1;
     if (std::exchange(m_search_row, search_row) != search_row) emit searchRowChanged();
-    if (count() != last_count) emit countChanged();
-    if (has_moved && !is_toggled) emit entriesMoved();
 }
 
 #pragma endregion
@@ -308,12 +187,6 @@ static QString date_text(qint64 build) {
     if (locale.language() == QLocale::C) locale = QLocale(QLocale::English);
     //: The format of a date, see QDate::toString()
     return locale.toString(date, NavitRegionsModel::tr("d MMM yyyy")).replace(u' ', QChar::Nbsp);
-}
-
-static QString joined(const QStringList &parts) {
-    QStringList ret = parts;
-    ret.removeAll(QString());
-    return ret.join(u" · "_s);
 }
 
 /** @return How far it is, like ", 45 %". Empty if nobody knows it. */
@@ -502,7 +375,7 @@ NavitRegionsModel::Row NavitRegionsModel::regionRow(
         .depth = depth,
         .note = note,
         .name = m_maps->nameOf(region.id)};
-    ret.is_open = m_open.contains(ret.key);
+    ret.is_open = isOpen(ret.key);
     describe(ret, region);
     if (region.state == MapState::Missing) return ret;
 #ifdef NAVIT_USE_MAP_MANAGER
@@ -606,7 +479,7 @@ void NavitRegionsModel::addPlaces(std::vector<Row> &rows) const {
         MapsController::describeMove(manager.moveProblem(), m_maps->nameOf(manager.moveProblem().detail));
     row.problem = problem.text;
     row.advice = problem.advice;
-    row.is_open = m_open.contains(row.key);
+    row.is_open = isOpen(row.key);
     row.can_open = true;
     const bool can_move = manager.canMove(), has_others = places.size() > 1;
     if (!has_others)
@@ -718,7 +591,7 @@ void NavitRegionsModel::addFiles(std::vector<Row> &rows) const {
         }
         if (manager.move()) row.action = {};
         row.more = name;
-        row.is_open = m_open.contains(row.key);
+        row.is_open = isOpen(row.key);
         row.can_open = !file.region.id.isEmpty();
         rows.push_back(row);
     }
@@ -827,7 +700,7 @@ void NavitRegionsModel::addTree(std::vector<Row> &rows, const QString &group, in
             .can_open = true};
         /* nobody wants to open the only one first */
         const bool is_only = depth == 0 && found->second.size() == 1;
-        row.is_open = m_open.contains(row.key) != is_only;
+        row.is_open = isOpen(row.key) != is_only;
         rows.push_back(row);
         if (row.is_open) addTree(rows, region->id, depth + 1);
     }
