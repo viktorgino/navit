@@ -33,6 +33,9 @@ struct DriveOptions {
     int every = 0;        /**< Print the memory again and again after so many seconds */
     QString picture;      /**< A file for a picture of the window at the end */
 
+    /** What measure_drive() returns if this computer has nothing to measure */
+    static constexpr const char *no_graphics = "The map isn't drawn by the graphics hardware";
+
     /** Print the names of the columns of measure_drive() */
     static void printHead();
 };

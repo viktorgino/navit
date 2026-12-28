@@ -440,10 +440,11 @@ if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
                                                          ${CMAKE_SOURCE_DIR}/navit/includes)
     target_compile_definitions(navit_frame_times PRIVATE NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config")
     add_test(NAME frame_times COMMAND navit_frame_times --frames 2)
-    set_tests_properties(frame_times PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME drive_times COMMAND navit_frame_times --drive town --seconds 1)
+    set_tests_properties(frame_times drive_times PROPERTIES SKIP_RETURN_CODE 77)
     if(WIN32)
-        set_tests_properties(frame_times PROPERTIES ENVIRONMENT_MODIFICATION
-                                                    "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
+        set_tests_properties(frame_times drive_times PROPERTIES ENVIRONMENT_MODIFICATION
+                                                                "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
     endif()
 endif()
 

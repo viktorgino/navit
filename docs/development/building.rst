@@ -253,9 +253,9 @@ Measuring the graphics hardware
 
 The program ``navit_frame_times``, which is built together with the tests, measures how long a device needs to draw the
 map with ``"renderer": "gpu"``: at 1280 x 720 and 1920 x 1080 pixels, without smooth edges (0 samples) and with them
-(4 samples), for the view while driving, for the map from above, and for all of a long trip without a route, with one and
-with three to choose from. Use a build of the type ``Release``, and close other programs. It needs a platform with
-graphics hardware, but nothing is shown:
+(2 and 4 samples), for the view while driving with and without buildings, with a route and at night, for the map from
+above, and for all of a long trip without a route, with one and with three to choose from. Use a build of the type
+``Release``, and close other programs. It needs a platform with graphics hardware, but nothing is shown:
 
 .. code-block:: bash
 
@@ -269,6 +269,47 @@ Navit itself can be a bit faster. The last column is the part for copying the fi
 ``--flight 20`` measures 20 seconds of a flight over the map instead, which moves, turns and zooms all the time with 60
 frames per second. It tells the time for the events between two frames, where the tiles and labels change, and the time for
 drawing them. ``--map`` can be a binfile or the folder of a package.
+
+``--drive town`` starts the whole program instead, and drives through the town. ``parked`` stands still, and ``motorway``
+begins where the route is fast. This one is shown, in a window or on all of the screen with ``eglfs``. It tells how many
+pictures of the map and of the window there were in a second, the time between two of them, how much of one core all
+threads needed together, and the memory. ``--preset low`` chooses the preset, and ``--performance samples=2`` changes a
+single value of it, see :doc:`/configuration/advanced`. ``--every 10 --faster 20`` shows the memory every 10 seconds
+instead, while the vehicle drives 20 times faster, and then with all of the country on the screen and back in the
+streets. It must not grow all the time.
+
+**All of it with one command**: ``--report`` measures the table of the frames and the drives with each preset. It takes
+about ten minutes and writes the table to the standard output. This is how to use it on a Raspberry Pi 4 or 5. Stop the
+desktop before, because ``eglfs`` needs the screen for itself, and watch the temperature: a hot board gets slower.
+
+.. code-block:: bash
+
+    cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --target navit_frame_times
+    sudo systemctl isolate multi-user.target
+    vcgencmd measure_temp
+    QT_QPA_PLATFORM=eglfs build/navit_frame_times --report --api gles | tee report.txt
+    QT_QPA_PLATFORM=eglfs build/navit_frame_times --report --api gles \
+        --map gb-wls/2026110101-car --center 51.4816,-3.1791 --to 51.5180,-3.2300 | tee cardiff.txt
+    vcgencmd get_throttled
+
+The first call draws a generated town and needs no map. The second one uses a map and a route on it. The motorway is the
+part of the route where it is fast, so that needs another route, for example ``--drive motorway --center 51.5090,-3.3180
+--to 51.6700,-3.9300``. ``get_throttled`` should still say ``0x0``, the board was too hot or had too little power
+otherwise.
+
+What the results mean for the choice of the preset:
+
+* **driving, 95 %** has to be shorter than a picture is visible, with about a third of it left for the rest of the user
+  interface: 22 ms for 30 pictures per second and 11 ms for 60. Take the most samples that fit. If even 0 samples don't
+  fit without buildings, the resolution of the screen is too high for the device.
+* **copy** is the part that doesn't depend on what is on the map. If it is most of the time, fewer details don't help.
+* **pictures of the map per second** should be the limit of the preset, and ``95 %`` of the time between two pictures close
+  to ``half``. If it is twice as long, some pictures are late.
+* **parked** and **covered** should have no pictures of the map, and nearly no work for the processor.
+* **memory, at most** shows whether the preset fits into the device, together with the system and everything else on it.
+
+Navit chooses the preset with ``choose_preset()`` in ``navit/core/performance.cpp``. The limits in there are assumptions,
+because they haven't been measured on such boards yet.
 
 The graphics card of a computer can be tested, too. These tests draw the map with all interfaces that are available and
 skip the others. They compare ``"gpu"`` with ``"quick3d"`` if both are there. Set the environment

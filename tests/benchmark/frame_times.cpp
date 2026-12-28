@@ -338,7 +338,7 @@ int main(int argc, char **argv) {
         }
         const QString error = measure_drive(drive);
         if (!error.isEmpty()) std::fprintf(stderr, "%s\n", qPrintable(error));
-        return error.isEmpty() ? 0 : 1;
+        return error.isEmpty() ? 0 : error == DriveOptions::no_graphics ? skipped : 1;
     }
 
     NavitFixture navit;

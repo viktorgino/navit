@@ -44,7 +44,7 @@ PerformanceValues performance_values(PerformancePreset preset) {
                 .tile_threads = 1,
                 .uploads = 1,
                 .samples = 1,
-                .labels = 80,
+                .labels = 150,
                 .fade_ms = 0,
                 .pictures_per_second = 30,
                 .touch_pictures_per_second = 0,
@@ -123,7 +123,8 @@ static int memory_in_mb() {
 }
 
 DeviceInfo DeviceInfo::detect() {
-    return {.memory_mb = memory_in_mb(), .cores = static_cast<int>(std::thread::hardware_concurrency())};
+    return {
+        .memory_mb = memory_in_mb(), .cores = static_cast<int>(std::thread::hardware_concurrency()), .graphics = {}};
 }
 
 static bool contains_any(const QString &text, std::initializer_list<QLatin1StringView> names) {

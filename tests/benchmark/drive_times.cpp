@@ -19,6 +19,7 @@
 
 #include "core/nmea.h"
 #include "navit_fixture.h"
+#include "renderer3d/map_camera_controller.h"
 #include "renderer3d/map_rhi_item.h"
 #include "renderer3d/map_tile_manager.h"
 #include "road_drive.h"
@@ -234,9 +235,10 @@ QString measure_drive(const DriveOptions &options) {
                 {"interval", 1000 / std::max(options.faster, 1)}}};
     };
     const QFileInfo map(options.map);
-    const QString error = options.map.isEmpty()
-                              ? navit.start(TownMap().data())
-                              : navit.start(map.isDir() ? "package" : "binfile", map.absoluteFilePath());
+    const QString error =
+        options.map.isEmpty()
+            ? navit.start(TownMap().data())
+            : navit.start(options.map.contains('*') || map.isDir() ? "package" : "binfile", map.absoluteFilePath());
     if (!error.isEmpty()) return error;
     /* pictures at the speed of the screen, unlike in the tests */
     qunsetenv("QT_D3D_NO_VBLANK_THREAD");
@@ -251,7 +253,7 @@ QString measure_drive(const DriveOptions &options) {
     if (!window) return stop("The user interface can't be loaded");
     window->resize(options.size);
     QQuickItem *view = find_map(*window);
-    if (!view) return stop("The map isn't drawn by the graphics hardware");
+    if (!view) return stop(DriveOptions::no_graphics);
     auto *tiles = view->property("tileManager").value<MapTileManager *>();
     MapRhiItem *scene = view->findChild<MapRhiItem *>();
 
@@ -301,14 +303,29 @@ QString measure_drive(const DriveOptions &options) {
     Line line;
     QElapsedTimer clock;
     if (options.every > 0) {
+        const auto print = [&](const QString &when) {
+            const UsedResources used = UsedResources::now();
+            std::printf(
+                "%-14s %4.0f MB, at most %4.0f, tiles %3.0f\n", qPrintable(when), used.memory, used.highest,
+                tiles->megabytes());
+            std::fflush(stdout);
+        };
+        print("started");
         clock.start();
         while (clock.elapsed() < options.seconds * 1000) {
             run_for(options.every * 1000);
-            const UsedResources used = UsedResources::now();
-            std::printf(
-                "%6.0f s  %4.0f MB  tiles %.0f MB\n", clock.elapsed() / 1e3 * options.faster, used.memory,
-                tiles->megabytes());
-            std::fflush(stdout);
+            print(QString("%1 min").arg(clock.elapsed() / 6e4 * options.faster, 0, 'f', 0));
+        }
+        /* the whole country, and back to the streets */
+        view->setProperty("followVehicle", false);
+        view->setProperty("autoZoom", false);
+        auto *camera = view->property("controller").value<MapCameraController *>();
+        for (const double zoom : {10., 5.5, 10., 16.}) {
+            camera->setZoomLevel(zoom);
+            run_for(1000);
+            (void)QTest::qWaitFor([&] { return !tiles->pendingTiles(); }, 20000);
+            run_for(1000);
+            print(QString("zoom level %1").arg(zoom));
         }
     }
     else {
