@@ -189,6 +189,10 @@ add_library(
     core/text_normaliser.cpp
     core/track_file.h
     core/track_file.cpp
+    core/map_matcher.h
+    core/map_matcher.cpp
+    core/nearby_streets.h
+    core/nearby_streets.cpp
     core/tracking.h
     core/tracking.cpp
     core/translations.cpp
