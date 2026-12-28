@@ -229,6 +229,8 @@ class NAVIT_CORE_EXPORT Router : public QObject {
 
     /** Whether a street is part of the current route, and the vehicle hasn't left it behind */
     bool contains(const ItemRef &item) const;
+    /** Whether the active route uses the street in this direction (1 or -1), see RouteLocator::leadsAlong() */
+    bool leadsAlong(const ItemRef &item, int direction) const;
 
     /**
      * @brief Check if the vehicle reached the next waypoint or final destination

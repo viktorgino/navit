@@ -248,6 +248,15 @@ class NAVIT_CORE_EXPORT RouteLocator {
 
     /** Whether a street is part of the route that is still ahead, or the one where the vehicle is */
     bool isAhead(const ItemRef &street, const RouteProgress &progress) const;
+    /**
+     * @brief Whether the route uses a street in a direction between the vehicle and the next waypoint
+     *
+     * Some meters behind the vehicle also count, and the same after the waypoint. The way that comes later can lead
+     * back along the same streets, but who turns around before the waypoint doesn't follow the route.
+     *
+     * @param direction 1 like the item, -1 against it
+     */
+    bool leadsAlong(const ItemRef &street, int direction, const RouteProgress &progress) const;
 
     /**
      * @brief Find the closest position on the part of the route that is ahead

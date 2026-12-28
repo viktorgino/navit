@@ -94,6 +94,7 @@ navit_add_test(test_route_lanes testRouteLanes.cpp)
 navit_add_test(test_route_signs testRouteSigns.cpp)
 navit_add_test(test_road_signs testRoadSigns.cpp)
 navit_add_test(test_navigation testNavigation.cpp benchmark/allocations.cpp)
+navit_add_test(test_map_matching testMapMatching.cpp benchmark/allocations.cpp)
 # A program that takes the place of a voice, so that nothing can be heard
 add_executable(test_speech_engine speechEngine.cpp)
 target_link_libraries(test_speech_engine PRIVATE Qt6::Core)

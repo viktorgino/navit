@@ -16,6 +16,7 @@
 #include "core/street_flags.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "tracking_ways.h"
 #include "tunnel_trip.h"
 
 namespace {
@@ -80,7 +81,7 @@ class TestTunnelDrive : public QObject {
     /** Everything that takes part in a trip */
     struct Car {
         Router router;
-        Tracking tracking;
+        Tracking tracking{tracking_way()};
         Navigation navigation;
         TunnelTrip trip{router, tracking, navigation};
 
@@ -126,6 +127,8 @@ class TestTunnelDrive : public QObject {
     }
 
    private slots:
+    void initTestCase_data() { add_tracking_ways(); }
+
     void initTestCase() {
         QVERIFY(MapFixture::init());
         NavitVehicleProfilesConfig config;

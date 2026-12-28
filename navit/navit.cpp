@@ -1551,6 +1551,7 @@ void Navit::set_position(struct pcoord *c) {
         const GeoCoord geo = to_geo(position.pro, Point2i{position.x, position.y});
         const coord_geo place{.lng = geo.lng, .lat = geo.lat};
         Vehicle *vehicle = m_plugins.getVehicle();
+        if (Tracking *tracking = m_plugins.getTracking()) tracking->forgetWay();
         if (!vehicle || !vehicle->placeAt(place)) {
             std::unique_lock lock(m_vehicle_state_mutex);
             if (!m_vehicle_state.valid) {
@@ -1652,6 +1653,7 @@ bool Navit::setVehicle(const QString &name) {
         if (getVehicleName() == config->name) return;
         qCInfo(lcCore) << "Using the vehicle" << config->name;
         m_plugins.setVehicle(*config, *factory);
+        if (Tracking *tracking = m_plugins.getTracking()) tracking->startAgain();
         {
             /* the last position is shown until there is a new one */
             std::lock_guard lock(m_vehicle_state_mutex);

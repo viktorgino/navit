@@ -32,6 +32,7 @@
 #include "package_folder.h"
 #include "simulated_drive.h"
 #include "street_network.h"
+#include "tracking_ways.h"
 
 namespace {
 
@@ -202,8 +203,10 @@ class TestPackageRouting : public QObject {
     /** A vehicle with all that Navit does with its positions, all calculations are done at once */
     struct Car {
         Router router;
-        Tracking tracking;
+        Tracking tracking{tracking_way()};
         int routes = 0;
+        Point2i last{};
+        double seconds = 1'700'000'000;
 
         Car(const MapCollection &maps, const VehicleProfile &profile) {
             tracking.setProfile(&profile);
@@ -220,7 +223,16 @@ class TestPackageRouting : public QObject {
             QCoreApplication::processEvents();
         }
         void drive(const GeoCoord &place, double heading, double speed = 36) {
-            tracking.update({.coord = place, .speed = speed, .direction = heading, .valid = true});
+            /* as fast as it says */
+            const Point2i now = *from_geo(projection_mg, place);
+            seconds += std::min(map_distance(projection_mg, last, now) / (speed / 3.6), 600.);
+            last = now;
+            tracking.update(
+                {.coord = place,
+                 .speed = speed,
+                 .direction = heading,
+                 .valid = true,
+                 .timestampSecs = static_cast<qint64>(seconds)});
             router.setPositionFromTracking(tracking.current(), false);
         }
         void start(const GeoCoord &from, double heading, const std::vector<GeoCoord> &to) {
@@ -289,6 +301,8 @@ class TestPackageRouting : public QObject {
     }
 
    private slots:
+    void initTestCase_data() { add_tracking_ways(); }
+
     void initTestCase() {
         QVERIFY(m_dir.isValid() && MapFixture::init());
         QVERIFY(PluginRegistry::instance().add("routing_valhalla"));

@@ -65,6 +65,16 @@ The distances for streets are meant for cars. A vehicle that isn't faster than 2
 
 The map drawn by the graphics hardware also comes closer to the maneuver from the distance ``level1`` on, if the automatic zoom is on.
 
+The street of the vehicle
+-------------------------
+A receiver is wrong by some meters, often by more than the distance between two roads. Navit usually only looks at the last position, so the vehicle sometimes jumps to a service road, the other carriageway, a slip road or a bridge close to its road. It can also find the street from the way of the vehicle up to now: from the last positions and directions, from how the streets are connected, and from the accuracy that the receiver tells. The route only counts a bit there, so a wrong turn is noticed after a few seconds:
+
+.. code-block:: json
+
+  "tracking": {"history": true}
+
+* **history**: ``true`` to look at the way up to now. The default is ``false``, because it isn't better everywhere yet: at a fork the vehicle can be on the wrong street for a moment longer. A wrong exit of a motorway is noticed earlier with it, but often later than after 5 s.
+
 Tunnels
 -------
 There is no position in a tunnel. If there is one on the route where the position gets lost, or up to 200 m ahead, the vehicle goes on along the route with its last speed. Without a route it goes on along the street, as long as there is no junction. The instructions go on, too. The arrow on the map is paler then, "Estimated position" is below the name of the street, and there is a dash instead of the speed:

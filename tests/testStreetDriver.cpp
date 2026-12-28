@@ -25,6 +25,7 @@
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 #include "package_folder.h"
+#include "tracking_ways.h"
 
 /**
  * The streets in the data for routes of a package: what they are, and how the position and the traffic use them
@@ -87,14 +88,17 @@ class TestStreetDriver : public QObject {
 
     /** Drives with a position each second, only as far as the test needs it */
     struct Car {
-        Tracking tracking;
+        Tracking tracking{tracking_way()};
+        qint64 seconds = 1'700'000'000;
 
         Car(const VehicleProfile &profile, const MapCollection &maps) {
             tracking.setProfile(&profile);
             tracking.setMaps(maps);
         }
         const TrackingUpdate &drive(double lat, double lng, double direction = 90) {
-            tracking.update({.coord = {lat, lng}, .speed = 50, .direction = direction, .valid = true});
+            seconds += 10; /* enough time to get there */
+            tracking.update(
+                {.coord = {lat, lng}, .speed = 50, .direction = direction, .valid = true, .timestampSecs = seconds});
             return tracking.current();
         }
         QString name() const {
@@ -135,6 +139,8 @@ class TestStreetDriver : public QObject {
     };
 
    private slots:
+    void initTestCase_data() { add_tracking_ways(); }
+
     void initTestCase() {
         qputenv("LC_ALL", "C");
         QVERIFY(m_dir.isValid() && MapFixture::init());
@@ -343,6 +349,7 @@ class TestStreetDriver : public QObject {
         /* the wrong direction of the motorway is the other side of it */
         car.drive(45.1198, -30, 90);
         const auto eastwards = car.tracking.current().matchedItem;
+        car.tracking.startAgain(); /* nobody can turn around there */
         car.drive(45.1192, -30.001, 270);
         QVERIFY(eastwards && car.tracking.current().matchedItem && car.tracking.current().matchedItem != eastwards);
 
@@ -460,7 +467,7 @@ class TestStreetDriver : public QObject {
     void choosesTheMapForTheVehicle() {
         const QString path = m_dir.filePath("paths.txt");
         QVERIFY(VectorMap::Archive::writeFile(
-            path, "type=cycleway street_name=\"River Path\"\n-30.0600 45.1503\n-30.0100 45.1503\n"));
+            path, "type=cycleway street_name=\"River Path\"\n-30.0600 45.1502\n-30.0100 45.1502\n"));
         const Map paths = MapFixture::open("textfile", path);
         QVERIFY(paths);
         const Map cars = sea().all()[0];
@@ -470,7 +477,7 @@ class TestStreetDriver : public QObject {
         double lng = -30.019;
         const auto nameFor = [&](Car &car, const VehicleProfile &profile) {
             car.tracking.setProfile(&profile);
-            car.drive(45.1503, lng += 0.0002);
+            car.drive(45.1502, lng += 0.0002);
             return car.name();
         };
         Car car(m_bike, MapCollection({cars, paths}));
