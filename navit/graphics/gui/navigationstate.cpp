@@ -71,7 +71,7 @@ NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
 }
 
 /** See NavigationState::lineHint */
-static QString line_hint(const RouteState &state, const NavitVehicleState &vehicle, bool imperial) {
+static QString line_hint(const RouteState &state, const NavitVehicleState &vehicle, bool on_street, bool imperial) {
     const RouteResult &route = *state.route;
     std::size_t current = state.progress.segment;
     /* where the way leaves a street there can be a piece of it without a length */
@@ -85,13 +85,24 @@ static QString line_hint(const RouteState &state, const NavitVehicleState &vehic
     const std::optional<Point2i> point = position ? from_geo(route.pro, *position) : std::nullopt;
     const double distance = point ? map_distance(route.pro, *point, state.progress.position) : 0;
     constexpr double on_line = 20; /* the error of the position */
-    if (distance < on_line) return Translations::translate("There is no road here. Follow the line.");
+    /* the way can begin or end beside a road */
+    if (distance < on_line)
+        return on_street ? QString() : Translations::translate("There is no road here. Follow the line.");
     return Translations::translate("There is no road here. The line is %1 away.")
         .arg(Navigation::formatDistance(static_cast<int>(distance), imperial));
 }
 
 void NavigationReader::read() {
     NavigationSnapshot ret;
+    const NavitVehicleState vehicle = m_navit.getVehicleState();
+    ret.estimated = vehicle.estimated;
+    /* the tracking keeps its last street if it isn't used or if there is no position any more */
+    bool on_street = false;
+    if (const Tracking *tracking = m_navit.get_tracking(); tracking && m_navit.isTracking() && vehicle.valid) {
+        const TrackingUpdate &update = tracking->current();
+        ret.street = street_label(update.streetName, update.streetNameSystematic);
+        on_street = update.matchedItem.has_value();
+    }
     if (const Navigation *navigation = m_navit.get_navigation()) {
         ret.status = navigation->status();
         ret.imperial = navigation->isImperial();
@@ -118,14 +129,7 @@ void NavigationReader::read() {
             ret.routeHasLanes = !state.route->lanes.empty();
         }
         ret.routeError = state.error;
-        if (!ret.routeLost) ret.lineHint = line_hint(state, m_navit.getVehicleState(), ret.imperial);
-    }
-    const NavitVehicleState vehicle = m_navit.getVehicleState();
-    ret.estimated = vehicle.estimated;
-    /* the tracking keeps its last street if it isn't used or if there is no position any more */
-    if (const Tracking *tracking = m_navit.get_tracking(); tracking && m_navit.isTracking() && vehicle.valid) {
-        const TrackingUpdate &update = tracking->current();
-        ret.street = street_label(update.streetName, update.streetNameSystematic);
+        if (!ret.routeLost) ret.lineHint = line_hint(state, vehicle, on_street, ret.imperial);
     }
     emit snapshotRead(ret);
 }

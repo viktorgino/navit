@@ -21,6 +21,7 @@
 #include "core/place_texts.h"
 #include "core/router.h"
 #include "core/track_file.h"
+#include "core/place_questions.h"
 #include "core/translations.h"
 #include "navithelper.h"
 
@@ -29,7 +30,8 @@ struct TourContent {
     QString path;
     TourFile file;
     std::vector<std::vector<PointList>> lines; /**< Of each tour, with less points. In projection_mg. */
-    std::vector<PointList> places; /**< A small square for each place, so that they can be seen on the map */
+    QVariantList marks;                        /**< The places on the map */
+    std::vector<PointList> places; /**< The same, as lines that are too short to be seen. The map shows their area. */
 };
 
 namespace {
@@ -40,10 +42,12 @@ using namespace std::chrono_literals;
 constexpr std::size_t max_stops = 25;
 /** Who is closer to the first stop is there, in meters */
 constexpr double at_start = 200;
+/** Who has recorded nothing for so many meters has two lines */
+constexpr double drive_gap = 500;
 /** The preview needs no more details than the screen can have */
 constexpr double preview_points = 1500;
-/** More squares can't be told from each other */
-constexpr std::size_t max_squares = 200;
+/** More pins can't be told from each other */
+constexpr qsizetype max_marks = 100;
 
 /** With the number in the way of the language, there can be a million points */
 QString counted(const QString &text, qsizetype count) { return text.arg(QLocale().toString(count)); }
@@ -84,32 +88,17 @@ std::vector<PointList> preview(const std::vector<std::vector<GeoCoord>> &lines) 
     return ret;
 }
 
-std::vector<PointList> squares(const std::vector<TourPlace> &places) {
-    std::vector<Point2i> points;
-    std::optional<CoordRect> area;
-    for (const TourPlace &place : places) {
-        const std::optional<Point2i> point = from_geo(projection_mg, place.position);
-        if (!point || points.size() >= max_squares) continue;
-        points.push_back(*point);
-        if (!area) area = CoordRect::at(*point);
-        area->extend(*point);
-    }
-    if (!area) return {};
-    const struct coord_rect rect = area->toMap();
-    const double extent = std::max<double>(rect.rl.x - double(rect.lu.x), rect.lu.y - double(rect.rl.y));
-    const int size = std::max(static_cast<int>(extent / 100), 15);
-    std::vector<PointList> ret;
-    for (const Point2i &p : points)
-        ret.push_back({{p.x - size, p.y}, {p.x, p.y + size}, {p.x + size, p.y}, {p.x, p.y - size}, {p.x - size, p.y}});
-    return ret;
-}
-
 std::shared_ptr<const TourContent> read(const QString &path, TourProgress &progress) {
     auto ret = std::make_shared<TourContent>();
     ret->path = path;
     ret->file = read_tour_file(path, &progress);
     for (const Tour &tour : ret->file.tours) ret->lines.push_back(preview(tour.lines));
-    ret->places = squares(ret->file.places);
+    for (const TourPlace &place : ret->file.places) {
+        const std::optional<Point2i> p = from_geo(projection_mg, place.position);
+        if (!p || ret->marks.size() >= max_marks) continue;
+        ret->marks << QPoint(p->x, p->y);
+        ret->places.push_back({{p->x - 1, p->y}, {p->x + 1, p->y}});
+    }
     return ret;
 }
 
@@ -179,10 +168,16 @@ std::optional<TourFile> read_drive(const QString &path) {
     if (path.isEmpty() || !file.open(QIODevice::ReadOnly)) return std::nullopt;
     Tour track{.kind = Tour::Kind::Track, .name = Translations::translate("Recorded drive"), .lines = {{}}};
     for (const PositionRecord &record : read_track(file)) {
-        std::vector<GeoCoord> &line = track.lines.front();
-        if (record.fix.valid && (line.empty() || line.back() != record.fix.coord)) line.push_back(record.fix.coord);
+        if (!record.fix.valid) continue;
+        const GeoCoord &position = record.fix.coord;
+        /* there was no position in between, or the program was closed, and nobody drove along a straight line */
+        if (!track.lines.back().empty() && meters_between(track.lines.back().back(), position) > drive_gap)
+            track.lines.emplace_back();
+        std::vector<GeoCoord> &line = track.lines.back();
+        if (line.empty() || line.back() != position) line.push_back(position);
     }
-    if (track.lines.front().size() < 2) return std::nullopt;
+    std::erase_if(track.lines, [](const std::vector<GeoCoord> &line) { return line.size() < 2; });
+    if (track.lines.empty()) return std::nullopt;
     TourFile ret;
     ret.name = track.name;
     ret.tours.push_back(std::move(track));
@@ -374,6 +369,11 @@ void TourController::setCurrent(int index) {
     m_current = index;
     emit currentChanged();
     showLines();
+}
+
+QVariantList TourController::marks() const {
+    const bool is_shown = m_content && m_current >= static_cast<int>(m_content->lines.size());
+    return is_shown ? m_content->marks : QVariantList();
 }
 
 void TourController::showLines() {

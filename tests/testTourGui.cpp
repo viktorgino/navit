@@ -118,17 +118,18 @@ class TestTourGui : public QObject {
                 {"flush_time", 1000}};
             vehicles.replace(vehicles.size() - 1, vehicle);
             std::vector<PositionRecord> records;
-            for (const double longitude : {1.9910, 1.9911}) {
+            for (int i = 0; i < 2000; i++) {
                 PositionRecord record;
                 record.fix = {
-                    .coord = {51.5, longitude},
+                    .coord = {51.5, (i < 2 ? 1.981 : 1.991) + i % 2 * 0.0001},
                     .speed = 0,
                     .direction = 90,
                     .valid = true,
                     .timestampSecs = 1718966400 + qint64(records.size())};
                 records.push_back(record);
             }
-            m_gui.writeTrack("village.nmea", records); /* it moves a little, so there is a drive */
+            /* it moves a little, so there is a drive, and once it is somewhere else at once */
+            m_gui.writeTrack("village.nmea", records);
             records.clear();
             for (int i = 0; i < 2000; i++) {
                 PositionRecord record;
@@ -147,6 +148,18 @@ class TestTourGui : public QObject {
                 {"profilename", "car"},
                 {"source", "file:" + m_gui.dir.filePath("moving.nmea")},
                 {"interval", 50},
+                {"follow", 1}});
+            /* away from all roads */
+            records.resize(1);
+            records[0].fix.coord = {51.52, 1.991};
+            records[0].fix.speed = 0;
+            m_gui.writeTrack("field.nmea", records);
+            vehicles.append(QJsonObject{
+                {"name", "Field"},
+                {"enabled", true},
+                {"profilename", "car"},
+                {"source", "file:" + m_gui.dir.filePath("field.nmea")},
+                {"interval", 1000},
                 {"follow", 1}});
             config["vehicle"] = vehicles;
             config["driving_restrictions"] = QJsonObject{{"enabled", true}};
@@ -244,8 +257,10 @@ class TestTourGui : public QObject {
     void tellsWhereNoRoadIs() {
         writeFile(
             "field.gpx",
-            "<gpx><trk><trkseg><trkpt lat='51.5' lon='1.991'/><trkpt lat='51.505' lon='1.991'/>"
-            "<trkpt lat='51.505' lon='1.995'/></trkseg></trk></gpx>");
+            "<gpx><trk><trkseg><trkpt lat='51.52' lon='1.991'/><trkpt lat='51.53' lon='1.991'/>"
+            "<trkpt lat='51.53' lon='1.995'/></trkseg></trk></gpx>");
+        QVERIFY(m_gui.setVehicle("Field"));
+        QTRY_VERIFY(m_navit->getVehicleState().position.lat > 51.515);
         open("field.gpx");
         QFile::remove(m_stick.filePath("field.gpx"));
         clickButton("Follow as it is");
@@ -258,6 +273,8 @@ class TestTourGui : public QObject {
             QTRY_COMPARE(m_layout->size().toSize(), size);
             QVERIFY(QRectF({}, size).contains(GuiFixture::rect(m_layout->findChild<QQuickItem *>("noRoute"))));
         }
+        QVERIFY(m_gui.setVehicle("Village"));
+        QTRY_VERIFY(m_navit->getVehicleState().position.lat < 51.505);
     }
 
     void calculatesARoute() {
@@ -286,6 +303,12 @@ class TestTourGui : public QObject {
         clickText("Places: 2");
         QTRY_COMPARE(m_tours->current(), 1);
         QTRY_COMPARE(shownLines(), 2);
+        const auto pins = [&] {
+            return std::ranges::count_if(GuiFixture::findItems(m_layout, "MapPin"), [](const QQuickItem *pin) {
+                return pin->objectName() == "tourPin" && pin->isVisible();
+            });
+        };
+        QTRY_COMPARE(pins(), 2);
         clickButton("Save the places as favourites");
         QTRY_VERIFY(!m_tours->isBusy() && !m_tours->message().isEmpty());
         QCOMPARE(m_tours->message(), "2 places are now in the folder \"forest\" of your favourites");
@@ -296,6 +319,8 @@ class TestTourGui : public QObject {
         QTRY_COMPARE(m_tours->message(), "All of these places are favourites already");
         QCOMPARE(m_navit->getBookmarks().favourites().size(), 2);
         QCOMPARE(m_navit->getBookmarks().removeFolder("forest"), 2);
+        clickButton("md-arrow-back.svg");
+        QTRY_COMPARE(pins(), 0);
     }
 
     void tellsWhatIsWrong() {
@@ -374,6 +399,10 @@ class TestTourGui : public QObject {
         if (QTest::currentTestFailed()) return;
         QCOMPARE(file.tours.size(), 1);
         QCOMPARE_GE(file.tours[0].points(), 2);
+        for (const std::vector<GeoCoord> &line : file.tours[0].lines) {
+            QCOMPARE_GE(line.size(), 2);
+            QCOMPARE_LT(std::abs(line.front().lng - line.back().lng), 0.001);
+        }
 
         /* the trip goes on, and its file is there now */
         QVERIFY(isStarted());

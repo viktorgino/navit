@@ -854,6 +854,22 @@ Item {
         source: alertState.active ? "assets/alert-" + alertState.image + ".svg" : ""
     }
 
+    // The places in a file that the user looks at
+    Repeater {
+        model: tourController.marks
+
+        delegate: MapPin {
+            required property point modelData
+
+            objectName: "tourPin"
+            width: Theme.touchSize * 0.5
+            map: __root.navit1
+            coordinate: modelData
+            active: true
+        }
+
+    }
+
     RouteStops {
         anchors.fill: parent
         map: __root.navit1

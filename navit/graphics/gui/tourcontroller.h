@@ -49,6 +49,8 @@ class TourController : public QObject {
     Q_PROPERTY(QVariantList entries READ entries NOTIFY pageChanged)
     /** The one that the map shows, -1 if there is none */
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY currentChanged)
+    /** The coordinates of the places on the map, if they are the current entry. Not more than fit on it. */
+    Q_PROPERTY(QVariantList marks READ marks NOTIFY currentChanged)
 
     /* For writing */
     /** What there is: "kind" is "route", "favourites" or "drive", with "name", "detail" and a "notice" that the user
@@ -92,6 +94,7 @@ class TourController : public QObject {
     QVariantList entries() const { return m_entries; }
     int current() const { return m_current; }
     void setCurrent(int index);
+    QVariantList marks() const;
     QVariantList exports() const { return m_exports; }
     QVariantList folders() const { return m_folders; }
     QString message() const { return m_message; }
