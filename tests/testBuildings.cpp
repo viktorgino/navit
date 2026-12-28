@@ -1,3 +1,7 @@
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
@@ -7,6 +11,7 @@
 #include <span>
 #include <vector>
 
+#include "config_loader.h"
 #include "core/coordinates.h"
 #include "memory_map.h"
 #include "renderer3d/building_shape.h"
@@ -218,6 +223,39 @@ class TestBuildings : public QObject {
         QVERIFY(isClose(height, 8));
         /* its size would be the one of a shed */
         QVERIFY(build({.type = type_poly_building, .points = west}).top < 5);
+    }
+
+    /** The colours are only known when it is drawn, so that they can change */
+    void layoutDecidesTheColors_data() {
+        QTest::addColumn<QString>("land");
+        QTest::addColumn<QJsonObject>("colors");
+        QTest::addColumn<QColor>("roof");
+        QTest::addColumn<QColor>("wall");
+        const QColor day("#e8e6e1"), night("#4a505c"), red("#a04030"), blue("#203040");
+        const QString light = "#ffefb7", dark = "#1f2522";
+        QTest::newRow("day") << light << QJsonObject() << day << day;
+        QTest::newRow("night") << dark << QJsonObject() << night << night;
+        QTest::newRow("both") << light << QJsonObject{{"roof", "#a04030"}, {"wall", "#203040"}} << red << blue;
+        QTest::newRow("roof") << dark << QJsonObject{{"roof", "#a04030"}} << red << red;
+        QTest::newRow("wall") << dark << QJsonObject{{"wall", "#203040"}} << night << blue;
+        QTest::newRow("others") << light << QJsonObject{{"door", "#203040"}} << day << day;
+    }
+    void layoutDecidesTheColors() {
+        QFETCH(QString, land);
+        QFETCH(QJsonObject, colors);
+        QTemporaryDir dir;
+        QFile file(dir.filePath("layout.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QJsonObject config{{"name", "Test"}, {"color", land}};
+        if (!colors.isEmpty()) config["building_colors"] = colors;
+        file.write(QJsonDocument(config).toJson());
+        file.close();
+        Layout layout;
+        QString error;
+        QVERIFY2(ConfigLoader::loadLayout(file.fileName(), layout, &error), qPrintable(error));
+        const std::shared_ptr<const MapStyle> style = MapStyle::fromLayout(layout);
+        QTEST(style->buildings.roof, "roof");
+        QTEST(style->buildings.wall, "wall");
     }
 
     void damagedBuildingsAreHarmless() {

@@ -554,7 +554,6 @@ class TileMesher {
         if (it == items.end()) return;
 
         const double scale = mercator_scale(m_tile.key.center().y());
-        const QColor base = m_style.isDark() ? QColor(0x4a, 0x50, 0x5c) : QColor(0xe8, 0xe6, 0xe1);
         for (const BuildItem &item : it->second) {
             if (m_canceled) return;
             /* every building belongs to a single tile, so that it doesn't have to be cut */
@@ -573,15 +572,14 @@ class TileMesher {
             const std::vector<uint32_t> indices = cutIntoTriangles(rings);
             if (indices.empty()) continue;
 
-            m_buildings.setPaint(base);
+            m_buildings.setShade(MeshBuffer::roof);
             addPlate(rings, indices, top);
             for (const Ring &ring : rings) {
-                for (size_t i = 0; i < ring.size(); i++)
-                    addWall(ring[i], ring[(i + 1) % ring.size()], bottom, top, base);
+                for (size_t i = 0; i < ring.size(); i++) addWall(ring[i], ring[(i + 1) % ring.size()], bottom, top);
             }
             /* the camera can be lower than a bridge between two houses */
             if (bottom > 0) {
-                m_buildings.setPaint(shaded(base, 0));
+                m_buildings.setShade(MeshBuffer::wall(0));
                 addPlate(rings, indices, bottom);
             }
         }
@@ -596,19 +594,13 @@ class TileMesher {
         m_buildings.addTriangles(m_corners, indices);
     }
 
-    static QColor shaded(const QColor &color, double light) {
-        return QColor::fromRgbF(
-            color.redF() * (0.72 + 0.18 * light), color.greenF() * (0.72 + 0.18 * light),
-            color.blueF() * (0.74 + 0.18 * light));
-    }
-
-    void addWall(const Position &p, const Position &q, float bottom, float top, const QColor &color) {
+    void addWall(const Position &p, const Position &q, float bottom, float top) {
         const double dx = q[0] - p[0], dy = q[1] - p[1];
         const double length = std::hypot(dx, dy);
         if (length <= 0) return;
         /* light from the north west, the same for both sides of a wall because rings can have any orientation */
         const double light = std::abs(dx * 0.5 + dy * 0.87) / length;
-        m_buildings.setPaint(shaded(color, light));
+        m_buildings.setShade(MeshBuffer::wall(static_cast<float>(light)));
         const QVector3D corners[] = {
             QVector3D(p[0], bottom, -p[1]), QVector3D(q[0], bottom, -q[1]), QVector3D(q[0], top, -q[1]),
             QVector3D(p[0], top, -p[1])};

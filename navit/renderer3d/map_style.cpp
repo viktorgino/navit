@@ -75,10 +75,20 @@ static void add_pins(
     }
 }
 
+/** If the layout only has a colour for the roofs, the walls fit to it */
+static BuildingColors building_colors(const Layout &layout) {
+    BuildingColors ret = BuildingColors::usual(layout.isDark());
+    const QHash<QString, QColor> &colors = layout.getBuildingColors();
+    if (const QColor roof = colors["roof"]; roof.isValid()) ret = {.roof = roof, .wall = roof};
+    if (const QColor wall = colors["wall"]; wall.isValid()) ret.wall = wall;
+    return ret;
+}
+
 std::shared_ptr<const MapStyle> MapStyle::fromLayout(Layout &layout) {
     auto style = std::make_shared<MapStyle>();
     style->background = layout.getColor();
     style->noMap = layout.noMapColor();
+    style->buildings = building_colors(layout);
     if (layout.getUndergroundAlpha() > 0) style->undergroundAlpha = layout.getUndergroundAlpha();
     const PinColors pin_colors = PlaceIcons::instance().colors(layout);
     for (LayoutLayer &layer : layout.getLayers()) {

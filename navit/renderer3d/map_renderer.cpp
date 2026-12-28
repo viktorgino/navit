@@ -89,7 +89,8 @@ void MapRenderer::releaseResources() {
     m_vehicle = {};
     m_ground_pipeline.reset();
     m_route_pipeline.reset();
-    m_solid_pipeline.reset();
+    m_building_pipeline.reset();
+    m_vehicle_pipeline.reset();
     m_bindings.reset();
     m_uniforms.reset();
     m_target_format.clear();
@@ -170,7 +171,8 @@ void MapRenderer::updatePipelines(QRhiRenderTarget *target) {
     /* the ground is flat, it is drawn in the order of the layout, and the routes on top of it */
     m_ground_pipeline = createPipeline(target, "tile", mesh, false, m_bindings.get());
     m_route_pipeline = createPipeline(target, "ribbon", ribbon, false, m_bindings.get());
-    m_solid_pipeline = createPipeline(target, "tile", mesh, true, m_bindings.get());
+    m_building_pipeline = createPipeline(target, "building", mesh, true, m_bindings.get());
+    m_vehicle_pipeline = createPipeline(target, "tile", mesh, true, m_bindings.get());
 }
 
 MapRenderer::Mesh MapRenderer::uploadMesh(
@@ -423,7 +425,8 @@ void MapRenderer::drawLabels(QRhiCommandBuffer *commands, QSize size) const {
 /** How much of the next picture can be seen */
 float MapRenderer::nextPart() const { return m_frame.next ? std::clamp(m_frame.next->part, 0.f, 1.f) : 0; }
 
-void MapRenderer::addTiles(Draws &draws, const Tiles &tiles, const std::vector<TileMeshes> &wanted) const {
+void MapRenderer::addTiles(
+    Draws &draws, const Tiles &tiles, const std::vector<TileMeshes> &wanted, const BuildingColors &colors) const {
     std::vector<TileKey> keys;
     for (const TileMeshes &tile : wanted) {
         if (tile.visible) keys.push_back(tile.key);
@@ -441,7 +444,9 @@ void MapRenderer::addTiles(Draws &draws, const Tiles &tiles, const std::vector<T
         matrix.scale(1, rise, 1);
         Draw buildings{.mesh = &tile.buildings, .indexCount = tile.buildings.indexCount};
         copy_matrix(matrix, buildings.values.matrix);
-        draws.solids.push_back(buildings);
+        copy_color(colors.roof, buildings.values.color);
+        copy_color(colors.wall, buildings.values.wall);
+        draws.buildings.push_back(buildings);
     }
 }
 
@@ -489,15 +494,16 @@ void MapRenderer::addVehicle(Draws &draws) const {
     matrix.scale(vehicle_size * m_frame.camera.resolution());
     Draw draw{.mesh = &m_vehicle, .indexCount = m_vehicle.indexCount};
     copy_matrix(matrix, draw.values.matrix);
-    draws.solids.push_back(draw);
+    draws.vehicles.push_back(draw);
 }
 
-MapRenderer::Draws MapRenderer::collectDraws(const Tiles &tiles, const std::vector<TileMeshes> &wanted) const {
+MapRenderer::Draws MapRenderer::collectDraws(
+    const Tiles &tiles, const std::vector<TileMeshes> &wanted, const BuildingColors &buildings) const {
     Draws ret;
-    addTiles(ret, tiles, wanted);
+    addTiles(ret, tiles, wanted, buildings);
     addRoutes(ret);
     addVehicle(ret);
-    for (std::vector<Draw> *draws : {&ret.ground, &ret.routes, &ret.solids})
+    for (std::vector<Draw> *draws : {&ret.ground, &ret.routes, &ret.buildings, &ret.vehicles})
         std::erase_if(*draws, [](const Draw &draw) { return !draw.indexCount; });
     return ret;
 }
@@ -524,7 +530,7 @@ bool MapRenderer::updateUniforms(std::span<const Picture> pictures, QRhiResource
     char *position = data.data();
     std::memcpy(position, &frame, sizeof(frame));
     for (const auto &[background, draws] : pictures) {
-        for (const std::vector<Draw> *list : {&draws.ground, &draws.routes, &draws.solids}) {
+        for (const std::vector<Draw> *list : {&draws.ground, &draws.routes, &draws.buildings, &draws.vehicles}) {
             for (const Draw &draw : *list) std::memcpy(position += stride, &draw.values, sizeof(draw.values));
         }
     }
@@ -554,7 +560,8 @@ void MapRenderer::drawPicture(
     for (const auto &[pipeline, list] :
          {std::pair(m_ground_pipeline.get(), &draws.ground),
           {m_route_pipeline.get(), &draws.routes},
-          {m_solid_pipeline.get(), &draws.solids}}) {
+          {m_building_pipeline.get(), &draws.buildings},
+          {m_vehicle_pipeline.get(), &draws.vehicles}}) {
         draw(commands, size, pipeline, *list, first_uniform);
         first_uniform += list->size();
     }
@@ -588,8 +595,12 @@ void MapRenderer::render(QRhi *rhi, QRhiCommandBuffer *commands, QRhiRenderTarge
     const float part = nextPart();
     QRhiTexture *finished = part > 0 && part < 1 ? finished_picture(target) : nullptr;
     std::vector<Picture> pictures;
-    if (part <= 0 || finished) pictures.push_back({m_frame.background, collectDraws(m_tiles, m_frame.tiles)});
-    if (part > 0) pictures.push_back({m_frame.next->background, collectDraws(m_next_tiles, m_frame.next->tiles)});
+    if (part <= 0 || finished)
+        pictures.push_back({m_frame.background, collectDraws(m_tiles, m_frame.tiles, m_frame.buildings)});
+    if (part > 0) {
+        const NextPicture &next = *m_frame.next;
+        pictures.push_back({next.background, collectDraws(m_next_tiles, next.tiles, next.buildings)});
+    }
     if (updateUniforms(pictures, updates)) {
         updatePipelines(target);
     }

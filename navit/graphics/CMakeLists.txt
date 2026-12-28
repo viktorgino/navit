@@ -182,6 +182,8 @@ if(NAVIT_USE_GPU_RENDERER)
         PREFIX
         /NavitGUI/shaders
         FILES
+        ../renderer3d/shaders/building.vert
+        ../renderer3d/shaders/building.frag
         ../renderer3d/shaders/fade.vert
         ../renderer3d/shaders/fade.frag
         ../renderer3d/shaders/label.vert
@@ -191,6 +193,8 @@ if(NAVIT_USE_GPU_RENDERER)
         ../renderer3d/shaders/tile.vert
         ../renderer3d/shaders/tile.frag
         OUTPUTS
+        building.vert.qsb
+        building.frag.qsb
         fade.vert.qsb
         fade.frag.qsb
         label.vert.qsb

@@ -41,9 +41,14 @@ MapRenderer::Frame MapRhiItem::frame() const {
     }
     if (m_tiles) {
         frame.background = m_tiles->background();
+        frame.buildings = m_tiles->buildingColors();
         frame.tiles = m_tiles->meshes();
         if (const MapStyle *next = m_tiles->nextStyle())
-            frame.next = {next->background, m_tiles->nextMeshes(), static_cast<float>(m_tiles->fade().value_or(0))};
+            frame.next = {
+                .background = next->background,
+                .buildings = next->buildings,
+                .tiles = m_tiles->nextMeshes(),
+                .part = static_cast<float>(m_tiles->fade().value_or(0))};
         frame.uploads = m_tiles->uploadsPerFrame();
     }
     if (m_route) {

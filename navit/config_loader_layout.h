@@ -349,6 +349,8 @@ class Layout {
     bool isDark() const { return m_color.isValid() && m_color.lightnessF() < 0.5; }
     /** The ones that are different from the usual ones, see PinColors */
     const QHash<QString, QColor> &getPinColors() const { return m_pin_colors; }
+    /** Of buildings with their height: "roof" and "wall". What isn't there has the usual colour, see BuildingColors. */
+    const QHash<QString, QColor> &getBuildingColors() const { return m_building_colors; }
     /** The colour for places that no map has, always a valid one */
     QColor noMapColor() const { return m_no_map_color.isValid() ? m_no_map_color : defaultNoMapColor(m_color); }
     /** @brief A grey that is neither like the land of a layout nor like the usual colours of water and of streets */
@@ -372,6 +374,7 @@ class Layout {
         f.optional("color", m_color);
         f.optional("no_map_color", m_no_map_color);
         f.optional("pin_colors", m_pin_colors);
+        f.optional("building_colors", m_building_colors);
         f.optional("font", m_font);
         f.optional("daylayout", m_daylayout);
         f.optional("nightlayout", m_nightlayout);
@@ -388,6 +391,7 @@ class Layout {
     QColor m_color;
     QColor m_no_map_color;
     QHash<QString, QColor> m_pin_colors;
+    QHash<QString, QColor> m_building_colors;
     QString m_font;
     QString m_daylayout;
     QString m_nightlayout;

@@ -10,6 +10,20 @@
 
 #include "config_loader_layout.h"
 
+/** Of buildings with their height. The walls get darker the more they are turned away from the light. */
+struct BuildingColors {
+    QColor roof;
+    QColor wall;
+
+    bool operator==(const BuildingColors &) const = default;
+
+    /** The usual ones for the day or for the night */
+    static BuildingColors usual(bool is_dark) {
+        const QColor color = is_dark ? QColor(0x4a, 0x50, 0x5c) : QColor(0xe8, 0xe6, 0xe1);
+        return {.roof = color, .wall = color};
+    }
+};
+
 /**
  * @brief The parts of a layout that are needed to build tiles
  *
@@ -52,6 +66,8 @@ struct MapStyle {
 
     QColor background; /**< Of land */
     QColor noMap;      /**< For places that no map has, see MapGround */
+    /** They aren't a part of the tiles, the same ones can be drawn with others */
+    BuildingColors buildings;
     int undergroundAlpha = 255;
     std::vector<Group> groups; /**< The first one is at the bottom */
     /** Of all types that have one with this layout, in its colours */

@@ -39,6 +39,7 @@ class MapRenderer {
     /** The same place with another layout. It is blended with the first picture as a whole. */
     struct NextPicture {
         QColor background{};
+        BuildingColors buildings{};
         std::vector<TileMeshes> tiles{};
         /** How much of it can be seen, from 0 to 1. It already gets its buffers while this is 0. */
         float part = 0;
@@ -48,6 +49,7 @@ class MapRenderer {
         MapCamera camera;
         QColor background{};
         QColor horizon{}; /**< Colour of what is far away if the map is tilted, there is no fog if it is invalid */
+        BuildingColors buildings{};
         bool showBuildings = true; /**< Buildings with their height, if the map is tilted */
         /** All tiles in memory. The buffers of the ones that are missing are released. */
         std::vector<TileMeshes> tiles{};
@@ -109,12 +111,13 @@ class MapRenderer {
     /** Values of a mesh for the shaders, with the layout std140 */
     struct DrawValues {
         float matrix[16];
-        float color[4];     /**< Of a route */
+        float color[4];     /**< Of a route or a roof */
         float flatGround;   /**< 1 if the height is the part of a dash pattern, see MeshBuffer::Vertex */
         float halfWidth;    /**< Of a route */
         float start[2];     /**< Of a route, a vertex that is behind it is moved to it */
         float direction[2]; /**< Of the route at the start, 0 if nothing has to be moved */
         float padding[2];
+        float wall[4]; /**< The colour of the walls */
     };
     struct Draw {
         const Mesh *mesh = nullptr;
@@ -126,8 +129,10 @@ class MapRenderer {
     struct Draws {
         std::vector<Draw> ground;
         std::vector<Draw> routes; /**< On the ground, below the buildings */
-        std::vector<Draw> solids; /**< They hide each other, whatever their order is */
-        size_t count() const { return ground.size() + routes.size() + solids.size(); }
+        /* they hide each other, whatever their order is */
+        std::vector<Draw> buildings;
+        std::vector<Draw> vehicles; /**< There is only one, or none */
+        size_t count() const { return ground.size() + routes.size() + buildings.size() + vehicles.size(); }
     };
     struct Picture {
         QColor background;
@@ -171,7 +176,8 @@ class MapRenderer {
     std::unique_ptr<QRhiShaderResourceBindings> m_bindings;
     std::unique_ptr<QRhiGraphicsPipeline> m_ground_pipeline;
     std::unique_ptr<QRhiGraphicsPipeline> m_route_pipeline;
-    std::unique_ptr<QRhiGraphicsPipeline> m_solid_pipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> m_building_pipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> m_vehicle_pipeline;
     QList<quint32> m_target_format; /**< Of the target that the pipelines were made for */
     int m_target_samples = 0;
 
@@ -196,8 +202,10 @@ class MapRenderer {
     void drawLabels(QRhiCommandBuffer *commands, QSize size) const;
 
     float nextPart() const;
-    Draws collectDraws(const Tiles &tiles, const std::vector<TileMeshes> &wanted) const;
-    void addTiles(Draws &draws, const Tiles &tiles, const std::vector<TileMeshes> &wanted) const;
+    Draws collectDraws(
+        const Tiles &tiles, const std::vector<TileMeshes> &wanted, const BuildingColors &buildings) const;
+    void addTiles(
+        Draws &draws, const Tiles &tiles, const std::vector<TileMeshes> &wanted, const BuildingColors &buildings) const;
     void addRoutes(Draws &draws) const;
     void addVehicle(Draws &draws) const;
     float currentFog() const { return m_frame.horizon.isValid() ? fogStrength(m_frame.camera.pitch) : 0; }
