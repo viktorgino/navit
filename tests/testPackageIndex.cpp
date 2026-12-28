@@ -497,7 +497,7 @@ class TestPackageIndex : public QObject {
         const PlaceIndex::Rows rows = many.find(shops, SearchStop());
         QCOMPARE(rows.rows.size(), std::size_t(PackageIndex::max_found));
         QVERIFY(!rows.complete);
-        QCOMPARE(rows.rows.back().names, QStringList{"Shop 109"});
+        QCOMPARE(rows.rows.back().names, QStringList{"Shop 1009"});
         QCOMPARE(rows.rows.back().town, "Newport");
         QVERIFY(!many.failed());
     }

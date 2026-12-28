@@ -65,12 +65,20 @@ void SearchService::start(Search search, Found found) {
 }
 
 void SearchService::search(std::vector<Map> maps, SearchRequest request) {
-    start<SearchResult>(
-        [maps = std::move(maps), request = std::move(request)](
-            const std::function<void(SearchResult)> &found, const SearchProgress &progress, const auto &) {
-            search_maps(maps, request, found, progress);
-        },
-        [this](const QList<SearchResult> &results) { emit resultsFound(results); });
+    /* the summary is the last one */
+    using Result = std::variant<SearchResult, StepSummary>;
+    start<Result>(
+        [search = m_text_search, maps = std::move(maps), request = std::move(request)](
+            const std::function<void(Result)> &found, const SearchProgress &progress,
+            const std::atomic<bool> &canceled) { found(search->findStep(maps, request, found, progress, canceled)); },
+        [this](const QList<Result> &results) {
+            QList<SearchResult> places;
+            for (const Result &result : results) {
+                if (const auto *place = std::get_if<SearchResult>(&result)) places << *place;
+            }
+            if (!places.isEmpty()) emit resultsFound(places);
+            if (const auto *summary = std::get_if<StepSummary>(&results.last())) emit stepComplete(*summary);
+        });
 }
 
 void SearchService::searchPois(MapCollection maps, PoiRequest request) {

@@ -417,6 +417,9 @@ MapsController::Problem MapsController::describeMove(const MapProblem &problem, 
         ret.text = tr("The map of %1 can't be opened any more. Repair or delete it first.").arg(region_name);
     else if (problem.failure == MapFailure::OtherMaps)
         ret.text = tr("Somebody else has put maps there. Choose this place again to see which ones.");
+    else if (problem.failure == MapFailure::DamagedCopy && !region_name.isEmpty())
+        ret.text = tr("The copy of the map of %1 has errors. The new card or disk may be broken, so try another one.")
+                       .arg(region_name);
     else if (problem.failure == MapFailure::Damaged || problem.failure == MapFailure::NotUsable)
         ret.text = tr("One of the maps can't be read completely. \"Check\" finds out which one it is.");
     return {tr("The maps weren't moved. All of them are still where they were."), ret.text};
@@ -588,6 +591,9 @@ MapsController::Problem MapsController::describe(const MapProblem &problem) {
         case MapFailure::DamagedFile:
             advice =
                 tr("Copy it onto the USB stick or the card again. If that doesn't help, ask the maker of the map.");
+            break;
+        case MapFailure::DamagedCopy:
+            advice = tr("Try it with another card or disk.");
             break;
         case MapFailure::WrongSignature:
         case MapFailure::Unsigned:

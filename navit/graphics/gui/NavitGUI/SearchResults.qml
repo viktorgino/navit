@@ -14,7 +14,7 @@ Item {
     //* The map can be used to look for the place
     property bool hasMap: true
     //* A text can be typed for the next step only while the vehicle is parked
-    readonly property bool canUseSteps: results.otherMaps && !driving.reduced
+    readonly property bool canUseSteps: (results.available || results.otherMaps) && !driving.reduced
     readonly property bool isCut: results.cut || list.isCut
     //* There is a route, and the same text can be searched along it
     property bool canBeAlong: false
@@ -331,7 +331,8 @@ Item {
             objectName: "otherMaps"
             width: list.width
             index: -1
-            name: qsTr("Other maps: search step by step")
+            // the steps are for all maps, but here only some of them were searched
+            name: __root.results.otherMaps ? qsTr("Other maps: search step by step") : qsTr("Search step by step")
             detail: ""
             distance: ""
             icon: "assets/ionicons/md-list.svg"
@@ -361,7 +362,8 @@ Item {
             Loader {
                 width: parent.width
                 // without a result it would be the first row, and under the finger that wants the first result
-                active: __root.canUseSteps && !__root.otherMapsFirst && list.count > 0
+                // the steps don't help to find a kind of place, unless there are more of them in the other maps
+                active: __root.canUseSteps && !__root.otherMapsFirst && list.count > 0 && (__root.results.otherMaps || __root.results.category === "")
                 visible: active
                 sourceComponent: otherMaps
             }

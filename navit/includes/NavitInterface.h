@@ -43,6 +43,9 @@ struct NavitVehicleState {
     coord_geo position{};
     double direction = 0; /**< In degrees */
     double speed = 0;     /**< In km/h */
+    /** There is no position in a tunnel, this is where the vehicle probably is. Its speed isn't known either, that is
+     * only the one of the estimate. It stays like this until there is a real position, see TunnelDrive. */
+    bool estimated = false;
     /** When the position was received. The vehicle has moved on since then. */
     std::chrono::steady_clock::time_point time{};
     /** The way that it will probably take, in projection_mg and without the position itself: at most 300 m of the

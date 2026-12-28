@@ -14,7 +14,7 @@
  * The vehicle is moved with its last speed along the way that is ahead of it: the route, the street, or straight on.
  * The next position is never exactly where it is shown then. This error isn't corrected at once, it fades away within a
  * few seconds. A vehicle that is too far ahead gets slower for that, it isn't moved backwards unless it is much too
- * far.
+ * far. After positions that were only estimated it waits longer.
  *
  * Without another position it goes on for #prediction_time, and then stops within #stopping_time.
  *
@@ -95,6 +95,9 @@ class VehicleMotion {
     QPointF m_offset;         /**< From this place, until the vehicle has got to another way */
     double m_turn = 0;        /**< The same for the heading */
     bool m_returning = false; /**< It is moved backwards */
+
+    bool m_estimated = false; /**< The last position was only estimated, see NavitVehicleState::estimated */
+    bool m_wait_long = false; /**< It is too far ahead because of that */
 
     bool isTooClose(const Fix &fix, double seconds) const;
     void checkSpeed(Fix &fix, QPointF moved, double passed, bool backwards);

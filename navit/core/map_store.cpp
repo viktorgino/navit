@@ -55,6 +55,7 @@ static constexpr FailureName failure_names[] = {
     {MapFailure::LessThanNow, "less-than-now"},
     {MapFailure::NoFile, "no-file"},
     {MapFailure::DamagedFile, "damaged-file"},
+    {MapFailure::DamagedCopy, "damaged-copy"},
     {MapFailure::OtherMaps, "other-maps"},
 };
 
@@ -131,6 +132,9 @@ QString MapProblem::text() const {
         case MapFailure::DamagedFile:
             ret = translate("The file with the map is damaged or incomplete.");
             break;
+        case MapFailure::DamagedCopy:
+            ret = translate("The copy of the map is damaged.");
+            break;
         case MapFailure::OtherMaps:
             ret = translate("There are maps of somebody else.");
             break;
@@ -174,6 +178,28 @@ class ByteCounter {
     const qint64 m_total;
     qint64 m_done = 0;
 };
+
+/** @return Whether a file is on the disk as it should be */
+static bool is_intact(const QString &name, const PackageFile &expected, ByteCounter &counter) {
+    const qint64 end = counter.done() + expected.size;
+    DiskFiles::MediumReader reader;
+    bool ret = false;
+    if (QFileInfo(name).size() == expected.size && reader.open(name)) {
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        while (!counter.isStopped()) {
+            const std::optional<QByteArrayView> part = reader.next();
+            if (!part) break;
+            if (part->isEmpty()) {
+                ret = hash.result().toHex() == expected.sha256;
+                break;
+            }
+            hash.addData(*part);
+            counter.add(part->size());
+        }
+    }
+    if (!counter.isStopped()) counter.set(end);
+    return ret;
+}
 
 /** @brief Read a file, and write it to another one if there is one
  * @return Whether it is the right one */
@@ -1075,7 +1101,7 @@ QStringList MapStore::check(const QString &folder, const MapWatcher &watcher) co
     for (const PackageFile &file : content.files) total += file.size;
     ByteCounter counter(watcher, total);
     for (const PackageFile &file : content.files) {
-        if (!read_file(folder + u'/' + file.name, file, counter) && !counter.isStopped()) ret << file.name;
+        if (!is_intact(folder + u'/' + file.name, file, counter) && !counter.isStopped()) ret << file.name;
     }
     return ret;
 }

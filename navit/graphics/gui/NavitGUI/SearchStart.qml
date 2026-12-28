@@ -36,6 +36,8 @@ Item {
     signal categoriesRequested()
     signal positionRequested()
     signal mapRequested()
+    //* The user wants to look for an address step by step
+    signal stepsRequested()
     //* A menu has closed, something else is under the finger now
     signal menuClosed()
 
@@ -112,8 +114,12 @@ Item {
         RowLayout {
             id: buttons
 
-            //* The last one opens a page with all of them
-            readonly property int space: Math.floor((width + Theme.spacing) / (Theme.touchSize + Theme.spacing)) - 1
+            readonly property int cells: Math.floor((width + Theme.spacing) / (Theme.touchSize + Theme.spacing))
+            //* The field itself opens the steps if there is no other search, and a driver can't type the next step. On a
+            //* small screen the categories are more useful, the steps are also below the results.
+            readonly property bool hasSteps: __root.controller.results.available && !__root.driving.reduced && cells - own.length >= 4
+            //* The last ones open a page with all of them, and the search step by step
+            readonly property int space: cells - (hasSteps ? 2 : 1)
             readonly property var own: __root.isFull ? [] : __root.ownPlaces
             readonly property var categories: __root.controller.categories.list
 
@@ -192,6 +198,18 @@ Item {
                     anchors.centerIn: parent
                     icon: "assets/ionicons/md-more.svg"
                     onClicked: __root.categoriesRequested()
+                }
+
+            }
+
+            Cell {
+                visible: buttons.hasSteps
+
+                ThemeButton {
+                    objectName: "searchSteps"
+                    anchors.centerIn: parent
+                    icon: "assets/ionicons/md-list.svg"
+                    onClicked: __root.stepsRequested()
                 }
 
             }

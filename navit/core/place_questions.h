@@ -114,6 +114,22 @@ class PlaceQuestions {
     /** @brief Find all streets with a house around a position, whatever their names are */
     StreetRows streetsWithHouses(const GeoCoord &center, double distance);
 
+    /**
+     * @brief Find all places or streets with the words, for a list that the user looks through
+     *
+     * The most important ones come first. If there are more than an index returns, these are the most important ones
+     * and the ones that are close.
+     *
+     * @param towns Only the streets that belong to one of these places. Not for `Place`.
+     * @param center Of what is close, only for `Place`
+     */
+    StreetRows all(
+        const PlaceQuestion &question, PlaceIndex::Type type, std::span<const PlaceRef> towns, const GeoCoord &center);
+    /** @return A place in all maps that have it, the given one is the first. Empty if its map isn't there or can't be
+     * read.
+     * @param position The one of the place */
+    std::vector<PlaceRef> sameIn(const PlaceRef &place, const GeoCoord &position);
+
     struct House {
         std::size_t street = 0; /**< Its number in the list */
         PlaceIndex::House house;

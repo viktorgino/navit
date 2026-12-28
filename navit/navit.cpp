@@ -41,6 +41,7 @@
 #endif
 #include "core/map_set.h"
 #include "core/map_swapper.h"
+#include "core/only_way.h"
 #include "core/package_routing.h"
 #include "core/plugin_registry.h"
 #include "core/stop_position.h"
@@ -1299,6 +1300,10 @@ static TrackingUpdate untracked_position(const VehicleFix &fix, const struct pco
     return ret;
 }
 
+static TunnelDrive::Time toTunnelTime(std::chrono::steady_clock::time_point time) {
+    return std::chrono::duration_cast<TunnelDrive::Time>(time.time_since_epoch());
+}
+
 static int coord_not_set(struct coord c) { return !(c.x || c.y); }
 
 /**
@@ -1349,17 +1354,73 @@ void Navit::draw_vehicle(Vehicle *vehicle, struct point *pnt) {
  */
 void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     const auto time = std::chrono::steady_clock::now();
-    struct pcoord cursor_pc;
-    Tracking *tracking = getActiveTracking(vehicle);
-    std::vector<struct pcoord> destinations;
-
-    enum projection pro = m_trans_cursor.pro();
-
-    if (tracking) {
+    if (Tracking *tracking = getActiveTracking(vehicle)) {
         tracking->setProfile(m_vehicleprofile);
-        tracking->setProjection(pro);
+        tracking->setProjection(m_trans_cursor.pro());
+        const bool isEstimating = m_tunnel.isEstimating();
+        if (m_config.tracking.tunnels && !m_tunnel.canUse(fix, toTunnelTime(time), [this] {
+                return only_way(m_plugins.getRoute(), *m_plugins.getTracking());
+            })) {
+            if (!isEstimating) estimatePosition();
+            return;
+        }
         tracking->update(fix);
     }
+    useVehiclePosition(vehicle, fix, time);
+    const Tracking *tracking = getActiveTracking(vehicle);
+    if (tracking && isPositionValid(vehicle) && fix.speed >= TunnelDrive::minSpeed) {
+        m_tunnel.setPosition(fix, toTunnelTime(time), is_on_route(m_plugins.getRoute(), *tracking));
+        m_tunnel_timer.start(TunnelDrive::lostAfter.count(), false);
+    }
+    else {
+        m_tunnel.reset();
+        m_tunnel_timer.stop();
+    }
+}
+
+/**
+ * Go on without a position if the vehicle is in a tunnel, or directly before it
+ *
+ * Is called when the last position is too old or when the next one can't be used, and then regularly.
+ */
+void Navit::estimatePosition() {
+    Vehicle *vehicle = m_plugins.getVehicle();
+    Tracking *tracking = vehicle ? getActiveTracking(vehicle) : nullptr;
+    if (!m_config.tracking.tunnels || !tracking) {
+        m_tunnel.reset();
+        return;
+    }
+    const auto time = std::chrono::steady_clock::now();
+    const auto find = [&] { return only_way(m_plugins.getRoute(), *tracking); };
+    const bool wasEstimating = m_tunnel.isEstimating();
+    const Router *router = m_plugins.getRoute();
+    if (wasEstimating && router && m_tunnel.route() != router->result()->number)
+        m_tunnel.changeWay(toTunnelTime(time), find);
+    if (const std::optional<EstimatedPosition> estimate = m_tunnel.estimate(toTunnelTime(time), find)) {
+        m_tunnel_timer.start(TunnelDrive::interval.count(), false);
+        tracking->useEstimate(*estimate);
+        useVehiclePosition(vehicle, tracking->current().rawFix, time, &*estimate);
+    }
+    else if (wasEstimating) {
+        qCInfo(lcCore) << "The position in the tunnel isn't known any more";
+        const VehicleFix lost{.valid = false, .fixType = 0};
+        tracking->update(lost);
+        useVehiclePosition(vehicle, lost, time);
+    }
+}
+
+/**
+ * Show a position that was matched to a street, and use it for the route
+ *
+ * @param estimate If this isn't a position but only where the vehicle probably is
+ */
+void Navit::useVehiclePosition(
+    Vehicle *vehicle, const VehicleFix &fix, std::chrono::steady_clock::time_point time,
+    const EstimatedPosition *estimate) {
+    struct pcoord cursor_pc;
+    Tracking *tracking = getActiveTracking(vehicle);
+    enum projection pro = m_trans_cursor.pro();
+
     /* also needed if the map is drawn by another renderer */
     if (m_ready & 1) layout_switch();
 
@@ -1389,7 +1450,7 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
     cursor_pc.pro = pro;
     const TrackingUpdate position = tracking ? tracking->current() : untracked_position(fix, cursor_pc);
     if (Router *router = m_plugins.getRoute()) router->setPositionFromTracking(position, true);
-    followPausedTrip(position);
+    if (!estimate) followPausedTrip(position);
     if (m_ready == 3) {
         const std::optional<Point2i> cursor = m_trans_cursor.toScreen(pro, to_point2i(cursorCoord));
         struct point cursor_pnt = cursor ? to_point(*cursor) : point{};
@@ -1411,13 +1472,17 @@ void Navit::updateVehiclePosition(Vehicle *vehicle, const VehicleFix &fix) {
             .position = getPosition(vehicle),
             .direction = getDirection(vehicle),
             .speed = getSpeed(vehicle),
+            .estimated = estimate != nullptr,
             .time = time};
         findWayAhead(state);
+        if (estimate && !state.progress) state.ahead = estimate->ahead;
         std::lock_guard lock(m_vehicle_state_mutex);
         m_vehicle_state = std::move(state);
     }
     emit m_signals.vehicleMoved();
 
+    /* The trip only ends where the vehicle really is */
+    if (estimate) return;
     /* Finally, if we reached our destination, stop navigation. */
     if (Router *router = m_plugins.getRoute()) {
         switch (router->destinationReached()) {
@@ -1591,8 +1656,11 @@ bool Navit::setVehicle(const QString &name) {
             /* the last position is shown until there is a new one */
             std::lock_guard lock(m_vehicle_state_mutex);
             m_vehicle_state.valid = false;
+            m_vehicle_state.estimated = false;
             m_vehicle_state.speed = 0;
         }
+        m_tunnel.reset();
+        m_tunnel_timer.stop();
         use_vehicle();
         requestDraw();
         emit m_signals.vehicleChanged();

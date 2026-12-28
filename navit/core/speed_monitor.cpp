@@ -8,9 +8,9 @@
 SpeedMonitor::SpeedMonitor(const NavitSpeedWarningConfig &config)
     : m_tolerance(config.tolerance), m_minimum(config.minimum) {}
 
-SpeedReading SpeedMonitor::update(double speed, int limit) {
-    const double unit = m_imperial ? kilometersPerMile : 1;
-    SpeedReading ret;
+SpeedReading SpeedMonitor::update(std::optional<double> known, int limit) {
+    const double unit = m_imperial ? kilometersPerMile : 1, speed = known.value_or(0);
+    SpeedReading ret{.known = known.has_value()};
     ret.speed = static_cast<int>(std::lround(speed / unit));
     if (limit > 0) ret.limit = static_cast<int>(std::lround(limit / unit));
 

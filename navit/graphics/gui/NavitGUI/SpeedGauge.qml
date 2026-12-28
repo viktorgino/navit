@@ -4,6 +4,8 @@ Item {
     id: __root
 
     property int speed: 0
+    //* There is only a dash otherwise
+    property bool speedKnown: true
     property string speedUnit: "km/h"
     //* 0 or less if it isn't known, there is no sign then
     property int speedLimit: 0
@@ -50,7 +52,7 @@ Item {
                 id: speedText
 
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: __root.speed
+                text: __root.speedKnown ? __root.speed : "–"
                 color: Theme.foreground
                 font.pixelSize: Theme.hugeTextSize
                 lineHeight: 0.9

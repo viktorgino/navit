@@ -95,7 +95,8 @@
         }
     ],
     "tracking": {
-        "cdf_histsize": 0
+        "cdf_histsize": 0,
+        "tunnels": true
     },
     "route": {
         "destination_distance": 50,

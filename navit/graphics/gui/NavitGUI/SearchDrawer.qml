@@ -56,6 +56,8 @@ Item {
     property bool oneField: false
     //* See SearchResults
     property bool otherMapsFirst: false
+    //* The list was opened with the button of the overview of the route, and its arrow leads back there
+    property bool fromOverview: false
     //* Most of the screen is needed for the keys, so there is no space for a frame
     property bool compact: false
 
@@ -203,12 +205,16 @@ Item {
 
     }
 
-    //* The other maps only have the search step by step, it begins with the same text
+    //* The search step by step is also for the maps that have no other one. It begins with the same text.
     function openSteps() {
         searchController.results.forgetBest();
         searchController.addresses.reset();
         searchController.addresses.searchQuery = searchController.results.text;
+        const wasClosed = state === "";
         state = "searchOpen";
+        if (wasClosed)
+            openSearch();
+
     }
 
     //* The house numbers of a street. The results stay below them.
@@ -245,7 +251,7 @@ Item {
             leaveNumbers();
         } else if (state === "searchOpen" && oneField) {
             searchController.addresses.reset();
-            state = "resultsOpen";
+            state = searchController.results.text === "" ? "textOpen" : "resultsOpen";
         } else if (state === "poiView" && stackView.depth > 2 && stackView.get(stackView.depth - 2, StackView.DontLoad) instanceof SearchCategories) {
             entriesMoved();
             state = "categories";
@@ -255,6 +261,8 @@ Item {
             entriesMoved();
             state = "resultsOpen";
             forgetList();
+        } else if (fromOverview) {
+            closeDrawer();
         } else {
             closeSearch();
         }
@@ -778,6 +786,9 @@ Item {
                         if (isNumber)
                             return qsTr("House number");
 
+                        if (isSteps && __root.state === "searchOpen")
+                            return [qsTr("Country"), qsTr("Town"), qsTr("Street"), qsTr("House number")][searchController.addresses.currentSearchType];
+
                         if (__root.choosing === "")
                             return "";
 
@@ -850,7 +861,7 @@ Item {
                             // between the buttons
                             anchors.fill: parent
                             anchors.leftMargin: height + Theme.spacing
-                            anchors.rightMargin: height + Theme.spacing
+                            anchors.rightMargin: height * (toField.visible ? 2 : 1) + Theme.spacing
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
@@ -871,7 +882,26 @@ Item {
                         onClicked: __root.goBack()
                     }
 
+                    // Somebody who plans a trip may also want to type the name of a stop
                     ThemeButton {
+                        id: toField
+
+                        objectName: "toField"
+                        width: height
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: closeList.left
+                        visible: __root.fromOverview
+                        icon: "assets/ionicons/md-search.svg"
+                        onClicked: {
+                            __root.entriesMoved();
+                            __root.closeSearch();
+                        }
+                    }
+
+                    ThemeButton {
+                        id: closeList
+
                         width: height
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
@@ -923,6 +953,7 @@ Item {
                 __root.openNearby(id);
             }
             onCategoriesRequested: __root.openCategories()
+            onStepsRequested: __root.openSteps()
             onPositionRequested: __root.chooseVehiclePlace()
             onMapRequested: __root.mapRequested()
             onMenuClosed: __root.entriesMoved()

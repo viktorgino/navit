@@ -12,6 +12,7 @@ struct SpeedReading {
     int speed = 0;        /**< In the unit of the SpeedMonitor */
     int limit = -1;       /**< In the unit of the SpeedMonitor, negative if it isn't known */
     bool tooFast = false; /**< Never set if the limit isn't known */
+    bool known = true;    /**< Otherwise the speed is 0, but the vehicle probably isn't */
 
     bool operator==(const SpeedReading &) const = default;
 };
@@ -40,10 +41,10 @@ class NAVIT_CORE_EXPORT SpeedMonitor {
     /**
      * @brief There is another speed or limit
      *
-     * @param speed In km/h
+     * @param speed In km/h, nothing if the vehicle drives without a position
      * @param limit In km/h, the one that is on the map. 0 or less if it isn't known.
      */
-    SpeedReading update(double speed, int limit);
+    SpeedReading update(std::optional<double> speed, int limit);
 
     /**
      * @brief Ask whether a sound is needed, at most once for each warning

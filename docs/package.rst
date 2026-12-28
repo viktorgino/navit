@@ -94,10 +94,16 @@ Up to two of your favourites and last destinations whose name has the words that
 a clock. They come first unless something else fits much better. If the place itself was found as well, only your favourite
 is in the list.
 
-The other maps, like a binfile, can only be searched step by step: country, town, street and number. If you have both, the
-last row of the results goes on there with the same text. It is the first row if your vehicle and the part of the map on the
-screen are outside of all packages. There a place that is also in the package is found once more, this time in the binfile.
-If you only want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
+You can also search **step by step**: country, town, street and number. The button with the list on the first page of the
+search does that, and so does the last row of the results, which goes on with the same text. It is of help if a street is
+in many towns, or if you only know a part of its name. Typing errors, other languages and abbreviations are no problem there
+either. A town can also be a village, a hamlet or a district. If the map doesn't have the street or the number, one tap
+brings you to the town or the street.
+
+The steps search all of your packages at once, and the other maps, like a binfile: these can only be searched like this. A
+town in the area of a package is only searched there, so it isn't in the list twice. With both kinds of maps the row with
+the steps is the first one if your vehicle and the part of the map on the screen are outside of all packages. If you only
+want to use the package, switch the binfile off in the settings, or with ``"enabled": false`` in ``navit.json``.
 
 Routes
 ~~~~~~
@@ -544,8 +550,13 @@ beside the file with the saved places, so inside of the device. The order is:
    have the right hash. Otherwise the other one is copied and replaces it. Navit checks the space for all copies together. The
    new folders are written into ``installed.json`` of the other disk as something to delete, so that nothing stays there for
    ever if this is given up.
-4. All files are copied, flushed and opened there, as for a new map. They aren't compared with their hashes: a damaged file stays
-   as damaged as it was, and **Check** finds it.
+4. All files are copied and flushed there, as for a new map. Then Navit reads each copy again, compares the files with their
+   hashes, and opens the map. If a copy is damaged but the map in the last folder isn't, nothing is moved, and Navit says that
+   the new card or disk may be broken. A map that was damaged before stays as damaged as it was, and **Check** finds it. Files
+   without a hash in their manifest can't be checked.
+   The copies have to be read from the disk itself, because the system would give back what it still has in its memory. Windows
+   can do that. Linux and Android are asked to forget the file first, which they do unless another program uses it. On macOS and
+   iOS it can still be the memory of the system. A card with a memory of its own can answer from that one everywhere.
 5. ``installed.json`` of the other disk tells that all of them are active, in one step.
 6. ``map_settings.json`` tells that the maps are there. **This is the moment when the other folder counts.**
 7. The program opens the maps there. As soon as it has closed a map in the last folder, Navit deletes it. The maps can be moved

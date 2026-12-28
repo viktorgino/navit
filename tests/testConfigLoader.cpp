@@ -43,6 +43,7 @@ class TestConfigLoader : public QObject {
         QVERIFY(!cfg.default_layout.isEmpty());
         QCOMPARE(cfg.renderer, "gpu");
         QCOMPARE(std::size_t(cfg.performance.map_cache_mb) << 20, FileCache::default_capacity);
+        QVERIFY(cfg.tracking.tunnels && NavitTrackingConfig().tunnels);
         /* nothing is loaded from the internet unless somebody wants it */
         QCOMPARE(cfg.map_manager.catalog, QString());
         QCOMPARE(cfg.map_manager.folder, "$NAVIT_MAPS_DIR");

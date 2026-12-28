@@ -19,6 +19,9 @@
 
 #include "vehicle_demo.h"
 
+#include <algorithm>
+#include <iterator>
+
 #include <QDateTime>
 
 #include "core/geometry.h"
@@ -51,6 +54,14 @@ void VehicleDemo::setPosition(Point2i position) {
     m_geo = {.lng = geo.lng, .lat = geo.lat};
 }
 
+/** Whether the route is in a tunnel some meters ahead */
+static bool is_underground(const RouteState &state, double distance) {
+    const std::vector<RouteSegment> &segments = state.route->segments;
+    const double driven = state.route->totalDistance - state.progress.remainingDistance + distance;
+    auto it = std::ranges::upper_bound(segments, driven, {}, &RouteSegment::distanceTo);
+    return it != segments.begin() && std::prev(it)->flags & AF_UNDERGROUND;
+}
+
 void VehicleDemo::timer() {
     double len = (m_config_speed * m_interval / 1000.0) / 3.6;
     qCDebug(lcVehicle, "###### Entering simulation loop");
@@ -61,6 +72,7 @@ void VehicleDemo::timer() {
     PointList points;
     if (router) {
         const RouteState state = router->state();
+        m_underground = is_underground(state, len);
         for (const PointList &poly : state.route->geometryAhead(state.progress, len + 1)) {
             for (const Point2i &p : poly) {
                 if (points.empty() || points.back() != p) points.push_back(p);
@@ -135,16 +147,14 @@ coord_geo VehicleDemo::getPosition() { return m_geo; }
 QString VehicleDemo::getIso8601Time() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODate); }
 double VehicleDemo::getSpeed() { return m_speed; }
 double VehicleDemo::getDirection() { return m_direction; }
-int VehicleDemo::getFixType() {
-    if (Tracking *tracking = m_navit->get_tracking()) {
-        if (tracking->current().streetFlags & AF_UNDERGROUND) return 0;
-    }
-    return 2;
-}
+/** It is like a receiver that loses its position in a tunnel. Navit goes on without it then, and this vehicle follows,
+ * because it always begins at the place that has been reached on the route. */
+int VehicleDemo::getFixType() { return m_underground ? 0 : 2; }
 int VehicleDemo::getLag() { return 0; }
 
 bool VehicleDemo::placeAt(const coord_geo &position) {
     m_geo = position;
+    m_underground = false;
     m_speed = 0;
     if (!m_valid) {
         m_valid = true;

@@ -895,8 +895,11 @@ Item {
 
             maximumWidth: mapNavigationBar.freeWidth - Theme.spacing * 2
             anchors.verticalCenter: mapNavigationBar.verticalCenter
-            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenterOffset: onlyNotice ? -(mapNavigationBar.height + height) / 2 - Theme.spacing : 0
+            // the vehicle is in the middle
+            x: onlyNotice ? mapNavigationBar.x : (parent.width - width) / 2
             street: navigationState.currentStreet
+            estimated: navigationState.positionEstimated
             // a drawer would cover a part of the name
             opacity: instructions.besideDrawer && !__root.portrait ? 0 : 1
         }
@@ -1220,6 +1223,7 @@ Item {
                 return Math.min(normalY, sheet.y - height - Theme.spacing);
             }
             speed: speedState.speed
+            speedKnown: speedState.speedKnown
             speedLimit: speedState.limit
             speedUnit: speedState.unit
             tooFast: speedState.tooFast
@@ -1340,7 +1344,14 @@ Item {
             onCloseSearch: {
                 __root.state = "searchDrawerOpen";
             }
-            onCloseDrawer: __root.closeDrawer()
+            fromOverview: __root.state === "routeOverviewPOIs"
+            onCloseDrawer: {
+                // the panel of the overview is where the drawer was
+                if (fromOverview)
+                    settlingEverywhere.restart();
+
+                __root.closeDrawer();
+            }
             onEntriesMoved: settling.restart()
             onPlaceRequested: (coordinate, label) => {
                 closeDrawer();

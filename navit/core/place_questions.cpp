@@ -264,7 +264,7 @@ const MapRows &PlaceQuestions::streetsAround(const GeoCoord &center, double dist
 PlaceQuestions::StreetRows PlaceQuestions::streets(
     const PlaceQuestion &question, const GeoCoord &center, double distance, const PlaceRef &town) {
     /* many towns have a High Street */
-    constexpr int max_rows = 500;
+    constexpr int max_rows = 100;
     StreetRows ret;
     for (const SearchedMap *map : mapsAround(center, distance)) {
         /** @return Whether these are all */
@@ -297,6 +297,62 @@ PlaceQuestions::StreetRows PlaceQuestions::streetsWithHouses(const GeoCoord &cen
         PlaceIndex::Rows found = ask(*map, find);
         for (PlaceIndex::Row &row : found.rows) ret.rows.push_back({map, std::move(row)});
         ret.is_complete &= found.complete;
+    }
+    return ret;
+}
+
+PlaceQuestions::StreetRows PlaceQuestions::all(
+    const PlaceQuestion &question, PlaceIndex::Type type, std::span<const PlaceRef> towns, const GeoCoord &center) {
+    constexpr int first_rows = 100, max_rows = 1000;
+    StreetRows ret;
+    const auto add = [&](const SearchedMap &map, PlaceIndex::Query query) {
+        query.words = question.words;
+        query.type = type;
+        query.limit = first_rows;
+        const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.find(query, stop); };
+        PlaceIndex::Rows found = ask(map, find);
+        if (!found.complete && !m_stop.isDue()) {
+            /* If the disk is slow the first ones have to be enough. The map can't help it that there are so many. */
+            const std::vector<State> states = m_states;
+            query.limit = max_rows;
+            PlaceIndex::Rows more = ask(map, find);
+            if (more.rows.size() > found.rows.size()) found = std::move(more);
+            m_states = states;
+        }
+        ::add(ret.rows, map, std::move(found.rows));
+        return found.complete;
+    };
+    if (type == PlaceIndex::Type::Street) {
+        for (const PlaceRef &town : towns) {
+            const auto map = std::ranges::find(m_maps, town.map, &SearchedMap::map);
+            if (map != m_maps.end()) ret.is_complete &= add(*map, {.words = {}, .town = town.row});
+        }
+        return ret;
+    }
+    for (const SearchedMap &map : m_maps) {
+        if (add(map, {})) continue;
+        ret.is_complete = false;
+        if (map.distanceTo(center) <= max_distance_around) add(map, {.words = {}, .around = center});
+    }
+    return ret;
+}
+
+std::vector<PlaceRef> PlaceQuestions::sameIn(const PlaceRef &place, const GeoCoord &position) {
+    const auto own = std::ranges::find(m_maps, place.map, &SearchedMap::map);
+    if (own == m_maps.end()) return {};
+    const PlaceIndex::Rows rows =
+        ask(*own, [&](const PlaceIndex &index, const SearchStop &stop) { return index.rows({&place.row, 1}, stop); });
+    if (rows.rows.empty()) return {};
+    const MapRow wanted{&*own, rows.rows.front()};
+    std::vector<PlaceRef> ret{place};
+    for (const SearchedMap *map : mapsAround(position, 0)) {
+        if (map == wanted.map) continue;
+        const PlaceIndex::Nearest around{.center = position, .distance = 100, .type = PlaceIndex::Type::Place};
+        const auto find = [&](const PlaceIndex &index, const SearchStop &stop) { return index.nearest(around, stop); };
+        for (PlaceIndex::Row &row : ask(*map, find).rows) {
+            const MapRow other{map, std::move(row)};
+            if (is_double(wanted, other)) ret.push_back({map->map, other.row.id});
+        }
     }
     return ret;
 }

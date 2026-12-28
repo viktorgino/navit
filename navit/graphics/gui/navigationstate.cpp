@@ -97,9 +97,10 @@ void NavigationReader::read() {
         }
         ret.routeError = state.error;
     }
+    const NavitVehicleState vehicle = m_navit.getVehicleState();
+    ret.estimated = vehicle.estimated;
     /* the tracking keeps its last street if it isn't used or if there is no position any more */
-    if (const Tracking *tracking = m_navit.get_tracking();
-        tracking && m_navit.isTracking() && m_navit.getVehicleState().valid) {
+    if (const Tracking *tracking = m_navit.get_tracking(); tracking && m_navit.isTracking() && vehicle.valid) {
         const TrackingUpdate &update = tracking->current();
         ret.street = street_label(update.streetName, update.streetNameSystematic);
     }
@@ -154,6 +155,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (old.routeError != m_state.routeError) emit routeErrorChanged();
     if (old.routeNotice != m_state.routeNotice) emit routeNoticeChanged();
     if (old.street != m_state.street) emit currentStreetChanged();
+    if (old.estimated != m_state.estimated) emit positionEstimatedChanged();
     if (old.status != m_state.status) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
         emit statusChanged();

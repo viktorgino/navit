@@ -131,6 +131,14 @@ class TestSpeedMonitor : public QObject {
         }
     }
 
+    /** The driver sees the limit in a tunnel, but no speed and no warning */
+    void knowsNoSpeed() {
+        SpeedMonitor monitor({});
+        QCOMPARE(monitor.update(80, 50), (SpeedReading{80, 50, true}));
+        QCOMPARE(monitor.update(std::nullopt, 50), (SpeedReading{0, 50, false, false}));
+        QCOMPARE(monitor.update(80, 50), (SpeedReading{80, 50, true}));
+    }
+
     /** Once for each warning, and not for one that ends at once */
     void needsSound() {
         SpeedMonitor monitor({});

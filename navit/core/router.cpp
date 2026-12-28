@@ -311,7 +311,8 @@ void Router::setPositionFromTracking(const TrackingUpdate &update, bool async) {
                                      : convert_projection(update.snappedMapCoord, update.pro, m_pro),
         .street = update.matchedItem,
         .streetDirection = update.streetDirection,
-        .confidence = update.confidence};
+        .confidence = update.confidence,
+        .estimated = update.estimated};
     if (update.matchedItem && update.streetDirection)
         position.heading = std::lround(update.matchedDirection) + (update.streetDirection < 0 ? 180 : 0);
     else if (update.speed > 0)

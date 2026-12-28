@@ -32,7 +32,8 @@ class MapRenderer {
     };
     struct Vehicle {
         QPointF coordinate;
-        double heading = 0; /**< In degrees clockwise from north */
+        double heading = 0;     /**< In degrees clockwise from north */
+        bool estimated = false; /**< It is shown paler, see vehicle_marker() */
     };
     /** The same place with another layout. It is blended with the first picture as a whole. */
     struct NextPicture {
@@ -147,6 +148,7 @@ class MapRenderer {
     Tiles m_next_tiles;
     std::unordered_map<std::shared_ptr<const RouteRibbon>, Mesh> m_routes;
     Mesh m_vehicle;
+    bool m_vehicle_estimated = false; /**< It is the mesh for that */
     std::optional<Fade> m_fade;
 
     std::unique_ptr<QRhiBuffer> m_uniforms; /**< The values of the frame, followed by the ones of each mesh */

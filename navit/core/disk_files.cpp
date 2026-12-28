@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <new>
 #include <system_error>
 
 #include <QFile>
@@ -91,6 +92,72 @@ bool isLink(const QString &name) {
 }
 
 bool isRealFolder(const QString &name) { return !isLink(name) && QFileInfo(name).isDir(); }
+
+/* The system only reads whole sectors past its memory, to an address that fits to them. No disk has larger ones. */
+constexpr std::align_val_t alignment{4096};
+constexpr std::size_t part_size = 1024 * 1024;
+
+void MediumReader::Free::operator()(char *block) const { ::operator delete(block, alignment); }
+
+bool MediumReader::open(const QString &name) {
+    close();
+    if (!m_block) m_block.reset(static_cast<char *>(::operator new(part_size, alignment)));
+#ifdef Q_OS_WIN
+    const HANDLE handle = CreateFileW(
+        path_of(name).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_NO_BUFFERING | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    m_handle = reinterpret_cast<std::intptr_t>(handle);
+    return true;
+#else
+    m_file.setFileName(name);
+    if (!m_file.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) return false;
+#ifdef POSIX_FADV_DONTNEED
+    posix_fadvise(m_file.handle(), 0, 0, POSIX_FADV_DONTNEED);
+#endif
+    return true;
+#endif
+}
+
+void MediumReader::close() {
+#ifdef Q_OS_WIN
+    if (m_handle != -1) CloseHandle(reinterpret_cast<HANDLE>(m_handle));
+    m_handle = -1;
+#else
+    m_file.close();
+#endif
+}
+
+std::optional<QByteArrayView> MediumReader::next() {
+#ifdef Q_OS_WIN
+    if (m_handle == -1) return std::nullopt;
+    DWORD size = 0;
+    if (!ReadFile(reinterpret_cast<HANDLE>(m_handle), m_block.get(), part_size, &size, nullptr)) {
+        /* some systems say so if the end isn't at the end of a sector */
+        if (GetLastError() != ERROR_HANDLE_EOF) return std::nullopt;
+        size = 0;
+    }
+    return QByteArrayView(m_block.get(), static_cast<qsizetype>(size));
+#else
+    const qint64 size = m_file.isOpen() ? m_file.read(m_block.get(), part_size) : -1;
+    if (size < 0) return std::nullopt;
+    return QByteArrayView(m_block.get(), size);
+#endif
+}
+
+std::optional<QByteArray> MediumReader::readAll(const QString &name) {
+    constexpr qsizetype most = 16'000'000;
+    MediumReader reader;
+    if (!reader.open(name)) return std::nullopt;
+    QByteArray ret;
+    while (ret.size() < most) {
+        const auto part = reader.next();
+        if (!part) return std::nullopt;
+        if (part->isEmpty()) break;
+        ret += *part;
+    }
+    return ret;
+}
 
 bool addName(const QString &file, const QString &name) {
     std::error_code error;

@@ -9,6 +9,8 @@
 #include <QLocale>
 
 #include "core/countries.h"
+#include "core/place_questions.h"
+#include "core/step_search.h"
 #include "core/translations.h"
 
 QStringList names_of_region(const RegionPackage &package, const SearchWords &words) {
@@ -176,6 +178,119 @@ StreetHouses TextSearch::findHouses(
         return find_street_houses(request, searched, words, stop);
     };
     return ask<StreetHouses>(maps, request.street.position, request.time_limit, canceled, find);
+}
+
+/** @return The results of find_step() for the user. If two of them have the same name, it also has the district. */
+static std::vector<SearchResult> to_results(
+    const StepResults &found, SearchLevel level, const std::optional<FoundPlace> &parent) {
+    std::map<QString, int> names;
+    const auto nameOf = [&](const FoundPlace &place) {
+        return level == SearchLevel::HouseNumber ? place.address.house_number : place.name;
+    };
+    for (const FoundPlace &place : found.places) names[nameOf(place)]++;
+    std::vector<SearchResult> ret;
+    for (const FoundPlace &place : found.places) {
+        SearchResult &result = ret.emplace_back();
+        result.level = level;
+        result.item = {.type = place.item, .map = place.ref.map};
+        if (const auto position = from_geo(projection_mg, place.position)) result.position = {*position, projection_mg};
+        result.place = place;
+        result.name = nameOf(place);
+        const bool is_unique = names[result.name] == 1;
+        if (level == SearchLevel::Town) {
+            result.postal = place.address.postal;
+            if (place.context != place.address.country) result.municipality = place.context;
+        }
+        else if (level == SearchLevel::HouseNumber) {
+            /* tells it from the others, see StreetHouses::House::hint */
+            if (!is_unique) result.district = place.context;
+        }
+        else {
+            const QString &district = place.address.district.isEmpty() ? place.address.town : place.address.district;
+            if (!is_unique) result.district = district;
+            /* a city has several streets with this name, only one of them is really in it */
+            const bool is_in_town = parent && place.address.district.isEmpty() &&
+                                    (place.town_row == parent->ref.row || place.address.town == parent->name);
+            if (!is_in_town) result.municipality = district;
+        }
+    }
+    return ret;
+}
+
+/** Whether a town of a map without an index is already there, or would be if the packages knew it */
+static bool is_known_town(
+    const SearchResult &town, const std::vector<SearchResult> &known, const std::vector<Map> &indexed) {
+    if (!town.position) return false;
+    const GeoCoord position = to_geo(town.position->pro, town.position->point);
+    const bool is_in_package = std::ranges::any_of(indexed, [&](const Map &map) {
+        const RegionPackage *package = map.package();
+        return package && !package->area.empty() && !map.driver().placeIndex()->failed() && package->contains(position);
+    });
+    /* the maps don't have it at exactly the same position */
+    constexpr double same_town = 3'000;
+    return is_in_package || std::ranges::any_of(known, [&](const SearchResult &other) {
+               return other.place && other.name.compare(town.name, Qt::CaseInsensitive) == 0 &&
+                      meters_between(other.place->position, position) <= same_town;
+           });
+}
+
+StepSummary TextSearch::findStep(
+    std::span<const Map> maps, const SearchRequest &request, const std::function<void(SearchResult)> &found,
+    const SearchProgress &progress, const std::atomic<bool> &canceled) {
+    const std::optional<SearchResult> &parent = request.parent;
+    std::vector<Map> indexed, others;
+    for (const Map &map : maps) (map.driver().placeIndex() ? indexed : others).push_back(map);
+    if (request.level == SearchLevel::Country || (request.level != SearchLevel::Town && parent && !parent->place)) {
+        search_maps(others, request, found, progress);
+        return {};
+    }
+    if (!parent) return {};
+
+    StepRequest step{
+        .level = request.level,
+        .text = request.text,
+        .parent = parent->place,
+        .center = request.center,
+        .failed_regions = request.failed_regions};
+    if (request.level == SearchLevel::Town) {
+        if (const Country *country = find_country(parent->item.id_lo))
+            step.country = QString::fromLatin1(country->iso2.data(), static_cast<qsizetype>(country->iso2.size()));
+    }
+    StepResults places;
+    if (!indexed.empty()) {
+        const auto find = [&](const auto &searched, const SearchWords &words, const SearchStop &stop) {
+            return find_step(step, searched, words, stop);
+        };
+        const GeoCoord center = parent->place ? parent->place->position : request.center;
+        places = ask<StepResults>(indexed, center, step.time_limit, canceled, find);
+    }
+    if (canceled) return {};
+    StepSummary summary{places.corrected_text, places.is_complete, places.failed};
+    std::vector<SearchResult> results = to_results(places, request.level, step.parent);
+    if (request.level != SearchLevel::Town || others.empty()) {
+        for (SearchResult &result : results) found(std::move(result));
+        return summary;
+    }
+
+    if (summary.corrected_text.isEmpty()) {
+        /* they are fast, and the user doesn't have to wait for the others */
+        for (const SearchResult &result : results) found(result);
+        if (!progress()) return summary;
+    }
+    bool has_others = false;
+    const auto add = [&](SearchResult result) {
+        if (is_known_town(result, results, indexed)) return;
+        has_others = true;
+        found(std::move(result));
+    };
+    search_maps(others, request, add, progress);
+    if (summary.corrected_text.isEmpty()) return summary;
+    /* what was typed is no error if another map has it */
+    if (has_others)
+        summary.corrected_text.clear();
+    else
+        for (SearchResult &result : results) found(std::move(result));
+    return summary;
 }
 
 void TextSearch::prepare(std::span<const Map> maps, const std::atomic<bool> &canceled) {

@@ -17,8 +17,13 @@
 #include "published_package.h"
 #include "sanitizers.h"
 
-/** In ms, for what has to happen. It is only that long if something is wrong. */
-inline constexpr int long_time = 30000 * slower;
+/**
+ * In ms, for what has to happen. It is only that long if something is wrong.
+ *
+ * An installation writes and renames many files. A virus scanner looks at each of them, and on a PC whose processor is
+ * busy it was seen that this took 5 seconds and more for every file.
+ */
+inline constexpr int long_time = 120000 * slower;
 
 inline constexpr qint64 first_build = 2026110101, second_build = 2026120101;
 

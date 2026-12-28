@@ -54,6 +54,7 @@ class VehicleDemo : public QObject, public NavitVehiclePlugin {
     double m_direction = 0;
     /** On the core thread, because timer() reads the route, which only that thread may use */
     CoreTimer m_timer{[this] { timer(); }};
-    bool m_valid = false; /**< Whether the vehicle has valid position data **/
+    bool m_valid = false;       /**< Whether the vehicle has valid position data **/
+    bool m_underground = false; /**< The position is in a tunnel */
     double m_height = -10;
 };

@@ -18,7 +18,7 @@
  * @brief Searches for an address step by step
  *
  * The country is selected first, then the town, the street and the house number. The rows are the results of the
- * current step.
+ * current step. It works the same way with all kinds of maps, see TextSearch::findStep().
  */
 class NavitSearchModel : public QAbstractListModel {
     Q_OBJECT
@@ -31,6 +31,17 @@ class NavitSearchModel : public QAbstractListModel {
     Q_PROPERTY(QString town READ getTown NOTIFY addressChanged)
     Q_PROPERTY(QString street READ getStreet NOTIFY addressChanged)
     Q_PROPERTY(QString house READ getHouse NOTIFY addressChanged)
+    /** The rows are everything that there is for #searchedText, so it is known if there is nothing. It isn't set while
+     * something is searched, or if there is nothing to search for. */
+    Q_PROPERTY(bool complete READ isComplete NOTIFY summaryChanged)
+    Q_PROPERTY(QString searchedText READ getSearchedText NOTIFY summaryChanged)
+    /** Tells the user that this is searched instead, because nothing is called like his text. Empty most of the time.
+     */
+    Q_PROPERTY(QString correctionTitle READ correctionTitle NOTIFY summaryChanged)
+    /** There are far more places than rows, a longer text helps */
+    Q_PROPERTY(bool hasMore READ hasMore NOTIFY summaryChanged)
+    /** The regions that can't be searched (now) */
+    Q_PROPERTY(QStringList failedRegions READ getFailedRegions NOTIFY summaryChanged)
 
    public:
     enum SearchModelRoles {
@@ -74,6 +85,11 @@ class NavitSearchModel : public QAbstractListModel {
      * from the center of the map.
      */
     void setBestFirst(bool bestFirst);
+    bool isComplete() const { return m_summary.has_value(); }
+    QString getSearchedText() const { return m_searched_text; }
+    QString correctionTitle() const;
+    bool hasMore() const;
+    QStringList getFailedRegions() const { return m_summary ? m_summary->failed : QStringList(); }
 
    public slots:
     /** @return Whether this is possible, a country has no position */
@@ -92,6 +108,8 @@ class NavitSearchModel : public QAbstractListModel {
      * stays, because the user may not want it after all. */
     void select(int index);
     void reset();
+    /** The user is about to type, so everything that the first search needs is read already */
+    void prepare();
     /**
      * @brief Somebody goes on with this later: go back to the last step with a text
      *
@@ -105,6 +123,7 @@ class NavitSearchModel : public QAbstractListModel {
     void searchQueryChanged();
     void addressChanged();
     void bestFirstChanged();
+    void summaryChanged();
     /** The results that were already there have another order now */
     void sorted();
     /** The user wants to see a place on the map */
@@ -129,6 +148,8 @@ class NavitSearchModel : public QAbstractListModel {
     bool m_best_first = false;
 
     std::vector<MapId> m_searched; /**< The maps of the last search */
+    QString m_searched_text;
+    std::optional<StepSummary> m_summary; /**< Of the current rows, when all of them are there */
 
     void search();
     void updateMaps();
@@ -136,6 +157,7 @@ class NavitSearchModel : public QAbstractListModel {
     void updateCenter();
     std::optional<double> distanceTo(const SearchResult &result) const;
     void sortResults();
+    void setSummary(const std::optional<StepSummary> &summary);
     void selectDefaultCountry();
     void addResults(const QList<SearchResult> &results);
     std::vector<SearchResult> pathTo(const SearchResult &result) const;

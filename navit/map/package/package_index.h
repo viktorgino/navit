@@ -26,7 +26,7 @@ class PackageIndex : public PlaceIndex {
    public:
     /** find() never returns more, whatever the limit is. The best result has to be among them, and each row can be on
      * another page of a slow disk. */
-    static constexpr int max_found = 100;
+    static constexpr int max_found = 1000;
     /** The same for what is around a position */
     static constexpr int max_around = 1000;
     /** The same for along(). All restaurants on the way through a country are less. */

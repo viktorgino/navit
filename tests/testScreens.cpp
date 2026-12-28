@@ -927,6 +927,88 @@ class TestScreens : public QObject {
         show("search-menu", overlay());
     }
 
+    /** The search step by step in a package, with what it tells if there isn't what somebody wants */
+    void searchSteps_data() {
+        QTest::addColumn<bool>("german");
+        QTest::newRow("English") << false;
+        QTest::newRow("German") << true;
+    }
+    void searchSteps() {
+        QFETCH(bool, german);
+        German translator({"SearchSteps", "SearchDrawer", "SearchStart", "SearchDrawerSearchResults"});
+        const MapCollection maps = m_gui.navit->getMaps();
+        NavitSearchModel *addresses = qobject_cast<SearchController *>(searchController())->addresses();
+        const auto finished = qScopeGuard([&] {
+            addresses->reset();
+            m_gui.navit->setMaps(maps);
+            if (!german) return;
+            Translations::load("C");
+            QCoreApplication::removeTranslator(&translator);
+            m_gui.engine->retranslate();
+        });
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            m_gui.engine->retranslate();
+#ifdef NAVIT_TEST_LOCALE_DIR
+            QVERIFY(Translations::load("de", NAVIT_TEST_LOCALE_DIR));
+#endif
+        }
+        const auto map = IndexMap::sampleTown();
+        auto &village = map->index.add(
+            {.type = PlaceIndex::Type::Street,
+             .names = {"Neuer Weg"},
+             .town = "Neustadt",
+             .town_id = 1,
+             .position = {.lat = 48.101, .lng = 11.51}});
+        village.towns = {1};
+        for (int i = 0; i < 250; i++)
+            map->index.add(
+                {.type = PlaceIndex::Type::Place,
+                 .tag = "place=village",
+                 .names = {QString("Nordhausen %1").arg(i)},
+                 .county = "County of Sampleshire",
+                 .position = {.lat = 48.2 + 0.01 * i, .lng = 11.5}});
+        m_gui.navit->setMaps(MapCollection({IndexMap::package(map, "Sampleland", {.lat = 47.6, .lng = 11}, 1)}));
+        QQuickItem *drawer = item("SearchDrawer");
+        m_layout->setState("searchDrawerOpen");
+        finishAnimations();
+        click(GuiFixture::findItems(drawer, "TextField").value(0));
+        QCOMPARE(drawer->state(), "textOpen");
+        QVERIFY(QMetaObject::invokeMethod(drawer, "openSteps"));
+
+        const auto show_step = [&](const QString &name, const QString &text, int rows) {
+            addresses->setProperty("searchQuery", text);
+            QTRY_VERIFY(
+                addresses->isComplete() && addresses->getSearchedText() == text && addresses->rowCount() == rows);
+            show(qPrintable("steps-" + name + (german ? "-german" : "")), drawer);
+        };
+        show_step("many", "n", 200);
+        if (QTest::currentTestFailed()) return;
+        show_step("nothing", "xylophone", 0);
+        if (QTest::currentTestFailed()) return;
+        show_step("town", "neustadt", 1);
+        if (QTest::currentTestFailed()) return;
+        addresses->select(0);
+        show_step("corrected", "neuhe strasse", 1);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!addresses->property("correctionTitle").toString().isEmpty());
+        addresses->select(0);
+        show_step("house", "", 9);
+        if (QTest::currentTestFailed()) return;
+        show_step("no-house", "12", 0);
+        if (QTest::currentTestFailed()) return;
+        addresses->setSearchType(NavitSearchModel::SearchStreet);
+        show_step("street", "neuer weg", 1);
+        if (QTest::currentTestFailed()) return;
+        addresses->select(0);
+        show_step("no-numbers", "", 0);
+        if (QTest::currentTestFailed()) return;
+        map->index.is_broken = true;
+        addresses->setSearchType(NavitSearchModel::SearchTown);
+        show_step("failed", "neu", 0);
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
+    }
+
     /** The keys on the screen, and what is left above them */
     void keyboard_data() {
         QTest::addColumn<QString>("layout");
@@ -2121,6 +2203,57 @@ class TestScreens : public QObject {
         }
         replace("StreetLabel", "street", "Ringallee (B 1)");
         QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+    }
+
+    void tunnel_data() { placeDetails_data(); }
+    /** In a tunnel the driver sees that his position is only estimated, and no speed */
+    void tunnel() {
+        QFETCH(bool, german);
+        German translator({"StreetLabel"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            m_gui.engine->retranslate();
+        }
+        const auto finished = qScopeGuard([&] {
+            replace("StreetLabel", "estimated", false);
+            replace("SpeedGauge", "speedKnown", true);
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            m_gui.engine->retranslate();
+        });
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        replace("MapNavigationBar", "timeLeft", "1 h 22 min");
+        replace("MapNavigationBar", "distanceLeft", "105 km");
+        replace("Instructions", "distance", "350 m");
+        replace("Instructions", "street", "Hafenstraße");
+        replace("StreetLabel", "street", "Ringallee (B 1)");
+        const auto name = [&](const char *state) { return QByteArray(state) + (german ? "-german" : ""); };
+        replace("SpeedGauge", "speed", 0);
+        show(name("tunnel-before"));
+        if (QTest::currentTestFailed()) return;
+        const double height = item("StreetLabel")->height();
+        const QString text = german ? "Position geschätzt" : "Estimated position";
+        QVERIFY(findText("0") && !(findText(text) && findText(text)->isVisible()));
+
+        replace("StreetLabel", "estimated", true);
+        replace("SpeedGauge", "speedKnown", false);
+        show(name("tunnel"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(findText(text) && findText(text)->isVisible() && item("StreetLabel")->height() > height);
+        QVERIFY(findText("–"));
+
+        /* the street needs no name */
+        replace("StreetLabel", "street", "");
+        show(name("tunnel-without-name"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(findText(text) && findText(text)->isVisible());
+        replace("StreetLabel", "street", "Bürgermeister-Reuter-Straße");
+        show(name("tunnel-long-name"));
+        if (QTest::currentTestFailed()) return;
+        replace("StreetLabel", "street", "Ringallee (B 1)");
+        replace("SpeedGauge", "speed", 47);
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
     /** The text doesn't repeat what is on the sign, but the number of the next road is always somewhere */

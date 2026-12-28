@@ -698,6 +698,9 @@ class TestRegionsModel : public QObject {
     void namesAMapThatCannotBeMoved() {
         const auto words = MapsController::describeMove({MapFailure::NotUsable, "gb-wls"}, "Wales");
         QVERIFY(words.advice.contains("Wales") && words.advice.contains("Repair or delete"));
+        const auto damaged = MapsController::describeMove({MapFailure::DamagedCopy, "gb-wls"}, "Wales");
+        QVERIFY(damaged.text.contains("still where they were") || damaged.advice.contains("still where they were"));
+        QVERIFY((damaged.text + damaged.advice).contains("The copy of the map of Wales has errors"));
     }
 
     /** To another drive, which isn't there one day */

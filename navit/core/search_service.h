@@ -38,7 +38,13 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
     explicit SearchService(QObject *parent = nullptr);
     ~SearchService() override;
 
-    /** @param maps The ones to search in, see MapCollection::maps() */
+    /**
+     * @brief Search for a step of an address, see TextSearch::findStep()
+     *
+     * There are any number of resultsFound() and one stepComplete().
+     *
+     * @param maps The ones to search in, see MapCollection::maps()
+     */
     void search(std::vector<Map> maps, SearchRequest request);
     void searchPois(MapCollection maps, PoiRequest request);
     /**
@@ -114,6 +120,8 @@ class NAVIT_CORE_EXPORT SearchService : public QObject {
    signals:
     /** Some more results, they are collected for a short time */
     void resultsFound(const QList<SearchResult> &results);
+    /** All results of search() were there */
+    void stepComplete(const StepSummary &summary);
     void poisFound(const QList<PoiResult> &results);
     /** All results of searchPois() were there */
     void poisComplete(const PoiSummary &summary);

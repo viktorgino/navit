@@ -2,7 +2,7 @@
 
 #include "mesh_buffer.h"
 
-MeshData vehicle_marker() {
+MeshData vehicle_marker(bool estimated) {
     MeshBuffer mesh;
     const auto triangle = [&](const QColor &color, const QVector3D &a, const QVector3D &b, const QVector3D &c) {
         mesh.setPaint(color);
@@ -18,7 +18,10 @@ MeshData vehicle_marker() {
     };
     /* the first one is a white border */
     arrow(1.3f, 0.02f, 0, Qt::white, Qt::white);
-    arrow(1, 0.05f, 0.22f, QColor(0x3b, 0x82, 0xf6), QColor(0x1d, 0x5f, 0xd6));
+    if (estimated)
+        arrow(1, 0.05f, 0.22f, QColor(0xb4, 0xc9, 0xe8), QColor(0x97, 0xb2, 0xda));
+    else
+        arrow(1, 0.05f, 0.22f, QColor(0x3b, 0x82, 0xf6), QColor(0x1d, 0x5f, 0xd6));
 
     MeshData ret;
     ret.vertices = mesh.vertexData();

@@ -39,6 +39,7 @@ enum class MapFailure {
     NoFile,      /**< The WaypackFile can't be read, for example without the USB stick */
     OtherMaps,   /**< Somebody else has put maps there, and the user doesn't know that. See MapStore::adopt() */
     DamagedFile, /**< The WaypackFile isn't what its maker has promised, or it is incomplete */
+    DamagedCopy, /**< What was read from the other disk isn't what was written there, see MapStore::takeMapsFrom() */
     Unknown      /**< From a file of another version */
 };
 
@@ -243,7 +244,8 @@ class NAVIT_CORE_EXPORT MapStore {
 
     /** @brief Read all files of a map and compare them with the manifest
      * @return The names of the ones that are damaged, `manifest.json` if there is none. Not complete if it was stopped.
-     * A manifest doesn't need hashes to be opened, files without one can't be checked.
+     * A manifest doesn't need hashes to be opened, files without one can't be checked. The files are read from the disk
+     * and not from the memory of the system if that is possible, see DiskFiles::MediumReader.
      */
     QStringList check(const QString &folder, const MapWatcher &watcher) const;
 
@@ -270,6 +272,9 @@ class NAVIT_CORE_EXPORT MapStore {
      *
      * A map that the user has put into the other folder becomes one of Navit here. If the same or a newer map is here
      * already it stays, but only if it has everything that the other one has, and if all of its files are intact.
+     *
+     * Each copy is read from the disk again and compared with its manifest. If one is damaged and the map in the other
+     * folder isn't, the problem is `DamagedCopy` with its region. The copy of a damaged map is as good as that one.
      *
      * Nothing is done if a map of Navit can't be opened there, it would be gone without a word otherwise. The problem
      * is `NotUsable` then, with its region.
@@ -338,6 +343,8 @@ class NAVIT_CORE_EXPORT MapStore {
 
     void removeEmptyFolder();
     MapProblem copyMap(const QString &from, const QString &to, const MapWatcher &watcher, qint64 &done, qint64 total);
+    MapProblem checkCopy(
+        const QString &from, const QString &to, const QString &region, const MapWatcher &watcher) const;
     QString freeFolderName(const QString &region, const InstalledRegion &entry) const;
     Content readContent(const QString &region, const QString &path, const QByteArray &accepted_key) const;
     MapProblem takeOver(
