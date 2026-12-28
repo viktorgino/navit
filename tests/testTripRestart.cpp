@@ -9,6 +9,10 @@
 #include <QProcess>
 #include <cstdlib>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
 #include "core/router.h"
@@ -446,6 +450,10 @@ class SecondProcess : public QObject {
         car.choose("Harbour", 48.100);
         if (QTest::currentTestFailed()) return;
         CoreThread::run([] {}, true);
+#ifdef Q_OS_WIN
+        /* the libraries would still clean up otherwise, and Qt can wait there for a thread that is gone */
+        TerminateProcess(GetCurrentProcess(), 3);
+#endif
         std::_Exit(3);
     }
 };
