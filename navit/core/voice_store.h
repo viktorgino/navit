@@ -52,12 +52,16 @@ class NAVIT_CORE_EXPORT VoiceStore {
     struct Content {
         std::map<QString, VoicePackage> voices; /**< The active build of each one */
         std::map<QString, QString> damaged;     /**< Voices that can't be used, and why */
+        std::vector<VoicePackage> older;        /**< Good builds that aren't the active ones */
     };
     /** @brief Look what is there, without changing anything */
     Content read() const;
 
+    QString folderOf(const QString &id, qint64 build) const;
     /** The folder of a build while it isn't complete */
-    QString partFolder(const VoiceDescription &voice) const { return folderOf(voice) + QStringLiteral(".part"); }
+    QString partFolder(const VoiceDescription &voice) const {
+        return folderOf(voice.id, voice.build) + QStringLiteral(".part");
+    }
 
     struct Watcher {
         std::function<bool()> stop = [] { return false; };
@@ -82,7 +86,7 @@ class NAVIT_CORE_EXPORT VoiceStore {
     /**
      * @brief Delete old builds, removed voices and what is left of downloads
      *
-     * @param in_use Folders of builds that a program has opened, they stay for now
+     * @param in_use Folders of builds that a program has opened, or may need again. They stay for now.
      * @param wanted Like partFolder(), for downloads that go on later
      */
     void clean(const QStringList &in_use, const QStringList &wanted);
@@ -98,11 +102,11 @@ class NAVIT_CORE_EXPORT VoiceStore {
     DiskFiles::FolderLock m_lock;
     bool m_is_open = false;
 
-    QString folderOf(const VoiceDescription &voice) const;
     void step(const char *name) const {
         if (m_options.at_step) m_options.at_step(name);
     }
     MapFailure open();
     MapProblem checkSpace(const QString &part, qint64 size) const;
+    bool removeFiles(const QString &path) const;
     bool removeFolder(const QString &path) const;
 };

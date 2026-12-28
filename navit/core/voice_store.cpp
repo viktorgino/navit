@@ -40,8 +40,16 @@ static std::vector<qint64> builds_in(const QString &path) {
 VoiceStore::VoiceStore(QString folder, VoiceStoreOptions options)
     : m_folder(std::move(folder)), m_options(std::move(options)) {}
 
-QString VoiceStore::folderOf(const VoiceDescription &voice) const {
-    return m_folder + u'/' + voice.id + u'/' + QString::number(voice.build);
+QString VoiceStore::folderOf(const QString &id, qint64 build) const {
+    return m_folder + u'/' + id + u'/' + QString::number(build);
+}
+
+/** @brief Read a complete build, and look into its files as far as that is quick */
+static std::optional<VoicePackage> read_build(const QString &folder, const QString &id, qint64 build, QString &error) {
+    std::optional<VoicePackage> ret = VoicePackage::open(folder, error);
+    if (!ret) return ret;
+    error = ret->id != id || ret->build != build ? manifest_name : ret->checkContent();
+    return error.isEmpty() ? ret : std::nullopt;
 }
 
 VoiceStore::Content VoiceStore::read() const {
@@ -50,16 +58,17 @@ VoiceStore::Content VoiceStore::read() const {
         const QString path = m_folder + u'/' + id;
         if (!VoiceDescription::isId(id) || !DiskFiles::isRealFolder(path)) continue;
         for (const qint64 build : builds_in(path)) {
-            const QString folder = path + u'/' + QString::number(build);
+            const QString folder = folderOf(id, build);
             if (!QFileInfo::exists(folder + u'/' + manifest_name)) continue; /* it was removed */
             QString error;
-            std::optional<VoicePackage> voice = VoicePackage::open(folder, error);
-            if (voice && (voice->id != id || voice->build != build)) error = manifest_name;
-            if (voice && error.isEmpty()) error = voice->checkContent();
-            if (voice && error.isEmpty()) {
-                ret.voices.emplace(id, std::move(*voice));
-                break;
+            if (std::optional<VoicePackage> voice = read_build(folder, id, build, error)) {
+                if (ret.voices.contains(id))
+                    ret.older.push_back(*std::move(voice));
+                else
+                    ret.voices.emplace(id, *std::move(voice));
+                continue;
             }
+            if (ret.voices.contains(id)) continue; /* nobody needs it */
             qCWarning(lcCore) << "The voice" << folder << "is damaged:" << error;
             ret.damaged.emplace(id, error);
         }
@@ -132,17 +141,18 @@ MapProblem VoiceStore::readManifest(const OfferedVoice &offered, VoicePackage &p
 }
 
 MapProblem VoiceStore::finish(const VoiceDescription &voice) {
-    const QString part = partFolder(voice), folder = folderOf(voice);
+    const QString part = partFolder(voice), folder = folderOf(voice.id, voice.build);
     QString error;
-    const std::optional<VoicePackage> read = VoicePackage::open(part, error);
-    if (read) error = read->checkContent();
-    if (read && (read->id != voice.id || read->build != voice.build)) error = manifest_name;
-    if (!error.isEmpty()) {
+    if (!read_build(part, voice.id, voice.build, error)) {
         /* the next try would only find the same files again */
         removeFolder(part);
         return {MapFailure::Damaged, error};
     }
-    /* what is there with this name is damaged, otherwise nobody would have loaded it again */
+    /* Another Navit can have been faster. Somebody may speak with that one now, so it isn't replaced. */
+    if (QString ignored; read_build(folder, voice.id, voice.build, ignored)) {
+        removeFolder(part);
+        return {};
+    }
     step("remove damaged build");
     if (QFileInfo::exists(folder) && !removeFolder(folder)) return MapFailure::WriteError;
     DiskFiles::syncFolder(part);
@@ -162,6 +172,8 @@ MapProblem VoiceStore::import(FoundVoice found, const Watcher &watcher) {
     }
     if (const MapProblem problem = begin(voice, voice.size())) return problem;
     const QString part = partFolder(voice);
+    /* a download of the same voice may have ended there in the middle */
+    if (!removeFiles(part)) return MapFailure::WriteError;
     qint64 done = 0;
     for (VoiceFile &file : voice.files) {
         QString source = found.path + u'/' + file.name;
@@ -218,16 +230,21 @@ MapProblem VoiceStore::remove(const QString &id) {
     return {};
 }
 
-/** @brief Delete what belongs to a voice in there, and the folder if nothing else is left */
-bool VoiceStore::removeFolder(const QString &path) const {
-    if (!DiskFiles::isRealFolder(path)) return !QFileInfo::exists(path);
+/** @brief Delete what belongs to a voice in there */
+bool VoiceStore::removeFiles(const QString &path) const {
     bool ret = true;
     /* without it nobody takes the rest for a voice */
     for (const QString &name : QStringList{manifest_name} + VoicePackage::fileNames()) {
         for (const char *ending : {"", ".partial", ".partial.json", ".partial.json.new"})
             ret &= DiskFiles::remove(path + u'/' + name + QLatin1String(ending));
     }
-    return ret && QDir().rmdir(path);
+    return ret;
+}
+
+/** @brief The same, and the folder if nothing else is left */
+bool VoiceStore::removeFolder(const QString &path) const {
+    if (!DiskFiles::isRealFolder(path)) return !QFileInfo::exists(path);
+    return removeFiles(path) && QDir().rmdir(path);
 }
 
 void VoiceStore::clean(const QStringList &in_use, const QStringList &wanted) {
@@ -280,8 +297,11 @@ std::vector<FoundVoice> VoiceStore::find(
             return;
         }
         QDirIterator models(path, {QStringLiteral("*.onnx")}, QDir::Files | QDir::NoSymLinks);
-        for (int i = 0; i < most_models && models.hasNext() && !stop(); i++) {
+        for (int i = 0; i < most_models && models.hasNext() && !stop();) {
             found = {.path = models.next(), .place = place, .is_piper = true};
+            /* there are such files for a lot of other things */
+            if (!QFileInfo(found.path + QStringLiteral(".json")).isFile()) continue;
+            i++;
             if (std::optional<VoicePackage> voice = VoicePackage::describePiper(found.path, found.error))
                 found.voice = *std::move(voice);
             if (!found.error.isEmpty()) found.voice.name = QFileInfo(found.path).completeBaseName();

@@ -39,7 +39,8 @@ enum class NaturalVoiceState {
     Installing, /**< It is checked */
     Installed,
     UpdateAvailable,
-    Failed /**< NaturalVoice::problem says why */
+    Removing, /**< It is still there until the disk has time for it */
+    Failed    /**< NaturalVoice::problem says why */
 };
 
 /** @brief A voice that can be installed or is installed. For the interface. */
@@ -53,6 +54,7 @@ struct NaturalVoice : VoiceDescription {
     bool waits_for_wifi = false;
     qint64 done = 0, total = 0; /**< While it is loaded, in bytes */
     bool is_chosen = false;     /**< For its language */
+    MapProblem remove_problem;  /**< Why it is still there after VoiceManager::remove() */
 
     bool isInstalled() const { return installed_size > 0; }
 };
@@ -98,6 +100,9 @@ struct VoiceManagerOptions {
  * restart, and the list has to be signed. There is a choice for each language of the prompts, so that the right voice
  * speaks when Navit gets another language. None is ever chosen by itself.
  *
+ * A new choice or an update can fail, and there may be no voice of the system. So the last natural voice that was ready
+ * goes on, also after a restart, until the new one is ready for the first time. See speaker().
+ *
  * A voice is only data. The program that speaks is one that the user has installed, see VoiceEngine.
  *
  * All functions return at once. The disk and the network have their own threads. The functions have to be called by the
@@ -135,6 +140,12 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
     /** @return Whether the system has a voice for the prompts at all */
     bool hasSystemVoice() const;
     VoiceUse use() const;
+    /** @return The natural voice that would say a prompt now, also if it isn't the chosen one. Empty if there is none,
+     * then it is the voice of the system. */
+    QString speaker() const;
+    /** @return The voice that is chosen again if this one is removed, because this one has never worked. Usually empty,
+     * then it is the voice of the system. */
+    QString choiceWithout(const QString &id) const;
     /** @return For VoiceUse::Broken and VoiceUse::Missing, from the program and not for all users. Can be empty. */
     QString useProblem() const { return m_used.problem; }
     /** @return Empty if there is none, or if nobody has looked yet */
@@ -157,8 +168,8 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
     void resume(const QString &id);
     /** Stop an installation and delete what was loaded for it. The build before stays. */
     void cancel(const QString &id);
-    /** @brief Delete a voice, also what is being loaded of it. If it speaks, it finishes its sentence and the voice of
-     * the system goes on. */
+    /** @brief Delete a voice, also what is being loaded of it. If it speaks, it finishes its sentence and then
+     * choiceWithout() goes on. Nothing changes if it can't be deleted, see NaturalVoice::remove_problem. */
     void remove(const QString &id);
     /** @brief Load it now, see NaturalVoice::waits_for_wifi */
     void downloadAnyway(const QString &id);
@@ -171,6 +182,12 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
     /** @return Whether there was a look at all */
     bool hasLooked() const { return m_has_looked; }
     const std::vector<FoundVoice> &found() const { return m_found; }
+    /** @return Whether the same voice seems to be installed. For one of Piper only the sizes tell that, so the user can
+     * still want it. */
+    bool isInstalled(const FoundVoice &found) const;
+    /** @return `false` while the same voice is being installed or removed. A download that was paused or has failed is
+     * no reason, it is given up for this one. */
+    bool canImport(const FoundVoice &found) const;
     /** @brief Copy one of the found(). Nobody has checked who has made it, so the user has to be asked before.
      * @param path Like FoundVoice::path */
     bool import(const QString &path);
@@ -252,9 +269,13 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
     struct Used {
         QString folder; /**< Empty if there is none */
         VoiceEngine engine;
+        VoiceSettings::Build voice;
         QPointer<NavitSpeechBackend> backend;
         bool has_no_sound = false;
         QString problem;
+    };
+    struct Open {
+        QString id, folder;
     };
     struct Sample {
         QString id;
@@ -280,6 +301,9 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
     bool m_is_loaded = false;
     std::map<QString, VoicePackage> m_installed;
     std::map<QString, QString> m_damaged;
+    std::vector<VoicePackage> m_older; /**< See VoiceStore::Content */
+    std::set<QString> m_removing;      /**< The worker will do it */
+    std::map<QString, MapProblem> m_remove_problems;
 
     VoiceSettings m_settings; /**< Without what is wanted */
     std::vector<Wanted> m_wanted;
@@ -291,7 +315,7 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
 
     VoiceEngine m_engine;
     Used m_used;
-    std::map<const QObject *, QString> m_open; /**< The folders of the voices that a program may still read */
+    std::map<const QObject *, Open> m_open; /**< The voices that a program may still read */
     Sample m_sample;
     std::unique_ptr<SmallDownload> m_sample_download;
 
@@ -323,6 +347,9 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
 
     std::unique_ptr<NavitSpeechBackend> create(const VoicePackage &voice, const QString &output);
     void useChosen();
+    void usedChanged(const NavitSpeechBackend *backend, const QString &problem = {});
+    void useReserve(const VoiceSettings::Build &last);
+    const VoicePackage *build(const VoiceSettings::Build &wanted) const;
     void useContent(VoiceStore::Content content);
     void clean();
 

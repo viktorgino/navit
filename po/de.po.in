@@ -5751,17 +5751,44 @@ msgstr "Verwendete Karten"
 #~ msgstr "%d m"
 
 #. The page for voices, see NavitVoicesModel, VoiceManager and Voices.qml
-msgid "Quality: very simple"
-msgstr "Qualität: sehr einfach"
+msgid "Very simple quality"
+msgstr "Sehr einfache Qualität"
 
-msgid "Quality: simple"
-msgstr "Qualität: einfach"
+msgid "Simple quality"
+msgstr "Einfache Qualität"
 
-msgid "Quality: good"
-msgstr "Qualität: gut"
+msgid "Good quality"
+msgstr "Gute Qualität"
 
-msgid "Quality: very good, but it needs a faster device"
-msgstr "Qualität: sehr gut, braucht aber ein schnelleres Gerät"
+msgid "Very good quality"
+msgstr "Sehr gute Qualität"
+
+msgid "Needs a faster device than the voices with good quality"
+msgstr "Braucht ein schnelleres Gerät als die Stimmen mit guter Qualität"
+
+msgid "Is being deleted"
+msgstr "Wird gelöscht"
+
+msgid "The voice couldn't be deleted."
+msgstr "Die Stimme konnte nicht gelöscht werden."
+
+msgid "Its storage may be one that can only be read."
+msgstr "Ihr Speicher kann vielleicht nur gelesen werden."
+
+msgid "Its last version speaks instead of it."
+msgstr "Stattdessen spricht ihre letzte Version."
+
+msgid "%1 speaks instead of it."
+msgstr "Stattdessen spricht %1."
+
+msgid "The system has no voice, so nobody speaks then."
+msgstr "Das System hat keine Stimme, deshalb spricht dann niemand."
+
+msgid "Import again"
+msgstr "Noch einmal importieren"
+
+msgid "The files of this voice are incomplete or damaged (%1)."
+msgstr "Die Dateien dieser Stimme sind unvollständig oder beschädigt (%1)."
 
 msgid "The licence isn't known"
 msgstr "Die Lizenz ist nicht bekannt"

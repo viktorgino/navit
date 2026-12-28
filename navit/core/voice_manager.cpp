@@ -46,6 +46,7 @@ VoiceManager::VoiceManager(SpeechService &speech, const QString &folder, VoiceMa
         else
             saySample();
     });
+    connect(&m_speech, &SpeechService::voicesChanged, this, &VoiceManager::useChanged);
     if (m_settings.speed != 0) m_speech.setSpeed(m_settings.speed);
     if (m_options.network && !m_options.catalog.isEmpty()) {
         connect(m_options.network.get(), &NetworkWatcher::changed, this, [this] { setNeedsWifi(m_needs_wifi); });
@@ -160,6 +161,10 @@ QString VoiceManager::textOf(const MapProblem &problem) {
         case MapFailure::NoFile:
             ret = translate("The files of the voice can't be read any more.");
             break;
+        case MapFailure::Unknown:
+            /* a list tells it itself in a complete sentence */
+            if (!problem.detail.isEmpty()) return problem.detail;
+            break;
         default:
             break;
     }
@@ -217,6 +222,13 @@ std::optional<NaturalVoice> VoiceManager::voice(const QString &id) const {
         if (!offer->isUsable() && !ret.isInstalled()) ret.problem = MapFailure::NotUsable;
     }
     ret.is_chosen = chosenFor(NaturalVoice::mainLanguage(ret.language)) == id;
+    if (const auto problem = m_remove_problems.find(id); problem != m_remove_problems.end())
+        ret.remove_problem = problem->second;
+    if (m_removing.contains(id) && !wish) {
+        ret.state = NaturalVoiceState::Removing;
+        ret.problem = {};
+        ret.can_install = false;
+    }
     if (!wish) return ret;
 
     ret.is_wanted = true;
@@ -249,6 +261,15 @@ std::optional<NaturalVoice> VoiceManager::voice(const QString &id) const {
 void VoiceManager::useContent(VoiceStore::Content content) {
     m_installed = std::move(content.voices);
     m_damaged = std::move(content.damaged);
+    m_older = std::move(content.older);
+    /* Navit can have ended after the last step of a download, before it was written down that nothing is left to do */
+    const auto is_there = [this](const Wanted &entry) {
+        const auto installed = m_installed.find(entry.id());
+        const bool is_running = m_job && m_job->id == entry.id();
+        return !entry.source && !is_running && installed != m_installed.end() &&
+               installed->second.build >= entry.offer.build;
+    };
+    if (std::erase_if(m_wanted, is_there)) save();
     useChosen();
     emit voicesChanged();
 }
@@ -256,7 +277,8 @@ void VoiceManager::useContent(VoiceStore::Content content) {
 /** @brief Delete what nobody needs any more */
 void VoiceManager::clean() {
     QStringList in_use, wanted;
-    for (const auto &entry : m_open) in_use << entry.second;
+    for (const auto &entry : m_open) in_use << entry.second.folder;
+    for (const auto &[language, last] : m_settings.last_ready) in_use << m_store.folderOf(last.id, last.build);
     for (const Wanted &entry : m_wanted) wanted << m_store.partFolder(entry.offer);
     if (m_job) wanted << m_store.partFolder(m_job->voice);
     work(
@@ -277,8 +299,9 @@ QString VoiceManager::chosenFor(const QString &language) const {
 
 bool VoiceManager::choose(const QString &id) {
     const auto found = m_installed.find(id);
-    if (found == m_installed.end()) return false;
+    if (found == m_installed.end() || m_removing.contains(id)) return false;
     m_settings.chosen[VoiceDescription::mainLanguage(found->second.language)] = id;
+    m_remove_problems.erase(id);
     save();
     useChosen();
     emit voicesChanged();
@@ -287,18 +310,45 @@ bool VoiceManager::choose(const QString &id) {
 
 void VoiceManager::chooseSystemVoice() {
     if (!m_settings.chosen.erase(m_language)) return;
+    m_settings.last_ready.erase(m_language);
     save();
     useChosen();
+    clean();
     emit voicesChanged();
 }
 
 bool VoiceManager::hasSystemVoice() const { return m_speech.hasOtherVoice(); }
 
+QString VoiceManager::speaker() const {
+    const auto found = m_open.find(m_speech.naturalVoice());
+    return found == m_open.end() ? QString() : found->second.id;
+}
+
+QString VoiceManager::choiceWithout(const QString &id) const {
+    for (const auto &[language, chosen] : m_settings.chosen) {
+        if (chosen != id) continue;
+        const auto last = m_settings.last_ready.find(language);
+        const bool is_other = last != m_settings.last_ready.end() && last->second.id != id;
+        return is_other && m_installed.contains(last->second.id) ? last->second.id : QString();
+    }
+    return {};
+}
+
+/** @return `nullptr` if it isn't there any more */
+const VoicePackage *VoiceManager::build(const VoiceSettings::Build &wanted) const {
+    if (const auto active = m_installed.find(wanted.id);
+        active != m_installed.end() && active->second.build == wanted.build)
+        return &active->second;
+    const auto older = std::ranges::find_if(
+        m_older, [&](const VoicePackage &voice) { return voice.id == wanted.id && voice.build == wanted.build; });
+    return older == m_older.end() ? nullptr : &*older;
+}
+
 std::unique_ptr<NavitSpeechBackend> VoiceManager::create(const VoicePackage &voice, const QString &output) {
     const auto &function = m_options.create ? m_options.create : SpeechBackends::createProcess;
     std::unique_ptr<NavitSpeechBackend> ret = function(m_engine.program, m_engine.argumentsFor(voice), output);
     if (!ret) return ret;
-    m_open[ret.get()] = voice.folder;
+    m_open[ret.get()] = {.id = voice.id, .folder = voice.folder};
     connect(ret.get(), &QObject::destroyed, this, [this](QObject *backend) {
         m_open.erase(backend);
         clean();
@@ -319,23 +369,54 @@ void VoiceManager::useChosen() {
     m_used = Used();
     m_used.folder = folder;
     m_used.engine = m_engine;
+    if (can_speak) m_used.voice = {.id = found->second.id, .build = found->second.build};
     std::unique_ptr<NavitSpeechBackend> backend = can_speak ? create(found->second, m_options.output) : nullptr;
     m_used.has_no_sound = can_speak && !backend;
     if (NavitSpeechBackend *const voice = backend.get()) {
         m_used.backend = voice;
         connect(voice, &NavitSpeechBackend::broken, this, [this, voice](const QString &reason) {
-            if (m_used.backend != voice) return;
-            m_used.problem = reason;
-            emit useChanged();
+            usedChanged(voice, reason);
         });
-        connect(voice, &NavitSpeechBackend::availabilityChanged, this, [this, voice] {
-            if (m_used.backend != voice) return;
-            if (voice->isAvailable()) m_used.problem.clear();
-            emit useChanged();
-        });
+        connect(voice, &NavitSpeechBackend::availabilityChanged, this, [this, voice] { usedChanged(voice); });
     }
     m_speech.setNaturalVoice(std::move(backend));
+    usedChanged(m_used.backend);
+}
+
+/**
+ * @brief The program with the chosen voice is ready, or it has failed
+ *
+ * @param problem Empty if it isn't a new one
+ */
+void VoiceManager::usedChanged(const NavitSpeechBackend *backend, const QString &problem) {
+    if (backend && backend == m_used.backend) {
+        const auto last = m_settings.last_ready.find(m_language);
+        const bool is_last = last != m_settings.last_ready.end() && last->second == m_used.voice;
+        if (backend->isAvailable()) {
+            m_used.problem.clear();
+            if (!is_last) {
+                m_settings.last_ready[m_language] = m_used.voice;
+                save();
+                clean(); /* nobody needs the build before it any more */
+            }
+        }
+        else if (!problem.isEmpty()) {
+            m_used.problem = problem;
+            /* The last one isn't loaded right at the start: there may only be enough memory for one of them. */
+            if (last != m_settings.last_ready.end() && !is_last) useReserve(last->second);
+        }
+    }
     emit useChanged();
+}
+
+/** @brief Let the last voice speak that was ready, if there is no other natural one that does it */
+void VoiceManager::useReserve(const VoiceSettings::Build &last) {
+    const VoicePackage *const voice = build(last);
+    if (!voice || !m_speech.needsNaturalReserve()) return;
+    std::unique_ptr<NavitSpeechBackend> backend = create(*voice, m_options.output);
+    if (!backend) return;
+    connect(backend.get(), &NavitSpeechBackend::availabilityChanged, this, &VoiceManager::useChanged);
+    m_speech.setNaturalReserve(std::move(backend));
 }
 
 VoiceUse VoiceManager::use() const {
@@ -382,6 +463,7 @@ const VoiceManager::Wanted *VoiceManager::wanted(const QString &id) const {
 
 void VoiceManager::want(Wanted entry) {
     const QString id = entry.id();
+    m_remove_problems.erase(id);
     m_wanted.push_back(std::move(entry));
     save();
     startNext();
@@ -427,22 +509,37 @@ void VoiceManager::cancel(const QString &id) {
 }
 
 void VoiceManager::remove(const QString &id) {
+    if (!m_removing.insert(id).second) return;
     cancel(id);
-    std::erase_if(m_settings.chosen, [&](const auto &entry) { return entry.second == id; });
-    save();
-    m_installed.erase(id);
-    m_damaged.erase(id);
-    if (m_sample.id == id) endSample({});
-    useChosen();
+    m_remove_problems.erase(id);
+    if (m_sample.id == id) stopListening();
     work(
         [this, id] {
             const MapProblem problem = m_store.remove(id);
             return std::pair(problem, m_store.read());
         },
         [this, id](const std::pair<MapProblem, VoiceStore::Content> &result) {
+            m_removing.erase(id);
+            if (result.first) {
+                qCWarning(lcCore).noquote() << "Can't remove the voice" << id << textOf(result.first);
+                m_remove_problems[id] = result.first;
+            }
+            else {
+                const QString other = choiceWithout(id);
+                std::erase_if(m_settings.chosen, [&](const auto &entry) { return entry.second == id; });
+                std::erase_if(m_settings.last_ready, [&](const auto &entry) { return entry.second.id == id; });
+                if (!other.isEmpty())
+                    m_settings.chosen[VoiceDescription::mainLanguage(m_installed.at(other).language)] = other;
+                save();
+            }
             useContent(result.second);
-            /* it is still there then, and the user should know why */
-            if (result.first) qCWarning(lcCore).noquote() << "Can't remove the voice" << id << textOf(result.first);
+            if (!result.first) {
+                /* it may only speak until the chosen one is ready */
+                std::vector<const QObject *> speakers;
+                for (const auto &[backend, voice] : m_open)
+                    if (voice.id == id) speakers.push_back(backend);
+                for (const QObject *backend : speakers) m_speech.dropNaturalVoice(backend);
+            }
             clean();
         });
     emit voicesChanged();
@@ -482,6 +579,15 @@ void VoiceManager::lookForVoices() {
         for (const StorageDrive &drive : drives ? drives() : std::vector<StorageDrive>())
             look(drive.folder, drive.name);
         for (const QString &folder : folders) look(folder, {});
+        /* the folder for downloads can be on one of the drives */
+        std::set<QString> known;
+        std::erase_if(found, [&](const FoundVoice &voice) {
+            QString real = QFileInfo(voice.path).canonicalFilePath();
+#ifdef Q_OS_WIN
+            real = real.toCaseFolded();
+#endif
+            return !real.isEmpty() && !known.insert(real).second;
+        });
         const std::lock_guard lock(looker->mutex);
         VoiceManager *const manager = looker->manager;
         if (!manager) return;
@@ -498,9 +604,28 @@ void VoiceManager::lookForVoices() {
     emit foundChanged();
 }
 
+bool VoiceManager::isInstalled(const FoundVoice &found) const {
+    const auto installed = m_installed.find(found.voice.id);
+    if (installed == m_installed.end()) return false;
+    if (!found.is_piper) return installed->second.build >= found.voice.build;
+    return std::ranges::all_of(
+        QStringList{VoicePackage::modelFile, VoicePackage::settingsFile}, [&](const QString &name) {
+            const VoiceFile *const mine = installed->second.file(name), *const other = found.voice.file(name);
+            return mine && other && mine->size == other->size;
+        });
+}
+
+bool VoiceManager::canImport(const FoundVoice &found) const {
+    const QString &id = found.voice.id;
+    if (!found.error.isEmpty() || !found.voice.isUsable() || m_removing.contains(id)) return false;
+    const Wanted *const wish = wanted(id);
+    return (!wish || wish->wish != Wish::Queued) && !(m_job && m_job->id == id);
+}
+
 bool VoiceManager::import(const QString &path) {
     const auto found = std::ranges::find(m_found, path, &FoundVoice::path);
-    if (found == m_found.end() || !found->error.isEmpty() || wanted(found->voice.id)) return false;
+    if (found == m_found.end() || !canImport(*found)) return false;
+    std::erase_if(m_wanted, [&](const Wanted &entry) { return entry.id() == found->voice.id; });
     Wanted entry;
     static_cast<VoiceDescription &>(entry.offer) = found->voice;
     entry.offer.download = found->voice.size();
@@ -780,6 +905,8 @@ void VoiceManager::listen(const QString &id) {
     stopListening();
     if (!m_sample.id.isEmpty() || !canListen(id)) return;
     m_sample.id = id;
+    /* before anything can go wrong, that is told by the same signal */
+    emit listeningChanged({});
     const auto play = [this, id](const std::optional<WaveSound> &sound) {
         if (m_sample.id != id || m_sample.backend) return;
         if (!sound) return endSample(Translations::translate("The sample is damaged."));
@@ -802,7 +929,7 @@ void VoiceManager::listen(const QString &id) {
             });
         m_sample_download->start(offered(id)->sample->url, offered(id)->sample->size);
     }
-    else if (use() == VoiceUse::Speaks && chosen() == id && m_speech.speak(sampleText(m_language)))
+    else if (speaker() == id && m_speech.speak(sampleText(m_language)))
         m_sample.has_begun = true;
     else if (const VoicePackage &voice = installed->second; voice.file(QLatin1String(VoicePackage::sampleFile)))
         work(
@@ -814,7 +941,6 @@ void VoiceManager::listen(const QString &id) {
             play);
     else
         playSample(create(voice, sampleOutput()));
-    emit listeningChanged({});
 }
 
 void VoiceManager::playSample(std::unique_ptr<NavitSpeechBackend> backend) {
@@ -863,9 +989,10 @@ void VoiceManager::endSample(const QString &problem) {
 }
 
 void VoiceManager::stopListening() {
-    /* the one that shows the way only says its sentence to the end */
-    if (m_sample.id.isEmpty() || (!m_sample.backend && m_sample.has_begun)) return;
+    /* the one that shows the way says it like a prompt, and goes on with the real ones */
+    const bool is_prompt = !m_sample.id.isEmpty() && !m_sample.backend && m_sample.has_begun;
     endSample({});
+    if (is_prompt) m_speech.withdraw(sampleText(m_language));
 }
 
 #pragma endregion

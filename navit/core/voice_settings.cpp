@@ -26,6 +26,12 @@ VoiceSettings VoiceSettings::read(const QString &file) {
     for (auto entry = chosen.begin(); entry != chosen.end(); ++entry) {
         if (const QString id = entry.value().toString(); VoiceDescription::isId(id)) ret.chosen[entry.key()] = id;
     }
+    const QJsonObject last_ready = json["last_ready"].toObject();
+    for (auto entry = last_ready.begin(); entry != last_ready.end(); ++entry) {
+        const QJsonObject value = entry.value().toObject();
+        const Build last{.id = value["voice"].toString(), .build = value["build"].toInteger()};
+        if (VoiceDescription::isId(last.id) && last.build > 0) ret.last_ready[entry.key()] = last;
+    }
     ret.speed = std::clamp(json["speed"].toDouble(), -1.0, 1.0);
     for (const QJsonValue &value : json["wanted"].toArray()) {
         QString error;
@@ -41,9 +47,12 @@ VoiceSettings VoiceSettings::read(const QString &file) {
 
 bool VoiceSettings::write(const QString &file) const {
     if (file.isEmpty()) return true;
-    QJsonObject json{{"version", 1}}, languages;
+    QJsonObject json{{"version", 1}}, languages, builds;
     for (const auto &[language, id] : chosen) languages[language] = id;
     if (!languages.isEmpty()) json["chosen"] = languages;
+    for (const auto &[language, last] : last_ready)
+        builds[language] = QJsonObject{{"voice", last.id}, {"build", last.build}};
+    if (!builds.isEmpty()) json["last_ready"] = builds;
     if (speed != 0) json["speed"] = speed;
     QJsonArray list;
     for (const Wanted &entry : wanted) {

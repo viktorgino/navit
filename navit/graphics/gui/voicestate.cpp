@@ -21,9 +21,7 @@ void VoiceState::setNavit(NavitController *navit) {
 QString VoiceState::name() const {
 #ifdef NAVIT_USE_MAP_MANAGER
     if (!m_voices || !m_voices->isEnabled()) return {};
-    if (m_voices->use() == VoiceUse::Speaks) {
-        if (const std::optional<NaturalVoice> voice = m_voices->voice(m_voices->chosen())) return voice->name;
-    }
+    if (const std::optional<NaturalVoice> voice = m_voices->voice(m_voices->speaker())) return voice->name;
     return m_voices->hasSystemVoice() ? tr("Voice of the system") : tr("None");
 #else
     return {};

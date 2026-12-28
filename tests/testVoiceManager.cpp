@@ -137,6 +137,29 @@ class TestVoiceManager : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!m_voices->isLooking(), long_time);
     }
     SilentVoice *lastVoice() const { return m_backends.isEmpty() ? nullptr : m_backends.last().data(); }
+    void write(const QString &name, const QByteArray &data) const {
+        QVERIFY(QDir().mkpath(QFileInfo(path(name)).path()));
+        QFile file(path(name));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(data) == data.size());
+    }
+    /** The files as others offer them, in the folder for downloads */
+    void writePiper(const QString &id, qsizetype size = 5000) const {
+        const Package package(id, 1, size);
+        QJsonObject settings = TinyVoice::settings(id.section('-', 0, 0));
+        settings["audio"] = QJsonObject{{"sample_rate", 16000}, {"quality", id.section('-', 2)}};
+        write("Downloads/" + id + ".onnx", package.files.at("voice.onnx"));
+        write("Downloads/" + id + ".onnx.json", QJsonDocument(settings).toJson());
+    }
+    VoiceManagerOptions withDownloads() {
+        VoiceManagerOptions ret = options();
+        ret.folders = {path("Downloads")};
+        return ret;
+    }
+    static void fails(SilentVoice *voice) {
+        voice->is_ready = false;
+        emit voice->broken("test");
+        QCoreApplication::processEvents();
+    }
 
    private slots:
     void init() {
@@ -538,7 +561,10 @@ class TestVoiceManager : public QObject {
         speaker->ends_at_once = false; /* the program still reads the file */
         m_speech->speak("Turn left");
         m_voices->remove(tiny);
-        QCOMPARE(voice().state, NaturalVoiceState::Available);
+        QCOMPARE(voice().state, NaturalVoiceState::Removing);
+        QVERIFY(!m_voices->choose(tiny));
+        QVERIFY(!m_voices->install(tiny));
+        QTRY_COMPARE_WITH_TIMEOUT(voice().state, NaturalVoiceState::Available, long_time);
         QCOMPARE(m_voices->use(), VoiceUse::System);
         QCOMPARE(m_voices->chosen(), QString());
         QTRY_VERIFY_WITH_TIMEOUT(!files_in(folder()).contains("en_GB-tiny-low/1/manifest.json"), long_time);
@@ -577,6 +603,216 @@ class TestVoiceManager : public QObject {
         QCOMPARE(lastVoice()->said, QStringList{"two"});
         QTRY_VERIFY_WITH_TIMEOUT(!old, long_time);
         QTRY_COMPARE_WITH_TIMEOUT(files_in(folder()), files_of("en_GB-tiny-low/2"), long_time);
+    }
+
+    /** A program can't use the new voice. The last one goes on, also if it is the only one that can speak at all. */
+    void changeFails() {
+        const QString other = "en_GB-other-low";
+        m_server->publish(Package());
+        m_server->publish(Package(other));
+        start();
+        loadList();
+        install();
+        install(other);
+        QVERIFY(m_voices->choose(tiny));
+        const QPointer<SilentVoice> old = lastVoice();
+        old->becomeReady();
+        QCOMPARE(m_voices->speaker(), tiny);
+
+        QVERIFY(m_voices->choose(other));
+        fails(lastVoice());
+        QCOMPARE(m_voices->use(), VoiceUse::Broken);
+        QCOMPARE(m_voices->speaker(), tiny);
+        m_speech->speak("one");
+        QCOMPARE(old->said, QStringList{"one"});
+        old->finish();
+
+        /* the same after a start, but the last one isn't loaded before it is needed */
+        m_backends.clear();
+        start();
+        QCOMPARE(m_backends.size(), 1);
+        const QPointer<SilentVoice> chosen = m_backends.first();
+        QVERIFY(chosen->arguments.last().contains(other));
+        fails(chosen);
+        QCOMPARE(m_backends.size(), 2);
+        QVERIFY(lastVoice()->arguments.last().contains(tiny));
+        lastVoice()->becomeReady();
+        QCOMPARE(m_voices->speaker(), tiny);
+        QCOMPARE(m_voices->use(), VoiceUse::Broken);
+        m_speech->speak("two");
+        QCOMPARE(lastVoice()->said, QStringList{"two"});
+        lastVoice()->finish();
+        fails(chosen); /* it is tried again and again */
+        QCOMPARE(m_backends.size(), 2);
+
+        /* who gives it up has the last one again */
+        QCOMPARE(m_voices->choiceWithout(other), tiny);
+        QCOMPARE(m_voices->choiceWithout(tiny), QString());
+        m_voices->remove(other);
+        QTRY_COMPARE_WITH_TIMEOUT(m_voices->chosen(), tiny, long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(!chosen, long_time);
+        lastVoice()->becomeReady();
+        QCOMPARE(m_voices->use(), VoiceUse::Speaks);
+
+        /* the last one can also be deleted while it speaks instead of the chosen one */
+        install(other);
+        QVERIFY(m_voices->choose(other));
+        const QPointer<SilentVoice> again = lastVoice();
+        fails(again);
+        m_backends.removeLast();
+        const QPointer<SilentVoice> speaker = m_backends.last();
+        m_voices->remove(tiny);
+        QTRY_VERIFY_WITH_TIMEOUT(!speaker, long_time);
+        QCOMPARE(m_voices->speaker(), QString());
+        QCOMPARE(m_voices->chosen(), other);
+        again->becomeReady();
+        QCOMPARE(m_voices->speaker(), other);
+        QCOMPARE(m_voices->choiceWithout(other), QString());
+    }
+
+    /** The files of the last build stay until the new one was ready once */
+    void updateFails() {
+        startWithVoice();
+        m_voices->choose(tiny);
+        const QPointer<SilentVoice> old = lastVoice();
+        old->becomeReady();
+        m_server->publish(Package(tiny, 2));
+        loadList();
+        QVERIFY(m_voices->install(tiny));
+        QTRY_COMPARE_WITH_TIMEOUT(voice().build, 2, long_time);
+        fails(lastVoice());
+        m_speech->speak("one");
+        QCOMPARE(old->said, QStringList{"one"});
+        old->finish();
+        QCOMPARE(m_voices->speaker(), tiny);
+        for (int i = 0; i < 2; i++) {
+            start();
+            QCOMPARE(voice().build, 2);
+            fails(lastVoice());
+            QVERIFY(lastVoice()->arguments.last().endsWith("/1/voice.onnx"));
+            lastVoice()->becomeReady();
+            QCOMPARE(m_voices->speaker(), tiny);
+        }
+        const QStringList both = files_of("en_GB-tiny-low/1") + files_of("en_GB-tiny-low/2");
+        QCOMPARE(files_in(folder()), both);
+        start();
+        lastVoice()->becomeReady();
+        QTRY_COMPARE_WITH_TIMEOUT(files_in(folder()), files_of("en_GB-tiny-low/2"), long_time);
+        QCOMPARE(m_voices->use(), VoiceUse::Speaks);
+    }
+
+    /** Navit ends after the last step of a download, but before it was written down */
+    void endsInTheLastStep() {
+        m_server->publish(Package());
+        VoiceManagerOptions with_steps = options();
+        with_steps.store.at_step = [&](const char *step) {
+            if (qstrcmp(step, "activate") != 0) return;
+            /* that comes before the answer of this thread */
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [this] { m_voices.reset(); }, Qt::QueuedConnection);
+        };
+        start(with_steps);
+        loadList();
+        QVERIFY(m_voices->install(tiny));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_voices, long_time);
+        QCOMPARE(files_in(folder()), files_of("en_GB-tiny-low/1"));
+        QCOMPARE(VoiceSettings::read(path("settings.json")).wanted.size(), std::size_t(1));
+        start();
+        QVERIFY(!voice().is_wanted);
+        QCOMPARE(voice().state, NaturalVoiceState::Installed);
+        loadList();
+        QCOMPARE(m_server->count("voice.onnx"), 1);
+        m_voices.reset();
+        QCOMPARE(VoiceSettings::read(path("settings.json")).wanted.size(), std::size_t(0));
+    }
+
+    /** It stays as it was, and the user can see why */
+    void cantRemove() {
+        startWithVoice();
+        VoiceManagerOptions other = options();
+        SpeechService speech;
+        other.settings_file = path("second.json");
+        VoiceManager voices(speech, folder(), other);
+        QTRY_VERIFY_WITH_TIMEOUT(voices.isLoaded(), long_time);
+        QVERIFY(voices.choose(tiny));
+        const QPointer<SilentVoice> speaker = lastVoice();
+        speaker->becomeReady();
+        voices.remove(tiny);
+        QTRY_COMPARE_WITH_TIMEOUT(voices.voice(tiny)->remove_problem.failure, MapFailure::InUse, long_time);
+        QCOMPARE(voices.voice(tiny)->state, NaturalVoiceState::Installed);
+        QCOMPARE(voices.chosen(), tiny);
+        QCOMPARE(voices.speaker(), tiny);
+        QVERIFY(speaker);
+        m_voices.reset();
+        voices.remove(tiny);
+        QTRY_VERIFY_WITH_TIMEOUT(!voices.voice(tiny)->isInstalled(), long_time);
+        QCOMPARE(voices.chosen(), QString());
+    }
+
+    /** Two of them are two voices, one can be too slow for the device */
+    void importsQualities() {
+        writePiper("en_GB-cori-high");
+        writePiper("en_GB-cori-medium");
+        start(withDownloads());
+        look();
+        QCOMPARE(m_voices->found().size(), std::size_t(2));
+        const QString high = path("Downloads/en_GB-cori-high.onnx"), medium = path("Downloads/en_GB-cori-medium.onnx");
+        QVERIFY(m_voices->import(high));
+        QTRY_COMPARE_WITH_TIMEOUT(voice("en_GB-cori-high-own").state, NaturalVoiceState::Installed, long_time);
+        QVERIFY(m_voices->isInstalled(m_voices->found()[0]));
+        QVERIFY(!m_voices->isInstalled(m_voices->found()[1]));
+        QVERIFY(m_voices->import(medium));
+        QTRY_COMPARE_WITH_TIMEOUT(voice("en_GB-cori-medium-own").state, NaturalVoiceState::Installed, long_time);
+        /* a newer file with the same name */
+        writePiper("en_GB-cori-high", 6000);
+        look();
+        QVERIFY(!m_voices->isInstalled(m_voices->found()[0]));
+        QVERIFY(m_voices->import(high));
+        QTRY_COMPARE_WITH_TIMEOUT(voice("en_GB-cori-high-own").build, 2, long_time);
+    }
+
+    /** That is when somebody takes a stick */
+    void importsAfterFailedDownload() {
+        const Package package(tiny, 1, 3'000'000);
+        m_server->publish(package);
+        QVERIFY(package.write(path("Downloads/tiny")));
+        m_server->http.files.remove("/v/en_GB-tiny-low-1/voice.onnx");
+        start(withDownloads());
+        look();
+        loadList();
+        QVERIFY(m_voices->install(tiny));
+        QVERIFY(!m_voices->canImport(m_voices->found()[0]));
+        QVERIFY(!m_voices->import(path("Downloads/tiny")));
+        QTRY_COMPARE_WITH_TIMEOUT(voice().state, NaturalVoiceState::Failed, long_time);
+        QVERIFY(m_voices->canImport(m_voices->found()[0]));
+        QVERIFY(m_voices->import(path("Downloads/tiny")));
+        QTRY_COMPARE_WITH_TIMEOUT(voice().state, NaturalVoiceState::Installed, long_time);
+        m_voices->remove(tiny);
+        QTRY_COMPARE_WITH_TIMEOUT(voice().state, NaturalVoiceState::Available, long_time);
+
+        /* one that is paused has left a part of a file there */
+        m_server->publish(package);
+        m_server->http.answers = {{}, {}, {}, {}, {.silent_after = 1'000'000}};
+        QVERIFY(m_voices->install(tiny));
+        QTRY_VERIFY_WITH_TIMEOUT(voice().done >= 1'000'000, long_time);
+        m_voices->pause(tiny);
+        QTRY_VERIFY_WITH_TIMEOUT(m_voices->canImport(m_voices->found()[0]), long_time);
+        QVERIFY(m_voices->import(path("Downloads/tiny")));
+        QTRY_COMPARE_WITH_TIMEOUT(voice().state, NaturalVoiceState::Installed, long_time);
+        QTRY_COMPARE_WITH_TIMEOUT(files_in(folder()), files_of("en_GB-tiny-low/1"), long_time);
+    }
+
+    /** The folder for downloads is at the top of a drive */
+    void findsOnlyOnce() {
+        writePiper("en_GB-anna-low");
+        VoiceManagerOptions both = options();
+        both.drives = [folder = m_dir->path()] {
+            return std::vector<StorageDrive>{{.folder = folder, .name = "DATA", .size = 1}};
+        };
+        both.folders = {path("Downloads"), path("downloads")};
+        start(both);
+        look();
+        QCOMPARE(m_voices->found().size(), std::size_t(1));
+        QCOMPARE(m_voices->found()[0].place, "DATA");
     }
 
     /** One choice for each language */
@@ -728,14 +964,11 @@ class TestVoiceManager : public QObject {
         QVERIFY(changed.write(path("stick/voices/changed")));
         QVERIFY(QDir().mkpath(path("stick/map")));
         QVERIFY(QFile::copy(path("stick/wanda/manifest.json"), path("stick/map/manifest.json")));
-        const auto write = [&](const QString &name, const QByteArray &data) {
-            QVERIFY(QDir().mkpath(QFileInfo(path(name)).path()));
-            QFile file(path(name));
-            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(data) == data.size());
-        };
         write("Downloads/en_GB-own-medium.onnx", package.files["voice.onnx"]);
         write("Downloads/en_GB-own-medium.onnx.json", package.files["voice.onnx.json"]);
         write("Downloads/other.onnx", "x");
+        write("Downloads/other.onnx.json", "x");
+        write("Downloads/street-signs.onnx", "this has nothing to do with voices");
 
         start(with_stick);
         QVERIFY(!m_voices->hasLooked());
@@ -939,6 +1172,18 @@ class TestVoiceManager : public QObject {
         QCOMPARE(m_voices->listeningTo(), tiny);
         speaker->finish();
         QTRY_COMPARE_WITH_TIMEOUT(m_voices->listeningTo(), QString(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(!m_speech->isSpeaking(), long_time);
+        /* the driver has heard enough, or wants to hear another one */
+        m_voices->listen(tiny);
+        m_voices->stopListening();
+        QCOMPARE(m_voices->listeningTo(), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_speech->isSpeaking(), long_time);
+        m_voices->listen(tiny);
+        m_voices->listen("en_GB-mute-low");
+        QCOMPARE(m_voices->listeningTo(), "en_GB-mute-low");
+        lastVoice()->becomeReady();
+        QTRY_COMPARE_WITH_TIMEOUT(lastVoice()->said.size(), 1, long_time);
+        m_voices->stopListening();
 
         /* the program doesn't work */
         m_voices->listen("en_GB-mute-low");
@@ -949,6 +1194,24 @@ class TestVoiceManager : public QObject {
         /* Navit ends in the middle of it */
         m_voices->listen("en_GB-mute-low");
         m_voices.reset();
+    }
+
+    /** Navit was built without Qt Multimedia */
+    void listensWithoutSound() {
+        Package mute;
+        mute.files.erase("sample.wav");
+        mute.listFiles();
+        QVERIFY(mute.write(folder() + "/en_GB-tiny-low/1"));
+        VoiceManagerOptions no_sound = options();
+        no_sound.create = [](const QString &, const QStringList &, const QString &) { return nullptr; };
+        start(no_sound);
+        QSignalSpy listening(m_voices.get(), &VoiceManager::listeningChanged);
+        QVERIFY(m_voices->canListen(tiny));
+        m_voices->listen(tiny);
+        QCOMPARE(listening.size(), 2);
+        QCOMPARE(listening[0][0].toString(), QString());
+        QCOMPARE(listening[1][0].toString(), "Navit can't play a sound here.");
+        QCOMPARE(m_voices->listeningTo(), QString());
     }
 
     void sampleIsLikeAPrompt() {

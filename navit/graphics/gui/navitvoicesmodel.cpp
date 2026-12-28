@@ -54,7 +54,8 @@ void NavitVoicesModel::update(bool is_toggled) {
 
 /** Whether it is on this device, or about to be */
 static bool is_own(const NaturalVoice &voice) {
-    return voice.isInstalled() || voice.is_wanted || voice.state == NaturalVoiceState::Failed;
+    return voice.isInstalled() || voice.is_wanted || voice.state == NaturalVoiceState::Failed ||
+           voice.state == NaturalVoiceState::Removing;
 }
 
 /** A download tells it several times per second, so nothing else is looked at if the row stays where it is */
@@ -122,10 +123,10 @@ static QString language_name(const QString &language) {
 }
 
 static QString quality_text(const QString &quality) {
-    if (quality == "x_low"_L1) return NavitVoicesModel::tr("Quality: very simple");
-    if (quality == "low"_L1) return NavitVoicesModel::tr("Quality: simple");
-    if (quality == "medium"_L1) return NavitVoicesModel::tr("Quality: good");
-    if (quality == "high"_L1) return NavitVoicesModel::tr("Quality: very good, but it needs a faster device");
+    if (quality == "x_low"_L1) return NavitVoicesModel::tr("Very simple quality");
+    if (quality == "low"_L1) return NavitVoicesModel::tr("Simple quality");
+    if (quality == "medium"_L1) return NavitVoicesModel::tr("Good quality");
+    if (quality == "high"_L1) return NavitVoicesModel::tr("Very good quality");
     return {};
 }
 
@@ -133,13 +134,20 @@ static QString licence_text(const VoiceDescription &voice) {
     return voice.licence.isEmpty() ? NavitVoicesModel::tr("The licence isn't known") : voice.licence;
 }
 
+/** @return What tells it apart from others with the same name */
+static QString kind_text(const VoiceDescription &voice) {
+    const QString quality = quality_text(voice.quality);
+    return language_name(voice.language) + (quality.isEmpty() ? QString() : u" \u00b7 "_s + quality);
+}
+
 /** @return What is known about it, for somebody who wants to know more */
 static QStringList origin_text(const VoiceDescription &voice) {
-    QStringList ret{quality_text(voice.quality)};
+    QStringList ret;
+    if (voice.quality == "high"_L1)
+        ret << NavitVoicesModel::tr("Needs a faster device than the voices with good quality");
     if (!voice.author.isEmpty()) ret << NavitVoicesModel::tr("From: %1").arg(voice.author);
     if (!voice.source.isEmpty()) ret << voice.source;
     if (!voice.licence_url.isEmpty()) ret << NavitVoicesModel::tr("Licence: %1").arg(voice.licence_url);
-    ret.removeAll(QString());
     return ret;
 }
 
@@ -159,7 +167,7 @@ NavitVoicesModel::Problem NavitVoicesModel::describe(const MapProblem &problem) 
 
 void NavitVoicesModel::describe(Row &row, const NaturalVoice &voice) const {
     const auto size = [&](qint64 bytes) { return bytes > 0 ? MapsController::sizeText(bytes) : QString(); };
-    const QString language = language_name(voice.language);
+    const QString language = kind_text(voice);
     const Action pause{u"pause"_s, tr("Pause")};
     QStringList more = origin_text(voice);
     const Problem problem = describe(voice.problem);
@@ -213,14 +221,13 @@ void NavitVoicesModel::describe(Row &row, const NaturalVoice &voice) const {
         case NaturalVoiceState::UpdateAvailable: {
             QString use;
             if (voice.is_chosen) {
-                const VoiceUse now = m_manager->use();
                 if (VoiceDescription::mainLanguage(voice.language) != m_manager->language())
                     use = tr("Speaks when Navit has its language");
                 else
-                    use = now == VoiceUse::Speaks    ? tr("Speaks now")
-                          : now == VoiceUse::Loading ? tr("Is getting ready")
-                                                     : tr("Chosen");
+                    use = m_manager->use() == VoiceUse::Loading ? tr("Is getting ready") : tr("Chosen");
             }
+            /* it can also be the last one, until the chosen one is ready */
+            if (m_manager->speaker() == voice.id) use = tr("Speaks now");
             row.detail = joined({use, language, size(voice.installed_size), licence_text(voice)});
             if (voice.state == NaturalVoiceState::UpdateAvailable) {
                 row.action = {u"install"_s, tr("Update")};
@@ -231,12 +238,21 @@ void NavitVoicesModel::describe(Row &row, const NaturalVoice &voice) const {
                 row.action = choose;
             break;
         }
+        case NaturalVoiceState::Removing:
+            row.detail = tr("Is being deleted");
+            break;
+    }
+    if (voice.remove_problem && row.problem.isEmpty()) {
+        row.problem = tr("The voice couldn't be deleted.");
+        row.advice = voice.remove_problem.failure == MapFailure::WriteError
+                         ? tr("Its storage may be one that can only be read.")
+                         : VoiceManager::textOf(voice.remove_problem);
     }
     if (voice.is_wanted && voice.isInstalled()) more << tr("The one that you have is used until then.");
     if (m_silent_voice == voice.id) row.problem = m_listening_problem;
     row.more = more.join(u'\n');
-    row.can_open = true;
-    if (!row.is_open) return;
+    row.can_open = voice.state != NaturalVoiceState::Removing;
+    if (!row.is_open || !row.can_open) return;
     if (m_manager->listeningTo() == voice.id)
         row.more_actions.push_back({u"stopListening"_s, tr("Stop")});
     else if (m_manager->canListen(voice.id))
@@ -287,9 +303,17 @@ void NavitVoicesModel::addState(std::vector<Row> &rows) const {
             row.action = {u"lookForEngine"_s, tr("Look again")};
             break;
     }
-    if (!row.problem.isEmpty())
-        row.advice = m_manager->hasSystemVoice() ? tr("The voice of the system speaks instead of it.")
-                                                 : tr("The system has no voice, so nobody speaks.");
+    if (!row.problem.isEmpty()) {
+        const QString speaker = m_manager->speaker();
+        const std::optional<NaturalVoice> other = m_manager->voice(speaker);
+        if (other && speaker == m_manager->chosen())
+            row.advice = tr("Its last version speaks instead of it.");
+        else if (other)
+            row.advice = tr("%1 speaks instead of it.").arg(other->name);
+        else
+            row.advice = m_manager->hasSystemVoice() ? tr("The voice of the system speaks instead of it.")
+                                                     : tr("The system has no voice, so nobody speaks.");
+    }
     rows.push_back(row);
 }
 
@@ -301,7 +325,7 @@ NavitVoicesModel::Row NavitVoicesModel::systemRow() const {
         if (use != VoiceUse::Off) ret.detail = tr("This device has none");
         return ret;
     }
-    ret.detail = use == VoiceUse::Speaks ? tr("Needs no download") : tr("Speaks now");
+    ret.detail = m_manager->speaker().isEmpty() ? tr("Speaks now") : tr("Needs no download");
     if (!m_manager->chosen().isEmpty()) ret.action = {u"chooseSystem"_s, tr("Use")};
     return ret;
 }
@@ -415,29 +439,34 @@ void NavitVoicesModel::addFound(std::vector<Row> &rows) const {
     for (const FoundVoice &found : m_manager->found()) {
         const VoicePackage &voice = found.voice;
         Row row{
-            .kind = Kind::File,
-            .key = u"file/"_s + found.path,
-            .region = found.path,
-            .depth = 1,
-            .name = voice.name,
-            .problem = found.error};
+            .kind = Kind::File, .key = u"file/"_s + found.path, .region = found.path, .depth = 1, .name = voice.name};
         row.is_open = isOpen(row.key);
-        const std::optional<NaturalVoice> known = m_manager->voice(voice.id);
         if (found.error.isEmpty()) {
-            row.detail = joined(
-                {language_name(voice.language), MapsController::sizeText(voice.size()), licence_text(voice),
-                 found.place});
+            row.detail =
+                joined({kind_text(voice), MapsController::sizeText(voice.size()), licence_text(voice), found.place});
             row.more = origin_text(voice).join(u'\n');
-            if (known && known->is_wanted)
-                row.advice = tr("This voice is being installed already.");
-            else if (known && known->isInstalled() && (found.is_piper || known->build >= voice.build))
-                row.advice = tr("You have this voice already.");
-            else
+            row.can_open = !row.more.isEmpty();
+            const std::optional<NaturalVoice> known = m_manager->voice(voice.id);
+            if (!voice.isUsable())
+                row.problem = VoiceManager::textOf(MapFailure::NotUsable);
+            else if (m_manager->canImport(found) && !m_manager->isInstalled(found))
                 row.action = {u"import"_s, tr("Import")};
+            else if (known && known->is_wanted)
+                row.advice = tr("This voice is being installed already.");
+            else if (m_manager->isInstalled(found)) {
+                row.advice = tr("You have this voice already.");
+                /* nobody knows it exactly, there is no number of the build */
+                if (found.is_piper) row.can_open = true;
+                if (found.is_piper && row.is_open && m_manager->canImport(found))
+                    row.more_actions.push_back({u"import"_s, tr("Import again")});
+            }
         }
-        else
+        else {
             row.detail = found.place;
-        row.can_open = !row.more.isEmpty();
+            row.problem = found.error == "version"_L1
+                              ? VoiceManager::textOf(MapFailure::NotUsable)
+                              : tr("The files of this voice are incomplete or damaged (%1).").arg(found.error);
+        }
         rows.push_back(row);
     }
 }
@@ -510,12 +539,22 @@ QVariantMap NavitVoicesModel::confirmation(const QString &action, const QString 
     QStringList text;
     if (voice->installed_size > 0)
         text << tr("%1 are free again then.").arg(MapsController::sizeText(voice->installed_size));
-    if (voice->is_chosen) text << tr("The voice of the system speaks instead of it.");
+    /* only if something is different then */
+    bool is_silent = false;
+    if (m_manager->isEnabled() && VoiceDescription::mainLanguage(voice->language) == m_manager->language() &&
+        (voice->is_chosen || m_manager->speaker() == id)) {
+        const std::optional<NaturalVoice> other = m_manager->voice(m_manager->choiceWithout(id));
+        is_silent = !other && !m_manager->hasSystemVoice();
+        text
+            << (other       ? tr("%1 speaks instead of it.").arg(other->name)
+                : is_silent ? tr("The system has no voice, so nobody speaks then.")
+                            : tr("The voice of the system speaks instead of it."));
+    }
     const VoiceCatalog *const catalog = m_manager->catalog();
     text
         << (catalog && catalog->voice(id) ? tr("You can download it again at any time.")
                                           : tr("It isn't in the list of the server, so it can't be downloaded again."));
-    return ask(tr("Delete the voice %1?").arg(voice->name), text, tr("Delete"), tr("Keep"));
+    return ask(tr("Delete the voice %1?").arg(voice->name), text, tr("Delete"), tr("Keep"), is_silent);
 }
 
 QVariantMap NavitVoicesModel::findQuestion() const {

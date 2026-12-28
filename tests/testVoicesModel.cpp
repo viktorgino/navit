@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include "core/disk_files.h"
 #include "core/speech.h"
 #include "core/voice_manager.h"
 #include "graphics/gui/navitvoicesmodel.h"
@@ -146,12 +147,10 @@ class TestVoicesModel : public QObject {
         const QString offer = "offer/en_GB-tiny-low", own = "own/en_GB-tiny-low";
         QCOMPARE(text(offer, NavitVoicesModel::NameRole), "Tiny");
         /* the size and the licence are known before the download */
-        QCOMPARE(text(offer), "British English \u00b7 21 kB \u00b7 Public domain");
+        QCOMPARE(text(offer), "British English \u00b7 Simple quality \u00b7 21 kB \u00b7 Public domain");
         QCOMPARE(action(offer), "install");
         toggle(offer);
-        QCOMPARE(
-            text(offer, NavitVoicesModel::MoreRole),
-            "Quality: simple\nFrom: Nobody\nhttps://example.org/en_GB-tiny-low");
+        QCOMPARE(text(offer, NavitVoicesModel::MoreRole), "From: Nobody\nhttps://example.org/en_GB-tiny-low");
         QCOMPARE(moreActions(offer), QStringList{"listen"});
         toggle("others");
         QCOMPARE(text("offer/de_DE-klein-low").section(' ', 0, 0), "Deutsch");
@@ -161,7 +160,7 @@ class TestVoicesModel : public QObject {
         tap(offer);
         QTRY_COMPARE_WITH_TIMEOUT(action(own), "choose", long_time);
         QCOMPARE(m_model->rowOf(offer), -1);
-        QCOMPARE(text(own), "British English \u00b7 21 kB \u00b7 Public domain");
+        QCOMPARE(text(own), "British English \u00b7 Simple quality \u00b7 21 kB \u00b7 Public domain");
         QCOMPARE(text("system"), "Speaks now");
 
         tap(own);
@@ -190,6 +189,7 @@ class TestVoicesModel : public QObject {
         const QVariantMap question = m_model->confirmation("remove", "en_GB-tiny-low");
         QCOMPARE(question["title"], "Delete the voice Tiny?");
         QVERIFY(question["text"].toString().contains("download it again"));
+        QVERIFY(!question["text"].toString().contains("speaks instead")); /* it isn't chosen */
         m_model->run("remove", "en_GB-tiny-low");
         QTRY_COMPARE_WITH_TIMEOUT(action(offer), "install", long_time);
     }
@@ -250,6 +250,25 @@ class TestVoicesModel : public QObject {
         QVERIFY(text("list", NavitVoicesModel::AdviceRole).startsWith("Nothing of it is used."));
     }
 
+    /** Nobody has tried to install a voice yet */
+    void damagedList_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<QString>("problem");
+        QTest::newRow("a page") << QByteArray("<html></html>") << "The list of voices is damaged (JSON).";
+        QTest::newRow("other") << QByteArray(R"({"format": "x"})") << "The list of voices is damaged (format).";
+        QTest::newRow("newer") << QByteArray(R"({"format": "navit-voices", "version": "2.0"})")
+                               << "The list of voices needs a newer version of Navit.";
+    }
+    void damagedList() {
+        QFETCH(const QByteArray, json);
+        QFETCH(const QString, problem);
+        m_server->http.files["/v/voices.json"] = json;
+        m_server->http.files["/v/voices.json.sig"] = m_server->key.sign(json);
+        start(options());
+        tap("list");
+        QTRY_COMPARE_WITH_TIMEOUT(text("list", NavitVoicesModel::ProblemRole), problem, long_time);
+    }
+
     void imports() {
         const QString stick = m_dir->filePath("stick");
         Package package;
@@ -259,7 +278,10 @@ class TestVoicesModel : public QObject {
         QVERIFY(QDir().mkpath(stick + "/piper"));
         for (const auto &[name, data] :
              {std::pair("en_GB-unknown-low.onnx", unknown.files.at("voice.onnx")),
-              std::pair("en_GB-unknown-low.onnx.json", unknown.files.at("voice.onnx.json"))}) {
+              std::pair("en_GB-unknown-low.onnx.json", unknown.files.at("voice.onnx.json")),
+              std::pair("en_GB-bad-low.onnx", unknown.files.at("voice.onnx")),
+              std::pair("en_GB-bad-low.onnx.json", QByteArray(R"({"audio": {"sample_rate": 1}})")),
+              std::pair("signs.onnx", QByteArray("signs"))}) {
             QFile file(stick + "/piper/" + name);
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write(data);
@@ -269,6 +291,10 @@ class TestVoicesModel : public QObject {
         QTRY_VERIFY2_WITH_TIMEOUT(m_model->rowOf(good) > 0, qPrintable(keys().join('\n')), long_time);
         QVERIFY2(m_model->rowOf(piper) > 0, qPrintable(keys().join('\n')));
         QVERIFY(text(piper).contains("The licence isn't known"));
+        QCOMPARE(
+            text("file/" + stick + "/piper/en_GB-bad-low.onnx", NavitVoicesModel::ProblemRole),
+            "The files of this voice are incomplete or damaged (audio.sample_rate).");
+        QCOMPARE(m_model->rowOf("file/" + stick + "/piper/signs.onnx"), -1);
 
         QVERIFY(m_model->confirmation("import", piper.mid(5))["warning"].toBool());
         const QVariantMap question = m_model->confirmation("import", good.mid(5));
@@ -280,6 +306,69 @@ class TestVoicesModel : public QObject {
         QCOMPARE(text(good, NavitVoicesModel::AdviceRole), "You have this voice already.");
         /* it isn't on a server */
         QVERIFY(m_model->confirmation("remove", "en_GB-tiny-low")["text"].toString().contains("can't be downloaded"));
+
+        tap(piper);
+        QTRY_COMPARE_WITH_TIMEOUT(action("own/en_GB-unknown-low-own"), "choose", long_time);
+        QCOMPARE(action(piper), "");
+        QCOMPARE(text(piper, NavitVoicesModel::AdviceRole), "You have this voice already.");
+        /* it could still be another one with the same size */
+        toggle(piper);
+        QCOMPARE(moreActions(piper), QStringList{"import"});
+    }
+
+    /** A new voice doesn't work. The page says who speaks, and what happens if one of them is deleted. */
+    void changeFails() {
+        m_has_system_voice = false;
+        QVERIFY(Package("en_GB-anna-low").write(m_dir->filePath("voices/en_GB-anna-low/1")));
+        QVERIFY(Package("en_GB-bert-low").write(m_dir->filePath("voices/en_GB-bert-low/1")));
+        start(options());
+        const QString anna = "own/en_GB-anna-low", bert = "own/en_GB-bert-low";
+        tap(anna);
+        m_backend->becomeReady();
+        QVERIFY(text(anna).startsWith("Speaks now"));
+        tap(bert);
+        QVERIFY(text(bert).startsWith("Is getting ready"));
+        QVERIFY(text(anna).startsWith("Speaks now"));
+        emit m_backend->broken("It is too large");
+        QCOMPARE(text("state", NavitVoicesModel::ProblemRole), "The voice that you have chosen doesn't work now.");
+        QCOMPARE(text("state", NavitVoicesModel::AdviceRole), "Anna speaks instead of it.");
+        QVERIFY(text(bert).startsWith("Chosen"));
+        QVERIFY(text(anna).startsWith("Speaks now"));
+        const auto question = [this](const QString &id) { return m_model->confirmation("remove", id); };
+        QVERIFY(question("en_GB-bert-low")["text"].toString().contains("Anna speaks instead of it."));
+        QVERIFY(!question("en_GB-bert-low")["warning"].toBool());
+        QVERIFY(
+            question("en_GB-anna-low")["text"].toString().contains("The system has no voice, so nobody speaks then."));
+        QVERIFY(question("en_GB-anna-low")["warning"].toBool());
+
+        /* a new build of the one that speaks doesn't work either */
+        tap(anna);
+        m_backend->becomeReady();
+        m_server->publish(Package("en_GB-anna-low", 2));
+        tap("list");
+        QTRY_COMPARE_WITH_TIMEOUT(action(anna), "install", long_time);
+        tap(anna);
+        QTRY_COMPARE_WITH_TIMEOUT(m_voices->voice("en_GB-anna-low")->build, 2, long_time);
+        QVERIFY(text(anna).startsWith("Speaks now"));
+        emit m_backend->broken("It is too large");
+        QCOMPARE(text("state", NavitVoicesModel::AdviceRole), "Its last version speaks instead of it.");
+    }
+
+    /** Another Navit is running */
+    void cantDelete() {
+        QVERIFY(Package().write(m_dir->filePath("voices/en_GB-tiny-low/1")));
+        start(options());
+        DiskFiles::FolderLock lock;
+        QCOMPARE(lock.take(m_dir->filePath("voices")), DiskFiles::FolderLock::Result::Taken);
+        const QString own = "own/en_GB-tiny-low";
+        tap(own);
+        m_model->run("remove", "en_GB-tiny-low");
+        QCOMPARE(text(own), "Is being deleted");
+        QCOMPARE(action(own), "");
+        QTRY_COMPARE_WITH_TIMEOUT(
+            text(own, NavitVoicesModel::ProblemRole), "The voice couldn't be deleted.", long_time);
+        QCOMPARE(text(own, NavitVoicesModel::AdviceRole), "Another Navit is changing the voices.");
+        QCOMPARE(m_voices->chosen(), "en_GB-tiny-low");
     }
 
     /** A Linux without a program for that */
@@ -290,6 +379,9 @@ class TestVoicesModel : public QObject {
         QCOMPARE(text("system"), "This device has none");
         tap("own/en_GB-tiny-low");
         QCOMPARE(action("system"), "");
+        const QVariantMap question = m_model->confirmation("remove", "en_GB-tiny-low");
+        QVERIFY(question["text"].toString().contains("nobody speaks then"));
+        QVERIFY(question["warning"].toBool());
         emit m_backend->broken("no");
         QCOMPARE(text("state", NavitVoicesModel::AdviceRole), "The system has no voice, so nobody speaks.");
     }
@@ -301,6 +393,7 @@ class TestVoicesModel : public QObject {
         QVERIFY(text("own/de_DE-klein-low").startsWith("Speaks when Navit has its language"));
         QCOMPARE(text("system"), "Speaks now");
         QVERIFY(!m_backend);
+        QVERIFY(!m_model->confirmation("remove", "de_DE-klein-low")["text"].toString().contains("speaks instead"));
     }
 
     void listensAndSpeed() {

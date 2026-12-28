@@ -19,6 +19,12 @@ voice before anything is downloaded. Tap on its name for more, and to listen to 
   a folder, or in a folder in ``voices``. That can be a package as described here, or the files ``.onnx`` and ``.onnx.json`` of a voice for Piper, best with
   their ``MODEL_CARD``. This needs no list and no internet.
 * If the program for the voices is missing, or if it fails, the page says so and the voice of the system speaks.
+* If a voice doesn't work that you have just chosen or updated, the natural voice before it goes on, also after a restart. The
+  page says which one speaks. When you delete the new one, you have the last one again.
+* The licence of an imported voice for Piper is the one in ``MODEL_CARD``. All of these files have the same name, so Navit only
+  uses one that is clearly about this voice: its heading has the name and the quality of the voice, like "Model card for anna
+  (high)", or there is no heading like that and no other voice in the folder. Otherwise the page says that the licence isn't known. So keep
+  each voice in a folder of its own.
 
 **The program has to be installed once.** Navit takes the first one of these:
 
@@ -110,11 +116,13 @@ Where the voices are
 Navit keeps them in ``.navit/voices`` in your home folder, or where the variable ``NAVIT_VOICES_DIR`` says. Each build has a
 folder ``<voice>/<build>``. While it is loaded this is ``<build>.part``, and it gets its name when all files are there and right.
 So a voice is always complete, also after a power loss. If there are several builds, the highest one is used and the others are
-deleted as soon as nobody speaks with them. You can also copy a package there yourself.
+deleted as soon as nobody needs them. The last build that has worked stays until the program was ready with the new one. You can
+also copy a package there yourself. An imported voice for Piper gets an id like ``en_GB-anna-high-own``.
 
 Navit only deletes files with the names from above, and never something behind a link.
 
-Which voice speaks is in ``voice_settings.json``, beside the saved places. There is one choice for each language.
+Which voice speaks is in ``voice_settings.json``, beside the saved places. There is one choice for each language, and the last
+voice that was ready to speak.
 
 How to make packages
 --------------------
@@ -131,6 +139,7 @@ How to make packages
   MIT, Apache 2.0 and BSD. It refuses a voice if the card says nothing, only "See URL" or something else that isn't clear, and
   also if the voice isn't for everybody and every purpose, like the ones for non-commercial use only. The author is often not in
   the card, so you have to say who that is.
+* It also refuses a voice whose ``MODEL_CARD`` is about another one, and one with settings that Navit wouldn't use.
 * The sample should be this sentence, so that voices can be compared: "In 300 meters, turn left onto Station Road". In German
   it is "In 300 Metern links auf Bahnhofstraße abbiegen", in French "Dans 300 mètres, tournez à gauche sur Rue de la Gare", and in
   Hungarian "300 méter múlva forduljon balra, erre: Állomás utca".
