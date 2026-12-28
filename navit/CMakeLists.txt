@@ -263,6 +263,8 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/network_watcher.cpp
                 core/signature.h
                 core/signature.cpp
+                core/signed_list.h
+                core/signed_list.cpp
                 core/small_download.h
                 core/small_download.cpp
                 core/storage_drives.h

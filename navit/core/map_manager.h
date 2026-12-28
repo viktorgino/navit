@@ -26,7 +26,7 @@
 #include "core/map_store.h"
 #include "core/map_swapper.h"
 #include "core/network_watcher.h"
-#include "core/small_download.h"
+#include "core/signed_list.h"
 #include "core/storage_drives.h"
 #include "navit_core_export.h"
 
@@ -415,17 +415,13 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
         std::shared_ptr<Progress> progress = std::make_shared<Progress>();
     };
     struct CatalogLoad {
-        enum class File { Catalog, Signature, Key } file = File::Catalog;
         bool accepts_older = false;
         bool is_automatic = false; /**< Nobody waits for it */
-        bool is_second = false;
-        QByteArray json, signature, key;
     };
-    /** A list that was checked by the worker */
+    /** A list that was read by the worker */
     struct CheckedCatalog {
         std::shared_ptr<const MapCatalog> catalog = {};
-        QByteArray json = {}, signature = {};
-        QByteArray key = {}; /**< In hexadecimal, empty if it is from Navit */
+        SignedList list = {};
         MapProblem problem = {};
     };
 
@@ -473,7 +469,7 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     MapProblem m_catalog_problem;
     std::optional<CheckedCatalog> m_asked_catalog;
     std::optional<CatalogLoad> m_catalog_load;
-    std::unique_ptr<SmallDownload> m_small_download;
+    std::unique_ptr<SignedListLoader> m_list_loader;
 
     std::set<QString> m_goes_anyway; /**< The user has said that these don't have to wait */
     QTimer m_update_timer;
@@ -597,9 +593,7 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     void checkNext();
 
     void readLastCatalog();
-    void catalogLoaded(DownloadFailure failure, const QByteArray &data);
-    void loadCatalogFile(CatalogLoad::File file);
-    void checkLoadedCatalog();
+    void catalogLoaded(const MapProblem &problem, const SignedList &list);
     void endCatalog(const MapProblem &problem);
     void useCatalog(const CheckedCatalog &checked);
     void startCatalog(bool accepts_older, bool is_automatic);
@@ -613,6 +607,6 @@ class NAVIT_CORE_EXPORT MapManager : public QObject {
     bool isCheckDue();
     void serverHasAnswered();
     void saveSettings();
-    /** On any thread. The key is the one from the server, it has 32 bytes or none. */
-    CheckedCatalog checkCatalog(const QByteArray &json, const QByteArray &signature, const QByteArray &key) const;
+    /** On any thread */
+    CheckedCatalog checkCatalog(const SignedList &list) const;
 };
