@@ -398,10 +398,10 @@
                     "order": "0-",
                     "elements": [
                         {"type": "polygon", "color": "#88bb88", "src": "wood.png", "w": 100, "h": 100},
-                        {"type": "polyline", "color": "#669966"},
-                        {"type": "text", "text_size": 5}
+                        {"type": "polyline", "color": "#669966"}
                     ]
                 },
+                {"item_types": "poly_wood", "order": "8-", "elements": [{"type": "text", "text_size": 5}]},
                 {
                     "item_types": "poly_beach",
                     "order": "0-",
@@ -2411,7 +2411,7 @@
                 },
                 {
                     "item_types": "town_label_2e4,town_label_5e4",
-                    "order": "7-8",
+                    "order": "5-8",
                     "elements": [{"type": "circle", "color": "#000000", "radius": 3, "text_size": 10}]
                 },
                 {

@@ -5319,7 +5319,7 @@
                 },
                 {
                     "item_types": "town_label_2e4,town_label_5e4",
-                    "order": "7-8",
+                    "order": "5-8",
                     "elements": [
                         {
                             "type": "circle",
