@@ -42,7 +42,9 @@ class TestConfigLoader : public QObject {
         QVERIFY(!cfg.plugins.empty());
         QVERIFY(!cfg.default_layout.isEmpty());
         QCOMPARE(cfg.renderer, "gpu");
-        QCOMPARE(std::size_t(cfg.performance.map_cache_mb) << 20, FileCache::default_capacity);
+        QVERIFY(!cfg.performance.getPreset());
+        const PerformanceValues values = cfg.performance.values(PerformancePreset::High);
+        QCOMPARE(std::size_t(values.map_cache_mb) << 20, FileCache::default_capacity);
         QVERIFY(cfg.tracking.tunnels && NavitTrackingConfig().tunnels);
         /* nothing is loaded from the internet unless somebody wants it */
         QCOMPARE(cfg.map_manager.catalog, QString());
@@ -486,28 +488,78 @@ class TestConfigLoader : public QObject {
 
     void parsesPerformance_data() {
         QTest::addColumn<QByteArray>("json");
-        QTest::addColumn<bool>("valid");
-        QTest::addColumn<int>("map_cache_mb");
+        QTest::addColumn<std::optional<PerformancePreset>>("preset");
+        QTest::addColumn<PerformanceValues>("values");
+        QTest::addColumn<QString>("warning");
 
-        QTest::newRow("default") << QByteArray() << true << 24;
-        QTest::newRow("empty") << QByteArray(R"(,"performance":{})") << true << 24;
-        QTest::newRow("small") << QByteArray(R"(,"performance":{"map_cache_mb":4})") << true << 4;
-        QTest::newRow("nothing") << QByteArray(R"(,"performance":{"map_cache_mb":0})") << false << 24;
-        QTest::newRow("too much") << QByteArray(R"(,"performance":{"map_cache_mb":25165824})") << false << 24;
+        /* always the ones of "medium", with what the file has instead */
+        const PerformanceValues medium = performance_values(PerformancePreset::Medium);
+        const auto add = [&](const char *name, const QByteArray &json, auto change, const QString &warning = {}) {
+            PerformanceValues values = medium;
+            change(values);
+            QTest::newRow(name) << json << std::optional(PerformancePreset::Medium) << values << warning;
+        };
+        const auto nothing = [](PerformanceValues &) {};
+        const std::optional<PerformancePreset> automatic;
+        QTest::newRow("no section") << QByteArray() << automatic << medium << QString();
+        QTest::newRow("empty section") << QByteArray(R"({})") << automatic << medium << QString();
+        QTest::newRow("auto") << QByteArray(R"({"preset":"auto"})") << automatic << medium << QString();
+        QTest::newRow("unknown preset") << QByteArray(R"({"preset":"best"})") << automatic << medium
+                                        << "has to be auto, low, medium or high";
+        QTest::newRow("low") << QByteArray(R"({"preset":"low"})") << std::optional(PerformancePreset::Low) << medium
+                             << QString();
+        add("medium", R"({"preset":"medium"})", nothing);
+        add("one value", R"({"preset":"medium","tiles":60})", [](PerformanceValues &values) { values.tiles = 60; });
+        add("all values",
+            R"({"preset":"medium","map_cache_mb":4,"tiles":32,"tile_memory_mb":50,"tile_threads":3,"uploads":5,
+                "samples":4,"labels":10,"fade_ms":100,"pictures_per_second":20,"touch_pictures_per_second":25,
+                "smallest_step":0.5,"buildings":false})",
+            [](PerformanceValues &values) {
+                values = {
+                    .map_cache_mb = 4,
+                    .tiles = 32,
+                    .tile_memory_mb = 50,
+                    .tile_threads = 3,
+                    .uploads = 5,
+                    .samples = 4,
+                    .labels = 10,
+                    .fade_ms = 100,
+                    .pictures_per_second = 20,
+                    .touch_pictures_per_second = 25,
+                    .smallest_step = 0.5,
+                    .buildings = false};
+            });
+        add("lowest values", R"({"preset":"medium","pictures_per_second":0,"labels":0,"smallest_step":0})",
+            [](PerformanceValues &values) { values.pictures_per_second = values.labels = values.smallest_step = 0; });
+        /* there is nothing between them in the graphics hardware */
+        add("samples", R"({"preset":"medium","samples":7})", [](PerformanceValues &values) { values.samples = 4; });
+        add("too small", R"({"preset":"medium","map_cache_mb":0})", nothing, "map_cache_mb .* from 1 to 1024, not 0");
+        add("too large", R"({"preset":"medium","tiles":100000})", nothing, "tiles .* from 16 to 1024, not 100000");
+        add("negative", R"({"preset":"medium","pictures_per_second":-30})", nothing, "from 0 to 240, not -30");
+        add("too large step", R"({"preset":"medium","smallest_step":3})", nothing, "from 0 to 1, not 3");
+        add(
+            "no number", R"({"preset":"medium","tiles":"many","labels":7})",
+            [](PerformanceValues &values) { values.labels = 7; }, "a value can't be used");
     }
 
     void parsesPerformance() {
         QFETCH(QByteArray, json);
-        QFETCH(bool, valid);
         QTemporaryFile file;
         QVERIFY(file.open());
-        file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1" + json + "}");
+        file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1");
+        if (!json.isEmpty()) file.write(",\"performance\":" + json);
+        file.write("}");
         file.flush();
+        if (QFETCH(QString, warning); !warning.isEmpty())
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(warning));
         NavitConfig config;
         QString error;
         QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
-        if (!valid) QTest::ignoreMessage(QtWarningMsg, QRegularExpression("The cache for the maps has to be from 1"));
-        QTEST(config.getPerformance().map_cache_mb, "map_cache_mb");
+        config.performance.check();
+        QFETCH(std::optional<PerformancePreset>, preset);
+        QVERIFY(config.performance.getPreset() == preset);
+        QFETCH(PerformanceValues, values);
+        QVERIFY(config.performance.values(PerformancePreset::Medium) == values);
     }
 
     void parsesMapManager() {

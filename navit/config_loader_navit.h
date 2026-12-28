@@ -11,6 +11,7 @@
 #include "config_loader_layout.h"
 #include "core/announce_times.h"
 #include "core/driver_alerts.h"
+#include "core/performance.h"
 #include "core/route_options.h"
 
 /**
@@ -371,17 +372,6 @@ struct NavitMapset {
     }
 };
 
-/** How much Navit may need of a small computer */
-struct NavitPerformanceConfig {
-    int map_cache_mb = 24; /**< See FileCache, this is for all maps together */
-
-    static constexpr const char *configName = "NavitPerformanceConfig";
-    template <class Fields>
-    void describe(Fields &f) {
-        f.optional("map_cache_mb", map_cache_mb);
-    }
-};
-
 /** Where maps are installed, and where they come from. See MapManager. */
 struct NavitMapManagerConfig {
     QString catalog;                    /**< The address of a list of maps. Without one nothing is ever loaded. */
@@ -425,7 +415,7 @@ struct NavitConfig {
     NavitSpeedWarningConfig speed_warning; /**< See getSpeedWarning() */
     NavitAlertsConfig alerts;
     NavitDrivingRestrictionsConfig driving_restrictions; /**< See getDrivingRestrictions() */
-    NavitPerformanceConfig performance;                  /**< See getPerformance() */
+    NavitPerformanceConfig performance;                  /**< See Performance */
     std::vector<NavitTrafficConfig> traffic;
     NavitMapManagerConfig map_manager;
     std::vector<NavitMapset> mapsets;
@@ -517,17 +507,6 @@ struct NavitConfig {
         if (!(ret.speed >= 5 && ret.speed <= 30)) {
             qWarning() << "The speed of the driving restrictions has to be from 5 to 30 km/h, not" << ret.speed;
             ret.speed = NavitDrivingRestrictionsConfig().speed;
-        }
-        return ret;
-    }
-
-    /** The default is used instead of a size that makes no sense */
-    NavitPerformanceConfig getPerformance() const {
-        const NavitPerformanceConfig defaults;
-        NavitPerformanceConfig ret = performance;
-        if (!(ret.map_cache_mb >= 1 && ret.map_cache_mb <= 1024)) {
-            qWarning() << "The cache for the maps has to be from 1 to 1024 MB, not" << ret.map_cache_mb;
-            ret.map_cache_mb = defaults.map_cache_mb;
         }
         return ret;
     }

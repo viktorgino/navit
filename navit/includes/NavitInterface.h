@@ -22,6 +22,7 @@
 #include "config_loader_layout.h"
 #include "NavitSignals.h"
 #include "core/map_set.h"
+#include "core/performance.h"
 #include "core/route.h"
 #include "core/route_options.h"
 #include "core/vehicle_profile.h"
@@ -200,6 +201,9 @@ class NavitInterface {
     /** It is saved for the next start. NavitSignals::showBuildingsChanged() is emitted if it isn't like that already.
      */
     virtual void setShowBuildings(bool show) = 0;
+    /** How much Navit does on this device. Changes of the user are only saved with setMapDetails(). */
+    virtual Performance &getPerformance() = 0;
+    virtual void setMapDetails(Performance::Details details) = 0;
     /** See NavitConfig::getCenterTimeout() */
     virtual int getCenterTimeout() const = 0;
 

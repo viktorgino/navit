@@ -19,7 +19,8 @@ Q_DECLARE_LOGGING_CATEGORY(lcNavigation)
 Q_DECLARE_LOGGING_CATEGORY(lcSearch)
 Q_DECLARE_LOGGING_CATEGORY(lcTraffic)
 Q_DECLARE_LOGGING_CATEGORY(lcConfig)
-Q_DECLARE_LOGGING_CATEGORY(lcProfile) /**< Results of ScopedTimer */
+Q_DECLARE_LOGGING_CATEGORY(lcPerformance) /**< What was chosen for the device, this is always told */
+Q_DECLARE_LOGGING_CATEGORY(lcProfile)     /**< Results of ScopedTimer */
 
 /** What is logged, everything before a level is included */
 enum dbg_level {

@@ -34,6 +34,7 @@ Q_LOGGING_CATEGORY(lcSearch, "navit.search", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcTraffic, "navit.traffic", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcConfig, "navit.config", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcProfile, "navit.profile", QtWarningMsg)
+Q_LOGGING_CATEGORY(lcPerformance, "navit.performance", QtInfoMsg)
 
 namespace {
 using CategoryFunction = const QLoggingCategory &(*)();

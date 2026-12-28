@@ -35,6 +35,7 @@
 
 #include "navit.h"
 #include "core/bookmarks_import.h"
+#include "core/cached_file.h"
 #include "core/core_thread.h"
 #include "core/logging.h"
 #ifdef NAVIT_USE_MAP_MANAGER
@@ -98,6 +99,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
     : QObject(parent),
       m_config(navitConfig),
       m_plugins(m_config, *this, this),
+      m_performance(m_config.performance),
       m_graphics(*this, graphics_factory(), this),
       m_displaylist(m_graphics),
       m_trans(initial_transform(navitConfig)),
@@ -105,6 +107,9 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
       m_vehicleprofiles(load_vehicle_profiles()),
       m_orientation(navitConfig.orientation) {
     m_opening.setMaxThreadCount(1);
+    m_performance.setDetails(Performance::fromString(m_bookmarks.mapDetails()));
+    usePerformance();
+    connect(&m_performance, &Performance::changed, this, &Navit::usePerformance);
     m_plugins.loadModules();
 
     m_autozoom_paused = 0;
@@ -126,7 +131,7 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
         });
     }
 
-    m_show_buildings = m_bookmarks.isShowingBuildings();
+    m_show_buildings = m_bookmarks.showBuildings();
 
     m_layout_switch_time = 0;
 
@@ -1735,9 +1740,23 @@ void Navit::setAvoided(RoadKind kind, bool avoid) {
 
 /** The map changes at once, nobody waits for the disk. See the voice in the constructor. */
 void Navit::setShowBuildings(bool show) {
-    if (m_show_buildings.exchange(show) == show) return;
+    if (isShowingBuildings() == show) return;
+    m_show_buildings = show;
     emit m_signals.showBuildingsChanged();
     m_opening.start([this, show] { m_bookmarks.setShowBuildings(show); });
+}
+
+/** Everything takes this over at once, see the voice in the constructor for the saving */
+void Navit::setMapDetails(Performance::Details details) {
+    if (m_performance.details() == details) return;
+    m_performance.setDetails(details);
+    m_opening.start([this, details] { m_bookmarks.setMapDetails(Performance::toString(details)); });
+}
+
+/** The map does the rest, see PerformanceState */
+void Navit::usePerformance() {
+    FileCache::instance()->setCapacity(static_cast<std::size_t>(m_performance.values().map_cache_mb) << 20);
+    if (!m_show_buildings.load()) emit m_signals.showBuildingsChanged();
 }
 
 /** Prepare everything for the vehicle of m_plugins, which is new */

@@ -133,7 +133,8 @@ void BookmarksStore::load() {
         m_alert_settings = settings;
     }
     m_voice_muted = root.take("voice_muted").toBool();
-    m_show_buildings = root.take("show_buildings").toBool(true);
+    if (const QJsonValue show = root.take("show_buildings"); show.isBool()) m_show_buildings = show.toBool();
+    m_map_details = root.take("map_details").toString();
     m_unknown = root;
 }
 
@@ -151,7 +152,8 @@ QJsonObject BookmarksStore::toJson() const {
         root["alerts"] = alerts;
     }
     if (m_voice_muted) root["voice_muted"] = true;
-    if (!m_show_buildings) root["show_buildings"] = false;
+    if (m_show_buildings) root["show_buildings"] = *m_show_buildings;
+    if (!m_map_details.isEmpty()) root["map_details"] = m_map_details;
     if (m_destination)
         root["destination"] = QJsonObject{
             {"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->waypoints.last().label}};
@@ -435,7 +437,7 @@ void BookmarksStore::setVoiceMuted(bool muted) {
     save();
 }
 
-bool BookmarksStore::isShowingBuildings() const {
+std::optional<bool> BookmarksStore::showBuildings() const {
     std::lock_guard lock(m_mutex);
     return m_show_buildings;
 }
@@ -446,6 +448,21 @@ void BookmarksStore::setShowBuildings(bool show) {
     {
         std::lock_guard lock(m_mutex);
         m_show_buildings = show;
+    }
+    save();
+}
+
+QString BookmarksStore::mapDetails() const {
+    std::lock_guard lock(m_mutex);
+    return m_map_details;
+}
+
+void BookmarksStore::setMapDetails(const QString &details) {
+    std::lock_guard change(m_change);
+    if (m_map_details == details) return;
+    {
+        std::lock_guard lock(m_mutex);
+        m_map_details = details;
     }
     save();
 }

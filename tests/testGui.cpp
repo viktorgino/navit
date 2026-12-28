@@ -324,7 +324,7 @@ class TestGui : public QObject {
             });
             config["vehicle"] = vehicles;
             config["developer"] = true;
-            config["performance"] = QJsonObject{{"map_cache_mb", 12}};
+            config["performance"] = QJsonObject{{"preset", "high"}, {"map_cache_mb", 12}};
             config["mapsets"] = QJsonArray{
                 QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "recording"}, {"data", "map.bin"}}}}},
             };
@@ -390,7 +390,7 @@ class TestGui : public QObject {
         QTRY_VERIFY(!shown());
         QCOMPARE(text("3D Buildings"), "Off");
         QVERIFY(!m_navit->isShowingBuildings());
-        QTRY_VERIFY(!m_navit->getBookmarks().isShowingBuildings());
+        QTRY_VERIFY(m_navit->getBookmarks().showBuildings() == false);
         /* another map, and one that never has them */
         showView("MapView2D");
         QTRY_COMPARE(text("3D Buildings"), "nothing");
@@ -402,7 +402,7 @@ class TestGui : public QObject {
         m_navit->setShowBuildings(true);
         QTRY_VERIFY(shown());
         QCOMPARE(text("3D Buildings"), "On");
-        QTRY_VERIFY(m_navit->getBookmarks().isShowingBuildings());
+        QTRY_VERIFY(m_navit->getBookmarks().showBuildings() == true);
         QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
         m_layout->setState("");
         waitForTheDrawers();

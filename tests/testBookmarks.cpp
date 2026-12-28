@@ -77,8 +77,10 @@ class TestBookmarks : public QObject {
             store.setRouteOptions({RoadKind::Ferry | RoadKind::Toll});
             QVERIFY(!store.isVoiceMuted());
             store.setVoiceMuted(true);
-            QVERIFY(store.isShowingBuildings());
+            QVERIFY(!store.showBuildings());
             store.setShowBuildings(false);
+            QVERIFY(store.mapDetails().isEmpty());
+            store.setMapDetails("less");
             QVERIFY(!store.alertSettings());
             store.setAlertSettings({.sharpBends = false, .speedCameras = true});
         }
@@ -96,13 +98,14 @@ class TestBookmarks : public QObject {
         QCOMPARE(store.routeOptions(), RouteOptions{RoadKind::Ferry | RoadKind::Toll});
         QVERIFY(store.isVoiceMuted());
         QVERIFY((store.alertSettings() == AlertSettings{.sharpBends = false, .speedCameras = true}));
-        QVERIFY(!store.isShowingBuildings());
+        QVERIFY(store.showBuildings() == false);
+        QCOMPARE(store.mapDetails(), "less");
     }
 
     void showsBuildingsAgain() {
         BookmarksStore(m_file).setShowBuildings(false);
         BookmarksStore(m_file).setShowBuildings(true);
-        QVERIFY(BookmarksStore(m_file).isShowingBuildings());
+        QVERIFY(BookmarksStore(m_file).showBuildings() == true);
     }
 
     void switchesTheVoiceOnAgain() {

@@ -93,9 +93,14 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     bool isVoiceMuted() const;
     void setVoiceMuted(bool muted);
 
-    /** Whether the map shows buildings with their height */
-    bool isShowingBuildings() const;
+    /** Whether the map shows buildings with their height. Nothing if the user hasn't chosen it, it depends on the
+     * device then. */
+    std::optional<bool> showBuildings() const;
     void setShowBuildings(bool show);
+
+    /** How much the map shows, see Performance::toString(). Empty if the user hasn't chosen anything. */
+    QString mapDetails() const;
+    void setMapDetails(const QString &details);
 
     /** Add places of an older version, only writes the file once. The signals are emitted if there are any. */
     void import(
@@ -127,7 +132,8 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<RouteOptions> m_route_options;
     std::optional<AlertSettings> m_alert_settings;
     bool m_voice_muted = false;
-    bool m_show_buildings = true;
+    std::optional<bool> m_show_buildings;
+    QString m_map_details;
 
     void load();
     QJsonObject toJson() const;

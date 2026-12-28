@@ -69,8 +69,12 @@ class Navit : public QObject, public NavitInterface {
     const std::vector<VehicleProfile> &getVehicleProfiles() const override { return m_vehicleprofiles; }
     RouteOptions getRouteOptions() const override { return m_route_options; }
     void setAvoided(RoadKind kind, bool avoid) override;
-    bool isShowingBuildings() const override { return m_show_buildings; }
+    bool isShowingBuildings() const override {
+        return m_show_buildings.load().value_or(m_performance.values().buildings);
+    }
     void setShowBuildings(bool show) override;
+    Performance &getPerformance() override { return m_performance; }
+    void setMapDetails(Performance::Details details) override;
     AlertSettings getAlertSettings() const override;
     void setAlertSettings(const AlertSettings &settings) override;
     void chooseRoute(quint64 number) override;
@@ -189,6 +193,7 @@ class Navit : public QObject, public NavitInterface {
      * list keep pointers to them and to their parts, so they have to be destroyed last. */
     std::vector<std::unique_ptr<Layout>> m_layouts;
     PluginLoader m_plugins;
+    Performance m_performance;
     Graphics m_graphics;
     GraphicsDisplayList m_displaylist;
     bool m_show_other_routes = false;
@@ -213,7 +218,7 @@ class Navit : public QObject, public NavitInterface {
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */
     std::atomic<RouteOptions> m_route_options;
-    std::atomic<bool> m_show_buildings = true;
+    std::atomic<std::optional<bool>> m_show_buildings; /**< Nothing if the user hasn't chosen it */
 
     std::atomic<bool> m_is_shut_down = false;
     std::shared_ptr<std::atomic<bool>> m_opening_canceled; /**< `nullptr` if no maps are being opened */
@@ -299,6 +304,7 @@ class Navit : public QObject, public NavitInterface {
 
     void draw_vehicle(Vehicle *nv, point *pnt);
     void use_vehicle();
+    void usePerformance();
 
     coord get_vehicle_cursor_coords(Vehicle *vehicle);
     Tracking *getActiveTracking(Vehicle *vehicle);

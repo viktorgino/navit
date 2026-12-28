@@ -52,6 +52,8 @@ struct Json {
     static bool load(const QVariant &json, T &out, QString *error);
     template <class T>
     static bool load(const QVariant &json, std::vector<T> &out, QString *error);
+    template <Scalar T>
+    static bool load(const QVariant &json, std::optional<T> &out, QString *error);
 
     static bool load(const QVariant &json, QStringList &out, QString *error);
     static bool load(const QVariant &json, QColor &out, QString *error);
@@ -113,6 +115,16 @@ bool Json::load(const QVariant &json, T &out, QString *) {
     QVariant value = json;
     const QMetaType type = QMetaType::fromType<T>();
     if (value.metaType() == type || value.convert(type)) out = value.value<T>();
+    return true;
+}
+
+/** Like above, it stays empty if the file has no value or one that can't be converted */
+template <Scalar T>
+bool Json::load(const QVariant &json, std::optional<T> &out, QString *) {
+    if (QVariant value = json; value.convert(QMetaType::fromType<T>()))
+        out = value.value<T>();
+    else
+        qCWarning(lcConfig) << "ConfigLoader: a value can't be used:" << json;
     return true;
 }
 
