@@ -38,6 +38,14 @@ Display
 
 .. include:: display.rst
 
+.. _cluster:
+
+Second screen
+'''''''''''''
+A small view of what the driver needs on the way, for a screen behind the steering wheel.
+
+.. include:: cluster.rst
+
 Vehicle
 '''''''
 Where the position comes from, how tracks are recorded and how routes are calculated.

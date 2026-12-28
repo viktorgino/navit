@@ -223,6 +223,14 @@
         "speed": 8,
         "passenger_override": true
     },
+    "cluster": {
+        "show": "off",
+        "screen": "2",
+        "width": 800,
+        "height": 480,
+        "margin": 0,
+        "side": "left"
+    },
     "performance": {
         "map_cache_mb": 24
     },

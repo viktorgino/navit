@@ -510,6 +510,50 @@ class TestConfigLoader : public QObject {
         QTEST(config.getPerformance().map_cache_mb, "map_cache_mb");
     }
 
+    void parsesCluster_data() {
+        QTest::addColumn<QByteArray>("json");
+        QTest::addColumn<QString>("warning"); /**< Empty if everything is right */
+        QTest::addColumn<QString>("show");
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<int>("margin");
+
+        const QSize usual(800, 480);
+        QTest::newRow("default") << QByteArray() << QString() << "off" << usual << 0;
+        QTest::newRow("screen") << QByteArray(R"("show":"screen","screen":"DP-2")") << QString() << "screen" << usual
+                                << 0;
+        QTest::newRow("window") << QByteArray(R"("show":"window","width":480,"height":480,"margin":15)") << QString()
+                                << "window" << QSize(480, 480) << 15;
+        QTest::newRow("split") << QByteArray(R"("show":"split","side":"right")") << QString() << "split" << usual << 0;
+        QTest::newRow("unknown") << QByteArray(R"("show":"yes")") << "show has to be" << "off" << usual << 0;
+        QTest::newRow("no screen") << QByteArray(R"("show":"screen")") << "there is no screen" << "off" << usual << 0;
+        QTest::newRow("side") << QByteArray(R"("show":"split","side":"top")") << "side has to be" << "split" << usual
+                              << 0;
+        QTest::newRow("width") << QByteArray(R"("show":"window","width":0)") << "width has to be" << "window" << usual
+                               << 0;
+        QTest::newRow("height") << QByteArray(R"("show":"window","height":-480)") << "height has to be" << "window"
+                                << usual << 0;
+        QTest::newRow("margin") << QByteArray(R"("show":"window","margin":50)") << "margin has to be" << "window"
+                                << usual << 0;
+    }
+
+    void parsesCluster() {
+        QFETCH(QByteArray, json);
+        QFETCH(QString, warning);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(R"({"zoom":256,"vehicle_tracking":1,"orientation":-1,"cluster":{)" + json + "}}");
+        file.flush();
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(file.fileName(), config, &error), qPrintable(error));
+        if (!warning.isEmpty()) QTest::ignoreMessage(QtWarningMsg, QRegularExpression(warning));
+        const NavitClusterConfig cluster = config.getCluster();
+        QTEST(cluster.show, "show");
+        QTEST(QSize(cluster.width, cluster.height), "size");
+        QTEST(cluster.margin, "margin");
+        QVERIFY(cluster.side == "left" || cluster.side == "right");
+    }
+
     void parsesMapManager() {
         QTemporaryFile file;
         QVERIFY(file.open());

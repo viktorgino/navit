@@ -539,12 +539,14 @@ class TestScreens : public QObject {
         m_theme->setProperty("density", density);
     }
 
-    /** Only Theme.qml has colours and sizes of texts. What is on the map belongs to the map. */
+    /** Only Theme.qml has colours and sizes of texts. What is on the map belongs to the map. The view for another
+     * screen makes its sizes from the one of the theme, and gives them to the parts that it shares with the main
+     * window. */
     void usesTheTheme() {
         const QStringList of_map = {"Theme.qml", "MapViewBase.qml", "MapView3D.qml", "LabelOverlay.qml"};
         const QRegularExpression fixed(
             "\"#[0-9a-fA-F]{3,8}\"|[cC]olor: \"(?!transparent)|Qt\\.(rgba|hsla|hsva)|pointSize|"
-            "pixelSize: (?!Theme\\.)");
+            "pixelSize: (?!Theme\\.|[^\n]*[tT]extSize|[^\n]*pixelSize)");
         const QStringList files = QDir(":/NavitGUI").entryList({"*.qml"});
         QVERIFY(files.contains("MainLayout.qml"));
         for (const QString &name : files) {

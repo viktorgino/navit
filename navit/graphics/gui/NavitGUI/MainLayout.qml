@@ -42,6 +42,12 @@ Item {
     readonly property real drawerHeight: controls.height * (portrait && drivingState.reduced ? 0.6 : 1)
     //* The driver still has to see the map
     readonly property color scrim: drivingState.reduced ? "transparent" : Theme.scrim
+    //* For the view on another screen, see ClusterView
+    readonly property alias navigationState: navigationState
+    readonly property alias speedState: speedState
+    readonly property alias alertState: alertState
+    //* The driver follows the route, and doesn't only look at one
+    readonly property bool guiding: routeController.started
     //* How often the map was moved to show the place
     property int placeMoves: 0
     //* The part of the map that isn't covered by the sheet of a place

@@ -14,6 +14,7 @@ Rectangle {
     property real maximumWidth: 1000
     //* If there isn't enough space the last places are left out, or all of it
     property real maximumHeight: 1000
+    property int textSize: Theme.signTextSize
     readonly property bool known: sign.background !== undefined
     readonly property color foreground: known ? sign.foreground : Theme.foreground
     readonly property bool hasExit: known && sign.exit !== ""
@@ -34,7 +35,7 @@ Rectangle {
     FontMetrics {
         id: metrics
 
-        font.pixelSize: Theme.signTextSize
+        font.pixelSize: __root.textSize
         font.bold: true
     }
 
@@ -104,6 +105,7 @@ Rectangle {
                     required property var modelData
 
                     text: modelData.text
+                    textSize: __root.textSize
                     maximumWidth: __root.maximumWidth * 0.5
                     foreground: modelData.foreground ?? __root.foreground
                     background: modelData.background !== undefined ? Theme.dimmed(modelData.background) : "transparent"
@@ -133,7 +135,7 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                     font: metrics.font
                     fontSizeMode: Text.HorizontalFit
-                    minimumPixelSize: Theme.textSize
+                    minimumPixelSize: Math.round(__root.textSize * 0.8)
                 }
 
             }

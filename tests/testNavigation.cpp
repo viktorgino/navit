@@ -1162,14 +1162,21 @@ class TestNavigation : public QObject {
                 drive.slowPlaces.push_back({static_cast<double>(maneuver.distanceTo), 25});
         }
         /* the program ends the route there */
-        bool isEnd = false;
+        bool isEnd = false, had_second = false, is_ahead = true;
         drive.afterPosition = [&] {
+            if (const std::optional<Maneuver> second = nav.secondManeuver()) {
+                had_second = true;
+                is_ahead = is_ahead && second->distance > nav.nextManeuver()->distance && !second->iconId.isEmpty();
+            }
             if (isEnd || router.destinationReached() != 2) return;
             isEnd = true;
             router.setDestinations({}, false);
         };
         drive.run();
-        QVERIFY(isEnd);
+        QVERIFY(isEnd && is_ahead);
+        /* what is told together is also shown together */
+        QCOMPARE(had_second, prompts.first().contains("Then ") || prompts.first().contains("Danach "));
+        QVERIFY(!nav.secondManeuver());
 
         QStringList said;
         for (const SimulatedDrive::Prompt &prompt : drive.prompts) {

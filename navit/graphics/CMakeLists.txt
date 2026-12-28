@@ -19,6 +19,8 @@ navit_add_plugin(
     navitcontroller.cpp
     gui/entriesmodel.h
     gui/entriesmodel.cpp
+    gui/clusterscreen.h
+    gui/clusterscreen.cpp
     gui/externalprograms.h
     gui/externalprograms.cpp
     gui/buildingstate.h
@@ -242,6 +244,8 @@ endif()
 set(NAVIT_GUI_QML_FILES
     AlertSign.qml
     AlertsPage.qml
+    ClusterView.qml
+    ClusterWindow.qml
     DebugTexts.qml
     DrivingNotice.qml
     EntryList.qml

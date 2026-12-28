@@ -59,6 +59,8 @@ QtObject {
     readonly property int spacing: bounded(1.5, 6, 16)
     //* Of the corners of drawers and lists
     readonly property int radius: bounded(2.5, 10, 28)
+    //* In millimetres, for a screen behind the steering wheel: this can be read from 80 cm
+    readonly property real farTextSize: 5.2
     readonly property int focusWidth: bounded(0.6, 2, 7)
 
     //* The colour between two others, or one of them if "part" is 0 or 1

@@ -15,11 +15,12 @@ Rectangle {
     property int before: 0
     property int after: 0
     property real maximumWidth: 1000
+    property int textSize: Theme.textSize
     readonly property int parts: lanes.length + (before > 0 ? 1 : 0) + (after > 0 ? 1 : 0)
-    readonly property real cellWidth: parts > 0 ? Math.min(Theme.textSize * 3, (maximumWidth - height * 0.3) / parts) : 0
+    readonly property real cellWidth: parts > 0 ? Math.min(textSize * 3, (maximumWidth - height * 0.3) / parts) : 0
 
     implicitWidth: cellWidth * parts + height * 0.3
-    implicitHeight: Theme.textSize * 4.6
+    implicitHeight: textSize * 4.6
     color: Theme.surface
     radius: Theme.radius * 0.6
     border.color: Theme.border
@@ -65,7 +66,7 @@ Rectangle {
                         model: 4
 
                         Rectangle {
-                            width: Math.max(1, Math.round(Theme.textSize / 10))
+                            width: Math.max(1, Math.round(__root.textSize / 10))
                             height: lane.height * 0.12
                             color: Theme.border
                         }
@@ -142,9 +143,9 @@ Rectangle {
         color: Theme.secondary
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        font.pixelSize: Theme.textSize
+        font.pixelSize: __root.textSize
         fontSizeMode: Text.HorizontalFit
-        minimumPixelSize: Theme.smallTextSize
+        minimumPixelSize: Math.round(__root.textSize * 0.85)
     }
 
 }

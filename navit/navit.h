@@ -126,6 +126,7 @@ class Navit : public QObject, public NavitInterface {
     bool isDeveloper() const override { return m_config.developer; }
     NavitSpeedWarningConfig getSpeedWarning() const override { return m_config.getSpeedWarning(); }
     NavitDrivingRestrictionsConfig getDrivingRestrictions() const override { return m_config.getDrivingRestrictions(); }
+    NavitClusterConfig getCluster() const override { return m_config.getCluster(); }
 
     int set_layout_by_name(const QString &name) override;
     Layout *getCurrentLayout() override;

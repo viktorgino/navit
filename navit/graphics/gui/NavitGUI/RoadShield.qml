@@ -9,6 +9,7 @@ Rectangle {
     property color background: "transparent"
     property color foreground: Theme.foreground
     property real maximumWidth: 1000
+    property int textSize: Theme.signTextSize
 
     width: Math.min(Math.ceil(label.implicitWidth + height * 0.5), maximumWidth)
     height: Math.ceil(label.implicitHeight * 1.1)
@@ -26,7 +27,7 @@ Rectangle {
         elide: Text.ElideRight
         color: __root.foreground
         font.bold: true
-        font.pixelSize: Theme.signTextSize
+        font.pixelSize: __root.textSize
     }
 
 }

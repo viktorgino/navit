@@ -35,6 +35,7 @@ class OpenRequests;
 class Router;
 class SpeechService;
 class Tracking;
+struct NavitClusterConfig;
 struct NavitDrivingRestrictionsConfig;
 struct NavitSpeedWarningConfig;
 
@@ -232,6 +233,8 @@ class NavitInterface {
     virtual NavitSpeedWarningConfig getSpeedWarning() const = 0;
     /** See NavitConfig::getDrivingRestrictions() */
     virtual NavitDrivingRestrictionsConfig getDrivingRestrictions() const = 0;
+    /** See NavitConfig::getCluster() */
+    virtual NavitClusterConfig getCluster() const = 0;
 
     /**
      * @brief Use another vehicle, which is where the position comes from

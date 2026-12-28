@@ -10,7 +10,8 @@ Rectangle {
     property string distance: ""
     //* Of a camera, 0 if it isn't known
     property int limit: 0
-    readonly property real signSize: Theme.touchSize * 1.25
+    property real signSize: Theme.touchSize * 1.25
+    property int textSize: Theme.textSize
     //* As white as beside the road it would dazzle the driver at night
     readonly property real brightness: 1 - Theme.night * 0.2
 
@@ -53,7 +54,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: __root.limit
                     color: Theme.foreground
-                    font.pixelSize: Theme.smallTextSize
+                    font.pixelSize: Math.round(__root.textSize * 0.85)
                     font.bold: true
                 }
 
@@ -76,7 +77,7 @@ Rectangle {
     TextMetrics {
         id: metrics
 
-        font.pixelSize: Theme.largeTextSize
+        font.pixelSize: Math.round(__root.textSize * 1.6)
         font.bold: true
         text: "0000 m"
     }
