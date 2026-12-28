@@ -1,4 +1,4 @@
-While the vehicle drives, a small sign with the distance is at the left edge of the map before a level crossing, a sharp bend that it approaches too fast, a school or a speed camera. The place has a mark on the map meanwhile. There is one sign at a time, the one of the place that comes first, and each place is told once per drive. It is the same with and without a route.
+While the vehicle drives, a small sign with the distance is at the left edge of the map before a level crossing, a sharp bend that it approaches too fast, a school or a speed camera. The place has a mark on the map meanwhile. There is one sign at a time, the one of the place that comes first, and each place is told once per drive. A school has only a sign if there is nothing else to tell. It is the same with and without a route.
 
 .. code-block:: json
 
@@ -10,10 +10,10 @@ While the vehicle drives, a small sign with the distance is at the left edge of 
     "voice": true
   }
 
-* **level_crossings**: places where a street crosses a railway that is in use. Trams and disused lines don't count. The default is ``true``.
+* **level_crossings**: places where a street crosses a railway that is in use. Trams and disused lines don't count. A light rail counts as a tram if its track is in a street near the crossing, or if there are traffic signals. Several crossings within 150 m are told once. The default is ``true``.
 * **sharp_bends**: only bends for which the vehicle is clearly too fast, and only the first one of a winding road, unless a later one is much tighter. The default is ``true``.
 * **schools**: from Monday to Friday, from 7 to 17 o'clock, unless the map knows the hours of the zone. There is only the sign, the voice says nothing. It needs a map package, because the older maps don't know the time zone. The default is ``true``.
-* **speed_cameras**: fixed cameras that are on the map. The default is ``false``, and it does nothing in many countries, see below.
+* **speed_cameras**: fixed cameras that are on the map. The default is ``false``, and it does nothing in many countries, see below. It needs a map package: the older maps don't tell in which country a street is, so there never are any with them.
 * **voice**: ``false`` for the signs without the voice. The default is ``true``.
 
 These are the values for the first start. The driver changes them in the menu with *Settings*, *Alerts*, and Navit remembers that.
@@ -58,6 +58,8 @@ Norway               not known               a ban was proposed
 Poland               not known               the sources don't say whether a list of places is allowed
 all others           not known               no rule was found, or the sources contradict each other
 ==================== ======================= ==============================================================
+
+**This is only about the alerts.** The layouts for the map can also draw the cameras as small icons (``tec_common``), like they always did. They do that in every country and whatever the setting is. In a country where a navigation system mustn't show cameras at all, take ``tec_common`` out of the layout.
 
 In France, only zones without the exact place may be shown. Navit has no such zones, so there is nothing.
 

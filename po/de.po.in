@@ -4964,6 +4964,9 @@ msgstr "Blitzer"
 msgid "Say alerts, too"
 msgstr "Hinweise auch ansagen"
 
+msgid "There are none, because the map doesn't tell in which country you are"
+msgstr "Es gibt keine, weil die Karte nicht sagt, in welchem Land Sie sind"
+
 msgid "There are none as long as it isn't known in which country you are"
 msgstr "Es gibt keine, solange nicht bekannt ist, in welchem Land Sie sind"
 

@@ -135,6 +135,7 @@ class TestAlertGui : public QObject {
         };
         road("Station Road", 826, 51.5, {0, crossing, road_end});
         road("Bahnhofstraße", 276, 51.6, {0, road_end});
+        road("Old Map Road", 0, 51.7, {0, road_end});
         file.write(
             QString("type=rail\n%1 51.4980000\n%1 51.5000000\n%1 51.5020000\n").arg(lng(crossing), 0, 'f', 7).toUtf8());
         file.close();
@@ -183,6 +184,15 @@ class TestAlertGui : public QObject {
             },
             Qt::DirectConnection);
         QVERIFY(sign() && pin());
+    }
+
+    /** The settings can only be used while the vehicle stands, so the country has to be known then */
+    void knowsTheCountryWhileStanding() {
+        QTRY_COMPARE_WITH_TIMEOUT(m_navit->getVehicleState().country, 826, 10000 * slower);
+        QCOMPARE(m_navit->getVehicleState().speed, 0);
+        auto *state = m_layout->findChild<AlertState *>();
+        QVERIFY(state);
+        QTRY_COMPARE(state->cameraNotice(), QString());
     }
 
     /** It comes in time, it is said once, and it is gone behind the place. There is no route. */
@@ -247,6 +257,15 @@ class TestAlertGui : public QObject {
         QCOMPARE(m_navit->getVehicleState().country, 276);
         QVERIFY(alerts().empty());
         QTRY_VERIFY2(state->cameraNotice().contains("Germany"), qPrintable(state->cameraNotice()));
+    }
+
+    /** The older maps don't know the countries. That doesn't change after a while, so the notice is another one. */
+    void noCameraWithoutACountry() {
+        auto *state = m_layout->findChild<AlertState *>();
+        drive(51.7, 5);
+        if (QTest::currentTestFailed()) return;
+        QTRY_COMPARE(m_navit->getVehicleState().country, 0);
+        QTRY_VERIFY2(state->cameraNotice().contains("the map doesn't tell"), qPrintable(state->cameraNotice()));
     }
 
     void cleanupTestCase() {

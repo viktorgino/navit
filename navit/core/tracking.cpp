@@ -371,8 +371,12 @@ void Tracking::update(const VehicleFix &fix) {
     m_currIn = *projected;
 
     // Static vehicle check (mirrors track.c)
-    if (m_hasLast && !m_current.estimated && speed < m_profile->static_speed &&
-        map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance) {
+    const bool isStanding = m_hasLast && !m_current.estimated && speed < m_profile->static_speed &&
+                            map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance;
+    /* it stands on a street that wasn't known before there was a map */
+    const bool isStreetNew = !m_linesLoaded && !m_current.matchedItem;
+    if (isStanding && isStreetNew) direction = m_current.direction;
+    if (isStanding && !isStreetNew) {
         m_current.validity = TrackingValidity::Static;
         m_current.speed = 0.0;
         emit updated(m_current);

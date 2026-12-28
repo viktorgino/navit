@@ -21,6 +21,7 @@ void AlertReader::read() {
                        ? from_geo(projection_mg, {vehicle.position.lat, vehicle.position.lng}).value_or(Point2i{})
                        : Point2i{},
         .imperial = navigation && navigation->isImperial(),
+        .hasPosition = vehicle.valid,
         .country = vehicle.country};
     if (m_last == reading) return;
     m_last = reading;
@@ -47,7 +48,7 @@ void AlertState::setNavit(NavitController *navit) {
 }
 
 void AlertState::show(const AlertReader::Reading &reading) {
-    const bool isElsewhere = reading.country != m_reading.country;
+    const bool isElsewhere = reading.country != m_reading.country || reading.hasPosition != m_reading.hasPosition;
     m_reading = reading;
     emit changed();
     if (isElsewhere) emit countryChanged();
@@ -101,6 +102,8 @@ QString AlertState::cameraNotice() const {
     const CameraRule rule = camera_rule(m_reading.country);
     if (rule == CameraRule::Allowed) return {};
     const Country *country = m_reading.country ? find_country(m_reading.country) : nullptr;
+    if (!country && m_reading.hasPosition)
+        return tr("There are none, because the map doesn't tell in which country you are");
     if (!country) return tr("There are none as long as it isn't known in which country you are");
     switch (rule) {
         case CameraRule::Forbidden:

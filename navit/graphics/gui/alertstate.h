@@ -23,7 +23,8 @@ class AlertReader : public QObject {
         std::optional<DriverAlert> alert;
         Point2i vehicle{}; /**< In projection_mg, only with an alert */
         bool imperial = false;
-        int country = 0; /**< See NavitVehicleState::country */
+        bool hasPosition = false; /**< See NavitVehicleState::valid */
+        int country = 0;          /**< See NavitVehicleState::country */
 
         bool operator==(const Reading &) const = default;
     };

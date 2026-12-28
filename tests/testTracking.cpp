@@ -190,6 +190,30 @@ class TestTracking : public QObject {
         QVERIFY(u.offRouteDistance > 4.0 && u.offRouteDistance < 15.0);
     }
 
+    /** The receiver is often faster than the maps, and somebody can load the first map while the vehicle is parked */
+    void findsTheStreetWhileStanding() {
+        Tracking tracking(tracking_way());
+        tracking.setProfile(profile("car"));
+        const auto stand = [&] {
+            for (int i = 0; i < 5; i++) tracking.update(makeFix(48.1050, 11.50001, 0, 0));
+        };
+        stand();
+        QCOMPARE(tracking.current().validity, TrackingValidity::Static);
+        QVERIFY(!tracking.current().matchedItem);
+
+        const SyntheticMap m = openTextMap(
+            "standing.txt",
+            "type=street_2_city street_name=\"High Street\" country_id=276\n"
+            "11.5000 48.1000\n"
+            "11.5000 48.1100\n");
+        QVERIFY(m.map);
+        tracking.setMaps(m.mapset);
+        stand();
+        QCOMPARE(tracking.current().validity, TrackingValidity::Static);
+        QCOMPARE(tracking.current().countryId, 276);
+        QCOMPARE(tracking.current().streetName, QString("High Street"));
+    }
+
     /** Parallel one-way roads: heading disambiguates eastbound vs westbound carriageway */
     void parallelRoadDisambiguation() {
         const SyntheticMap m = openTextMap(
