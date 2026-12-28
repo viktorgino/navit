@@ -31,6 +31,8 @@
 
 #include "vehicle.h"
 
+#include <cmath>
+
 #include <QDateTime>
 
 #include "core/logging.h"
@@ -190,6 +192,14 @@ double Vehicle::getDirection() { return m_plugin->getDirection(); }
 int Vehicle::getFixType() { return m_plugin->getFixType(); }
 int Vehicle::getLag() { return m_plugin->getLag(); }
 
+/** In meters, 0 if it isn't known */
+static double accuracy_of(const PositionDetails &details) {
+    if (details.radius > 0 && std::isfinite(details.radius)) return details.radius;
+    /* what a usual receiver has in the open, NMEA only tells how the satellites make it worse */
+    constexpr double usual = 5;
+    return details.hdop > 0 && std::isfinite(details.hdop) ? details.hdop * usual : 0;
+}
+
 VehicleFix Vehicle::getFix() {
     const coord_geo pos = getPosition();
     const QDateTime dt = QDateTime::fromString(getIso8601Time(), Qt::ISODate).toUTC();
@@ -201,6 +211,8 @@ VehicleFix Vehicle::getFix() {
         .fixType = getFixType(),
         .lag = getLag(),
         .timestampSecs = dt.isValid() ? dt.toSecsSinceEpoch() : 0,
+        .accuracy = accuracy_of(m_plugin->getDetails()),
+        .hasDirection = m_plugin->hasDirection(),
     };
 }
 

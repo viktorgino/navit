@@ -126,6 +126,27 @@ class TestVehicles : public QObject {
         QVERIFY(fix.fixType > 0);
     }
 
+    /** A direction that nobody knows isn't one to the north, see VehicleFix::hasDirection */
+    void knowsWhetherThereIsADirection() {
+        NmeaParser parser;
+        const VehicleFix &fix = parser.current().fix;
+        QVERIFY(parser.parse(sentence("GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,")));
+        QVERIFY(!fix.hasDirection);
+        QVERIFY(to_nmea(parser.current()).contains(",0.00,,"));
+        parser.parse(sentence("GPRMC,123520,A,4807.038,N,01131.000,E,022.4,,230394,,,A"));
+        QVERIFY(!fix.hasDirection);
+        parser.parse(sentence("GPRMC,123521,A,4807.038,N,01131.000,E,022.4,084.4,230394,,,A"));
+        QVERIFY(fix.hasDirection);
+        /* the last one counts while the vehicle stands, but not on the way */
+        parser.parse(sentence("GPRMC,123522,A,4807.038,N,01131.000,E,000.1,,230394,,,A"));
+        QVERIFY(fix.hasDirection);
+        QCOMPARE(fix.direction, 84.4);
+        parser.parse(sentence("GPVTG,,T,,M,022.4,N,041.5,K"));
+        QVERIFY(!fix.hasDirection);
+        parser.parse(sentence("GPVTG,054.7,T,034.4,M,022.4,N,041.5,K"));
+        QVERIFY(fix.hasDirection);
+    }
+
     void ignoresDamagedNmea_data() {
         QTest::addColumn<QByteArray>("line");
         QTest::addColumn<bool>("withoutCheck"); /* whether it is used if the checksum is ignored */
@@ -335,6 +356,7 @@ class TestVehicles : public QObject {
         QCOMPARE(track.size(), 3u);
         QVERIFY(std::abs(track[1].fix.speed - 40.0) < 0.1); /* 111 m in 10 s */
         QCOMPARE(track[1].fix.direction, 0);
+        QVERIFY(track[1].fix.hasDirection && !track[0].fix.hasDirection);
         QCOMPARE(track[2].fix.speed, 18);
         QVERIFY(std::abs(track[2].fix.direction - 90) < 0.1);
 
@@ -468,6 +490,7 @@ class TestVehicles : public QObject {
         QCOMPARE(plugin.getPosition().lng, 11.25);
         QCOMPARE(plugin.getSpeed(), 36);
         QCOMPARE(plugin.getDirection(), 123.4);
+        QVERIFY(plugin.hasDirection());
         QCOMPARE(plugin.getFixType(), 2);
         QCOMPARE(plugin.getIso8601Time(), "2026-03-01T12:00:00Z");
         const PositionDetails details = plugin.getDetails();
@@ -484,6 +507,7 @@ class TestVehicles : public QObject {
         QTRY_COMPARE(vehicle.positions->size(), 2);
         QCOMPARE(plugin.getSpeed(), 0);
         QCOMPARE(plugin.getDirection(), 123.4);
+        QVERIFY(plugin.hasDirection());
         QVERIFY(std::isnan(plugin.getDetails().altitude));
         client->write(R"({"class":"TPV","mode":1})"
                       "\n");
@@ -503,6 +527,11 @@ class TestVehicles : public QObject {
                       "\n");
         QTRY_VERIFY(plugin.isPositionValid());
         QCOMPARE(plugin.getPosition().lat, 49.5);
+        /* it drives now, but the receiver doesn't tell where to */
+        client->write(R"({"class":"TPV","mode":2,"lat":49.6,"lon":11.25,"speed":10.0})"
+                      "\n");
+        QTRY_VERIFY(!plugin.hasDirection());
+        QCOMPARE(plugin.getSpeed(), 36);
     }
 
     void receivesFromQt() {
@@ -530,6 +559,7 @@ class TestVehicles : public QObject {
         QVERIFY(vehicle.plugin->isPositionValid());
         QCOMPARE(vehicle.plugin->getSpeed(), 36);
         QCOMPARE(vehicle.plugin->getDirection(), 45);
+        QVERIFY(!vehicle.plugin->hasDirection()); /* that was the one before the last position, which has none */
         QCOMPARE(vehicle.plugin->getFixType(), 2);
         QCOMPARE(vehicle.plugin->getDetails().altitude, 520);
         QCOMPARE(vehicle.plugin->getDetails().radius, 3);

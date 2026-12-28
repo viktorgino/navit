@@ -61,7 +61,8 @@ class StreetTiles {
     };
     struct Names {
         std::string_view name;
-        /** Like "A48" or "A48;A4232". Without a European one like "E 30" if there is another one before it. */
+        /** Like "A48" or "A48;A4232". Without a European one like "E 30" if there is another one before it. In the
+         * United Kingdom and Ireland it is always left out, because it isn't on the signs there. */
         std::string_view numbers;
     };
 
@@ -100,7 +101,7 @@ class StreetTiles {
     /** @return `false` if it is damaged */
     static bool readLine(const TileStreet &street, std::vector<Coordinate> &line);
     /** @param[out] buffer For the numbers, if there are several */
-    static Names names(const TileStreet &street, std::string &buffer);
+    Names names(const TileStreet &street, std::string &buffer) const;
     static int layer(const TileStreet &street);
     /** @return Two letters, empty if it isn't known */
     std::string country(const TileStreet &street) const;

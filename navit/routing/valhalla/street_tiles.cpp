@@ -302,6 +302,9 @@ bool is_european(std::string_view number) {
            std::ranges::all_of(number.substr(2), [](char c) { return c >= '0' && c <= '9'; });
 }
 
+/** Whether the numbers of the European roads aren't on any sign of a country */
+bool is_without_european(std::string_view country) { return country == "GB" || country == "IE"; }
+
 /** Whether a street can't be in an area, because it begins too far away for its length. Most of the ones in a square
  * are left out by this, without reading their lines. */
 bool is_too_far(const DirectedEdge &edge, const Details &details, const StreetTiles::Area &area) {
@@ -478,7 +481,7 @@ bool StreetTiles::readLine(const TileStreet &street, std::vector<Coordinate> &li
     return line.size() > 1;
 }
 
-StreetTiles::Names StreetTiles::names(const TileStreet &street, std::string &buffer) {
+StreetTiles::Names StreetTiles::names(const TileStreet &street, std::string &buffer) const {
     Names ret;
     for_each_text(street.tile->texts, street.names, [&](const NameInfo &info, std::string_view text) {
         if (info.tagged_) return true;
@@ -486,6 +489,9 @@ StreetTiles::Names StreetTiles::names(const TileStreet &street, std::string &buf
             /* the others are for example the ones that it had before */
             if (ret.name.empty()) ret.name = text;
         }
+        /* a slip road can have no other one there */
+        else if (is_european(text) && is_without_european(country(street)))
+            return true;
         else if (ret.numbers.empty())
             ret.numbers = text;
         /* The own numbers of the country are the first ones. In some countries that is also a European one, but in the

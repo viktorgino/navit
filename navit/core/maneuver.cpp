@@ -200,9 +200,36 @@ int sideOfExit(const RouteSegment &motorway, const RouteSegment &exit) {
     return side != 0 ? side : bend;
 }
 
-ManeuverAction classifyTurn(int delta, bool hasBranches, bool leavingMotorway, bool enteringMotorway, bool sameRoad) {
+/**
+ * @brief Get the direction in which the driver merges from a slip road into a motorway, positive to the right
+ *
+ * That isn't the bend of his way: a slip road on the left often bends to the left at its end, because the lines of the
+ * map only meet there. What counts is on which side the others come, so who comes from the left of them merges to the
+ * right.
+ *
+ * @return 0 if nobody else comes, for example where the motorway begins, or if the map doesn't tell the side
+ */
+int sideOfMerge(projection pro, const RouteSegment &ramp, const RouteSegment &motorway) {
+    const int after = segmentEntryBearing(motorway);
+    std::optional<int> others;
+    for (const RouteBranch &branch : ramp.branches) {
+        const bool isLeavingOnly = branch.isOneway && branch.isDrivable;
+        if (!isMotorwayLike(branch.type) || isLeavingOnly) continue;
+        const int arriving = normalize_angle(branch.bearing + 180);
+        const auto bend = [after](int from) { return std::abs(normalize_angle(after - from)); };
+        /* the other carriageway can end at the same place */
+        if (bend(arriving) < 90 && (!others || bend(arriving) < bend(*others))) others = arriving;
+    }
+    if (!others || ramp.coords.size() < 2) return 0;
+    if (const int side = normalize_angle(segmentExitBearing(ramp) - *others); side != 0) return side;
+    /* the last piece can be in line with the motorway, but not all of the slip road */
+    constexpr double distance = 50;
+    const PointList back(ramp.coords.rbegin(), ramp.coords.rend());
+    return normalize_angle(bearing(pointAt(pro, back, distance), back.front()) - *others);
+}
+
+ManeuverAction classifyTurn(int delta, bool hasBranches, bool leavingMotorway, bool sameRoad) {
     if (leavingMotorway) return delta < 0 ? ManeuverAction::ExitLeft : ManeuverAction::ExitRight;
-    if (enteringMotorway) return delta < 0 ? ManeuverAction::MergeLeft : ManeuverAction::MergeRight;
 
     const int absDelta = std::abs(delta);
     if (absDelta >= 150) return delta < 0 ? ManeuverAction::UTurnLeft : ManeuverAction::UTurnRight;
@@ -224,10 +251,17 @@ bool hasSameName(const RouteSegment &a, const RouteSegment &b) {
 }
 
 /** Get what the driver is told where one segment follows another one, `None` if nothing. Not for roundabouts. */
-ManeuverAction classifyBend(const RouteSegment &prev, const RouteSegment &next) {
+ManeuverAction classifyBend(projection pro, const RouteSegment &prev, const RouteSegment &next) {
+    const bool enteringMotorway = prev.item.type == type_ramp && isMotorwayLike(next.item.type);
+    /* where the slip road ends at a real junction, the driver turns like into any other road */
+    if (enteringMotorway && std::abs(bendBetween(prev, next)) < 45) {
+        const int side = sideOfMerge(pro, prev, next);
+        if (side != 0) return side < 0 ? ManeuverAction::MergeLeft : ManeuverAction::MergeRight;
+        /* Tell the road that begins there, but no side that could be the wrong one. It is different at a fork. */
+        if (!std::ranges::any_of(prev.branches, &RouteBranch::isDrivable)) return ManeuverAction::Straight;
+    }
     const bool leavingMotorway = isMotorwayLike(prev.item.type) && next.item.type == type_ramp;
     const int delta = leavingMotorway ? sideOfExit(prev, next) : bendBetween(prev, next);
-    const bool enteringMotorway = prev.item.type == type_ramp && isMotorwayLike(next.item.type);
     const bool hasBranches = isJunction(prev, next);
 
     // Trivial bend / way split with no intersection branches and no ramp/motorway transition -> merge silently
@@ -238,7 +272,8 @@ ManeuverAction classifyBend(const RouteSegment &prev, const RouteSegment &next) 
         sameRoad || (isUnnamed(prev.names) && isUnnamed(next.names) && prev.item.type == next.item.type);
     if (followsRoad && std::abs(delta) < 75 && !leavingMotorway && !enteringMotorway && !hasOtherWay(prev, next))
         return ManeuverAction::None;
-    return classifyTurn(delta, hasBranches, leavingMotorway, enteringMotorway, sameRoad);
+    const ManeuverAction turn = classifyTurn(delta, hasBranches, leavingMotorway, sameRoad);
+    return enteringMotorway && turn == ManeuverAction::None ? ManeuverAction::Straight : turn;
 }
 
 /* A turn over a road with two carriageways has two bends with a link of some meters between them, but the driver only
@@ -441,8 +476,7 @@ std::optional<WholeTurn> findWholeTurn(const RouteResult &route, std::size_t fir
         if (std::min(left, right) >= maxOtherSide) return std::nullopt;
         if (isUTurn) return WholeTurn{i + 1, bend < 0 ? ManeuverAction::UTurnLeft : ManeuverAction::UTurnRight};
         ManeuverAction action = classifyTurn(
-            std::clamp(turn, std::min(toLink, bend), std::max(toLink, bend)), true, false, false,
-            hasSameName(prev, next));
+            std::clamp(turn, std::min(toLink, bend), std::max(toLink, bend)), true, false, hasSameName(prev, next));
         /* a way that goes straight on isn't a turn, and back on another street are two of them */
         if (action == ManeuverAction::None || (isBack && !isSameRoad(prev, next, fromOpposite))) return std::nullopt;
         if (action == ManeuverAction::UTurnLeft || action == ManeuverAction::UTurnRight) {
@@ -541,7 +575,7 @@ std::vector<RouteManeuver> find_maneuvers(const RouteResult &route) {
         // Skip transitions inside an already-entered roundabout
         if (prev.isRoundabout() && next.isRoundabout()) continue;
 
-        maneuver.action = classifyBend(prev, next);
+        maneuver.action = classifyBend(route.pro, prev, next);
         if (maneuver.action == ManeuverAction::None) continue;
         if (const std::optional<WholeTurn> turn = i < insideEnd ? std::nullopt : findWholeTurn(route, i)) {
             const RouteSegment &target = segments[turn->next];
@@ -586,7 +620,7 @@ RouteResult skip_waypoint(const RouteResult &route) {
         ret.maneuvers.erase(waypoint);
         return ret;
     }
-    waypoint->action = classifyTurn(delta, true, false, false, false);
+    waypoint->action = classifyTurn(delta, true, false, false);
     waypoint->distanceToPlace = 0;
     setTarget(*waypoint, ret, SignFinder(ret), waypoint->segment + 1);
     return ret;

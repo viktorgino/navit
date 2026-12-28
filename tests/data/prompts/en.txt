@@ -5,7 +5,7 @@ A ROUTE
            In 1.0 km, turn left onto Station Rd
            In 2.1 km, at the roundabout, take the second exit onto A 41
            In 3.3 km, turn right towards Watford, London
-           In 4.5 km, merge left onto M1
+           In 4.5 km, merge right onto M1
            In 8.9 km, take the exit on the right towards Watford, London
            In 9.3 km, turn right onto High Street
            In 9.4 km, turn left onto Station Rd
@@ -23,9 +23,9 @@ A ROUTE
    2278 m  In one kilometer, turn right towards Watford
    2881 m  In 400 meters, turn right towards Watford
    3192 m  Turn right towards Watford
-   3982 m  In 500 meters, merge left onto M1
-   4287 m  In 200 meters, merge left onto M1
-   4426 m  Merge left onto M1
+   3982 m  In 500 meters, merge right onto M1
+   4287 m  In 200 meters, merge right onto M1
+   4426 m  Merge right onto M1
    6929 m  In 2 kilometers, take the exit on the right towards Watford
    7929 m  In one kilometer, take the exit on the right towards Watford
    8629 m  Take the exit on the right towards Watford
@@ -44,7 +44,7 @@ THE SAME ROUTE WITH MILES
            In 0.6 mi, turn left onto Station Rd
            In 1.3 mi, at the roundabout, take the second exit onto A 41
            In 2.0 mi, turn right towards Watford, London
-           In 2.8 mi, merge left onto M1
+           In 2.8 mi, merge right onto M1
            In 5.5 mi, take the exit on the right towards Watford, London
            In 5.8 mi, turn right onto High Street
            In 5.8 mi, turn left onto Station Rd
@@ -62,9 +62,9 @@ THE SAME ROUTE WITH MILES
    2278 m  In two thirds of a mile, turn right towards Watford
    2881 m  In a quarter of a mile, turn right towards Watford
    3192 m  Turn right towards Watford
-   3982 m  In a third of a mile, merge left onto M1
-   4287 m  In 600 feet, merge left onto M1
-   4426 m  Merge left onto M1
+   3982 m  In a third of a mile, merge right onto M1
+   4287 m  In 600 feet, merge right onto M1
+   4426 m  Merge right onto M1
    6929 m  In one and a quarter miles, take the exit on the right towards Watford
    7929 m  In two thirds of a mile, take the exit on the right towards Watford
    8629 m  Take the exit on the right towards Watford

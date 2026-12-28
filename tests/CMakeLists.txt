@@ -94,6 +94,7 @@ navit_add_test(test_route_lanes testRouteLanes.cpp)
 navit_add_test(test_route_signs testRouteSigns.cpp)
 navit_add_test(test_road_signs testRoadSigns.cpp)
 navit_add_test(test_navigation testNavigation.cpp benchmark/allocations.cpp)
+navit_add_test(test_map_matching testMapMatching.cpp benchmark/allocations.cpp)
 # A program that takes the place of a voice, so that nothing can be heard
 add_executable(test_speech_engine speechEngine.cpp)
 target_link_libraries(test_speech_engine PRIVATE Qt6::Core)
@@ -453,6 +454,19 @@ if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))
     if(NAVIT_USE_GPU_RENDERER)
         target_link_libraries(test_renderer3d PRIVATE Qt6::GuiPrivate)
     endif()
+endif()
+
+# Counts how often a vehicle is on the right street, see docs/development/building.rst. The test only checks that it
+# works.
+add_executable(navit_matching_quality benchmark/matching_quality.cpp road_drive.h road_quality.h road_situations.h)
+target_link_libraries(navit_matching_quality PRIVATE navit_plugins navit_core Qt6::Gui)
+target_include_directories(navit_matching_quality PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/navit
+                                                          ${CMAKE_SOURCE_DIR}/navit/includes)
+target_compile_definitions(navit_matching_quality PRIVATE NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config")
+add_test(NAME matching_quality COMMAND navit_matching_quality --seeds 1 --only roundabout)
+if(WIN32)
+    set_tests_properties(matching_quality PROPERTIES ENVIRONMENT_MODIFICATION
+                                                     "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
 endif()
 
 if(TARGET graphics_qt)

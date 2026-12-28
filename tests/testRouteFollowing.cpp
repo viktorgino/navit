@@ -26,6 +26,7 @@
 #include "core/way_ahead.h"
 #include "map_fixture.h"
 #include "road_map.h"
+#include "tracking_ways.h"
 
 namespace {
 
@@ -82,8 +83,9 @@ class TestRouteFollowing : public QObject {
     /** Something to drive with, all calculations are done at once */
     struct Car {
         Router router;
-        Tracking tracking;
+        Tracking tracking{tracking_way()};
         int routes = 0; /**< Number of routes that were calculated since the start */
+        qint64 seconds = 1'700'000'000;
         std::mt19937 random{1};
         Place error{0, 0};
 
@@ -113,7 +115,9 @@ class TestRouteFollowing : public QObject {
                 {.coord = to_geo(projection_mg, position),
                  .speed = speed * 3.6,
                  .direction = std::fmod(heading + (noise > 0 ? 4 * normal(random) : 0) + 360, 360),
-                 .valid = true});
+                 .valid = true,
+                 .timestampSecs = ++seconds,
+                 .accuracy = 1.5 * noise});
             router.setPositionFromTracking(tracking.current(), false);
         }
         void drive(Place place, double heading, double speed = 10, double noise = 0) {
@@ -164,6 +168,8 @@ class TestRouteFollowing : public QObject {
     }
 
    private slots:
+    void initTestCase_data() { add_tracking_ways(); }
+
     void initTestCase() {
         QVERIFY(m_dir.isValid());
         QVERIFY(MapFixture::init());
@@ -194,7 +200,7 @@ class TestRouteFollowing : public QObject {
         const MapCollection maps = openMap(streets);
 
         std::uniform_int_distribution<int> any(0, size - 1);
-        int fixes = 0, beside = 0;
+        int fixes = 0, beside = 0, again = 0;
         for (int drive = 0; drive < 40; drive++) {
             Car car(maps, this->car());
             car.random.seed(static_cast<unsigned>(drive));
@@ -216,10 +222,15 @@ class TestRouteFollowing : public QObject {
                     rest -= length;
                 }
             }
-            QCOMPARE(car.routes, 0);
-            QCOMPARE(car.router.result(), route);
+            if (car.routes)
+                again++;
+            else
+                QCOMPARE(car.router.result(), route);
             QCOMPARE_LT(car.progress().remainingDistance, 60);
         }
+        /* A receiver that is wrong by half a block for several seconds can't be told from a wrong turn. Of 400 drives
+         * it is one with each way to find the street, but not the same one: with the history it is among these. */
+        QCOMPARE_LE(again, tracking_way().useHistory ? 1 : 0);
         /* otherwise this proves nothing */
         QCOMPARE_GT(fixes, 1000);
         QCOMPARE_GT(beside, 0);
@@ -308,7 +319,11 @@ class TestRouteFollowing : public QObject {
             /* sometimes for one position, once for a long time */
             const bool isBeside = north > 100 && north < 900 && (north % 70 == 0 || (north > 300 && north < 600));
             car.drive({isBeside ? 20.0 : 0.0, double(north)}, 0);
-            QCOMPARE(car.progress().onRoute, !isBeside);
+            if (!tracking_way().useHistory) QCOMPARE(car.progress().onRoute, !isBeside);
+            /* Nothing connects the streets there. But after 250 m it is more likely that the vehicle has taken the
+             * other one at the last junction, and each time when it is there again. */
+            else if (north < 550 || !isBeside)
+                QVERIFY2(car.progress().onRoute, qPrintable(QString::number(north)));
             QCOMPARE_LE(std::abs(length - car.progress().remainingDistance - north), 5);
         }
         QCOMPARE(car.routes, 0);
@@ -331,13 +346,15 @@ class TestRouteFollowing : public QObject {
         QTest::addRow("beside it") << 40. << 8;
         QTest::addRow("farther away") << 70. << 3;
     }
-    /** Three positions and 30 m, less isn't enough. It takes longer if only the position may be wrong. */
+    /** Three positions and 30 m, less isn't enough. It takes longer if only the position may be wrong. This is only for
+     * who doesn't use the history of the tracking. */
     void leavesTheRouteAfterSomePositions() {
         QFETCH(double, distance);
         QFETCH(int, needed);
         const MapCollection maps = openTown(distance);
         for (int count = 1; count <= needed; count++) {
             Car car(maps, this->car());
+            car.tracking.setConfig({.useHistory = false});
             car.start(on_map({0, 0}), 0, on_map({900, 1000}));
             for (int i = 1; i <= 30; i++) car.drive({0, i * 10.0}, 0);
             const RouteProgress before = car.progress();
@@ -416,6 +433,8 @@ class TestRouteFollowing : public QObject {
              {"East", {{500, 500}, {500, 250}}},
              {"Middle", {{500, 250}, {-300, 250}}}});
         Car car(maps, this->car());
+        /* otherwise the vehicle can't come from one of them to the other */
+        car.tracking.setConfig({.useHistory = false});
         car.start(on_map({0, 0}), 0, on_map({-250, 250}));
         const std::shared_ptr<const RouteResult> route = car.router.result();
         /* the streets have no common point, there is a bridge */
@@ -517,6 +536,7 @@ class TestRouteFollowing : public QObject {
         car.routes = 0;
         for (int north = 10; north <= 600; north += 10) car.drive({0, double(north)}, 0);
         QCOMPARE(car.router.destinationReached(), 0);
+        car.seconds += 20;
         car.drive({0, 800}, 0);
         QCOMPARE(car.routes, 0);
         QCOMPARE(car.router.destinationReached(), 1);

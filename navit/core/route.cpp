@@ -161,6 +161,21 @@ bool RouteLocator::isAhead(const ItemRef &street, const RouteProgress &progress)
     return std::any_of(begin, end, [&](const auto &entry) { return entry.second >= progress.segment; });
 }
 
+bool RouteLocator::leadsAlong(const ItemRef &street, int direction, const RouteProgress &progress) const {
+    constexpr int margin = 50; /* because of the noise the progress can be a bit farther than the vehicle */
+    const std::vector<RouteSegment> &segments = m_route->segments;
+    if (segments.empty()) return false;
+    const int driven = m_route->totalDistance - progress.remainingDistance;
+    const int leg = segments[progress.segment].legIndex;
+    const auto [begin, end] = m_streets.equal_range(street);
+    return std::any_of(begin, end, [&](const auto &entry) {
+        const RouteSegment &segment = segments[entry.second];
+        if (segment.direction != direction) return false;
+        if (entry.second < progress.segment) return segment.distanceTo + segment.length >= driven - margin;
+        return segment.legIndex == leg || segment.distanceTo <= driven + margin;
+    });
+}
+
 std::optional<RouteProgress> RouteLocator::find(
     const RouteProgress &last, Point2i position, const std::optional<ItemRef> &street, double distance, int direction,
     double ahead) const {

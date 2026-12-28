@@ -23,6 +23,7 @@
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
 #include "street_network.h"
+#include "tracking_ways.h"
 
 #include "core/street_flags.h"
 #include "core/item_type.h"
@@ -717,12 +718,14 @@ class TestRouting : public QObject {
     }
 
     /** Multi-waypoint removal, incremental tracking updates, off-route reroute, and destinationReached */
+    void multiWaypointTrackingAndOffRoute_data() { add_tracking_ways(); }
     void multiWaypointTrackingAndOffRoute() {
+        QFETCH(bool, useHistory);
         const Map map = MapFixture::open("binfile", "search_test.bin");
         QVERIFY(map);
         const MapCollection mapset({map});
 
-        Tracking tracking;
+        Tracking tracking({.useHistory = useHistory});
         tracking.setMaps(mapset);
         tracking.setProfile(profile("car"));
 
@@ -732,7 +735,8 @@ class TestRouting : public QObject {
         tracking.setRouter(&router);
 
         // Start on Hauptstraße west, route via Hafenweg mid to Hauptstraße east
-        tracking.update(VehicleFix{.coord = {48.1001, 11.5005}, .speed = 40, .direction = 73, .valid = true});
+        tracking.update(VehicleFix{
+            .coord = {48.1001, 11.5005}, .speed = 40, .direction = 73, .valid = true, .timestampSecs = 1'700'000'000});
         router.setPositionFromTracking(tracking.current(), false);
         router.setDestinations({makeWaypoint(48.1020, 11.5032, "WP1"), makeWaypoint(48.1011, 11.5055, "Final")}, false);
 
@@ -742,13 +746,15 @@ class TestRouting : public QObject {
         QVERIFY(route->totalDistance > 500);
 
         // Advance along Hauptstraße (still on route) -> incremental update with shorter remaining distance
-        tracking.update(VehicleFix{.coord = {48.1004, 11.5020}, .speed = 40, .direction = 73, .valid = true});
+        tracking.update(VehicleFix{
+            .coord = {48.1004, 11.5020}, .speed = 40, .direction = 73, .valid = true, .timestampSecs = 1'700'000'010});
         router.setPositionFromTracking(tracking.current(), false);
         QCOMPARE(router.result(), route);
         QVERIFY(router.state().progress.remainingDistance < route->totalDistance);
 
         // Reach WP1 on Hafenweg -> destinationReached() returns 1 (intermediate waypoint)
-        tracking.update(VehicleFix{.coord = {48.1019, 11.5032}, .speed = 25, .direction = 5, .valid = true});
+        tracking.update(VehicleFix{
+            .coord = {48.1019, 11.5032}, .speed = 25, .direction = 5, .valid = true, .timestampSecs = 1'700'000'040});
         router.setPositionFromTracking(tracking.current(), false);
         QCOMPARE(router.destinationReached(), 1);
 
@@ -759,14 +765,16 @@ class TestRouting : public QObject {
 
         // Go off-route onto Ringallee south -> triggers full recalculation
         const std::shared_ptr<const RouteResult> left = router.result();
-        tracking.update(VehicleFix{.coord = {48.0970, 11.4993}, .speed = 40, .direction = 350, .valid = true});
+        tracking.update(VehicleFix{
+            .coord = {48.0970, 11.4993}, .speed = 40, .direction = 350, .valid = true, .timestampSecs = 1'700'000'140});
         router.setPositionFromTracking(tracking.current(), false);
         QVERIFY(router.result() != left);
         QCOMPARE(router.result()->status, RouteStatus::Done);
         QVERIFY(router.result()->totalDistance > 600);
 
         // Arrive at Final -> destinationReached() returns 2
-        tracking.update(VehicleFix{.coord = {48.10105, 11.5053}, .speed = 20, .direction = 73, .valid = true});
+        tracking.update(VehicleFix{
+            .coord = {48.10105, 11.5053}, .speed = 20, .direction = 73, .valid = true, .timestampSecs = 1'700'000'300});
         router.setPositionFromTracking(tracking.current(), false);
         QCOMPARE(router.destinationReached(), 2);
     }

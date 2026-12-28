@@ -95,6 +95,7 @@ void PluginLoader::setVehicle(const NavitVehicleConfig &config, NavitVehicleFact
 void PluginLoader::loadTracking(NavitTrackingConfig &tracking) {
     TrackingConfig cfg;
     cfg.cdfHistSize = tracking.cdf_histsize;
+    cfg.useHistory = tracking.history;
     m_current_tracking = std::make_unique<Tracking>(cfg);
 }
 

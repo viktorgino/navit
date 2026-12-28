@@ -205,11 +205,12 @@ class TestManeuvers : public QObject {
                  type_ramp, {.systematic = "A 46", .destination = "Lincoln;Newark"}, {at(0, 0), at(-30, 400)}, {},
                  AF_ONEWAY),
              street(type_highway_land, {.systematic = "A 46"}, {at(-30, 400), at(-60, 2000)}, {}, AF_ONEWAY)}));
+        /* it begins there, so nobody comes from the side */
         QCOMPARE(turns.size(), std::size_t(2));
         QCOMPARE(turns[0].action, ExitLeft);
         QCOMPARE(turns[0].streetNameSystematic, "A 46");
         QCOMPARE(turns[0].destination, "Lincoln;Newark");
-        QCOMPARE(turns[1].action, MergeRight);
+        QCOMPARE(turns[1].action, Straight);
         QCOMPARE(turns[1].streetNameSystematic, "A 46");
     }
 
@@ -238,6 +239,50 @@ class TestManeuvers : public QObject {
             {street(type_highway_land, {.systematic = "M 1"}, {at(0, -2000), at(0, 0)}, others, AF_ONEWAY),
              street(type_ramp, {}, {at(0, 0), onCircle(exit, 400)}, {}, AF_ONEWAY)}));
         QCOMPARE(actionsOf(turns), QList{action});
+    }
+
+    /** The way of the driver can bend to any side, he merges to the side where the others are */
+    void sideOfTheMotorway_data() {
+        QTest::addColumn<PointList>("ramp"); /**< The motorway comes from the south, and they meet at 0, 0 */
+        QTest::addColumn<int>("bend");       /**< Of the motorway behind it, in degrees */
+        QTest::addColumn<std::vector<RouteBranch>>("others");
+        QTest::addColumn<ManeuverAction>("action");
+        const RouteBranch motorway{.type = type_highway_land, .bearing = 180, .isOneway = true, .isDrivable = false},
+            otherCarriageway{.type = type_highway_land, .bearing = 178, .isOneway = true},
+            nextExit{.type = type_ramp, .bearing = 350, .isOneway = true},
+            trunkRoad{.type = type_street_n_lanes, .bearing = 180};
+        const PointList left{at(-60, -800), at(-20, -200), at(0, 0)}, right{at(60, -800), at(20, -200), at(0, 0)};
+        QTest::newRow("left-hand traffic") << left << 0 << std::vector{motorway} << MergeRight;
+        QTest::newRow("left-hand traffic, bend to the left") << left << -8 << std::vector{motorway} << MergeRight;
+        QTest::newRow("left-hand traffic, bend to the right") << left << 20 << std::vector{motorway} << MergeRight;
+        QTest::newRow("right-hand traffic") << right << 0 << std::vector{motorway} << MergeLeft;
+        QTest::newRow("right-hand traffic, bend to the right") << right << 8 << std::vector{motorway} << MergeLeft;
+        QTest::newRow("right-hand traffic, bend to the left") << right << -20 << std::vector{motorway} << MergeLeft;
+        QTest::newRow("the end is in line with it")
+            << PointList{at(-20, -200), at(0, -30), at(0, 0)} << -5 << std::vector{motorway} << MergeRight;
+        QTest::newRow("the end is in line with it, right-hand traffic")
+            << PointList{at(20, -200), at(0, -30), at(0, 0)} << 5 << std::vector{motorway} << MergeLeft;
+        QTest::newRow("another way out") << left << -8 << std::vector{nextExit, motorway} << MergeRight;
+        QTest::newRow("the other carriageway") << right << 3 << std::vector{otherCarriageway, motorway} << MergeLeft;
+        QTest::newRow("road without carriageways") << left << -3 << std::vector{trunkRoad} << MergeRight;
+        /* it isn't certain where somebody comes from */
+        QTest::newRow("the motorway begins") << left << -8 << std::vector<RouteBranch>() << Straight;
+        QTest::newRow("the motorway begins at a fork") << left << 14 << std::vector{nextExit} << KeepRight;
+        QTest::newRow("only straight lines")
+            << PointList{at(0, -800), at(0, 0)} << -8 << std::vector{motorway} << Straight;
+        QTest::newRow("junction") << PointList{at(-800, 0), at(0, 0)} << 0 << std::vector{trunkRoad} << Left;
+    }
+
+    void sideOfTheMotorway() {
+        QFETCH(PointList, ramp);
+        QFETCH(int, bend);
+        QFETCH(std::vector<RouteBranch>, others);
+        QFETCH(ManeuverAction, action);
+        const auto turns = between(route(
+            {street(type_ramp, {}, ramp, others, AF_ONEWAY),
+             street(type_highway_land, {.systematic = "M 1"}, {at(0, 0), onCircle(bend, 800)}, {}, AF_ONEWAY)}));
+        QCOMPARE(actionsOf(turns), QList{action});
+        QCOMPARE(turns[0].streetNameSystematic, "M 1");
     }
 
     void uTurnOverTwoCarriageways_data() { addLinkNames(); }

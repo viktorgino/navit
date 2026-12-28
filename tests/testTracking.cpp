@@ -13,6 +13,7 @@
 #include "core/tunnel_drive.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "tracking_ways.h"
 
 #include "core/item_type.h"
 #include "core/street_flags.h"
@@ -30,9 +31,10 @@ struct FixInput {
     const char *time = "2026-01-01T12:00:00Z";
 };
 
-VehicleFix makeFix(
-    double lat, double lng, double speed, double direction, int fixType = 2, bool valid = true,
-    qint64 timestampSecs = 1767268800) {
+/** Each one is 10 s after the last one */
+VehicleFix makeFix(double lat, double lng, double speed, double direction, int fixType = 2, bool valid = true) {
+    static qint64 timestampSecs = 1767268800;
+    timestampSecs += 10;
     return VehicleFix{
         .coord = {lat, lng},
         .speed = speed,
@@ -76,6 +78,8 @@ class TestTracking : public QObject {
     }
 
    private slots:
+    void initTestCase_data() { add_tracking_ways(); }
+
     void initTestCase() {
         QVERIFY(m_dir.isValid());
         QVERIFY(MapFixture::init());
@@ -95,7 +99,7 @@ class TestTracking : public QObject {
         QVERIFY(map);
         const MapCollection mapset({map});
 
-        Tracking tracking;
+        Tracking tracking(tracking_way());
         tracking.setMaps(mapset);
         tracking.setProfile(profile("car"));
         tracking.setProjection(projection_mg);
@@ -104,25 +108,25 @@ class TestTracking : public QObject {
 
         const FixInput trace[] = {
             // Ringallee (ref "B 1") heading NNE towards Hauptstraße
-            {"ringallee_1", 48.0970, 11.4993, 50.0, 350.0, 2, true, "2026-01-01T12:00:01Z"},
-            {"ringallee_2", 48.0990, 11.4995, 50.0, 20.0, 2, true, "2026-01-01T12:00:02Z"},
+            {"ringallee_1", 48.0970, 11.4993, 50.0, 350.0, 2, true, "2026-01-01T12:00:15Z"},
+            {"ringallee_2", 48.0990, 11.4995, 50.0, 20.0, 2, true, "2026-01-01T12:00:30Z"},
             // Hauptstraße (way 1000) heading ENE with slight lateral noise
-            {"hauptstr_1", 48.10015, 11.50050, 40.0, 72.0, 2, true, "2026-01-01T12:00:03Z"},
-            {"hauptstr_2", 48.10035, 11.50150, 40.0, 74.0, 2, true, "2026-01-01T12:00:04Z"},
-            {"hauptstr_3", 48.10055, 11.50250, 35.0, 73.0, 2, true, "2026-01-01T12:00:05Z"},
+            {"hauptstr_1", 48.10015, 11.50050, 40.0, 72.0, 2, true, "2026-01-01T12:00:45Z"},
+            {"hauptstr_2", 48.10035, 11.50150, 40.0, 74.0, 2, true, "2026-01-01T12:01:00Z"},
+            {"hauptstr_3", 48.10055, 11.50250, 35.0, 73.0, 2, true, "2026-01-01T12:01:15Z"},
             // Turn north onto Hafenweg (maxspeed=30)
-            {"hafenweg_1", 48.10130, 11.50315, 28.0, 6.0, 2, true, "2026-01-01T12:00:06Z"},
-            {"hafenweg_2", 48.10250, 11.50318, 28.0, 356.0, 2, true, "2026-01-01T12:00:07Z"},
+            {"hafenweg_1", 48.10130, 11.50315, 28.0, 6.0, 2, true, "2026-01-01T12:01:30Z"},
+            {"hafenweg_2", 48.10250, 11.50318, 28.0, 356.0, 2, true, "2026-01-01T12:01:45Z"},
             // Static stop on Hafenweg (below car static_speed=5 and static_distance=25)
-            {"hafenweg_static", 48.10251, 11.50318, 1.0, 356.0, 2, true, "2026-01-01T12:00:08Z"},
+            {"hafenweg_static", 48.10251, 11.50318, 1.0, 356.0, 2, true, "2026-01-01T12:02:00Z"},
             // U-turn south on Hafenweg
-            {"hafenweg_uturn", 48.10180, 11.50312, 25.0, 185.0, 2, true, "2026-01-01T12:00:09Z"},
+            {"hafenweg_uturn", 48.10180, 11.50312, 25.0, 185.0, 2, true, "2026-01-01T12:02:15Z"},
             // Off-road far from any street (in Alphasee)
-            {"offroad", 48.10750, 11.49300, 30.0, 90.0, 2, true, "2026-01-01T12:00:10Z"},
+            {"offroad", 48.10750, 11.49300, 30.0, 90.0, 2, true, "2026-01-01T12:02:30Z"},
             // Back on Hauptstraße (way 1001) heading ENE
-            {"hauptstr_east", 48.10090, 11.50450, 45.0, 73.0, 2, true, "2026-01-01T12:00:11Z"},
+            {"hauptstr_east", 48.10090, 11.50450, 45.0, 73.0, 2, true, "2026-01-01T12:02:45Z"},
             // Invalid GPS fix
-            {"invalid_fix", 48.10090, 11.50450, 0.0, 0.0, 0, false, "2026-01-01T12:00:12Z"},
+            {"invalid_fix", 48.10090, 11.50450, 0.0, 0.0, 0, false, "2026-01-01T12:03:00Z"},
         };
 
         QList<QByteArray> lines;
@@ -151,7 +155,8 @@ class TestTracking : public QObject {
                          .toUtf8();
         }
         QCOMPARE(spy.count(), static_cast<int>(std::size(trace)));
-        MapFixture::compareWithGolden(lines, "tracking_golden.txt");
+        MapFixture::compareWithGolden(
+            lines, tracking_way().useHistory ? "tracking_golden_history.txt" : "tracking_golden.txt");
     }
 
     /** Synthetic normal road snapping, speed limit, and street name lookup */
@@ -165,7 +170,7 @@ class TestTracking : public QObject {
                 "11.5050 48.1000\n");
         QVERIFY(m.map);
 
-        Tracking tracking;
+        Tracking tracking(tracking_way());
         tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
@@ -200,7 +205,7 @@ class TestTracking : public QObject {
                 "11.5050 48.10012\n");
         QVERIFY(m.map);
 
-        Tracking tracking;
+        Tracking tracking(tracking_way());
         tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
@@ -209,7 +214,8 @@ class TestTracking : public QObject {
         QCOMPARE(tracking.current().streetName, QString("Eastbound"));
         QCOMPARE(tracking.current().streetDirection, 1);
 
-        // Same latitude, heading west -> must snap to Westbound
+        // Same latitude, heading west -> must snap to Westbound. It is another vehicle, nobody gets there.
+        tracking.forgetWay();
         tracking.update(makeFix(48.10006, 11.5025, 60.0, 270.0));
         QCOMPARE(tracking.current().streetName, QString("Westbound"));
         QCOMPARE(tracking.current().streetDirection, -1);
@@ -224,7 +230,7 @@ class TestTracking : public QObject {
                              "11.5040 48.1000\n");
         QVERIFY(m.map);
 
-        Tracking tracking;
+        Tracking tracking(tracking_way());
         tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
@@ -240,7 +246,7 @@ class TestTracking : public QObject {
         QCOMPARE(tracking.current().streetName, QString("Loop Street"));
     }
 
-    /** A match is only sure if everything fits, a new route may be calculated because of it */
+    /** Without the history a match is only sure if everything fits, a new route may be calculated because of it */
     void confidence() {
         const SyntheticMap m = openTextMap(
             "confidence.txt",
@@ -254,7 +260,7 @@ class TestTracking : public QObject {
             "11.5080 48.1003\n"
             "11.5120 48.1003\n");
         QVERIFY(m.map);
-        Tracking tracking;
+        Tracking tracking({.useHistory = false});
         tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
         const auto confidence = [&](const VehicleFix &fix) {
@@ -297,7 +303,7 @@ class TestTracking : public QObject {
                               "11.5080 48.1000\n");
         QVERIFY(m.map);
 
-        Tracking tracking;
+        Tracking tracking(tracking_way());
         tracking.setMaps(m.mapset);
         tracking.setProfile(profile("car"));
 
@@ -354,7 +360,7 @@ class TestTracking : public QObject {
                              "11.5000 48.1050\n");
         QVERIFY(m.map);
 
-        TrackingConfig cfg;
+        TrackingConfig cfg = tracking_way();
         cfg.cdfHistSize = 4;
         Tracking tracking(cfg);
         tracking.setMaps(m.mapset);
@@ -376,7 +382,12 @@ class TestTracking : public QObject {
         }
         QCOMPARE(tracking.current().streetName, QString("North Road"));
 
-        // Far off-road fix (~400 m east) -> exceeds offroadLimitPref, must fall back to raw fix
+        // Far off-road fix (~400 m east) -> must fall back to raw fix. With the history a single one isn't enough.
+        if (cfg.useHistory) {
+            tracking.update(makeFix(48.1025, 11.5055, 40.0, 90.0));
+            QCOMPARE(tracking.current().streetName, QString("North Road"));
+            QCOMPARE(tracking.current().confidence, 0.);
+        }
         tracking.update(makeFix(48.1025, 11.5055, 40.0, 90.0));
         QVERIFY(!tracking.current().matchedItem.has_value());
         QCOMPARE(tracking.current().streetDirection, 0);

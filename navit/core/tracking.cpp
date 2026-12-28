@@ -6,6 +6,7 @@
 #include <cstring>
 #include <iterator>
 #include <numbers>
+#include <utility>
 
 #include "core/geometry.h"
 #include "core/logging.h"
@@ -23,7 +24,7 @@ namespace {
 /** Limits for a sure match, see TrackingUpdate::confidence */
 constexpr double kSureDistance = 10.0; /**< Meters between the fix and the street */
 constexpr int kSureAngle = 30;         /**< Degrees between the direction of the vehicle and the street */
-constexpr double kSureSpeed = 10.0;    /**< In km/h, a receiver doesn't know the direction of a slow vehicle */
+constexpr double kSureSpeed = VehicleFix::min_direction_speed;
 
 /** How far behind its border a package is still used, in meters. A receiver isn't more precise than that, so otherwise
  * the street would change all the time along the border. */
@@ -68,12 +69,14 @@ int closestOnSegmentSq(Point2i a, Point2i b, Point2i to, Point2i &out) {
 
 Tracking::Tracking(const TrackingConfig &config, QObject *parent) : QObject(parent), m_config(config) {
     m_config.cdfHistSize = std::clamp(m_config.cdfHistSize, 0, TrackingConfig::kMaxCdfHistSize);
-    m_streets.reserve(256);
-    m_coordPool.reserve(2048);
-    m_anglePool.reserve(2048);
 }
 
 void Tracking::setConfig(const TrackingConfig &config) {
+    if (config.useHistory != m_config.useHistory) {
+        /* the streets that are there may not be connected */
+        m_linesLoaded = false;
+        forgetWay();
+    }
     m_config = config;
     m_config.cdfHistSize = std::clamp(m_config.cdfHistSize, 0, TrackingConfig::kMaxCdfHistSize);
     if (m_dirHistCount > m_config.cdfHistSize) {
@@ -106,10 +109,19 @@ void Tracking::setProjection(projection pro) {
     }
 }
 
+void Tracking::forgetWay() {
+    m_matcher.reset();
+    m_matchedTimeSecs = 0;
+}
+
+void Tracking::startAgain() {
+    forgetWay();
+    m_hasLast = false;
+}
+
 void Tracking::flush() {
     m_streets.clear();
-    m_coordPool.clear();
-    m_anglePool.clear();
+    startAgain();
     m_linesLoaded = false;
     m_currStreetIndex.reset();
     m_cachedMetaItem.reset();
@@ -121,8 +133,7 @@ void Tracking::flush() {
 
 std::span<const Point2i> Tracking::currentStreetCoords() const {
     if (!m_currStreetIndex || *m_currStreetIndex >= m_streets.size()) return {};
-    const CandidateStreet &st = m_streets[*m_currStreetIndex];
-    return std::span<const Point2i>(m_coordPool).subspan(st.coordOffset, st.coordCount);
+    return m_streets.points(m_streets[*m_currStreetIndex]);
 }
 
 /** Whether a map is a package that has all streets for the vehicle in its area */
@@ -199,8 +210,6 @@ std::vector<std::vector<Map>> Tracking::streetSources(const GeoCoord &position) 
 
 void Tracking::reloadLines(Point2i center) {
     m_streets.clear();
-    m_coordPool.clear();
-    m_anglePool.clear();
     m_currStreetIndex.reset();
     m_linesLoaded = true;
     m_lastUpdated = center;
@@ -214,8 +223,11 @@ void Tracking::reloadLines(Point2i center) {
     /* the next ones are for places where the best one has nothing, for example beyond the border of a package */
     for (const std::vector<Map> &maps : streetSources(position)) {
         readStreets(maps, center);
-        if (!m_streets.empty()) return;
+        if (!m_streets.empty()) break;
     }
+    if (!m_config.useHistory) return;
+    m_streets.connect(m_pro, m_profile);
+    m_matcher.updateStreets(m_streets);
 }
 
 void Tracking::readStreets(const std::vector<Map> &maps, Point2i center) {
@@ -227,11 +239,13 @@ void Tracking::readStreets(const std::vector<Map> &maps, Point2i center) {
 
     MapCursor cursor(maps, {.area = area, .pro = m_pro, .order = 18});
     while (MapItem *item = cursor.next()) {
-        const std::optional<int> defaultFlags = item->type().defaultFlags();
+        const ItemType type = item->type();
+        if (type == type_street_turn_restriction_no || type == type_street_turn_restriction_only) {
+            m_streets.addTurnRestriction(item->coords(), type == type_street_turn_restriction_only);
+            continue;
+        }
+        const std::optional<int> defaultFlags = type.defaultFlags();
         if (!defaultFlags) continue;
-
-        const std::span<const Point2i> coords = item->coordsInArea();
-        if (coords.size() < 2) continue;
 
         int flags = *defaultFlags;
         if (const std::optional<int> explicitFlags = item->number(attr_flags)) flags = *explicitFlags;
@@ -241,18 +255,8 @@ void Tracking::readStreets(const std::vector<Map> &maps, Point2i center) {
             if (const std::optional<int> ms = item->number(attr_maxspeed)) maxspeed = *ms;
         }
 
-        CandidateStreet st;
-        st.ref = item->ref();
-        st.flags = flags;
-        st.maxspeed = maxspeed;
-        st.coordOffset = m_coordPool.size();
-        st.coordCount = coords.size();
-        st.angleOffset = m_anglePool.size();
-
-        m_coordPool.insert(m_coordPool.end(), coords.begin(), coords.end());
-        for (std::size_t i = 0; i + 1 < coords.size(); ++i) m_anglePool.push_back(bearing(coords[i], coords[i + 1]));
-
-        m_streets.push_back(st);
+        /* the coordinates are only valid until something else is read */
+        m_streets.add(item->ref(), flags, maxspeed, item->coordsInArea());
     }
 }
 
@@ -292,13 +296,13 @@ int Tracking::angleDelta(int vehicleAngle, int streetAngle, int streetFlags) con
     return ret * ret;
 }
 
-int Tracking::scoreSegment(const CandidateStreet &street, int segIdx, Point2i &closestOut, int bestScore) const {
-    const Point2i c1 = m_coordPool[street.coordOffset + segIdx];
-    const Point2i c2 = m_coordPool[street.coordOffset + segIdx + 1];
+int Tracking::scoreSegment(const NearbyStreets::Street &street, int segIdx, Point2i &closestOut, int bestScore) const {
+    const Point2i c1 = m_streets.points(street)[segIdx];
+    const Point2i c2 = m_streets.points(street)[segIdx + 1];
     int value = closestOnSegmentSq(c1, c2, m_currIn, closestOut);
     if (value >= bestScore) return value;
 
-    const int segAngle = m_anglePool[street.angleOffset + segIdx];
+    const int segAngle = m_streets.angles(street)[segIdx];
     value += (angleDelta(m_currAngle, segAngle, street.flags) * m_config.anglePref) >> 4;
     if (value >= bestScore) return value;
 
@@ -367,7 +371,7 @@ void Tracking::update(const VehicleFix &fix) {
     m_currIn = *projected;
 
     // Static vehicle check (mirrors track.c)
-    if (!m_current.estimated && speed < m_profile->static_speed &&
+    if (m_hasLast && !m_current.estimated && speed < m_profile->static_speed &&
         map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance) {
         m_current.validity = TrackingValidity::Static;
         m_current.speed = 0.0;
@@ -394,6 +398,7 @@ void Tracking::update(const VehicleFix &fix) {
     m_currAngle = static_cast<int>(direction);
     m_current.direction = direction;
     m_current.speed = speed;
+    m_hasLast = true;
     m_lastIn = m_currIn;
     m_lastOut = m_currOut;
     m_lastSeg[0] = m_currSeg[0];
@@ -401,73 +406,101 @@ void Tracking::update(const VehicleFix &fix) {
 
     if (isOutdated(m_currIn)) reloadLines(m_currIn);
 
-    int minScore = INT_MAX / 2;
-    std::optional<std::size_t> bestStreet;
-    int bestSeg = 0;
-    Point2i bestPoint{};
-    int bestStreetDir = 0;
-
-    for (std::size_t s = 0; s < m_streets.size(); ++s) {
-        const CandidateStreet &st = m_streets[s];
-        const int segCount = static_cast<int>(st.coordCount) - 1;
-        for (int i = 0; i < segCount; ++i) {
-            Point2i lpnt{};
-            const int value = scoreSegment(st, i, lpnt, minScore);
-            if (value < minScore) {
-                minScore = value;
-                bestStreet = s;
-                bestSeg = i;
-                bestPoint = lpnt;
-
-                const int segAngle = m_anglePool[st.angleOffset + i];
-                const int aDelta = angleAbsDiff(m_currAngle, segAngle, 360);
-                if (aDelta < 70)
-                    bestStreetDir = 1;
-                else if (aDelta > 110)
-                    bestStreetDir = -1;
-                else
-                    bestStreetDir = 0;
-            }
-        }
-    }
-
-    if (!bestStreet || minScore > m_config.offroadLimitPref) {
+    const std::optional<MapMatcher::Match> match = m_config.useHistory ? matchHistory(fix) : matchPosition();
+    if (!match) {
         m_currStreetIndex.reset();
         m_currOut = m_currIn;
         m_current.matchedItem.reset();
         m_current.streetFlags = 0;
         m_current.streetDirection = 0;
         m_current.segmentIndex = 0;
-        m_current.offRouteDistance = bestStreet ? map_distance(m_pro, m_currIn, bestPoint) : 0.0;
+        m_current.offRouteDistance = 0.0;
         m_current.confidence = 0.0;
+        m_current.routeProbability = routeProbability();
         m_current.inTunnel = false;
         refreshStreetMetadata(std::nullopt);
     }
     else {
-        const CandidateStreet &st = m_streets[*bestStreet];
-        const bool sameStreet = m_current.matchedItem == st.ref;
-        m_currStreetIndex = bestStreet;
-        m_currSeg[0] = m_coordPool[st.coordOffset + bestSeg];
-        m_currSeg[1] = m_coordPool[st.coordOffset + bestSeg + 1];
-        m_currOut = bestPoint;
+        const NearbyStreets::Street &st = m_streets[match->street];
+        const std::span<const Point2i> points = m_streets.points(st);
+        m_currStreetIndex = match->street;
+        m_currSeg[0] = points[match->segment];
+        m_currSeg[1] = points[match->segment + 1];
+        m_currOut = match->point;
 
         m_current.matchedItem = st.ref;
         m_current.streetFlags = st.flags;
-        m_current.streetDirection = bestStreetDir;
-        m_current.segmentIndex = bestSeg;
-        m_current.matchedDirection = m_anglePool[st.angleOffset + bestSeg];
+        m_current.streetDirection = match->direction;
+        m_current.segmentIndex = match->segment;
+        m_current.matchedDirection = m_streets.angles(st)[match->segment];
         m_current.offRouteDistance = map_distance(m_pro, m_currIn, m_currOut);
-        const int angle = angleAbsDiff(m_currAngle, m_anglePool[st.angleOffset + bestSeg], 180);
-        const bool isConnected = sameStreet || segmentsConnected(m_lastSeg, m_currSeg[0], m_currSeg[1]);
-        const bool isSure = isConnected && !m_noGps && m_current.offRouteDistance <= kSureDistance &&
-                            angle <= kSureAngle && speed >= kSureSpeed;
-        m_current.confidence = isSure ? 1.0 : 0.0;
-
+        m_current.confidence = match->confidence;
+        m_current.routeProbability = routeProbability();
         m_current.inTunnel = (st.flags & AF_UNDERGROUND) != 0;
+        /* the way up to now tells where the vehicle drives to, also if the receiver doesn't */
+        if (!fix.hasDirection && m_config.useHistory)
+            m_current.direction = std::fmod(m_current.matchedDirection + (match->direction < 0 ? 180 : 0), 360);
 
         refreshStreetMetadata(st.ref);
     }
     finishUpdate();
+}
+
+std::optional<MapMatcher::Match> Tracking::matchPosition() const {
+    int minScore = INT_MAX / 2;
+    MapMatcher::Match best;
+    for (std::uint32_t s = 0; s < m_streets.size(); ++s) {
+        const NearbyStreets::Street &street = m_streets[s];
+        const int segCount = static_cast<int>(street.pointCount) - 1;
+        for (int i = 0; i < segCount; ++i) {
+            Point2i point{};
+            const int value = scoreSegment(street, i, point, minScore);
+            if (value >= minScore) continue;
+            minScore = value;
+            const int angle = angleAbsDiff(m_currAngle, m_streets.angles(street)[i], 360);
+            best = {.street = s, .direction = angle < 70 ? 1 : angle > 110 ? -1 : 0, .segment = i, .point = point};
+        }
+    }
+    if (minScore > m_config.offroadLimitPref) return std::nullopt;
+
+    const NearbyStreets::Street &street = m_streets[best.street];
+    const std::span<const Point2i> points = m_streets.points(street);
+    const int angle = angleAbsDiff(m_currAngle, m_streets.angles(street)[best.segment], 180);
+    const bool isConnected = m_current.matchedItem == street.ref ||
+                             segmentsConnected(m_lastSeg, points[best.segment], points[best.segment + 1]);
+    const bool isSure = isConnected && !m_noGps && map_distance(m_pro, m_currIn, best.point) <= kSureDistance &&
+                        angle <= kSureAngle && m_current.speed >= kSureSpeed;
+    best.confidence = isSure ? 1.0 : 0.0;
+    return best;
+}
+
+std::optional<MapMatcher::Match> Tracking::matchHistory(const VehicleFix &fix) {
+    MapMatcher::Position position{
+        .point = m_currIn,
+        .metersPerUnit = map_distance(m_pro, m_currIn, {m_currIn.x + 1000, m_currIn.y}) / 1000,
+        .accuracy = fix.accuracy,
+        .speed = m_current.speed,
+        .hasSignal = !m_noGps};
+    if (fix.hasDirection) {
+        position.heading = m_current.direction;
+        position.isHeadingOld = m_current.speed < kSureSpeed;
+    }
+    const qint64 last = std::exchange(m_matchedTimeSecs, fix.timestampSecs);
+    if (last && fix.timestampSecs >= last) position.seconds = std::min<double>(fix.timestampSecs - last, 60);
+    return m_matcher.update(position, m_streets, [this](const ItemRef &street, int direction) {
+#ifdef USE_ROUTING
+        return m_router && m_router->leadsAlong(street, direction);
+#else
+        return false;
+#endif
+    });
+}
+
+std::optional<double> Tracking::routeProbability() const {
+#ifdef USE_ROUTING
+    if (m_config.useHistory && m_router && !m_router->result()->segments.empty()) return m_matcher.routeProbability();
+#endif
+    return std::nullopt;
 }
 
 /** The position and the street are known, tell what belongs to them */
@@ -499,6 +532,7 @@ void Tracking::useEstimate(const EstimatedPosition &estimate) {
     m_current.speed = estimate.speed;
     m_current.offRouteDistance = 0;
     m_current.confidence = 0;
+    m_current.routeProbability.reset();
     m_current.inTunnel = (estimate.streetFlags & AF_UNDERGROUND) != 0;
     /* the next position is compared with this one */
     m_currStreetIndex.reset();
@@ -507,6 +541,7 @@ void Tracking::useEstimate(const EstimatedPosition &estimate) {
     m_currIn = m_currOut = convert(estimate.position);
     m_currAngle = direction;
     m_dirHistCount = m_dirHistHead = 0;
+    m_matcher.startAt(estimate.street, estimate.streetDirection, m_currOut);
     refreshStreetMetadata(estimate.street);
     finishUpdate();
 }

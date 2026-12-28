@@ -19,6 +19,7 @@ struct RoutePosition {
     /** Where the vehicle drives to in degrees, nothing if it isn't known because the vehicle stands */
     std::optional<int> heading = std::nullopt;
     double confidence = 0; /**< How sure the street is, see TrackingUpdate::confidence */
+    std::optional<double> routeProbability = std::nullopt; /**< See TrackingUpdate::routeProbability */
     /** The street isn't known because there are other maps now, or because the route is still on the last ones. The
      * vehicle is on one anyway, and only the heading tells its direction there. */
     bool lostStreet = false;
@@ -40,6 +41,11 @@ struct RoutePosition {
  *    is #min_leaving_distance away and drives into another direction than the route (#max_angle),
  *  - at once if it is somewhere else (#jump_distance).
  *
+ * These rules are for who only knows the last position. If RoutePosition::routeProbability is known, all of the last
+ * ones together tell it: the vehicle has left the route after it was at most #max_route_probability for
+ * #min_leaving_way. As long as the vehicle is closer than #min_leaving_distance to the route, it has to be
+ * #min_parallel_way. Turning around is certain after #min_opposite_way.
+ *
  * The first positions of a new route can be beside it, for example on a car park or if the vehicle has to turn around.
  * The distance is counted from there then, otherwise the same route would be calculated again and again.
  *
@@ -56,11 +62,15 @@ class NAVIT_CORE_EXPORT RouteFollower {
     static constexpr int max_misses = 3;
     static constexpr double max_distance = 30; /**< In meters */
     static constexpr int max_parallel_misses = 8;
-    static constexpr double max_parallel_distance = 60; /**< In meters */
-    static constexpr double min_confidence = 0.8;       /**< See TrackingUpdate::confidence */
-    static constexpr double min_leaving_distance = 20;  /**< In meters, less can also be noise at a crossing */
-    static constexpr int max_angle = 20;                /**< In degrees */
-    static constexpr double jump_distance = 500;        /**< In meters */
+    static constexpr double max_parallel_distance = 60;   /**< In meters */
+    static constexpr double min_confidence = 0.8;         /**< See TrackingUpdate::confidence */
+    static constexpr double min_leaving_distance = 20;    /**< In meters, less can also be noise at a crossing */
+    static constexpr int max_angle = 20;                  /**< In degrees */
+    static constexpr double max_route_probability = 0.05; /**< See TrackingUpdate::routeProbability */
+    static constexpr double min_leaving_way = 10;         /**< In meters */
+    static constexpr double min_opposite_way = 5;         /**< In meters */
+    static constexpr double min_parallel_way = 30;        /**< In meters */
+    static constexpr double jump_distance = 500;          /**< In meters */
 
     enum class State {
         OnRoute,
@@ -93,6 +103,7 @@ class NAVIT_CORE_EXPORT RouteFollower {
     bool m_joined = false;                /**< Was on the route */
     int m_misses = 0;                     /**< Number of positions in a row that weren't on the route */
     std::optional<RouteProgress> m_known; /**< The last one with a real position, while they are estimated */
+    std::optional<Point2i> m_leaving;     /**< Since here it has probably left the route */
     int m_later = 0; /**< How many of the last ones were on a part of the route that comes much later */
 
     std::optional<State> updateAfterEstimate(const RoutePosition &position);

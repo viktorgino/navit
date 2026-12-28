@@ -115,8 +115,8 @@ void VehicleQt::update(const QGeoPositionInfo &info) {
     if (fix.valid) {
         fix.coord = {place.latitude(), place.longitude()};
         fix.speed = attribute(QGeoPositionInfo::GroundSpeed, 0) * kKmhPerMps;
-        /* there is none if the vehicle doesn't move, keep the last one */
-        fix.direction = attribute(QGeoPositionInfo::Direction, fix.direction);
+        const double direction = attribute(QGeoPositionInfo::Direction, NAN);
+        fix.setDirection(std::isnan(direction) ? std::nullopt : std::optional(direction));
         details.altitude = place.altitude();
         details.radius = attribute(QGeoPositionInfo::HorizontalAccuracy, NAN);
     }

@@ -110,12 +110,14 @@ struct NavitVehicleConfig {
 
 struct NavitTrackingConfig {
     int cdf_histsize = 0;
-    bool tunnels = true; /**< Whether the vehicle goes on in a tunnel without a position, see TunnelDrive */
+    bool history = false; /**< See TrackingConfig::useHistory */
+    bool tunnels = true;  /**< Whether the vehicle goes on in a tunnel without a position, see TunnelDrive */
 
     static constexpr const char *configName = "NavitTrackingConfig";
     template <class Fields>
     void describe(Fields &f) {
         f.optional("cdf_histsize", cdf_histsize);
+        f.optional("history", history);
         f.optional("tunnels", tunnels);
     }
 };

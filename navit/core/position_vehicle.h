@@ -23,6 +23,7 @@ class NAVIT_CORE_EXPORT PositionVehicle : public QObject, public NavitVehiclePlu
     QString getIso8601Time() override;
     double getSpeed() override { return m_record.fix.speed; }
     double getDirection() override { return m_record.fix.direction; }
+    bool hasDirection() override { return m_record.fix.hasDirection; }
     int getFixType() override { return m_record.fix.fixType; }
     int getLag() override { return m_record.fix.lag; }
     PositionDetails getDetails() override { return m_record.details; }
@@ -47,7 +48,7 @@ class NAVIT_CORE_EXPORT PositionVehicle : public QObject, public NavitVehiclePlu
     static constexpr int kPositionTimeout = 10000;
 
    private:
-    PositionRecord m_record;
+    PositionRecord m_record{.fix = {.hasDirection = false}};
     QTimer m_timeout{this};
     QTimer m_retry{this};
     const int m_maxRetryInterval;

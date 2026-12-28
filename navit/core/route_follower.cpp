@@ -45,6 +45,7 @@ RouteFollower::State RouteFollower::update(RoutePosition position) {
         m_joined = true;
         m_start_distance = 0;
         m_misses = m_later = 0;
+        m_leaving.reset();
         return State::OnRoute;
     };
     if (position.estimated) {
@@ -58,6 +59,7 @@ RouteFollower::State RouteFollower::update(RoutePosition position) {
     if (m_joined && !position.certain && isJustBehind(position)) {
         m_progress.onRoute = true;
         m_misses = m_later = 0;
+        m_leaving.reset();
         return State::OnRoute;
     }
 
@@ -70,6 +72,8 @@ RouteFollower::State RouteFollower::update(RoutePosition position) {
     if (later && (isElsewhere || m_later >= max_misses)) return follow(*later);
     m_progress.onRoute = false;
     if (isElsewhere) return State::Left;
+    /* a street of the route that comes much later or in the other direction is found there, but not by find() */
+    const bool isKnown = m_joined && position.routeProbability && *position.routeProbability < 0.5;
 
     const double radius = 100 + m_start_distance;
     const std::optional<RouteProgress> closest = m_locator->find(
@@ -77,12 +81,23 @@ RouteFollower::State RouteFollower::update(RoutePosition position) {
     const double distance = closest ? distanceTo(*closest, position.point) : radius;
     const std::optional<int> heading = closest ? headingAt(*closest) : std::nullopt;
     const bool sameDirection = position.heading && heading && angle_between(*position.heading, *heading) <= max_angle;
+    if (isKnown && !later && *position.routeProbability <= max_route_probability) {
+        if (!m_leaving) m_leaving = position.point;
+        const bool isOpposite = position.heading && heading && angle_between(*position.heading, *heading) > 120;
+        const double needed = isOpposite                         ? min_opposite_way
+                              : distance >= min_leaving_distance ? min_leaving_way
+                                                                 : min_parallel_way;
+        if (map_distance(m_locator->route()->pro, *m_leaving, position.point) >= needed) return State::Left;
+    }
+    else {
+        m_leaving.reset();
+    }
 
     /* who drives beside the route has to follow the same bends, most of the time only the position is wrong then */
     const int allowed = sameDirection && distance <= max_parallel_distance ? max_parallel_misses : max_misses;
-    if (m_misses >= allowed && distance > max_distance + m_start_distance) return State::Left;
+    if (!isKnown && m_misses >= allowed && distance > max_distance + m_start_distance) return State::Left;
     const bool leadsAway = position.heading && !sameDirection && distance >= min_leaving_distance;
-    if (m_joined && leadsAway && !later && position.confidence >= min_confidence) return State::Left;
+    if (!isKnown && m_joined && leadsAway && !later && position.confidence >= min_confidence) return State::Left;
 
     if (sameDirection && distance <= max_distance &&
         m_progress.remainingDistance - closest->remainingDistance <= possible_way(moved)) {
@@ -107,6 +122,7 @@ std::optional<RouteFollower::State> RouteFollower::updateAfterEstimate(const Rou
     if (const auto found = find(position, reach)) {
         m_progress = *found;
         m_misses = m_later = 0;
+        m_leaving.reset();
         return State::OnRoute;
     }
     /* the first ones behind a tunnel are often not exact, and it can also be another street there */
@@ -125,6 +141,7 @@ void RouteFollower::forgetUnknownStreet(RoutePosition &position) const {
     if (!position.street || maps.empty() || find_map(maps, position.street->map)) return;
     position.street.reset();
     position.streetDirection = 0;
+    position.routeProbability.reset();
     position.lostStreet = true;
 }
 

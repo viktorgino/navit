@@ -1699,7 +1699,7 @@ class TestNavigation : public QObject {
         for (const Maneuver &maneuver : nav.maneuvers()) {
             actions << maneuver.action;
             /* there is nothing to decide where the ramp becomes the motorway */
-            if (maneuver.action != ManeuverAction::MergeLeft && maneuver.action != ManeuverAction::MergeRight) {
+            if (maneuver.action != ManeuverAction::Straight) {
                 expected.push_back(
                     {maneuver.position, router.result()->totalDistance - maneuver.distanceTo,
                      maneuver.announceAt.level1});

@@ -193,6 +193,7 @@ void Router::setMaps(MapCollection maps, std::vector<std::shared_ptr<RoutingBack
         m_position->street.reset();
         m_position->streetDirection = 0;
         m_position->confidence = 0;
+        m_position->routeProbability.reset();
         m_position->lostStreet = true;
     }
     /* the choice stays if the new maps have all of its streets */
@@ -312,10 +313,11 @@ void Router::setPositionFromTracking(const TrackingUpdate &update, bool async) {
         .street = update.matchedItem,
         .streetDirection = update.streetDirection,
         .confidence = update.confidence,
+        .routeProbability = update.routeProbability,
         .estimated = update.estimated};
     if (update.matchedItem && update.streetDirection)
         position.heading = std::lround(update.matchedDirection) + (update.streetDirection < 0 ? 180 : 0);
-    else if (update.speed > 0)
+    else if (update.speed > 0 && update.rawFix.hasDirection)
         position.heading = std::lround(update.direction);
     position.lostStreet = !position.street && isOnOldMaps(*result());
     updatePosition(position, async);
@@ -1108,6 +1110,11 @@ RouteState Router::state() const {
 bool Router::contains(const ItemRef &item) const {
     std::lock_guard lock(m_mutex);
     return m_locator->isAhead(item, m_progress);
+}
+
+bool Router::leadsAlong(const ItemRef &item, int direction) const {
+    std::lock_guard lock(m_mutex);
+    return m_locator->leadsAlong(item, direction, m_progress);
 }
 
 int Router::destinationReached() const {

@@ -84,9 +84,9 @@ class StreetReader : public ItemReader {
             case attr_flags:
                 return m_street.flags;
             case attr_street_name:
-                return text(StreetTiles::names(m_street, m_numbers).name);
+                return text(m_tiles.names(m_street, m_numbers).name);
             case attr_street_name_systematic:
-                return text(StreetTiles::names(m_street, m_numbers).numbers);
+                return text(m_tiles.names(m_street, m_numbers).numbers);
             case attr_maxspeed:
                 return number(m_street.speed_limit);
             case attr_country_id: {
