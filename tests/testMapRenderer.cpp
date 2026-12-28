@@ -10,10 +10,13 @@
 #include <memory>
 #include <set>
 
+#include "core/coordinates.h"
 #include "gpu_fixture.h"
 #include "label_picture.h"
+#include "renderer3d/camera_director.h"
 #include "renderer3d/map_renderer.h"
 #include "renderer3d/mesh_buffer.h"
+#include "renderer3d/tile_selection.h"
 #include "test_fonts.h"
 
 static constexpr QSize image_size(800, 600);
@@ -31,8 +34,8 @@ class Canvas {
     }
 
     /** Make another target, which has a different format if the number of samples is another one */
-    bool setSamples(int samples) {
-        m_target = TextureTarget::create(rhi(), image_size, samples);
+    bool setSamples(int samples, QSize size = image_size) {
+        m_target = TextureTarget::create(rhi(), size, samples);
         return m_target != nullptr;
     }
 
@@ -71,12 +74,17 @@ static void add_square(MeshBuffer &mesh, const TileKey &key, QPointF center, dou
     mesh.addRectangle(p.x() - size / 2, p.y() - size / 2, p.x() + size / 2, p.y() + size / 2);
 }
 
-/** Add a square with a height, like the roof of a building */
+/** The brightest walls have the colour `blue` with these, and the roofs are red */
+static const BuildingColors red_and_blue{.roof = Qt::red, .wall = QColor(0, 0, 200)};
+static const QColor blue(0, 0, 184);
+static constexpr float bright = MeshBuffer::wall(1);
+
+/** Add a square with a height and with one of the shades of buildings */
 static void add_roof(
-    MeshBuffer &mesh, const TileKey &key, QPointF center, double size, float height, const QColor &color) {
+    MeshBuffer &mesh, const TileKey &key, QPointF center, double size, float height, float shade = MeshBuffer::roof) {
     const QPointF p = center - key.origin();
     const float x0 = p.x() - size / 2, x1 = p.x() + size / 2, z0 = -(p.y() - size / 2), z1 = -(p.y() + size / 2);
-    mesh.setPaint(color);
+    mesh.setShade(shade);
     for (const QVector3D &v :
          {QVector3D(x0, height, z0),
           {x1, height, z0},
@@ -85,6 +93,20 @@ static void add_roof(
           {x1, height, z1},
           {x0, height, z1}})
         mesh.addVertex(v);
+}
+
+/** Add a building without a floor. Its roof and the wall in the south are what a camera sees that looks north. */
+static void add_building(MeshBuffer &mesh, const TileKey &key, const QRectF &plan, float height) {
+    const QPointF p = plan.topLeft() - key.origin(), q = plan.bottomRight() - key.origin();
+    const float x0 = p.x(), x1 = q.x(), z0 = -p.y(), z1 = -q.y();
+    const std::array<uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+    mesh.setShade(MeshBuffer::roof);
+    mesh.addTriangles(
+        std::array<QVector3D, 4>{{{x0, height, z0}, {x1, height, z0}, {x1, height, z1}, {x0, height, z1}}}, indices);
+    mesh.setShade(bright);
+    for (const float z : {z0, z1})
+        mesh.addTriangles(
+            std::array<QVector3D, 4>{{{x0, 0, z}, {x1, 0, z}, {x1, height, z}, {x0, height, z}}}, indices);
 }
 
 static TileMeshes make_tile(
@@ -124,8 +146,8 @@ class TestMapRenderer : public QObject {
 
     void shadersAreThere() {
         for (const char *name :
-             {"tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag", "fade.vert", "fade.frag", "label.vert",
-              "label.frag"}) {
+             {"building.vert", "building.frag", "tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag", "fade.vert",
+              "fade.frag", "label.vert", "label.frag", "free.vert", "free.frag"}) {
             QFile file(QString(":/NavitGUI/shaders/%1.qsb").arg(name));
             QVERIFY2(file.open(QIODevice::ReadOnly), name);
             QVERIFY2(QShader::fromSerialized(file.readAll()).isValid(), name);
@@ -282,14 +304,15 @@ class TestMapRenderer : public QObject {
         for (const bool closer_first : {true, false}) {
             MeshBuffer ground, buildings;
             add_square(ground, key, map_center, 100, Qt::white);
-            if (closer_first) add_roof(buildings, key, map_center, 20, 60, Qt::red);
-            add_roof(buildings, key, far_place, 30, 20, Qt::blue);
-            if (!closer_first) add_roof(buildings, key, map_center, 20, 60, Qt::red);
+            if (closer_first) add_roof(buildings, key, map_center, 20, 60);
+            add_roof(buildings, key, far_place, 30, 20, bright);
+            if (!closer_first) add_roof(buildings, key, map_center, 20, 60);
             const std::vector<TileMeshes> tiles = {make_tile(closer_first ? 1 : 2, key, ground, buildings)};
             const auto draw = [&](double pitch, bool show) {
                 renderer.setFrame(
                     {.camera = make_camera(16, 0, pitch),
                      .background = Qt::gray,
+                     .buildings = red_and_blue,
                      .showBuildings = show,
                      .tiles = tiles});
                 return gpu->draw(renderer);
@@ -302,13 +325,47 @@ class TestMapRenderer : public QObject {
                 const std::optional<QPointF> roof = camera.groundToScreen(map_center, 60 * rise);
                 const QImage tilted = draw(pitch, true);
                 QCOMPARE(color_at(tilted, roof), QColor(Qt::red));
-                QCOMPARE(
-                    color_at(tilted, camera.groundToScreen(far_place + QPointF(13, 0), 20 * rise)), QColor(Qt::blue));
+                QCOMPARE(color_at(tilted, camera.groundToScreen(far_place + QPointF(13, 0), 20 * rise)), blue);
                 /* only the ground without them */
                 const QImage hidden = draw(pitch, false);
                 QCOMPARE(color_at(hidden, camera.groundToScreen(far_place)), QColor(Qt::white));
             }
         }
+    }
+
+    void colorsOfBuildingsCanChange_data() { Gpu::addApis(); }
+    /** By day and by night with the same tiles */
+    void colorsOfBuildingsCanChange() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const TileKey key = TileKey::at(map_center, 16);
+        const QPointF roof = map_center + QPointF(-30, 0), wall = map_center + QPointF(30, 0);
+        const QPointF dark_wall = map_center + QPointF(0, 40);
+        MeshBuffer buildings;
+        add_roof(buildings, key, roof, 20, 10);
+        add_roof(buildings, key, wall, 20, 10, MeshBuffer::wall(1));
+        add_roof(buildings, key, dark_wall, 20, 10, MeshBuffer::wall(0));
+        const std::vector<TileMeshes> tiles = {make_tile(1, key, MeshBuffer(), buildings)};
+        const MapCamera camera = make_camera(16, 0, 45);
+        MapRenderer renderer;
+        const auto shows = [&](const BuildingColors &colors) {
+            renderer.setFrame({.camera = camera, .background = Qt::gray, .buildings = colors, .tiles = tiles});
+            const QImage image = gpu->draw(renderer);
+            const auto is_shaded = [&](QPointF place, double light) {
+                const QColor color = color_at(image, camera.groundToScreen(place, 10));
+                return std::abs(color.red() - colors.wall.red() * light) <= 1 &&
+                       std::abs(color.green() - colors.wall.green() * light) <= 1 &&
+                       std::abs(color.blue() - colors.wall.blue() * (light + 0.02)) <= 1;
+            };
+            return color_at(image, camera.groundToScreen(roof, 10)) == colors.roof && is_shaded(wall, 0.9) &&
+                   is_shaded(dark_wall, 0.72);
+        };
+        QVERIFY(shows({.roof = QColor(200, 100, 50), .wall = QColor(100, 200, 250)}));
+        const quint64 uploads = renderer.uploadCount();
+        QVERIFY(shows({.roof = QColor(20, 10, 5), .wall = QColor(10, 20, 25)}));
+        QVERIFY(shows(BuildingColors::usual(true)));
+        QCOMPARE(renderer.uploadCount(), uploads);
     }
 
     void routesHaveAWidthOnTheScreen_data() { Gpu::addApis(); }
@@ -418,11 +475,12 @@ class TestMapRenderer : public QObject {
         const QPointF west(-40, 0), north(0, 40);
         MeshBuffer ground, buildings;
         add_square(ground, key, map_center, 1000, Qt::white);
-        add_roof(buildings, key, map_center + west, 20, 10, Qt::red);
+        add_roof(buildings, key, map_center + west, 20, 10);
         MapRenderer renderer;
         renderer.setFrame(
             {.camera = camera,
              .background = Qt::gray,
+             .buildings = red_and_blue,
              .tiles = {make_tile(1, key, ground, buildings)},
              /* two routes that cross each other, the last one is on top */
              .routes = {
@@ -464,6 +522,341 @@ class TestMapRenderer : public QObject {
         QCOMPARE(color_at(image, QPointF(400, 298)), QColor(Qt::white));
     }
 
+    void buildingsDontHideTheRouteOrTheVehicle_data() { Gpu::addApis(); }
+    void buildingsDontHideTheRouteOrTheVehicle() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const MapCamera camera = make_camera(16, 0, 65);
+        const TileKey key = TileKey::at(map_center, 14);
+        /* the route goes to the north, and turns behind the buildings */
+        const QPointF turn = map_center + QPointF(0, 60), east(60, 0), vehicle = map_center - QPointF(70, 30);
+        const QRectF close(map_center + QPointF(15, 20), QSizeF(70, 14)), second = close.translated(0, 18);
+        const QRectF at_vehicle(vehicle + QPointF(-30, -30), QSizeF(60, 16)),
+            beside(map_center + QPointF(-90, 60), QSizeF(20, 20));
+        MeshBuffer ground;
+        add_square(ground, key, map_center, 1000, Qt::white);
+        QImage expected;
+        MapRenderer renderer;
+        quint64 id = 1;
+        for (const int samples : {1, 4}) {
+            QVERIFY(gpu->setSamples(samples));
+            for (const std::vector<QRectF> &plans :
+                 {std::vector{close, at_vehicle, beside},
+                  {close, second, at_vehicle, beside},
+                  {beside, at_vehicle, second, close}}) {
+                MeshBuffer buildings;
+                for (const QRectF &plan : plans) add_building(buildings, key, plan, 30);
+                const TileMeshes tile = make_tile(id++, key, ground, buildings);
+                const auto draw = [&](bool fade, bool is_free, bool show = true) {
+                    renderer.setFrame(
+                        {.camera = camera,
+                         .background = Qt::white,
+                         .buildings = red_and_blue,
+                         .showBuildings = show,
+                         .fadeBuildings = fade,
+                         .tiles = {tile},
+                         .routes =
+                             {{make_ribbon({map_center - QPointF(0, 20), turn, turn + east * 2}),
+                               Qt::green,
+                               Qt::darkGreen,
+                               {},
+                               is_free}},
+                         .vehicle = MapRenderer::Vehicle{vehicle, 0}});
+                    return gpu->draw(renderer);
+                };
+                const QImage before = draw(false, true), after = draw(true, true), nothing = draw(true, true, false);
+                const QImage other = draw(true, false);
+                for (const QPointF &place : {turn + east * 0.5, turn + east}) {
+                    const std::optional<QPointF> position = camera.groundToScreen(place);
+                    const QColor there = color_at(nothing, position), hidden = color_at(before, position);
+                    /* the wall or the roof, and a fifth of it with the one that is in front */
+                    QVERIFY(hidden == QColor(Qt::red) || hidden == blue);
+                    const QColor shown = color_at(after, position);
+                    const auto is_mixed = [&](int a, int b, int c) { return std::abs(a - (b * 0.2 + c * 0.8)) <= 4; };
+                    QVERIFY2(
+                        is_mixed(shown.red(), hidden.red(), there.red()) &&
+                            is_mixed(shown.green(), hidden.green(), there.green()) &&
+                            is_mixed(shown.blue(), hidden.blue(), there.blue()),
+                        qPrintable(shown.name() + ", " + hidden.name() + ", " + there.name()));
+                    /* only for the route that is driven */
+                    QCOMPARE(color_at(other, position), hidden);
+                }
+                /* nothing is in front of the vehicle, also not where a wall begins */
+                for (const QPointF &pixels : {QPointF(2, 14), {5, 0}, {-5, 0}, {13, -14}, {-13, -14}}) {
+                    const auto position = camera.groundToScreen(vehicle + pixels * camera.resolution());
+                    const QColor there = color_at(nothing, position), hidden = color_at(before, position);
+                    QVERIFY(there != QColor(Qt::white) && (hidden == QColor(Qt::red) || hidden == blue));
+                    QCOMPARE(color_at(after, position), there);
+                }
+                /* the others stay as they are */
+                const std::optional<QPointF> roof = camera.groundToScreen(beside.center(), 30);
+                QCOMPARE(color_at(before, roof), QColor(Qt::red));
+                QCOMPARE(color_at(after, roof), QColor(Qt::red));
+                /* whichever is drawn first, and however many there are behind the first one */
+                if (plans.size() == 4) {
+                    if (expected.isNull()) expected = after;
+                    /* not every driver draws the same picture twice, but a wall that is missing changes a large part */
+                    int different = 0;
+                    for (int y = 0; y < after.height(); y++) {
+                        for (int x = 0; x < after.width(); x++) {
+                            const QColor a = after.pixelColor(x, y), b = expected.pixelColor(x, y);
+                            different += std::abs(a.red() - b.red()) + std::abs(a.blue() - b.blue()) > 40;
+                        }
+                    }
+                    QVERIFY2(
+                        different <= after.width() * after.height() / 1000, qPrintable(QString::number(different)));
+                }
+            }
+            expected = {};
+        }
+    }
+
+    void lowHousesDontHideTheNextTurn_data() { Gpu::addApis(); }
+    /** Most buildings have no more than two floors, and they are close to the street */
+    void lowHousesDontHideTheNextTurn() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        struct View {
+            QSize size;
+            double zoom, pitch;
+            double distance; /**< From the vehicle to the turn, in meters */
+        };
+        /* tilted by hand, the turn is far away then */
+        std::vector<View> views = {
+            {{800, 600}, 17, 75, 150},
+            {{800, 600}, 17, 75, 200},
+            {{1280, 720}, 18, 75, 150},
+            {{800, 600}, 16, 60, 250}};
+        /* what the program shows by itself */
+        for (const double speed : {40., 50., 60., 80.}) {
+            const CameraDirector::View view = CameraDirector::viewForSpeed(speed);
+            for (const QSize size : {QSize(800, 480), QSize(1280, 720), QSize(1920, 1080)})
+                views.push_back({size, view.zoom, view.pitch, 60});
+        }
+        const double meter = mercator_scale(map_center.y());
+        const TileKey key = TileKey::at(map_center, 14);
+        const QPointF turn = map_center, last = turn + QPointF(200, 0) * meter;
+        MeshBuffer ground, buildings;
+        add_square(ground, key, map_center, 2000, Qt::white);
+        /* the street has a width of 12 m */
+        add_building(buildings, key, QRectF(turn + QPointF(6, -14) * meter, QSizeF(194, 8) * meter), 7 * meter);
+        const TileMeshes tile = make_tile(1, key, ground, buildings);
+        MapRenderer renderer;
+        for (const auto &[size, zoom, pitch, distance] : views) {
+            QVERIFY(gpu->setSamples(4, size));
+            MapCamera camera{.center = map_center, .zoom = zoom, .pitch = pitch, .viewport = QSizeF(size)};
+            /* also while it moves */
+            for (double moved = 0; moved < 2; moved += 0.7) {
+                const QPointF vehicle = turn - QPointF(0, distance - moved) * meter;
+                camera.moveTo(vehicle, {size.width() / 2., size.height() * 0.72});
+                const auto draw = [&](bool fade, bool show) {
+                    renderer.setFrame(
+                        {.camera = camera,
+                         .background = Qt::white,
+                         .buildings = red_and_blue,
+                         .showBuildings = show,
+                         .fadeBuildings = fade,
+                         .tiles = {tile},
+                         .routes =
+                             {{make_ribbon({vehicle, turn, last}), QColor(0, 220, 0), QColor(0, 220, 0), {}, true}},
+                         .vehicle = MapRenderer::Vehicle{vehicle, 0}});
+                    return gpu->draw(renderer);
+                };
+                const QImage nothing = draw(true, false), before = draw(false, true), after = draw(true, true);
+                int places = 0;
+                for (double x = 15; x < 100; x += 5) {
+                    const std::optional<QPointF> position = camera.groundToScreen(turn + QPointF(x, 0) * meter);
+                    if (color_at(nothing, position).green() < 100) continue; /* beside the picture */
+                    places++;
+                    /* the buildings have no green */
+                    QCOMPARE(color_at(before, position).green(), 0);
+                    const double part = double(color_at(after, position).green()) / color_at(nothing, position).green();
+                    QVERIFY2(
+                        part > 0.75, qPrintable(QString("%1 m: %2, zoom %3, pitch %4, height %5")
+                                                    .arg(x)
+                                                    .arg(part)
+                                                    .arg(zoom)
+                                                    .arg(pitch)
+                                                    .arg(size.height())));
+                }
+                QVERIFY(places >= 3);
+            }
+        }
+    }
+
+    void longBuildingsKeepTheirShape_data() { Gpu::addApis(); }
+    /** Also if some of their corners are far below the picture */
+    void longBuildingsKeepTheirShape() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const double meter = mercator_scale(map_center.y());
+        const TileKey key = TileKey::at(map_center, 14);
+        MapRenderer renderer;
+        for (const double moved : {0., 20., 40., 60.}) {
+            MeshBuffer buildings;
+            add_building(
+                buildings, key, QRectF(map_center + QPointF(8, moved - 100) * meter, QSizeF(15, 120) * meter),
+                12 * meter);
+            const auto draw = [&](bool fade) {
+                renderer.setFrame(
+                    {.camera = make_camera(17, 0, 45),
+                     .background = Qt::white,
+                     .buildings = red_and_blue,
+                     .fadeBuildings = fade,
+                     .tiles = {make_tile(quint64(moved) + 1, key, MeshBuffer(), buildings)}});
+                return gpu->draw(renderer);
+            };
+            const QImage expected = draw(false), image = draw(true);
+            QVERIFY(expected.pixelColor(700, 300) == QColor(Qt::red));
+            int different = 0;
+            for (int y = 0; y < image.height(); y++) {
+                for (int x = 0; x < image.width(); x++)
+                    different += std::abs(image.pixelColor(x, y).green() - expected.pixelColor(x, y).green()) > 2;
+            }
+            QCOMPARE(different, 0);
+        }
+    }
+
+    void buildingsAtTheCameraDisappear_data() { Gpu::addApis(); }
+    void buildingsAtTheCameraDisappear() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const TileKey key = TileKey::at(map_center, 14);
+        const MapCamera camera = make_camera(17, 0, 75);
+        /* all of them are higher than the camera */
+        const double height = 2 * camera.scenePosition(camera.center).y();
+        MapRenderer renderer;
+        quint64 id = 1;
+        const auto draw = [&](const std::vector<double> &depths) {
+            MeshBuffer buildings;
+            for (const double depth : depths) {
+                /* so far away from the camera, as a part of the distance to the center */
+                const double y = (depth - 1) * camera.distance() / std::sin(qDegreesToRadians(camera.pitch));
+                add_building(buildings, key, QRectF(map_center + QPointF(-100, y), QSizeF(200, 0.5)), height);
+            }
+            renderer.setFrame(
+                {.camera = camera,
+                 .background = Qt::white,
+                 .buildings = red_and_blue,
+                 .fadeBuildings = true,
+                 .tiles = {make_tile(id++, key, MeshBuffer(), buildings)}});
+            return color_at(gpu->draw(renderer), QPointF(400, 250));
+        };
+        QCOMPARE(draw({1}), blue);
+        QCOMPARE(draw({0.12}), QColor(Qt::white));
+        /* what is behind it is still there */
+        QCOMPARE(draw({0.12, 1}), blue);
+        /* it doesn't end suddenly, and only the first of several ones can be seen, although it is drawn last */
+        const QColor first = draw({0.24});
+        QVERIFY2(first.red() > 30 && first.red() < 225, qPrintable(first.name()));
+        QCOMPARE(draw({0.32, 0.28, 0.24}), first);
+    }
+
+    void buildingsAppearStepByStep_data() { Gpu::addApis(); }
+    /** Nothing may flicker when the route moves on the screen */
+    void buildingsAppearStepByStep() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const MapCamera camera = make_camera(16, 0, 65);
+        const TileKey key = TileKey::at(map_center, 14);
+        MeshBuffer buildings;
+        add_building(buildings, key, QRectF(map_center + QPointF(-300, -10), QSizeF(600, 20)), 20);
+        const std::vector<TileMeshes> tiles = {make_tile(1, key, MeshBuffer(), buildings)};
+        MapRenderer renderer;
+        int last = 0, first = -1;
+        for (double offset = 0; offset < 40; offset += 0.25) {
+            const QPointF side(offset, 0), north(0, 200);
+            renderer.setFrame(
+                {.camera = camera,
+                 .background = Qt::black,
+                 .buildings = red_and_blue,
+                 .fadeBuildings = true,
+                 .tiles = tiles,
+                 .routes = {
+                     {make_ribbon({map_center + side - north, map_center + side + north}),
+                      Qt::black,
+                      Qt::black,
+                      {},
+                      true}}});
+            const int red = color_at(gpu->draw(renderer), camera.groundToScreen(map_center, 20)).red();
+            if (first < 0) last = first = red;
+            QVERIFY2(
+                red >= last - 1 && red <= last + 12,
+                qPrintable(QString("%1: %2 after %3").arg(offset).arg(red).arg(last)));
+            last = red;
+        }
+        QVERIFY2(std::abs(first - 51) <= 2, qPrintable(QString::number(first)));
+        QCOMPARE(last, 255);
+    }
+
+    void buildingsEndBeforeTheTilesWithoutThem() {
+        for (const QSizeF size : {QSizeF(1280, 720), QSizeF(800, 480), QSizeF(480, 800)}) {
+            for (double zoom = 14.6; zoom < 18; zoom += 0.17) {
+                for (const double pitch : {25., 45., 60., 75.}) {
+                    for (double yaw = 0; yaw < 360; yaw += 23) {
+                        MapCamera camera = make_camera(zoom, yaw, pitch);
+                        camera.viewport = size;
+                        const double end = MapRenderer::buildingEnd(camera);
+                        for (const TileKey &key : select_tiles(camera)) {
+                            if (key.lod >= TileBuilder::min_building_lod) continue;
+                            for (int i = 0; i < 4; i++) {
+                                const QPointF corner =
+                                    key.origin() + QPointF((i & 1) * key.size(), (i >> 1) * key.size());
+                                QVERIFY2(
+                                    camera.depth(corner) > end - 0.01,
+                                    qPrintable(QString("%1 %2 %3").arg(zoom).arg(pitch).arg(yaw)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    void farBuildingsEndAsTheirGroundPlan_data() { Gpu::addApis(); }
+    void farBuildingsEndAsTheirGroundPlan() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const MapCamera camera = make_camera(16, 0, 75);
+        const TileKey key = TileKey::at(map_center, 12);
+        BuildingColors colors = red_and_blue;
+        colors.plan = QColor(0, 0, 0);
+        MapRenderer renderer;
+        int last_height = 1000;
+        for (const double part : {0.5, 0.75, 0.85, 0.95, 1.02}) {
+            /* so far away from the camera */
+            const QPointF place = map_center + QPointF(
+                                                   0, (MapRenderer::buildingEnd(camera) * part - camera.distance()) /
+                                                          std::sin(qDegreesToRadians(camera.pitch)));
+            MeshBuffer buildings;
+            add_building(buildings, key, QRectF(place, QSizeF(80, 6)), 20);
+            renderer.setFrame(
+                {.camera = camera,
+                 .background = Qt::white,
+                 .buildings = colors,
+                 .fadeBuildings = true,
+                 .tiles = {make_tile(quint64(part * 100), key, MeshBuffer(), buildings)}});
+            const QImage image = gpu->draw(renderer);
+            const QPointF foot = *camera.groundToScreen(place + QPointF(40, 0));
+            int height = 0;
+            while (color_at(image, foot - QPointF(0, height + 4)) != QColor(Qt::white) && height < 600) height++;
+            const double full = foot.y() - camera.groundToScreen(place + QPointF(40, 0), 20)->y();
+            if (part <= 0.7) QVERIFY2(std::abs(height - full) < 8, qPrintable(QString("%1 %2").arg(height).arg(full)));
+            QVERIFY2(
+                height < last_height || !last_height,
+                qPrintable(QString("%1: %2 of %3, %4 before").arg(part).arg(height).arg(full).arg(last_height)));
+            last_height = height;
+            if (part > 1) QCOMPARE(color_at(image, foot - QPointF(0, 1)), colors.plan);
+        }
+        QCOMPARE(last_height, 0);
+    }
+
     void vehiclePointsToItsHeading_data() { Gpu::addApis(); }
     void vehiclePointsToItsHeading() {
         QFETCH(QByteArray, api);
@@ -498,10 +891,11 @@ class TestMapRenderer : public QObject {
         const QPointF position = map_center;
         for (const bool hidden : {false, true}) {
             MeshBuffer buildings;
-            add_roof(buildings, key, position + QPointF(0, hidden ? -12 : 40), 20, 8, Qt::red);
+            add_roof(buildings, key, position + QPointF(0, hidden ? -12 : 40), 20, 8);
             renderer.setFrame(
                 {.camera = camera,
                  .background = Qt::gray,
+                 .buildings = red_and_blue,
                  .tiles = {make_tile(hidden ? 1 : 2, key, MeshBuffer(), buildings)},
                  .vehicle = MapRenderer::Vehicle{position, 0}});
             const QColor color =
@@ -676,27 +1070,29 @@ class TestMapRenderer : public QObject {
         const std::unique_ptr<Canvas> gpu = Canvas::create(api);
         if (!gpu) QSKIP("There is no graphics hardware");
         const TileKey key = TileKey::at(map_center, 14);
-        const auto make = [&](quint64 id, double size, const QColor &land, const QColor &street, const QColor &roof) {
+        const auto make = [&](quint64 id, double size, const QColor &land, const QColor &street) {
             MeshBuffer ground, buildings;
             add_square(ground, key, map_center, 700, land);
             /* several layers on top of each other */
             add_square(ground, key, map_center + QPointF(20, 0), 6 * size, street);
             add_square(ground, key, map_center + QPointF(20, 0), 4 * size, land);
             add_square(ground, key, map_center + QPointF(20, 0), 2 * size, street);
-            add_roof(buildings, key, map_center + QPointF(-60, 0), size, 25, roof);
-            add_roof(buildings, key, map_center + QPointF(-60, 30), 2 * size, 12, street);
+            add_roof(buildings, key, map_center + QPointF(-60, 0), size, 25);
+            add_roof(buildings, key, map_center + QPointF(-60, 30), 2 * size, 12, bright);
             return make_tile(id, key, ground, buildings);
         };
-        const TileMeshes day = make(1, 25, Qt::white, Qt::yellow, Qt::red);
-        const TileMeshes night = make(2, 19, Qt::black, Qt::darkBlue, Qt::darkGray);
+        const TileMeshes day = make(1, 25, Qt::white, Qt::yellow);
+        const TileMeshes night = make(2, 19, Qt::black, Qt::darkBlue);
+        const BuildingColors day_colors = red_and_blue, night_colors{.roof = Qt::darkGray, .wall = Qt::darkBlue};
         const std::shared_ptr<const RouteRibbon> ribbon =
             make_ribbon({map_center - QPointF(0, 80), map_center + QPointF(0, 90)});
         MapRenderer renderer;
-        const auto frame = [&](const TileMeshes &tile, const QColor &background) {
+        const auto frame = [&](const TileMeshes &tile, const QColor &background, const BuildingColors &colors) {
             return MapRenderer::Frame{
                 .camera = make_camera(16, 20, 45),
                 .background = background,
                 .horizon = QColor(100, 150, 200),
+                .buildings = colors,
                 .tiles = {tile},
                 .routes = {{ribbon, Qt::blue, Qt::green}},
                 .vehicle = MapRenderer::Vehicle{map_center + QPointF(40, -30), 70}};
@@ -704,14 +1100,14 @@ class TestMapRenderer : public QObject {
         for (const int samples : {1, 4, 1}) {
             if (!gpu->rhi()->supportedSampleCounts().contains(samples)) continue;
             QVERIFY(gpu->setSamples(samples));
-            renderer.setFrame(frame(day, Qt::lightGray));
+            renderer.setFrame(frame(day, Qt::lightGray, day_colors));
             const QImage first = gpu->draw(renderer);
-            renderer.setFrame(frame(night, Qt::darkCyan));
+            renderer.setFrame(frame(night, Qt::darkCyan, night_colors));
             const QImage last = gpu->draw(renderer);
             QVERIFY(first != last);
             for (const float part : {0.f, 0.2f, 0.5f, 0.85f, 1.f}) {
-                MapRenderer::Frame both = frame(day, Qt::lightGray);
-                both.next = {.background = Qt::darkCyan, .tiles = {night}, .part = part};
+                MapRenderer::Frame both = frame(day, Qt::lightGray, day_colors);
+                both.next = {.background = Qt::darkCyan, .buildings = night_colors, .tiles = {night}, .part = part};
                 renderer.setFrame(both);
                 const QImage image = gpu->draw(renderer);
                 if (part == 0) QCOMPARE(image, first);

@@ -73,7 +73,7 @@ MapViewBase {
 
                     visible: root.enable3DBuildings && !tile.buildings.empty && rise > 0.02
                     scale: Qt.vector3d(1, rise, 1)
-                    materials: solidMaterial
+                    materials: buildingMaterial
                     castsShadows: false
                     receivesShadows: false
 
@@ -173,8 +173,19 @@ MapViewBase {
         id: solidMaterial
     }
 
+    MapMaterial {
+        id: buildingMaterial
+
+        isBuilding: true
+        roofColor: root.toVector(root.tileManager.roofColor)
+        wallColor: root.toVector(root.tileManager.wallColor)
+    }
+
     component MapMaterial: CustomMaterial {
         property bool flatGround: false
+        property bool isBuilding: false
+        property vector3d roofColor
+        property vector3d wallColor
         property vector3d fogColor: root.toVector(root.horizonColor)
         property real fogStrength: root.fogStrength
         property real fogNear: root.fogNear

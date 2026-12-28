@@ -57,6 +57,9 @@ class MapTileManager : public QAbstractListModel {
     Q_PROPERTY(int visibleMeshes READ visibleMeshes NOTIFY tilesChanged)
 
     Q_PROPERTY(QColor background READ background NOTIFY styleChanged)
+    /** Of buildings with their height */
+    Q_PROPERTY(QColor roofColor READ roofColor NOTIFY styleChanged)
+    Q_PROPERTY(QColor wallColor READ wallColor NOTIFY styleChanged)
     /** 1 if the map has the colours for the night and 0 if not, or between them while it changes. For everything that
      * has to have the same colours at the same time. */
     Q_PROPERTY(double night READ night NOTIFY fadeChanged)
@@ -77,6 +80,9 @@ class MapTileManager : public QAbstractListModel {
     double megabytes() const { return m_bytes / 1048576.0; }
     int visibleMeshes() const;
     QColor background() const { return m_shown.style ? m_shown.style->background : QColor(); }
+    BuildingColors buildingColors() const { return m_shown.style ? m_shown.style->buildings : BuildingColors(); }
+    QColor roofColor() const { return buildingColors().roof; }
+    QColor wallColor() const { return buildingColors().wall; }
     int uploadsPerFrame() const { return m_uploads_per_frame; }
     double night() const;
 

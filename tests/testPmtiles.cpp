@@ -49,6 +49,9 @@ struct ReadItem {
     std::vector<PointList> holes;
     std::optional<CoordRect> cut;
     QString numbers = {}, networks = {}; /**< Of a road */
+    std::optional<int> min_height = {};
+    QString building = {};
+    std::optional<int> ground_size = {};
 
     bool operator==(const ReadItem &) const = default;
 };
@@ -69,7 +72,10 @@ std::vector<ReadItem> read(const Map &map, const std::optional<MapSelection> &se
              .holes = item.holes(),
              .cut = reader->cutAt(),
              .numbers = item.text(attr_street_name_systematic),
-             .networks = item.text(attr_street_network)});
+             .networks = item.text(attr_street_network),
+             .min_height = item.number(attr_min_height),
+             .building = item.text(attr_building),
+             .ground_size = item.number(attr_ground_size)});
     }
     return ret;
 }
@@ -227,6 +233,92 @@ class TestPmtiles : public QObject {
         QCOMPARE(items[4].label, QString::fromUtf8("Tref\xc3\xaf"));
         QVERIFY(items[5].coords == PointList({toMap(left, {70, 80})}));
         for (const ReadItem &item : items) QVERIFY(!item.cut);
+    }
+
+    void readsWhatIsKnownOfBuildings() {
+        using Attributes = decltype(Feature::attributes);
+        const auto read_one = [this](const Attributes &attributes) {
+            Attributes all{{"type", "poly_building"}};
+            all.insert(all.end(), attributes.begin(), attributes.end());
+            return read(openTile({{Kind::Areas, all, {{{100, 100}, {200, 100}, {200, 200}}}}})).at(0);
+        };
+        const ReadItem all = read_one(
+            {{"height", 12.4},
+             {"levels", std::int64_t(9)},
+             {"min_height", 3.6},
+             {"min_level", std::int64_t(2)},
+             {"building", "house"},
+             {"layer", std::int64_t(1)}});
+        QCOMPARE(all.height, 12);
+        QCOMPARE(all.min_height, 4);
+        QCOMPARE(all.building, "house");
+        const ReadItem levels = read_one({{"levels", std::int64_t(5)}, {"min_level", std::int64_t(2)}});
+        QCOMPARE(levels.height, 15);
+        QCOMPARE(levels.min_height, 6);
+        QCOMPARE(levels.building, QString());
+        /* older packages have none of it */
+        const ReadItem none = read_one({});
+        QVERIFY(!none.height && !none.min_height && none.building.isEmpty());
+        for (const double wrong : {0., -3., 1001., 1e300, std::numeric_limits<double>::quiet_NaN()}) {
+            const ReadItem item = read_one({{"height", wrong}, {"min_height", wrong}});
+            QVERIFY2(!item.height && !item.min_height, qPrintable(QString::number(wrong)));
+            /* the number of floors can still be right */
+            const ReadItem floors = read_one(
+                {{"height", wrong},
+                 {"levels", std::int64_t(6)},
+                 {"min_height", wrong},
+                 {"min_level", std::int64_t(1)}});
+            QCOMPARE(floors.height, 18);
+            QCOMPARE(floors.min_height, 3);
+        }
+        /* a thin roof stays above what is below it, although the numbers are rounded */
+        using Heights = std::pair<double, double>;
+        for (const auto &[exact, rounded] :
+             {std::pair(Heights(4.5, 5), Heights(4, 5)),
+              {{4.6, 5.4}, {4, 5}},
+              {{5, 5.4}, {4, 5}},
+              {{2.5, 3.2}, {2, 3}},
+              {{4.4, 5.5}, {4, 6}}}) {
+            const ReadItem roof = read_one({{"min_height", exact.first}, {"height", exact.second}});
+            QCOMPARE(roof.min_height, int(rounded.first));
+            QCOMPARE(roof.height, int(rounded.second));
+        }
+        /* it stands on the ground */
+        QVERIFY(!read_one({{"min_height", 0.3}, {"height", 4.}}).min_height);
+        QVERIFY(!read_one({{"min_height", 0.6}, {"height", 1.2}}).min_height);
+    }
+
+    /** Its height can depend on that, and has to be the same in all tiles that have a part of it */
+    void knowsTheSizeOfBuildingsAtTheBorder_data() {
+        QTest::addColumn<PointList>("ring"); /* in the units of the left tile */
+        QTest::addColumn<bool>("known");
+        const auto rectangle = [](int x0, int y0, int x1, int y1) {
+            return PointList{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+        };
+        QTest::newRow("shed") << rectangle(4090, 100, 4100, 110) << true;
+        QTest::newRow("house") << rectangle(4040, 100, 4159, 140) << true;
+        QTest::newRow("goes far into the left one") << rectangle(4000, 100, 4100, 140) << false;
+        QTest::newRow("goes far into the right one") << rectangle(4090, 100, 4170, 140) << false;
+        QTest::newRow("long, but not across the border") << rectangle(4090, 100, 4100, 900) << true;
+        QTest::newRow("inside") << rectangle(3000, 100, 3010, 110) << false; /* nobody has to know it */
+    }
+    void knowsTheSizeOfBuildingsAtTheBorder() {
+        QFETCH(PointList, ring);
+        QFETCH(bool, known);
+        PointList shifted = ring;
+        for (Point2i &p : shifted) p.x -= 4096;
+        Archive archive;
+        archive.tile(left) = VectorMap::layer({{Kind::Areas, {{"type", "poly_building"}}, {ring}}});
+        archive.tile(right) = VectorMap::layer({{Kind::Areas, {{"type", "poly_building"}}, {shifted}}});
+        const std::vector<ReadItem> items = read(open(archive));
+        const double unit = (toMap(left, {4096, 0}).x - toMap(left, {0, 0}).x) / 4096.;
+        const double size = double(ring[2].x - ring[0].x) * (ring[2].y - ring[0].y) * unit * unit;
+        QVERIFY(!items.empty());
+        for (const ReadItem &item : items) {
+            QCOMPARE(item.ground_size.has_value(), known);
+            if (known) QVERIFY(std::abs(*item.ground_size - size) <= 1 + size / 500);
+        }
+        if (known) QCOMPARE(items.size(), 2u);
     }
 
     /** The map can be newer than Navit, or not be made for it */

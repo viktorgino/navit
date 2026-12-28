@@ -363,6 +363,53 @@ class TestGui : public QObject {
 
     void setsTheSizeOfTheCache() { QCOMPARE(FileCache::instance()->capacity(), std::size_t(12) << 20); }
 
+#ifdef HAVE_GPU_RENDERER
+    /** There is an entry in the menu if the map can show them */
+    void buildingsCanBeSwitchedOff() {
+        const auto shown = [this] { return findItem("MapViewGpu")->property("enable3DBuildings").toBool(); };
+        const auto text = [this](const QString &name) {
+            for (const QQuickItem *item : GuiFixture::findItems(findItem("MenuDrawer"), "QQuickText")) {
+                if (item->property("text") == name)
+                    return item->parentItem()->findChild<QQuickItem *>("itemStatus")->property("text").toString();
+            }
+            return QString("nothing");
+        };
+        const auto open = [this] {
+            m_layout->setState("menuDrawerOpen");
+            QVERIFY(QMetaObject::invokeMethod(
+                findItem("MenuDrawer"), "menuItemClicked", QVariant("Title"), QVariant("display"), QVariant(),
+                QVariant(0)));
+        };
+        showView("MapViewGpu");
+        QVERIFY(shown());
+        open();
+        QTRY_COMPARE(text("3D Buildings"), "On");
+        QVERIFY(QMetaObject::invokeMethod(
+            findItem("MenuDrawer"), "menuItemClicked", QVariant("3D Buildings"), QVariant("buildings"), QVariant(),
+            QVariant(0)));
+        QTRY_VERIFY(!shown());
+        QCOMPARE(text("3D Buildings"), "Off");
+        QVERIFY(!m_navit->isShowingBuildings());
+        QTRY_VERIFY(!m_navit->getBookmarks().isShowingBuildings());
+        /* another map, and one that never has them */
+        showView("MapView2D");
+        QTRY_COMPARE(text("3D Buildings"), "nothing");
+        QCOMPARE(text("Layout"), "");
+        showView("MapViewGpu");
+        QVERIFY(!shown());
+        QTRY_COMPARE(text("3D Buildings"), "Off");
+        /* by the program */
+        m_navit->setShowBuildings(true);
+        QTRY_VERIFY(shown());
+        QCOMPARE(text("3D Buildings"), "On");
+        QTRY_VERIFY(m_navit->getBookmarks().isShowingBuildings());
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+        QTRY_VERIFY(!m_gui.isSettling());
+    }
+#endif
+
     /** All lists of the menu, which are only created when they are opened */
     void opensTheMenus_data() { addViews(); }
     void opensTheMenus() {

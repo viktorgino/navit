@@ -23,8 +23,12 @@ class MeshBuffer {
         float y; /**< The height. On the ground this is the part of the dash pattern that is drawn, see tile.vert. */
         float z;
         float u;     /**< Position along a line in units of the dash pattern */
-        float color; /**< Red, green and blue as a 24 bit number */
+        float color; /**< Red, green and blue as a 24 bit number, or a shade of a building */
     };
+    /** Buildings have one of these instead of a colour, which is only known when they are drawn, see BuildingColors */
+    static constexpr float roof = 0;
+    /** @param light From 0 to 1 */
+    static constexpr float wall(float light) { return 1 + light; }
     static constexpr float solid = 2; /**< Part of the pattern that is drawn if there are no gaps */
     /** A point on the ground with its position along a line */
     struct Point {
@@ -37,6 +41,8 @@ class MeshBuffer {
 
     /** Set the colour and the part of the dash pattern that is drawn for everything that is added next */
     void setPaint(const QColor &color, float dash = solid);
+    /** The same for a building: #roof or wall() */
+    void setShade(float shade) { m_paint.color = shade; }
 
     void addTriangle(const Point &a, const Point &b, const Point &c);
     /** Add a convex area, its corners are given in order */
@@ -45,6 +51,8 @@ class MeshBuffer {
     void addTriangles(std::span<const std::array<double, 2>> points, std::span<const uint32_t> indices);
     void addRectangle(double x0, double y0, double x1, double y1);
     void addVertex(const QVector3D &position);
+    /** Add triangles anywhere in the scene, their corners can be shared */
+    void addTriangles(std::span<const QVector3D> positions, std::span<const uint32_t> indices);
 
     bool isEmpty() const { return m_indices.empty(); }
     size_t triangleCount() const { return m_indices.size() / 3; }

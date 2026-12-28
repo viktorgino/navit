@@ -19,6 +19,8 @@ navit_add_plugin(
     navitcontroller.cpp
     gui/externalprograms.h
     gui/externalprograms.cpp
+    gui/buildingstate.h
+    gui/buildingstate.cpp
     gui/drivingstate.h
     gui/drivingstate.cpp
     gui/icon.h
@@ -118,7 +120,8 @@ set(NAVIT_RENDERER3D_SHADERS "")
 if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
     target_sources(
         graphics_qt
-        PRIVATE ../renderer3d/camera_director.cpp
+        PRIVATE ../renderer3d/building_shape.cpp
+                ../renderer3d/camera_director.cpp
                 ../renderer3d/glyph_atlas.cpp
                 ../renderer3d/glyph_field.cpp
                 ../renderer3d/glyph_text.cpp
@@ -181,8 +184,12 @@ if(NAVIT_USE_GPU_RENDERER)
         PREFIX
         /NavitGUI/shaders
         FILES
+        ../renderer3d/shaders/building.vert
+        ../renderer3d/shaders/building.frag
         ../renderer3d/shaders/fade.vert
         ../renderer3d/shaders/fade.frag
+        ../renderer3d/shaders/free.vert
+        ../renderer3d/shaders/free.frag
         ../renderer3d/shaders/label.vert
         ../renderer3d/shaders/label.frag
         ../renderer3d/shaders/ribbon.vert
@@ -190,8 +197,12 @@ if(NAVIT_USE_GPU_RENDERER)
         ../renderer3d/shaders/tile.vert
         ../renderer3d/shaders/tile.frag
         OUTPUTS
+        building.vert.qsb
+        building.frag.qsb
         fade.vert.qsb
         fade.frag.qsb
+        free.vert.qsb
+        free.frag.qsb
         label.vert.qsb
         label.frag.qsb
         ribbon.vert.qsb

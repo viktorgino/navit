@@ -77,6 +77,8 @@ class TestBookmarks : public QObject {
             store.setRouteOptions({RoadKind::Ferry | RoadKind::Toll});
             QVERIFY(!store.isVoiceMuted());
             store.setVoiceMuted(true);
+            QVERIFY(store.isShowingBuildings());
+            store.setShowBuildings(false);
         }
         const BookmarksStore store(m_file);
         QVERIFY(!store.isNew());
@@ -91,6 +93,13 @@ class TestBookmarks : public QObject {
         QVERIFY(store.center() == (GeoCoord{1.25, -2.5}));
         QCOMPARE(store.routeOptions(), RouteOptions{RoadKind::Ferry | RoadKind::Toll});
         QVERIFY(store.isVoiceMuted());
+        QVERIFY(!store.isShowingBuildings());
+    }
+
+    void showsBuildingsAgain() {
+        BookmarksStore(m_file).setShowBuildings(false);
+        BookmarksStore(m_file).setShowBuildings(true);
+        QVERIFY(BookmarksStore(m_file).isShowingBuildings());
     }
 
     void switchesTheVoiceOnAgain() {

@@ -36,6 +36,9 @@ class MapRhiItem : public QQuickRhiItem {
     /** Show buildings with their height if the map is tilted */
     Q_PROPERTY(bool showBuildings READ showBuildings WRITE setShowBuildings NOTIFY showBuildingsChanged)
 
+    /** They get lower far away, and transparent where they hide the route or the vehicle */
+    Q_PROPERTY(bool fadeBuildings READ fadeBuildings WRITE setFadeBuildings NOTIFY fadeBuildingsChanged)
+
    public:
     explicit MapRhiItem(QQuickItem *parent = nullptr);
 
@@ -49,6 +52,8 @@ class MapRhiItem : public QQuickRhiItem {
     void setLabels(LabelOverlayController *labels);
     bool showBuildings() const { return m_show_buildings; }
     void setShowBuildings(bool show);
+    bool fadeBuildings() const { return m_fade_buildings; }
+    void setFadeBuildings(bool fade);
 
     /** Everything that is drawn, a copy that can be given to the thread that renders */
     MapRenderer::Frame frame() const;
@@ -60,6 +65,7 @@ class MapRhiItem : public QQuickRhiItem {
     void labelsChanged();
     void colorsChanged();
     void showBuildingsChanged();
+    void fadeBuildingsChanged();
 
    protected:
     QQuickRhiItemRenderer *createRenderer() override;
@@ -75,4 +81,5 @@ class MapRhiItem : public QQuickRhiItem {
     QColor m_other_route_border_color;
     QColor m_horizon_color;
     bool m_show_buildings = true;
+    bool m_fade_buildings = true;
 };

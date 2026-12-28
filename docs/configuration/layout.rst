@@ -37,6 +37,7 @@ A layout defines how to **draw a map**: from the colours and widths of roads to 
 * **daylayout**, **nightlayout**: the layouts that are used instead during the day and the night. Navit changes to them at the first position, and when the sun rises and sets. A layout that is chosen by hand stays until then.
 * **icon_w**, **icon_h**: the size of icons that don't have their own.
 * **pin_colors**: other colours for the pins of places, see `Places`_.
+* **building_colors**: other colours for buildings with their height, see `Buildings`_.
 
 Layers
 ------
@@ -70,6 +71,21 @@ The colour of the spot depends on the group that the kind belongs to. There are 
 The groups are ``food``, ``shop``, ``car`` (also other vehicles and parking), ``road`` (traffic lights, exits and so on), ``health``, ``culture``, ``stay``, ``nature`` and ``public``. ``ring`` is the colour of the ring, and ``picture`` the one of all pictures.
 
 An icon with a file is drawn as it is: ``{"type": "icon", "src": "my_cafe.svg"}``. The file is in the folder ``icons`` of Navit, or ``src`` is its whole path. The types ``poi_custom0`` to ``poi_customf`` always have the file that the map names.
+
+Buildings
+---------
+The map drawn by the graphics hardware shows buildings with their height if it is tilted. They have the colours of the layout:
+
+.. code-block:: json
+
+  "building_colors": {"roof": "#e8e6e1", "wall": "#dcd6cc"}
+
+* **roof**: the colour of the roofs. Without it they are light grey, or dark grey in a layout for the night, which has a dark ``color``.
+* **wall**: the colour of the walls in full light. Navit makes each one darker the more it is turned away from the light. Without it the walls have the colour of the roofs.
+
+The ground plan of a building is an area like any other one, with the elements for ``poly_building``. It is seen from above and from far away: buildings get lower in the distance until only the plan is left. The map fades them from one to the other, so the plan should have a similar colour.
+
+Buildings never hide where you are going. The ones in front of the route or of the vehicle are transparent at this place, as far as the route can be seen before it disappears in the fog of the horizon. What is right in front of the camera disappears. **3D Buildings** in the display settings of the menu switches the heights off, and Navit remembers it. The map drawn by the processor (``"renderer": "cpu"``) has no heights, and the one of Qt Quick 3D can't make them transparent.
 
 Layouts of older versions
 -------------------------

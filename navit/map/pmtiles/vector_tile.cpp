@@ -23,15 +23,33 @@ using Item = VectorTile::Item;
 using Property = VectorTile::Property;
 
 /** The attributes that are needed to draw the map */
-enum class Key { Unknown, Type, Name, Ref, HouseNumber, Height, Levels, Oneway, Roundabout, Tunnel, Network };
+enum class Key {
+    Unknown,
+    Type,
+    Name,
+    Ref,
+    HouseNumber,
+    Height,
+    Levels,
+    MinHeight,
+    MinLevel,
+    Building,
+    Oneway,
+    Roundabout,
+    Tunnel,
+    Network
+};
 
-constexpr std::array<std::pair<std::string_view, Key>, 10> keys{{
+constexpr std::array<std::pair<std::string_view, Key>, 13> keys{{
     {"type", Key::Type},
     {"name", Key::Name},
     {"ref", Key::Ref},
     {"housenumber", Key::HouseNumber},
     {"height", Key::Height},
     {"levels", Key::Levels},
+    {"min_height", Key::MinHeight},
+    {"min_level", Key::MinLevel},
+    {"building", Key::Building},
     {"oneway", Key::Oneway},
     {"roundabout", Key::Roundabout},
     {"tunnel", Key::Tunnel},
@@ -41,6 +59,9 @@ constexpr std::array<std::pair<std::string_view, Key>, 10> keys{{
 constexpr double meters_per_level = 3;
 /** Nothing is higher, so it must be a mistake in the map */
 constexpr double max_height = 1000;
+
+/** Areas go further than the border of their tile by at least this part of its width, see docs/pmtiles.rst */
+constexpr int min_overlap = 64;
 
 /** There has to be room for the overlap in 16 bits */
 constexpr std::uint64_t max_extent = 16384;
@@ -389,10 +410,21 @@ class Decoder {
         if (number(Key::Tunnel).value_or(0) != 0) flags |= AF_UNDERGROUND;
         if (flags && default_flags) m_properties.push_back({attr_flags, *default_flags | flags});
 
-        std::optional<double> height = number(Key::Height);
-        if (!height && number(Key::Levels)) height = *number(Key::Levels) * meters_per_level;
-        if (height && *height > 0 && *height <= max_height)
-            m_properties.push_back({attr_height, std::max(static_cast<int>(std::lround(*height)), 1)});
+        /** In meters, 0 if it isn't known or can't be right */
+        const auto meters = [&](Key key, Key level_key) {
+            for (const double height : {number(key).value_or(0), number(level_key).value_or(0) * meters_per_level}) {
+                if (height > 0 && height <= max_height) return height;
+            }
+            return 0.;
+        };
+        text(Key::Building, attr_building);
+        const double height = meters(Key::Height, Key::Levels), min_height = meters(Key::MinHeight, Key::MinLevel);
+        const int top = height > 0 ? std::max(static_cast<int>(std::lround(height)), 1) : 0;
+        int bottom = static_cast<int>(std::lround(min_height));
+        /* a thin roof above a street stays there, although both are rounded to the same number */
+        if (bottom == top && min_height < height) bottom--;
+        if (top) m_properties.push_back({attr_height, top});
+        if (bottom > 0) m_properties.push_back({attr_min_height, bottom});
     }
 
     /**
@@ -581,11 +613,31 @@ class Decoder {
         }
         std::ranges::sort(m_hole_owners);
         auto hole = m_hole_owners.begin();
+        const std::uint32_t whole_size = type == type_poly_building ? wholeSize(line(border), box) : 0;
         for (const std::size_t i : m_borders) {
             addItem(type, m_rings[i], cut);
+            m_items.back().whole_size = whole_size;
             for (; hole != m_hole_owners.end() && hole->first == i; ++hole) addPart(m_rings[hole->second], true);
             if (m_too_big) return;
         }
+    }
+
+    /**
+     * @brief Get the size of an area that is cut, in square units
+     *
+     * The ring only has all of the area if the overlap of the tiles is larger than the rest that is in the next one.
+     * The other tile has to come to the same result, so the part of this one has to be that small as well.
+     *
+     * @return 0 if one of the tiles may have less of it
+     */
+    std::uint32_t wholeSize(Line border, const VertexBox &box) const {
+        const int overlap = m_extent / min_overlap;
+        const auto is_small = [&](int begin, int end) {
+            return (begin >= 0 || end < overlap) && (end <= m_extent || begin > m_extent - overlap) &&
+                   begin > -overlap && end < m_extent + overlap;
+        };
+        if (!is_small(box.x0, box.x1) || !is_small(box.y0, box.y1)) return 0;
+        return static_cast<std::uint32_t>(std::abs(size(border)) / 2);
     }
 
     /** Whether nothing is left of a ring but a line along the side where it was cut */

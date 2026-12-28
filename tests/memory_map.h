@@ -25,6 +25,10 @@ class MemoryMap : public MapDriver {
         std::vector<PointList> holes = {};
         std::optional<CoordRect> cut = {}; /**< See ItemReader::cutAt() */
         std::string house_number = {};
+        /* of a building */
+        std::optional<int> height = {}, min_height = {};
+        std::string building = {};
+        std::optional<int> ground_size = {};
     };
     void add(ItemType type, PointList points) { add({.type = type, .points = std::move(points)}); }
     void add(Item item) { m_items.push_back(std::move(item)); }
@@ -87,6 +91,14 @@ class MemoryMap : public MapDriver {
                 result = {type, std::string_view(item.label)};
             else if (type == attr_house_number && i == 0 && !item.house_number.empty())
                 result = {type, std::string_view(item.house_number)};
+            else if (type == attr_height && i == 0 && item.height)
+                result = {type, *item.height};
+            else if (type == attr_min_height && i == 0 && item.min_height)
+                result = {type, *item.min_height};
+            else if (type == attr_ground_size && i == 0 && item.ground_size)
+                result = {type, *item.ground_size};
+            else if (type == attr_building && i == 0 && !item.building.empty())
+                result = {type, std::string_view(item.building)};
             else
                 return false;
             return true;

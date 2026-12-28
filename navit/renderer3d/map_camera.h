@@ -54,8 +54,9 @@ struct MapCamera {
      * only the difference between both has the precision of the matrix.
      *
      * @param origin The coordinate of the position (0, 0, 0)
+     * @param nearest What is closer to the camera is cut off, clipNear() if it isn't given
      */
-    QMatrix4x4 viewProjection(QPointF origin) const;
+    QMatrix4x4 viewProjection(QPointF origin, std::optional<double> nearest = std::nullopt) const;
 
     /**
      * @brief Get the coordinate on the ground that is shown at a position of the viewport

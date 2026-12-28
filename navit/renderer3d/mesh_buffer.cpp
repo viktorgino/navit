@@ -18,12 +18,20 @@ void MeshBuffer::push(const Point &p) {
 }
 
 void MeshBuffer::addVertex(const QVector3D &position) {
-    Vertex vertex = m_paint;
-    vertex.x = position.x();
-    vertex.y = position.y();
-    vertex.z = position.z();
-    m_indices.push_back(m_vertices.size());
-    m_vertices.push_back(vertex);
+    constexpr uint32_t only[] = {0};
+    addTriangles(std::span(&position, 1), only);
+}
+
+void MeshBuffer::addTriangles(std::span<const QVector3D> positions, std::span<const uint32_t> indices) {
+    const uint32_t first = m_vertices.size();
+    for (const QVector3D &p : positions) {
+        Vertex vertex = m_paint;
+        vertex.x = p.x();
+        vertex.y = p.y();
+        vertex.z = p.z();
+        m_vertices.push_back(vertex);
+    }
+    for (uint32_t index : indices) m_indices.push_back(first + index);
 }
 
 void MeshBuffer::addTriangles(std::span<const std::array<double, 2>> points, std::span<const uint32_t> indices) {

@@ -495,6 +495,12 @@ Item {
         navit: NavitController
     }
 
+    BuildingState {
+        id: buildingState
+
+        navit: NavitController
+    }
+
     VoiceState {
         id: voiceState
 
@@ -617,6 +623,14 @@ Item {
         property: "showOtherRoutes"
         value: __root.overview
         when: __root.navit1 !== null
+    }
+
+    // NavitMap doesn't have them
+    Binding {
+        target: __root.navit1
+        property: "enable3DBuildings"
+        value: buildingState.shown
+        when: __root.navit1 !== null && __root.navit1.enable3DBuildings !== undefined
     }
 
     // The map goes back to the vehicle by itself, but not while something else is open or while the route is shown
@@ -1386,6 +1400,8 @@ Item {
             driving: drivingState
             places: savedPlaces
             voice: voiceState
+            buildings: buildingState
+            hasBuildings: __root.navit1 !== null && __root.navit1.enable3DBuildings !== undefined
             onChoiceRequested: (kind) => {
                 close();
                 __root.state = "searchDrawerOpen";
