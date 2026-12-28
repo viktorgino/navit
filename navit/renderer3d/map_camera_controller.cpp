@@ -132,8 +132,8 @@ double MapCameraController::movedPixels() const {
         const auto place = [](const MapCamera &camera, const VehicleMotion::Sample &vehicle) {
             return camera.groundToScreen(vehicle.position);
         };
-        /* it isn't on the screen if there is no place */
-        if (const auto from = place(m_told.camera, m_told.vehicle), to = place(m_camera, m_vehicle); from && to)
+        /* it is behind the camera if there is no place, and has to be seen when it comes from there */
+        if (const auto from = place(m_told.camera, m_told.vehicle), to = place(m_camera, m_vehicle); from || to)
             add(from, to);
         /* the tip of the arrow */
         constexpr double size = 30, radian = std::numbers::pi / 180;

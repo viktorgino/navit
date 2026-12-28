@@ -330,6 +330,33 @@ class TestMapClock : public QObject {
         QVERIFY(!drive.camera.animating());
     }
 
+    /** The map doesn't follow it, and it comes into view from the place of the driver */
+    void showsACarFromBehindTheCamera() {
+        ClockedDrive drive(60, 0, 100);
+        drive.camera.setSmallestStep(0.25);
+        drive.drive(1);
+        drive.camera.setFollowVehicle(false);
+        drive.camera.setPitch(60);
+        drive.camera.setYaw(0);
+        const QPointF begin = mercator_from_geo({drive.lat, drive.lng});
+        drive.camera.setCenter(geo_from_mercator(begin + QPointF(0, 2500 * mercator_scale(begin.y()))));
+        drive.drive(2);
+        int seen = 0, told = 0;
+        const auto place = [&] { return drive.camera.camera().groundToScreen(drive.camera.vehicleCoordinate()); };
+        const Listener listener(drive.camera, SIGNAL(vehicleChanged()), [&] { told += place().has_value(); });
+        QVERIFY(!place());
+        const QRectF screen(QPointF(0, 0), drive.camera.camera().viewport);
+        const Listener pictures(
+            drive.clock, SIGNAL(ticked()), [&] { seen += place() && screen.contains(*place()) ? 1 : 0; });
+        drive.drive(100);
+        QVERIFY2(
+            seen > 200,
+            qPrintable(
+                QString("%1, driven %2 m, pitch %3").arg(seen).arg(drive.driven()).arg(drive.camera.currentPitch())));
+        /* far away it moves by less than the step */
+        QVERIFY2(told > seen / 4, qPrintable(QString("%1 of %2").arg(told).arg(seen)));
+    }
+
     void drawsNothingForAParkedCar() {
         ClockedDrive drive(60, 0, 0);
         drive.camera.setSmallestStep(0.1);
