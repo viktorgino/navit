@@ -3431,6 +3431,18 @@ msgstr "Haladjon %1"
 msgid "In %1, keep in %2"
 msgstr "%1 múlva maradjon %2"
 
+msgid "Level crossing in %1"
+msgstr "%1 múlva vasúti átjáró"
+
+msgid "Speed camera in %1"
+msgstr "%1 múlva sebességmérő kamera"
+
+msgid "Sharp bend to the left ahead"
+msgstr "Éles balkanyar következik"
+
+msgid "Sharp bend to the right ahead"
+msgstr "Éles jobbkanyar következik"
+
 msgid "the left lane"
 msgstr "a bal oldali sávban"
 

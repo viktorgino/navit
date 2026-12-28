@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "config_loader.h"
+#include "core/driver_alerts.h"
 #include "core/geometry.h"
 #include "core/navigation.h"
 #include "core/prompt_builder.h"
@@ -609,6 +610,52 @@ class TestPrompts : public QObject {
                 texts << text;
             }
             QCOMPARE(texts.size(), isOld ? 1 : std::ssize(laneNames));
+        }
+    }
+
+    void alerts() {
+        const DriverAlert crossing{.kind = AlertKind::LevelCrossing, .distance = 312};
+        const DriverAlert camera{.kind = AlertKind::SpeedCamera, .distance = 312};
+        const DriverAlert left{.kind = AlertKind::SharpBend, .distance = 120, .isLeft = true};
+        const DriverAlert right{.kind = AlertKind::SharpBend, .distance = 120};
+        const std::pair<const char *, QStringList> expected[] = {
+            {"C",
+             {"Level crossing in 300 meters", "Speed camera in 300 meters", "Sharp bend to the left ahead",
+              "Sharp bend to the right ahead"}},
+            {"de",
+             {"Bahnübergang in 300 Metern", "Blitzer in 300 Metern", "Scharfe Linkskurve voraus",
+              "Scharfe Rechtskurve voraus"}},
+            {"fr",
+             {"Passage à niveau dans 300 mètres", "Radar dans 300 mètres", "Virage serré à gauche",
+              "Virage serré à droite"}},
+            {"hu",
+             {"300 méter múlva vasúti átjáró", "300 méter múlva sebességmérő kamera", "Éles balkanyar következik",
+              "Éles jobbkanyar következik"}},
+        };
+        for (const auto &[language, texts] : expected) {
+            QVERIFY(load(language) || QByteArray(language) == "C");
+            const PromptBuilder prompts;
+            QStringList spoken;
+            for (const DriverAlert &alert : {crossing, camera, left, right})
+                spoken << prompts.spokenAlert(alert, false).text();
+            QCOMPARE(spoken, texts);
+            /* they would be too many */
+            QCOMPARE(prompts.spokenAlert({.kind = AlertKind::School, .distance = 100}, false), Prompt());
+        }
+        Translations::load("C");
+        QCOMPARE(PromptBuilder().spokenAlert(crossing, true).text(), "Level crossing in 1000 feet");
+
+        /* the languages with the old sentences have the sign, but never a sentence in English */
+        for (const QString &language : allLanguages()) {
+            QVERIFY(load(language));
+            const PromptBuilder prompts;
+            /* some have everything in English, because their translations have too few of the prompts */
+            const bool isTold = prompts.source() != PromptBuilder::Source::OldSentences;
+            for (const DriverAlert &alert : {crossing, camera, left, right}) {
+                const QString text = prompts.spokenAlert(alert, false).text();
+                QVERIFY2(text.isEmpty() != isTold, qPrintable(language + ": " + text));
+                QVERIFY2(!text.contains('%'), qPrintable(text));
+            }
         }
     }
 

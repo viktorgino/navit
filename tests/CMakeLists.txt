@@ -320,6 +320,10 @@ if(TARGET graphics_qt)
     navit_add_test_run(test_tunnel_gui_off test_tunnel_gui --off)
     set_target_properties(test_tunnel_gui PROPERTIES AUTORCC ON)
     target_link_libraries(test_tunnel_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
+    # The whole program on roads with something that the driver should know in time
+    navit_add_test(test_alert_gui testAlertGui.cpp ../navit/navit.qrc)
+    set_target_properties(test_alert_gui PROPERTIES AUTORCC ON)
+    target_link_libraries(test_alert_gui PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # The keys on the screen, for devices without a keyboard
     navit_add_test_executable(test_keyboard testKeyboard.cpp ../navit/navit.qrc)
     navit_add_test_parts(test_keyboard 3)

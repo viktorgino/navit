@@ -9,6 +9,7 @@
 #include <QLocale>
 #include <QRegularExpression>
 
+#include "core/driver_alerts.h"
 #include "core/prompt_parts.h"
 #include "core/translations.h"
 
@@ -146,6 +147,13 @@ constexpr const char *kMiddleLanes[] = {
     _n("the middle lane"),
     _n("the two middle lanes"),
 };
+
+/* TRANSLATORS: Something that the driver should know in time, as short as possible. "in %1" gets the same distances as
+ * "In %1, turn left", like "300 meters|in". The voice only uses these sentences if all of them are translated. */
+constexpr const char *kLevelCrossing = _n("Level crossing in %1");
+constexpr const char *kSpeedCamera = _n("Speed camera in %1");
+constexpr const char *kSharpBendLeft = _n("Sharp bend to the left ahead");
+constexpr const char *kSharpBendRight = _n("Sharp bend to the right ahead");
 
 /* TRANSLATORS: the distance is some way from here to there, but not to a maneuver */
 constexpr const char *kBeginning = _n("The route begins %1 from here");
@@ -711,6 +719,28 @@ Prompt PromptBuilder::spokenLanes(const Lanes &lanes, int distance, bool imperia
     Prompt ret = distance > 0
                      ? fill(translate(kKeepInLanes), {spokenDistance(distance, imperial, true), translate(name)})
                      : fill(translate(kUseLanes), {translate(name)});
+    capitalize(ret.pieces.front().text, m_language);
+    return ret;
+}
+
+Prompt PromptBuilder::spokenAlert(const DriverAlert &alert, bool imperial) const {
+    const auto has = [this](const char *text) { return hasText(text); };
+    if (!std::ranges::all_of(std::initializer_list{kLevelCrossing, kSpeedCamera, kSharpBendLeft, kSharpBendRight}, has))
+        return {};
+    Prompt ret;
+    switch (alert.kind) {
+        case AlertKind::LevelCrossing:
+            ret = fill(translate(kLevelCrossing), {spokenDistance(alert.distance, imperial, true)});
+            break;
+        case AlertKind::SpeedCamera:
+            ret = fill(translate(kSpeedCamera), {spokenDistance(alert.distance, imperial, true)});
+            break;
+        case AlertKind::SharpBend:
+            ret = fill(translate(alert.isLeft ? kSharpBendLeft : kSharpBendRight), {});
+            break;
+        case AlertKind::School:
+            return {};
+    }
     capitalize(ret.pieces.front().text, m_language);
     return ret;
 }

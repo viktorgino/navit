@@ -28,8 +28,8 @@ struct AlertSettings {
     bool levelCrossings = true;
     bool sharpBends = true;
     bool speedCameras = false; /**< It is forbidden in many countries, so nobody gets it without asking for it */
-    bool schools = false;
-    bool voice = true; /**< Otherwise there is only the sign */
+    bool schools = true;       /**< Only the sign, a voice at each school would be too much */
+    bool voice = true;         /**< Otherwise there is only the sign */
 
     bool isOn(AlertKind kind) const;
     void set(AlertKind kind, bool on);

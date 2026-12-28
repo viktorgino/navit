@@ -61,7 +61,7 @@ Attribute                      Meaning
 
 Alerts for the driver
 ~~~~~~~~~~~~~~~~~~~~~
-Navit tells the driver about level crossings, schools and cameras on his way, see :doc:`configuration/alerts`. It takes
+Navit tells the driver about level crossings, schools and cameras on his way, see :ref:`alerts`. It takes
 them from the tiles of the level 14. The maps of today only have points for them, without any attributes:
 
 =============== ================= ================= =================

@@ -15,6 +15,7 @@
 #include "benchmark/allocations.h"
 #include "config_loader.h"
 #include "core/coordinates.h"
+#include "core/driver_alerts.h"
 #include "core/navigation.h"
 #include "core/route_details.h"
 #include "core/route_graph.h"
@@ -1546,6 +1547,81 @@ class TestNavigation : public QObject {
 
     /** A voice that needs time to make the sound has it already when a prompt is due, without making much for nothing
      */
+    /** A place on the way is only told if there is time for it between the turns, see DriverAlerts */
+    void alertsWaitForTheTurns() {
+        const SyntheticMap m = openStreets("alerts.txt", longRoad("street_3_city"));
+        QVERIFY(m.map);
+        Router router;
+        router.setMaps(m.mapset);
+        router.setProfile(profile("car"));
+        Navigation nav;
+        QSignalSpy prompts(&nav, &Navigation::announceRequested);
+        nav.setRouter(&router);
+        router.setPosition(at(0, 10), projection_mg, false);
+        router.setDestination({at(400, 3000), projection_mg, {}}, false);
+        int second = 0;
+        const auto drive = [&](double y, double speed, int seconds = 1) {
+            second += seconds;
+            nav.setSpeed(speed, Navigation::Time(1000 * second));
+            router.setPosition(at(0, y), projection_mg, false);
+        };
+        const auto alert = [](int distance) {
+            return DriverAlert{.kind = AlertKind::LevelCrossing, .number = 1, .distance = distance};
+        };
+        const auto told = [&] { return prompts.isEmpty() ? QString() : prompts.last()[0].toString(); };
+        for (int y = 1000; y < 1100; y += 10) drive(y, 36);
+        prompts.clear();
+
+        /* nothing else is due for a long time */
+        QVERIFY(nav.announceAlert(alert(150)));
+        QCOMPARE(prompts.size(), 1);
+        QCOMPARE(told(), "Level crossing in 150 meters");
+        QCOMPARE(prompts.last()[1].value<PromptInfo>().urgency, PromptUrgency::Notice);
+        /* somebody is speaking */
+        QVERIFY(!nav.announceAlert(alert(140)));
+        QCOMPARE(prompts.size(), 1);
+        drive(1200, 36, 10);
+        QVERIFY(nav.announceAlert(alert(140)));
+        QCOMPARE(prompts.size(), 2);
+
+        /* the turn is told 200 m before it, so there is no time for something else just before */
+        drive(2300, 36, 60);
+        drive(2550, 36, 20);
+        prompts.clear();
+        const std::optional<Maneuver> next = nav.nextManeuver();
+        QVERIFY(next);
+        const double soon = 3000 - next->announceAt.level1 - 20;
+        drive(soon, 36, 20);
+        prompts.clear();
+        QVERIFY(!nav.announceAlert(alert(150)));
+        QVERIFY(prompts.isEmpty());
+        /* the turn itself comes first, also if both are due */
+        drive(soon + 40, 36, 4);
+        QCOMPARE(prompts.size(), 1);
+        QVERIFY2(told().contains("turn right"), qPrintable(told()));
+        QVERIFY(!nav.announceAlert(alert(110)));
+        QCOMPARE(prompts.size(), 1);
+
+        /* it isn't told if the vehicle would be there before the end of the sentence, and nobody asks for it again */
+        drive(soon + 100, 36, 10);
+        prompts.clear();
+        QVERIFY(nav.announceAlert(alert(20)));
+        QVERIFY(prompts.isEmpty());
+        /* a school only has a sign, and who stands needs nothing */
+        QVERIFY(nav.announceAlert({.kind = AlertKind::School, .number = 2, .distance = 150}));
+        QVERIFY(prompts.isEmpty());
+        drive(soon + 100, 0, 60);
+        QVERIFY(!nav.announceAlert(alert(150)));
+        QVERIFY(prompts.isEmpty());
+
+        /* without a route there is nothing to wait for */
+        router.setDestinations({}, false);
+        drive(soon + 110, 36, 10);
+        prompts.clear();
+        QVERIFY(nav.announceAlert(alert(150)));
+        QCOMPARE(prompts.size(), 1);
+    }
+
     void promptsAreExpected() {
         const auto way = [](const char *type, const char *name, std::vector<std::pair<double, double>> points) {
             return Way{type, name, points};

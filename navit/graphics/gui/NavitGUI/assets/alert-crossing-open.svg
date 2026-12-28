@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60">
+  <!-- The cross beside a railway without barriers, above its rails -->
+  <path d="M32 5L60 54H4Z" fill="#ffffff" stroke="#c62828" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M22 25L42 41M42 25L22 41" fill="none" stroke="#000000" stroke-width="5"/>
+  <path d="M18 45.500H46M16.5 49.500H47.500M23 43.800V51M32 43.800V51M41 43.800V51" fill="none" stroke="#000000" stroke-width="1.8"/>
+</svg>

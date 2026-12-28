@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <QDir>
 #include <QFile>
@@ -16,6 +17,14 @@
 #include "core/translations.h"
 
 #pragma region Conversion
+
+static constexpr std::pair<QLatin1String, bool AlertSettings::*> alert_names[] = {
+    {QLatin1String("level_crossings"), &AlertSettings::levelCrossings},
+    {QLatin1String("sharp_bends"), &AlertSettings::sharpBends},
+    {QLatin1String("schools"), &AlertSettings::schools},
+    {QLatin1String("speed_cameras"), &AlertSettings::speedCameras},
+    {QLatin1String("voice"), &AlertSettings::voice},
+};
 
 static QJsonObject to_json(const GeoCoord &geo) { return {{"lat", geo.lat}, {"lng", geo.lng}}; }
 
@@ -118,6 +127,11 @@ void BookmarksStore::load() {
     if (!waypoints.isEmpty()) m_destination = {waypoints};
     const QJsonValue options = root.take("route_options");
     if (options["avoid"].isString()) m_route_options = RouteOptions::fromNames(options["avoid"].toString());
+    if (const QJsonValue alerts = root.take("alerts"); alerts.isObject()) {
+        AlertSettings settings;
+        for (const auto &[name, member] : alert_names) settings.*member = alerts[name].toBool(settings.*member);
+        m_alert_settings = settings;
+    }
     m_voice_muted = root.take("voice_muted").toBool();
     m_unknown = root;
 }
@@ -130,6 +144,11 @@ QJsonObject BookmarksStore::toJson() const {
     if (m_work) root["work"] = to_json(*m_work);
     if (m_center) root["center"] = to_json(*m_center);
     if (m_route_options) root["route_options"] = QJsonObject{{"avoid", m_route_options->names()}};
+    if (m_alert_settings) {
+        QJsonObject alerts;
+        for (const auto &[name, member] : alert_names) alerts[name] = (*m_alert_settings).*member;
+        root["alerts"] = alerts;
+    }
     if (m_voice_muted) root["voice_muted"] = true;
     if (m_destination)
         root["destination"] = QJsonObject{
@@ -380,6 +399,21 @@ void BookmarksStore::setRouteOptions(const RouteOptions &options) {
     {
         std::lock_guard lock(m_mutex);
         m_route_options = options;
+    }
+    save();
+}
+
+std::optional<AlertSettings> BookmarksStore::alertSettings() const {
+    std::lock_guard lock(m_mutex);
+    return m_alert_settings;
+}
+
+void BookmarksStore::setAlertSettings(const AlertSettings &settings) {
+    std::lock_guard change(m_change);
+    if (m_alert_settings == settings) return;
+    {
+        std::lock_guard lock(m_mutex);
+        m_alert_settings = settings;
     }
     save();
 }

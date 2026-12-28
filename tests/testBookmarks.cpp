@@ -77,6 +77,8 @@ class TestBookmarks : public QObject {
             store.setRouteOptions({RoadKind::Ferry | RoadKind::Toll});
             QVERIFY(!store.isVoiceMuted());
             store.setVoiceMuted(true);
+            QVERIFY(!store.alertSettings());
+            store.setAlertSettings({.sharpBends = false, .speedCameras = true});
         }
         const BookmarksStore store(m_file);
         QVERIFY(!store.isNew());
@@ -91,6 +93,7 @@ class TestBookmarks : public QObject {
         QVERIFY(store.center() == (GeoCoord{1.25, -2.5}));
         QCOMPARE(store.routeOptions(), RouteOptions{RoadKind::Ferry | RoadKind::Toll});
         QVERIFY(store.isVoiceMuted());
+        QVERIFY((store.alertSettings() == AlertSettings{.sharpBends = false, .speedCameras = true}));
     }
 
     void switchesTheVoiceOnAgain() {
@@ -100,6 +103,15 @@ class TestBookmarks : public QObject {
     }
 
     /** Nothing is to be avoided, that isn't the same as nothing was chosen */
+    /** What is missing in the file is as if nobody had changed it, and nobody gets the cameras because of a mistake */
+    void readsPartsOfTheAlertSettings() {
+        QVERIFY(QDir().mkpath(QFileInfo(m_file).path()));
+        write(m_file, R"({"version":1,"alerts":{"voice":false,"schools":"no","speed_cameras":1}})");
+        QVERIFY((BookmarksStore(m_file).alertSettings() == AlertSettings{.voice = false}));
+        write(m_file, R"({"version":1,"alerts":true})");
+        QVERIFY(!BookmarksStore(m_file).alertSettings());
+    }
+
     void keepsEmptyRouteOptions() {
         BookmarksStore(m_file).setRouteOptions({});
         QCOMPARE(BookmarksStore(m_file).routeOptions(), RouteOptions());

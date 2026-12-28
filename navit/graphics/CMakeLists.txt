@@ -73,6 +73,8 @@ navit_add_plugin(
     gui/savedplaces.cpp
     gui/searchcontroller.h
     gui/searchservicefinder.h
+    gui/alertstate.h
+    gui/alertstate.cpp
     gui/speedstate.h
     gui/speedstate.cpp
     gui/stopsuggestion.h
@@ -219,6 +221,8 @@ if(MINGW)
 endif()
 
 set(NAVIT_GUI_QML_FILES
+    AlertSign.qml
+    AlertsPage.qml
     DebugTexts.qml
     DrivingNotice.qml
     GlanceList.qml

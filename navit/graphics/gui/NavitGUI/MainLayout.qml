@@ -501,6 +501,12 @@ Item {
         navit: NavitController
     }
 
+    AlertState {
+        id: alertState
+
+        navit: NavitController
+    }
+
     DrivingState {
         id: drivingState
 
@@ -715,6 +721,15 @@ Item {
         active: placeSheet.visible
     }
 
+    // The place that the driver is told about. Its sign doesn't cover the arrow of the vehicle when that is there.
+    MapPin {
+        objectName: "alertPin"
+        map: __root.navit1
+        coordinate: alertState.coordinate
+        active: alertSign.visible && alertState.meters > 40
+        source: alertState.active ? "assets/alert-" + alertState.image + ".svg" : ""
+    }
+
     RouteStops {
         anchors.fill: parent
         map: __root.navit1
@@ -888,6 +903,22 @@ Item {
             icon: voiceState.muted ? "assets/ionicons/md-volume-off.svg" : "assets/ionicons/md-volume-high.svg"
             iconColor: voiceState.muted ? Theme.warning : Theme.foreground
             onClicked: voiceState.muted = !voiceState.muted
+        }
+
+        // At the edge, where neither the instructions nor the arrow of the vehicle are
+        AlertSign {
+            id: alertSign
+
+            readonly property real margin: parent.width * 0.025
+            readonly property real freeLeft: __root.drawerOpen && !__root.portrait ? controls.freeArea.x - controls.x : 0
+
+            objectName: "alertSign"
+            x: Math.max(freeLeft + margin, mapControls.x + mapControls.width + Theme.spacing)
+            y: muteButton.y - height - Theme.spacing
+            visible: alertState.active && !placeSheet.visible && !__root.overview && !(__root.drawerOpen && __root.portrait)
+            image: alertState.image
+            distance: alertState.distance
+            limit: alertState.limit
         }
 
         StreetLabel {
@@ -1386,6 +1417,7 @@ Item {
             driving: drivingState
             places: savedPlaces
             voice: voiceState
+            alerts: alertState
             onChoiceRequested: (kind) => {
                 close();
                 __root.state = "searchDrawerOpen";

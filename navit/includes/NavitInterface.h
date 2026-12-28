@@ -13,6 +13,7 @@
 #include <QString>
 
 #include "coord.h"
+#include "core/driver_alerts.h"
 #include "core/item_type.h"
 #include "point.h"
 #include "point2i.h"
@@ -56,6 +57,9 @@ struct NavitVehicleState {
     double lead = 0; /**< How far the position is before the one of the progress, see WayAhead::lead */
     /** What the driver has to do next on the route, empty without a progress. See Navigation::placesAhead(). */
     std::vector<ManeuverPlace> maneuvers = {};
+    /** What the driver should know now, see DriverAlerts */
+    std::optional<DriverAlert> alert = std::nullopt;
+    int country = 0; /**< ISO 3166-1 numeric, of the street of the vehicle. 0 if it isn't known. */
 
     /** Nothing if it isn't known */
     std::optional<GeoCoord> knownPosition() const {
@@ -85,6 +89,11 @@ class NavitInterface {
      * NavitSignals::routeOptionsChanged() is emitted afterwards if it isn't like that already.
      */
     virtual void setAvoided(RoadKind kind, bool avoid) = 0;
+    /** What the driver is told about on his way. Can be called from any thread. */
+    virtual AlertSettings getAlertSettings() const = 0;
+    /** @brief It is saved for the next start. NavitSignals::alertSettingsChanged() is emitted afterwards if it isn't
+     * like that already. */
+    virtual void setAlertSettings(const AlertSettings &settings) = 0;
     /**
      * @brief Use another one of Router::routes()
      *
