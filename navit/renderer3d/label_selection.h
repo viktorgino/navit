@@ -106,6 +106,7 @@ struct LabelRequest {
         QString text;
         QPointF coordinate;
         bool onlyIcon = false;
+        bool isArea = false; /**< See is_area_name() */
     };
     struct ShownStreet {
         int id = 0;
@@ -120,10 +121,13 @@ struct LabelRequest {
         QString icon;
         QPointF coordinate;
         bool onlyText = false; /**< Its icon is still there */
+        bool isArea = false;   /**< See is_area_name() */
         double until = 0;      /**< In seconds, see #now */
     };
 
     MapCamera camera;
+    /** Where the camera will be soon if it moves, see camera_ahead(). What would be gone by then isn't added. */
+    std::optional<MapCamera> ahead;
     LabelSource source;
     std::vector<Shown> labels;
     int maxLabels = 150; /**< Without the streets */
@@ -157,7 +161,8 @@ struct LabelChoice {
     std::shared_ptr<const StreetNetwork> network;
     std::vector<Label> labels;
     std::vector<Street> streets;
-    bool isWaiting = false; /**< Something would be there if it hadn't just disappeared */
+    /** Something would be there if it hadn't just disappeared, or if the map didn't move */
+    bool isWaiting = false;
 };
 
 /** @brief Makes the letters and shields, and keeps them. Only for one thread at a time. */
@@ -187,10 +192,28 @@ QRectF label_box(const TileLabel &label, bool only_icon);
 bool is_same_place(QPointF a, QPointF b, double tolerance);
 /** Pixels between two places of the same label in different tiles, and between two that somebody could take for it */
 inline constexpr double same_place = 4, near_place = 110;
-/** Whether a label has disappeared so recently that it can't come back yet */
+/** @brief Whether this is the name of a park or something else with an area
+ *
+ * Each tile has it in the middle of its own part, so that the same name can be anywhere on the screen after another
+ * tile is shown. */
+bool is_area_name(const TileLabel &label);
+/** Whether a label, or only its text, has disappeared so recently that it can't come back yet */
 bool is_hidden_label(
     const std::vector<LabelRequest::Hidden> &hidden, const TileLabel &label, bool only_text, double resolution,
     double now);
+
+/** What is added to the map should be there for so many seconds at least */
+inline constexpr double ahead_time = 1.5;
+/**
+ * @brief Get the camera after #ahead_time if it goes on like now
+ *
+ * Not further than a part of the screen, there would be nothing on it otherwise while somebody moves the map quickly.
+ *
+ * @param before The camera some time ago
+ * @param seconds The time since then
+ * @return Nothing if it doesn't move, or if it has jumped to another place
+ */
+std::optional<MapCamera> camera_ahead(const MapCamera &before, const MapCamera &now, double seconds);
 
 /**
  * @brief Choose the labels that can be shown without overlapping each other

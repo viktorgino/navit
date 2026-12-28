@@ -56,14 +56,16 @@ class StreetLabels {
     /** What is shown now, for the next request */
     void addTo(LabelRequest &request) const;
     /** @brief Show what was chosen. The camera can have moved meanwhile.
-     * @param others The labels that are there now, with the new ranks */
-    void apply(
+     * @param others The labels that are there now, with the new ranks
+     * @return Whether everything is there. Something else can be chosen for its place otherwise. */
+    bool apply(
         const LabelChoice &choice, const MapCamera &camera, const std::vector<Other> &others,
         const std::vector<QRectF> &obstacles, double now);
     /**
      * @brief Move everything to its place for a camera
      *
-     * @return The indices of the others that would overlap something more important, they have to disappear
+     * @return The indices of the others that would overlap something more important on the screen, they have to
+     * disappear. They are in the order of the list.
      */
     std::vector<std::size_t> update(
         const MapCamera &camera, const std::vector<Other> &others, const std::vector<QRectF> &obstacles, double now);

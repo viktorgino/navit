@@ -3,6 +3,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QAbstractListModel>
@@ -172,6 +173,12 @@ class LabelOverlayController : public QAbstractListModel {
     StreetLabels m_streets;
     std::function<double()> m_clock;
     std::shared_ptr<Worker> m_worker = std::make_shared<Worker>();
+    /** The camera some time ago, to find out how it moves */
+    struct Seen {
+        MapCamera camera;
+        double time = 0;
+    };
+    std::optional<Seen> m_seen, m_seen_before;
     QThreadPool m_pool; /**< With one thread */
 
     double now() const { return m_clock(); }
@@ -182,6 +189,7 @@ class LabelOverlayController : public QAbstractListModel {
     std::vector<StreetLabels::Other> others() const;
     std::vector<QRectF> obstacles() const;
     void removeRow(int row);
+    std::optional<MapCamera> cameraAhead();
     double mix(double from, double to) const;
     QColor mixColor(const QColor &from, const QColor &to) const;
     void beginFade();

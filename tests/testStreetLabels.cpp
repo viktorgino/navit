@@ -127,6 +127,18 @@ static QByteArray town_map() {
     std::vector<QPointF> river;
     for (int j = -40; j <= 40; j++) river.emplace_back(j * 25, -150 + 90 * std::sin(j * 0.12));
     add("water_river label=\"River Till\"", river);
+    /* large areas get a name in each tile, and it isn't at the same place there */
+    for (int i = 0; i < 6; i++) {
+        const double x = -900 + 330 * i, y = i % 2 ? 330 : -480;
+        add("poly_park label=\"Park " + QByteArray::number(i) + '"',
+            dense({{x, y}, {x + 520, y + 20}, {x + 500, y + 260}, {x + 200, y + 330}, {x, y}}));
+    }
+    /* two places with the same name, side by side */
+    for (int i = 0; i < 10; i++) {
+        const double x = -700 + 150 * i, y = -300 + 260 * (i % 3);
+        add("poi_shopping label=\"Market Hall " + QByteArray::number(i) + '"', {{x, y}});
+        add("poi_shopping label=\"Market Hall " + QByteArray::number(i) + '"', {{x + 45, y + 30}});
+    }
     add("town_label_1e4 label=\"Testtown\"", {{40, 40}});
     add("district_label_5e3 label=\"Newport\"", {{-520, 430}});
     const std::vector<QByteArray> kinds = {
@@ -773,6 +785,118 @@ class TestStreetLabels : public QObject {
         }
     }
 
+    /** The importance of the labels has nothing to do with their order in the list */
+    void whatHasToGoIsInTheOrderOfTheList() {
+        StreetLabels labels;
+        const MapCamera camera = make_camera();
+        const QRectF a(100, 100, 50, 20), b(300, 100, 50, 20), outside(-10025, -10, 50, 20);
+        const std::vector<StreetLabels::Other> others{{a, 9}, {outside, 7}, {a, 1}, {b, 0}, {outside, 3}, {b, 5}};
+        /* what is behind the camera isn't in the way of anything */
+        QCOMPARE(labels.update(camera, others, {}, 0), (std::vector<std::size_t>{0, 5}));
+        /* the vehicle is more important than everything else */
+        QCOMPARE(labels.update(camera, others, {a}, 0), (std::vector<std::size_t>{0, 2, 5}));
+    }
+
+    /** Two shops with the same name are side by side. One of them disappears, the other one has nothing to do with it.
+     */
+    void neighbourWithTheSameNameStays() {
+        const MapCamera camera = make_camera();
+        TileLabel first{
+            .coordinate = camera.center,
+            .text = "Market Hall",
+            .icon = "a",
+            .iconSize = 20,
+            .textSize = 12,
+            .priority = 400,
+            .poi = true};
+        first.name = first.text;
+        TileLabel second = first;
+        second.coordinate += QPointF(0, 60) * camera.resolution();
+        const auto shown = [](const TileLabel &label, bool only_icon) {
+            return LabelRequest::Shown{.text = label.text, .coordinate = label.coordinate, .onlyIcon = only_icon};
+        };
+        const auto hidden = [](const TileLabel &label, bool only_text) {
+            return LabelRequest::Hidden{
+                .text = label.text,
+                .icon = label.icon,
+                .coordinate = label.coordinate,
+                .onlyText = only_text,
+                .until = 1};
+        };
+        LabelShapes shapes;
+        const auto choose = [&](LabelRequest request) {
+            request.camera = camera;
+            request.network = std::make_shared<StreetNetwork>();
+            std::vector<const TileLabel *> labels{&second};
+            if (request.hidden.empty() || request.hidden[0].onlyText) labels.push_back(&first);
+            return select_labels(request, labels, &shapes);
+        };
+        /* the first one has just gone, or it goes now */
+        LabelChoice choice = choose({.labels = {shown(second, false)}, .hidden = {hidden(first, false)}});
+        QCOMPARE(choice.labels.size(), size_t(1));
+        QVERIFY(!choice.labels[0].onlyIcon);
+        /* its name doesn't jump to the other one */
+        choice = choose({.labels = {shown(second, true)}, .hidden = {hidden(first, false)}});
+        QCOMPARE(choice.labels.size(), size_t(1));
+        QVERIFY(choice.labels[0].onlyIcon && choice.isWaiting);
+        choice = choose({.labels = {shown(first, true), shown(second, true)}, .hidden = {hidden(first, true)}});
+        QCOMPARE(choice.labels.size(), size_t(2));
+        QVERIFY(choice.labels[0].onlyIcon && choice.labels[1].onlyIcon);
+        /* a new one has to wait */
+        QVERIFY(choose({.hidden = {hidden(first, false)}}).labels.empty());
+        choice = choose({.labels = {}, .hidden = {hidden(first, false)}, .now = 2});
+        QCOMPARE(choice.labels.size(), size_t(1));
+        QVERIFY(!choice.isWaiting);
+    }
+
+    void cameraIsKnownAhead() {
+        MapCamera before = make_camera(), now = before;
+        QVERIFY(!camera_ahead(before, now, 0.2));
+        now.center += QPointF(10, 0) * now.resolution();
+        now.yaw = before.yaw + 359; /* one degree to the left */
+        std::optional<MapCamera> ahead = camera_ahead(before, now, 0.5);
+        QVERIFY(ahead);
+        QVERIFY(std::abs((ahead->center.x() - now.center.x()) / now.resolution() - 10 * ahead_time / 0.5) < 0.01);
+        QVERIFY(std::abs(ahead->yaw - now.yaw + ahead_time / 0.5) < 0.01);
+        /* somebody moves the map quickly, some of it is still the same */
+        now.center = before.center + QPointF(0, 300) * now.resolution();
+        ahead = camera_ahead(before, now, 0.1);
+        QVERIFY(ahead && std::abs(ahead->center.y() - now.center.y()) < 0.36 * 600 * now.resolution());
+        /* another place isn't a movement */
+        now.center = before.center + QPointF(0, 20000);
+        QVERIFY(!camera_ahead(before, now, 0.1));
+    }
+
+    /** A name isn't written where the map leaves the screen soon, or where the vehicle is about to be */
+    void whatIsAddedStaysForAWhile() {
+        const MapCamera camera = make_camera();
+        const auto street = [&](double y) {
+            StreetLine ret{.name = "Mill Lane", .textSize = 14, .color = Qt::black, .halo = Qt::white};
+            for (const double x : {-60., 0., 60.}) ret.points.push_back(*camera.screenToGround({400 + x, 300 + y}));
+            return ret;
+        };
+        LabelShapes shapes;
+        const auto choose = [&](double y, std::optional<MapCamera> ahead) {
+            LabelRequest request{.camera = camera, .ahead = std::move(ahead), .obstacles = {QRectF(370, 420, 60, 60)}};
+            request.network = StreetNetwork::create({street(y)}, camera.resolution(), all_shields());
+            return select_labels(request, {}, &shapes);
+        };
+        MapCamera ahead = camera;
+        ahead.center.ry() += 100 * camera.resolution(); /* everything moves down by 100 pixels */
+        for (const double y : {-200., 0., 250.}) {
+            const LabelChoice choice = choose(y, {});
+            QCOMPARE(choice.streets.size(), size_t(1));
+            QVERIFY(!choice.isWaiting);
+        }
+        QCOMPARE(choose(-200, ahead).streets.size(), size_t(1));
+        QCOMPARE(choose(195, ahead).streets.size(), size_t(1)); /* the vehicle is above it */
+        for (const double y : {90., 250.}) {
+            const LabelChoice choice = choose(y, ahead);
+            QVERIFY(choice.streets.empty());
+            QVERIFY(choice.isWaiting); /* as soon as the map stands still */
+        }
+    }
+
     /** Each name is once in a while along its street, and the numbers of the main roads are there */
     void townHasItsNames() {
         View view(controller(), 13);
@@ -904,6 +1028,89 @@ class TestStreetLabels : public QObject {
         }
     }
 
+    void jump_data() {
+        QTest::addColumn<double>("pitch");
+        QTest::newRow("flat") << 0.;
+        QTest::newRow("tilted") << 50.;
+    }
+    /** Many labels disappear in one picture if the map is somewhere else at once, or zoomed out by a whole level */
+    void jump() {
+        QFETCH(double, pitch);
+        View view(controller(), 15);
+        view.camera.changePitch(pitch - view.camera.currentPitch());
+        int most = 0, removed = 0;
+        connect(&view.labels, &QAbstractItemModel::rowsAboutToBeRemoved, this, [&](const QModelIndex &, int row, int) {
+            QVERIFY2(row < view.labels.count(), qPrintable(QString("%1 of %2").arg(row).arg(view.labels.count())));
+            removed++;
+        });
+        const auto look = [&] {
+            LabelWatcher watcher;
+            watcher.look(view.labels, view.now);
+            return watcher.errors.mid(0, 10).join('\n');
+        };
+        for (int i = 0; i < 6; i++) {
+            view.camera.setCenter(town_center);
+            view.camera.setZoomLevel(15);
+            QVERIFY(view.wait());
+            /* the importance of the labels changes while the map turns */
+            for (int j = 0; j < 5; j++) {
+                view.now += 0.5;
+                view.camera.setYaw(i * 40 + j * 9);
+                QVERIFY(view.choose());
+            }
+            removed = 0;
+            view.now += 1 / 60.;
+            view.camera.setZoomLevel(14);
+            QCOMPARE(look(), QString());
+            view.now += 1 / 60.;
+            view.camera.setZoomLevel(12.5);
+            QCOMPARE(look(), QString());
+            most = std::max(most, removed);
+            const QPointF far(i % 2 ? 20000 : 0, i % 2 ? 0 : 20000);
+            view.now += 1 / 60.;
+            view.camera.setCenter(geo_from_mercator(mercator_from_geo(town_center) + (i % 4 < 2 ? far : -far)));
+            QCOMPARE(look(), QString());
+        }
+        QVERIFY2(most > 1, qPrintable(QString::number(most)));
+    }
+
+    /** The map follows a vehicle. Nothing jumps, and what appears stays for a while. */
+    void drive() {
+        View view(controller(), 14.5);
+        view.camera.changePitch(45 - view.camera.currentPitch());
+        QPointF place = mercator_from_geo(town_center) + QPointF(-900, -500);
+        view.camera.setCenter(geo_from_mercator(place));
+        QVERIFY(view.wait());
+        view.now = 0;
+        view.labels.tick();
+        LabelWatcher watcher;
+        for (int i = 0; i < 6; i++) watcher.areas << QString("Park %1").arg(i);
+        constexpr int pictures = 60 * 60;
+        for (int i = 0; i < pictures; i++) {
+            const double t = view.now = i / 60.;
+            const double heading = 60 + 60 * std::sin(t * 0.15), angle = heading * std::numbers::pi / 180;
+            place += QPointF(std::sin(angle), std::cos(angle)) * (25 / 60.);
+            const GeoCoord position = geo_from_mercator(place);
+            view.camera.setCenter(position);
+            view.camera.setYaw(heading);
+            view.camera.updateVehicle(position, heading, 15);
+            view.labels.tick();
+            if (i % 7 == 0) {
+                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
+                view.labels.updateSelection();
+            }
+            else if (i % 7 == 4) {
+                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
+            }
+            QCoreApplication::processEvents();
+            watcher.look(view.labels, t);
+        }
+        qInfo("%d of %d names and numbers were there for less than a second", watcher.brief, watcher.ended);
+        QCOMPARE(watcher.errors.mid(0, 10).join('\n'), QString());
+        QVERIFY(watcher.ended > 20);
+        QVERIFY2(watcher.brief * 6 <= watcher.ended, qPrintable(QString::number(watcher.brief)));
+    }
+
     void flight_data() {
         QTest::addColumn<double>("zoom");
         QTest::addColumn<double>("pitch");
@@ -920,6 +1127,7 @@ class TestStreetLabels : public QObject {
         view.now = 0;
         view.labels.tick();
         LabelWatcher watcher;
+        for (int i = 0; i < 6; i++) watcher.areas << QString("Park %1").arg(i);
         const QPointF start = mercator_from_geo(town_center);
         constexpr int pictures = 60 * 25;
         for (int i = 0; i < pictures; i++) {

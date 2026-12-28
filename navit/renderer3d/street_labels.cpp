@@ -33,6 +33,7 @@ void StreetLabels::hide(const TileLabel &label, bool only_text, double now) {
          .icon = label.icon,
          .coordinate = label.coordinate,
          .onlyText = only_text,
+         .isArea = is_area_name(label),
          .until = now + pause});
 }
 
@@ -79,7 +80,7 @@ bool StreetLabels::place(const GroundProjection &projection, const MapCamera &ca
         shown.placed.boxes, [&](const TurnedBox &box) { return box.bounds().intersects(screen); });
 }
 
-void StreetLabels::apply(
+bool StreetLabels::apply(
     const LabelChoice &choice, const MapCamera &camera, const std::vector<Other> &others,
     const std::vector<QRectF> &obstacles, double now) {
     const GroundProjection projection(camera);
@@ -127,17 +128,25 @@ void StreetLabels::apply(
         }
         for (const TurnedBox &box : shown.placed.boxes) space.take(box);
     }
+    bool is_complete = true;
     for (Shown &shown : added) {
-        if (!place(projection, camera, shown) || !space.areFree(shown.placed.boxes)) continue;
+        if (!place(projection, camera, shown) || !space.areFree(shown.placed.boxes)) {
+            is_complete = false;
+            continue;
+        }
         /* the same name may have disappeared while this was chosen */
         const bool is_hidden = std::ranges::any_of(m_hidden, [&](const LabelRequest::Hidden &hidden) {
             return hidden.until > now && hidden.text == shown.line->text() &&
                    is_same_place(hidden.coordinate, shown.coordinate, camera.resolution() * near_place * 1.5);
         });
-        if (is_hidden) continue;
+        if (is_hidden) {
+            is_complete = false;
+            continue;
+        }
         for (const TurnedBox &box : shown.placed.boxes) space.take(box);
         m_shown.push_back(std::move(shown));
     }
+    return is_complete;
 }
 
 std::vector<std::size_t> StreetLabels::update(
@@ -161,7 +170,11 @@ std::vector<std::size_t> StreetLabels::update(
         std::size_t index; /**< The streets are behind the others */
     };
     std::vector<Item> items;
-    for (std::size_t i = 0; i < others.size(); i++) items.push_back({others[i].rank, i});
+    /* what is outside of the screen isn't in the way, everything behind the camera would be at the same place */
+    const QRectF screen(QPointF(0, 0), camera.viewport);
+    for (std::size_t i = 0; i < others.size(); i++) {
+        if (others[i].box.intersects(screen)) items.push_back({others[i].rank, i});
+    }
     for (std::size_t i = 0; i < m_shown.size(); i++) {
         if (gone[i]) continue;
         items.push_back({m_shown[i].leaving ? std::numeric_limits<int>::max() : m_shown[i].rank, others.size() + i});
@@ -194,6 +207,8 @@ std::vector<std::size_t> StreetLabels::update(
         leave(shown, now - disappearing);
         return true;
     });
+    /* it was in the order of the ranks */
+    std::ranges::sort(hidden);
     return hidden;
 }
 

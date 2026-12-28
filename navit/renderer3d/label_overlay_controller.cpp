@@ -86,7 +86,8 @@ void LabelOverlayController::beginFade() {
 
 LabelRequest LabelOverlayController::request() const {
     LabelRequest ret{.camera = m_camera->camera(), .source = m_tiles->labelSource(), .maxLabels = m_max_labels};
-    for (const Row &row : m_rows) ret.labels.push_back({row.label.text, row.label.coordinate, row.only_icon});
+    for (const Row &row : m_rows)
+        ret.labels.push_back({row.label.text, row.label.coordinate, row.only_icon, is_area_name(row.label)});
     return ret;
 }
 
@@ -97,12 +98,23 @@ void LabelOverlayController::updateSelection() {
     apply(select_labels(wanted, sort_labels(wanted)));
 }
 
+/** Where the camera will be soon, if it moves */
+std::optional<MapCamera> LabelOverlayController::cameraAhead() {
+    const Seen current{m_camera->camera(), now()};
+    /* two pictures are too close together to know how fast it is */
+    constexpr double shortest = 0.08, longest = 1;
+    if (!m_seen || current.time - m_seen->time >= shortest) m_seen_before = std::exchange(m_seen, current);
+    if (!m_seen_before || current.time - m_seen_before->time > longest) return std::nullopt;
+    return camera_ahead(m_seen_before->camera, current.camera, current.time - m_seen_before->time);
+}
+
 /** There are thousands of streets and places in a large town, that would take too long for the user interface */
 void LabelOverlayController::startJob() {
     m_job_wanted = m_job_running;
     if (m_job_running) return;
     m_job_running = true;
     LabelRequest wanted = request();
+    wanted.ahead = cameraAhead();
     wanted.obstacles = obstacles();
     wanted.now = now();
     m_streets.addTo(wanted);
@@ -152,23 +164,54 @@ void LabelOverlayController::apply(const LabelChoice &choice) {
     };
 
     const bool fading = m_tiles->isFading();
-    std::vector<LabelChoice::Label> added;
-    for (const LabelChoice::Label &chosen : choice.labels) {
-        const TileLabel &label = *chosen.label;
+    std::vector<int> found(choice.labels.size(), -1);
+    for (std::size_t i = 0; i < choice.labels.size(); i++) {
+        const TileLabel &label = *choice.labels[i].label;
         const int row = find_row(label);
         /* a pin has other colours at night, the new one appears above the old one */
-        if (row < 0 || (fading && m_rows[row].label.icon != label.icon)) {
-            /* it can have disappeared while this was chosen */
-            const bool is_hidden = m_along_streets && !fading &&
-                                   is_hidden_label(m_streets.hidden(), label, false, camera.resolution(), now());
-            if (!is_hidden) added.push_back(chosen);
+        if (row < 0 || (fading && m_rows[row].label.icon != label.icon)) continue;
+        keep[row] = true;
+        found[i] = row;
+    }
+    /* what goes now has to be known before anything is added, the same name could be somewhere else in this picture */
+    if (m_along_streets && !fading) {
+        for (int row = 0; row < count(); row++) {
+            if (!keep[row] && !m_rows[row].leaving) m_streets.hide(m_rows[row].label, false, now());
+        }
+        for (std::size_t i = 0; i < found.size(); i++) {
+            if (found[i] < 0 || !choice.labels[i].onlyIcon || m_rows[found[i]].only_icon) continue;
+            m_streets.hide(m_rows[found[i]].label, true, now());
+        }
+    }
+    /* it can also have disappeared while this was chosen */
+    const auto is_hidden = [&](const TileLabel &label, bool only_text) {
+        return m_along_streets && !fading &&
+               is_hidden_label(m_streets.hidden(), label, only_text, camera.resolution(), now());
+    };
+
+    bool is_complete = true;
+    std::vector<LabelChoice::Label> added;
+    for (std::size_t i = 0; i < choice.labels.size(); i++) {
+        LabelChoice::Label chosen = choice.labels[i];
+        const TileLabel &label = *chosen.label;
+        const int row = found[i];
+        if (row < 0 && is_hidden(label, false)) {
+            is_complete = false;
             continue;
         }
-        keep[row] = true;
+        /* a pin gets its name later */
+        const bool has_name = row >= 0 && !m_rows[row].only_icon;
+        if (!chosen.onlyIcon && !has_name && !label.icon.isEmpty() && is_hidden(label, true)) {
+            is_complete = false;
+            chosen.onlyIcon = true;
+        }
+        if (row < 0) {
+            added.push_back(chosen);
+            continue;
+        }
         Row &shown = m_rows[row];
         shown.rank = chosen.rank;
         if (shown.label == label && shown.only_icon == chosen.onlyIcon && !shown.leaving) continue;
-        if (m_along_streets && chosen.onlyIcon && !shown.only_icon) m_streets.hide(shown.label, true, now());
         shown.position = camera.groundToScreen(label.coordinate).value_or(QPointF(-10000, 0));
         shown.label = label;
         shown.box = label_box(shown.label, chosen.onlyIcon);
@@ -203,13 +246,12 @@ void LabelOverlayController::apply(const LabelChoice &choice) {
     }
     if (previous_count != count()) emit countChanged();
     if (!m_along_streets) return;
-    m_streets.apply(choice, camera, others(), obstacles(), now());
+    is_complete &= m_streets.apply(choice, camera, others(), obstacles(), now());
+    if (!is_complete) scheduleSelection();
     updateStreets();
 }
 
 void LabelOverlayController::removeRow(int row) {
-    const Row &shown = m_rows[row];
-    if (m_along_streets && !shown.leaving) m_streets.hide(shown.label, false, now());
     beginRemoveRows({}, row, row);
     m_rows.erase(m_rows.begin() + row);
     endRemoveRows();
@@ -251,7 +293,12 @@ std::vector<QRectF> LabelOverlayController::obstacles() const {
 void LabelOverlayController::updateStreets() {
     const std::vector<std::size_t> hidden = m_streets.update(m_camera->camera(), others(), obstacles(), now());
     if (!hidden.empty()) {
-        for (std::size_t i = hidden.size(); i > 0; i--) removeRow(static_cast<int>(hidden[i - 1]));
+        /* from the last one to the first one, so that the indices stay right */
+        for (std::size_t i = hidden.size(); i > 0; i--) {
+            const int row = static_cast<int>(hidden[i - 1]);
+            m_streets.hide(m_rows[row].label, false, now());
+            removeRow(row);
+        }
         emit countChanged();
         scheduleSelection();
     }

@@ -21,6 +21,9 @@ static constexpr double repeat_distance = 260;
  * zoomed out, down to #shown_part of it. */
 static constexpr double name_distance = 420, number_distance = 340, shown_part = 0.5;
 
+/** Pins are chosen so many pixels outside of the screen already */
+static constexpr double edge = 40;
+
 /** So many pins get their space before the names of the streets, in a large town there are more */
 static constexpr std::size_t max_early_pins = 20;
 
@@ -196,18 +199,38 @@ bool is_hidden_label(
     const std::vector<LabelRequest::Hidden> &hidden, const TileLabel &label, bool only_text, double resolution,
     double now) {
     return std::ranges::any_of(hidden, [&](const LabelRequest::Hidden &h) {
-        if (h.until <= now || h.onlyText != only_text) return false;
+        if (h.until <= now) return false;
+        /* a pin whose name has disappeared is still there, and it can have a neighbour with the same name */
+        if (h.onlyText && !only_text && !label.icon.isEmpty()) return false;
         /* the same pin can be without its name in a tile with another zoom level */
         if (!only_text && !h.icon.isEmpty() && h.icon == label.icon &&
             is_same_place(h.coordinate, label.coordinate, resolution * 2 * same_place))
             return true;
-        const double tolerance = resolution * (label.text.isEmpty() || only_text ? same_place : near_place);
-        return h.text == label.text && is_same_place(h.coordinate, label.coordinate, tolerance);
+        if (h.text != label.text) return false;
+        if (label.text.isEmpty()) return is_same_place(h.coordinate, label.coordinate, resolution * same_place);
+        return h.isArea || is_area_name(label) ||
+               is_same_place(h.coordinate, label.coordinate, resolution * near_place);
     });
 }
 
+bool is_area_name(const TileLabel &label) { return label.line && !label.along; }
+
 bool is_same_place(QPointF a, QPointF b, double tolerance) {
     return std::abs(a.x() - b.x()) <= tolerance && std::abs(a.y() - b.y()) <= tolerance;
+}
+
+std::optional<MapCamera> camera_ahead(const MapCamera &before, const MapCamera &now, double seconds) {
+    if (seconds <= 0 || before == now || before.viewport != now.viewport) return std::nullopt;
+    const QPointF way = now.center - before.center;
+    const double pixels = std::hypot(way.x(), way.y()) / now.resolution();
+    if (pixels > std::hypot(now.viewport.width(), now.viewport.height())) return std::nullopt;
+    const double later = ahead_time / seconds;
+    const double most = 0.35 * std::min(now.viewport.width(), now.viewport.height());
+    MapCamera ret = now;
+    ret.center += way * std::min(later, pixels > 0 ? most / pixels : 0);
+    ret.yaw += std::clamp(std::remainder(now.yaw - before.yaw, 360) * later, -30.0, 30.0);
+    ret.zoom += std::clamp((now.zoom - before.zoom) * later, -0.4, 0.4);
+    return ret;
 }
 
 double max_street_depth(const MapCamera &camera) { return camera.distance() * 2.2; }
@@ -329,7 +352,21 @@ class Selector {
         : m_request(request),
           m_shapes(shapes),
           m_projection(request.camera),
-          m_screen(QPointF(0, 0), request.camera.viewport) {}
+          m_screen(QPointF(0, 0), request.camera.viewport),
+          m_around(m_screen) {
+        /* It is decided before they can be seen which pins get the space. They would push each other away on the
+         * screen otherwise. */
+        if (request.network) m_around.adjust(-edge, -edge, edge, edge);
+        if (!request.ahead) return;
+        /* something can also be under the vehicle only for a moment on its way */
+        for (const double part : {0.33, 0.67, 1.0}) {
+            MapCamera camera = request.camera;
+            camera.center += (request.ahead->center - camera.center) * part;
+            camera.yaw = std::lerp(camera.yaw, request.ahead->yaw, part);
+            camera.zoom = std::lerp(camera.zoom, request.ahead->zoom, part);
+            m_ahead.emplace_back(camera);
+        }
+    }
 
     LabelChoice run(const std::vector<const TileLabel *> &labels) {
         m_choice.source = m_request.source;
@@ -342,7 +379,7 @@ class Selector {
         const double max_depth = m_request.camera.distance() * 2.5, max_town_depth = m_request.camera.distance() * 4;
         const auto position_of = [&](const TileLabel &label) {
             std::optional<QPointF> position = m_projection.toScreen(label.coordinate);
-            if (!position || !m_screen.contains(*position) ||
+            if (!position || !m_around.contains(*position) ||
                 m_projection.depth(label.coordinate) > (is_town(label) ? max_town_depth : max_depth))
                 position.reset();
             return position;
@@ -353,17 +390,19 @@ class Selector {
         const auto is_pin = [](const TileLabel &label) { return label.poi && !label.icon.isEmpty(); };
 
         const auto keep_pins = [&](std::size_t first, bool is_early) {
-            const std::size_t limit = is_early ? max_early_pins : max_count;
+            std::size_t early_count = 0; /* on the screen */
             for (std::size_t i = first;
-                 i < labels.size() && m_kept.size() < limit && count() + m_kept.size() < max_count; i++) {
+                 i < labels.size() && early_count < max_early_pins && count() + m_kept.size() < max_count; i++) {
                 const TileLabel &label = *labels[i];
                 if (!is_pin(label) || label.rank != PlaceRank::Important) continue;
                 /* there are so many car parks that they would take all of the space */
                 if (is_early ? label.type == type_poi_car_parking : label.name.isEmpty()) continue;
                 const std::optional<QPointF> position = position_of(label);
-                if (!position || isHidden(label, false)) continue;
+                if (!position || isHidden(label, false) || !isLasting(label, *position)) continue;
                 const QRectF box = box_at(label, *position, true);
-                if (fits(box)) m_kept.emplace(&label, box);
+                if (!fits(box)) continue;
+                m_kept.emplace(&label, box);
+                early_count += is_early && m_screen.contains(*position);
             }
         };
         bool has_early = false, has_all = false;
@@ -371,7 +410,13 @@ class Selector {
         for (std::size_t i = 0; i < labels.size() && count() < max_count; i++) {
             const TileLabel &label = *labels[i];
             const std::optional<QPointF> position = position_of(label);
-            if (!position) continue;
+            const auto lose = [&] {
+                if (const LabelRequest::Shown *shown = findShown(label)) m_lost_labels.push_back(shown);
+            };
+            if (!position) {
+                lose();
+                continue;
+            }
             /* The name of a street often fits somewhere else, a petrol station is only here. The other important pins
              * with a name only come before the names of other places. */
             if (!is_town(label) && !std::exchange(has_early, true)) {
@@ -381,10 +426,7 @@ class Selector {
             if (is_pin(label) && !std::exchange(has_all, true)) keep_pins(i, false);
             const bool was_kept = m_kept.erase(&label) > 0;
             if (!was_kept && count() + m_kept.size() >= max_count) continue;
-            if (isHidden(label, false)) continue;
-            const auto lose = [&] {
-                if (const LabelRequest::Shown *shown = findShown(label)) m_lost_labels.push_back(shown);
-            };
+            if (isHidden(label, false) || (!is_town(label) && !isLasting(label, *position))) continue;
 
             if (label.line) {
                 const auto it = m_names.constFind(label.text);
@@ -423,7 +465,9 @@ class Selector {
     const LabelRequest &m_request;
     LabelShapes *m_shapes;
     GroundProjection m_projection;
+    std::vector<GroundProjection> m_ahead; /**< Where the camera will be, if it moves */
     QRectF m_screen;
+    QRectF m_around; /**< For everything that isn't along the streets */
     LabelSpace m_space;
     /** The pins of important places that wait for their turn. Only the names of towns can still hide them. */
     std::unordered_map<const TileLabel *, QRectF> m_kept;
@@ -473,12 +517,16 @@ class Selector {
 
     /** Whether a label has just disappeared, or only its text */
     bool isHidden(const TileLabel &label, bool only_text) {
+        /* what is there stays, also if it was another one with the same name that has disappeared */
+        const LabelRequest::Shown *there = findShown(label);
+        if (there && !(only_text && there->onlyIcon)) return false;
         bool ret = is_hidden_label(m_request.hidden, label, only_text, m_request.camera.resolution(), m_request.now);
         /* Its name disappears now from a place near by. This would look like a jump. */
         if (!ret && !label.text.isEmpty())
             ret = std::ranges::any_of(m_lost_labels, [&](const LabelRequest::Shown *shown) {
                 return shown->text == label.text &&
-                       is_same_place(shown->coordinate, label.coordinate, m_request.camera.resolution() * near_place);
+                       (shown->isArea || is_area_name(label) ||
+                        is_same_place(shown->coordinate, label.coordinate, m_request.camera.resolution() * near_place));
             });
         m_choice.isWaiting |= ret;
         return ret;
@@ -501,6 +549,28 @@ class Selector {
                          });
         m_choice.isWaiting |= ret;
         return ret;
+    }
+
+    /** Whether something new stays for a while. The map would be restless if it left the screen at once, or if the
+     * vehicle drove over it. */
+    bool isLasting(std::span<const TurnedBox> boxes, QPointF position, QPointF coordinate, const QRectF &area) {
+        const bool ret = std::ranges::all_of(m_ahead, [&](const GroundProjection &projection) {
+            const std::optional<QPointF> later = projection.toScreen(coordinate);
+            if (!later || !area.contains(*later)) return false;
+            return std::ranges::none_of(boxes, [&](const TurnedBox &box) {
+                const QRectF bounds = box.bounds().translated(*later - position);
+                return std::ranges::any_of(
+                    m_request.obstacles, [&](const QRectF &obstacle) { return obstacle.intersects(bounds); });
+            });
+        });
+        m_choice.isWaiting |= !ret;
+        return ret;
+    }
+    bool isLasting(const TileLabel &label, QPointF position) {
+        if (m_ahead.empty() || findShown(label)) return true;
+        return isLasting(
+            std::array{TurnedBox::from(label_box(label, true).translated(position))}, position, label.coordinate,
+            m_around);
     }
 
     /** Names and numbers are at different places, although the name of a road can be like a number */
@@ -687,7 +757,8 @@ class Selector {
                 }
                 const bool is_inside = std::ranges::all_of(
                     placed->boxes, [&](const TurnedBox &box) { return m_screen.contains(box.bounds()); });
-                if (!is_inside) continue;
+                if (!is_inside || !isLasting(placed->boxes, placed->middle, line.line.at(candidate.position), m_screen))
+                    continue;
                 candidate.placed = std::move(*placed);
                 candidates.push_back(std::move(candidate));
             }
