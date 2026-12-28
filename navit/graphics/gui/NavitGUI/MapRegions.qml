@@ -321,7 +321,7 @@ Item {
 
                     Flow {
                         Layout.fillWidth: true
-                        visible: row.moreActions.length > 0
+                        visible: (row.moreActions || []).length > 0
                         spacing: Theme.spacing
 
                         Repeater {
@@ -394,14 +394,14 @@ Item {
     component ActionButton: ThemeButton {
         id: button
 
-        //* With `action` and `text`, empty if there is none
+        //* With `action` and `text`, empty if there is none. It is undefined for a moment when its row goes away.
         required property var offered
         required property string region
 
-        objectName: offered.action || ""
+        objectName: (offered && offered.action) || ""
         implicitWidth: Math.max(Theme.touchSize * 1.5, Math.min(Theme.touchSize * 3, metrics.advanceWidth + Theme.spacing * 3))
         visible: text !== ""
-        text: offered.text || ""
+        text: (offered && offered.text) || ""
         onClicked: __root.run(offered.action, region)
 
         TextMetrics {
