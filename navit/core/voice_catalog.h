@@ -17,7 +17,7 @@
 struct OfferedFile {
     QUrl url;
     qint64 size = 0;
-    QByteArray sha256; /**< Hexadecimal */
+    QByteArray sha256 = {}; /**< Hexadecimal */
 
     bool operator==(const OfferedFile &) const = default;
 };

@@ -44,7 +44,7 @@ struct NAVIT_CORE_EXPORT VoiceDescription {
 struct VoiceFile {
     QString name; /**< One of VoicePackage::fileNames(), a package can't choose a path */
     qint64 size = 0;
-    QByteArray sha256; /**< Hexadecimal */
+    QByteArray sha256 = {}; /**< Hexadecimal */
 
     bool operator==(const VoiceFile &) const = default;
 };

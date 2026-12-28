@@ -2,6 +2,7 @@
 #include <functional>
 #include <memory>
 
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -13,6 +14,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 
 #include "config_loader_navit.h"
 #include "core/speech.h"
@@ -411,6 +413,10 @@ class TestVoiceManager : public QObject {
         QStringList steps;
         with_steps.store.at_step = [&](const char *step) {
             steps << step;
+            /* Another thread writes down what is wanted. If the power fails before, there is only the old voice. */
+            for (QDeadlineTimer limit(long_time);
+                 count == 0 && VoiceSettings::read(path("settings.json")).wanted.empty() && !limit.hasExpired();)
+                QThread::msleep(5);
             const QString place = path(QString("copy %1").arg(++count));
             if (!copy_folder(folder(), place + "/voices") ||
                 !QFile::copy(path("settings.json"), place + "/settings.json"))
