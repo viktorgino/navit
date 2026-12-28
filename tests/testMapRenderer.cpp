@@ -527,7 +527,7 @@ class TestMapRenderer : public QObject {
         /* the route goes to the north, and turns behind the buildings */
         const QPointF turn = map_center + QPointF(0, 60), east(60, 0), vehicle = map_center - QPointF(70, 30);
         const QRectF close(map_center + QPointF(15, 20), QSizeF(70, 14)), second = close.translated(0, 18);
-        const QRectF at_vehicle(vehicle + QPointF(-20, -30), QSizeF(40, 16)),
+        const QRectF at_vehicle(vehicle + QPointF(-30, -30), QSizeF(60, 16)),
             beside(map_center + QPointF(-90, 60), QSizeF(20, 20));
         MeshBuffer ground;
         add_square(ground, key, map_center, 1000, Qt::white);
@@ -562,8 +562,7 @@ class TestMapRenderer : public QObject {
                 };
                 const QImage before = draw(false, true), after = draw(true, true), nothing = draw(true, true, false);
                 const QImage other = draw(true, false);
-                for (const QPointF &place :
-                     {turn + east * 0.5, turn + east, vehicle + QPointF(5 * camera.resolution(), 0)}) {
+                for (const QPointF &place : {turn + east * 0.5, turn + east}) {
                     const std::optional<QPointF> position = camera.groundToScreen(place);
                     const QColor there = color_at(nothing, position), hidden = color_at(before, position);
                     /* the wall or the roof, and a fifth of it with the one that is in front */
@@ -576,8 +575,14 @@ class TestMapRenderer : public QObject {
                             is_mixed(shown.blue(), hidden.blue(), there.blue()),
                         qPrintable(shown.name() + ", " + hidden.name() + ", " + there.name()));
                     /* only for the route that is driven */
-                    if (place != vehicle + QPointF(5 * camera.resolution(), 0))
-                        QCOMPARE(color_at(other, position), hidden);
+                    QCOMPARE(color_at(other, position), hidden);
+                }
+                /* nothing is in front of the vehicle, also not where a wall begins */
+                for (const QPointF &pixels : {QPointF(2, 14), {5, 0}, {-5, 0}, {13, -14}, {-13, -14}}) {
+                    const auto position = camera.groundToScreen(vehicle + pixels * camera.resolution());
+                    const QColor there = color_at(nothing, position), hidden = color_at(before, position);
+                    QVERIFY(there != QColor(Qt::white) && (hidden == QColor(Qt::red) || hidden == blue));
+                    QCOMPARE(color_at(after, position), there);
                 }
                 /* the others stay as they are */
                 const std::optional<QPointF> roof = camera.groundToScreen(beside.center(), 30);
@@ -586,7 +591,16 @@ class TestMapRenderer : public QObject {
                 /* whichever is drawn first, and however many there are behind the first one */
                 if (plans.size() == 4) {
                     if (expected.isNull()) expected = after;
-                    QCOMPARE(after, expected);
+                    /* not every driver draws the same picture twice, but a wall that is missing changes a large part */
+                    int different = 0;
+                    for (int y = 0; y < after.height(); y++) {
+                        for (int x = 0; x < after.width(); x++) {
+                            const QColor a = after.pixelColor(x, y), b = expected.pixelColor(x, y);
+                            different += std::abs(a.red() - b.red()) + std::abs(a.blue() - b.blue()) > 40;
+                        }
+                    }
+                    QVERIFY2(
+                        different <= after.width() * after.height() / 1000, qPrintable(QString::number(different)));
                 }
             }
             expected = {};

@@ -698,12 +698,12 @@ bool MapRenderer::updateUniforms(std::span<const Picture> pictures, QSize size, 
 
 void MapRenderer::draw(
     QRhiCommandBuffer *commands, QSize size, QRhiGraphicsPipeline *pipeline, std::span<const Draw> draws,
-    quint32 first_uniform, QRhiShaderResourceBindings *bindings) const {
+    quint32 first_uniform, QRhiShaderResourceBindings *bindings, float farthest) const {
     if (!pipeline || draws.empty()) return;
     if (!bindings) bindings = m_bindings.get();
     commands->setGraphicsPipeline(pipeline);
     /* has to follow the pipeline: with Vulkan it also sets the scissor, but only if there is a pipeline */
-    commands->setViewport(QRhiViewport(0, 0, size.width(), size.height()));
+    commands->setViewport(QRhiViewport(0, 0, size.width(), size.height(), 0, farthest));
     quint32 uniform = first_uniform;
     for (const Draw &draw : draws) {
         const QRhiCommandBuffer::DynamicOffset offset(0, uniform++ * uniformStride());
@@ -720,12 +720,16 @@ void MapRenderer::drawPicture(
                   vehicles = routes + draws.routes.size(), buildings = vehicles + draws.vehicles.size();
     draw(commands, size, m_ground_pipeline.get(), draws.ground, ground);
     draw(commands, size, m_route_pipeline.get(), draws.routes, routes);
-    draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles);
+    const bool is_free = !draws.free.empty();
+    if (!is_free) draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles);
     /* The colours are only blended once at a pixel, for what is closest. Without the depths of all buildings, walls
      * behind a transparent one would be seen or not, depending on the order of the triangles. */
-    if (!draws.free.empty())
+    if (is_free)
         draw(commands, size, m_building_depth_pipeline.get(), draws.buildings, buildings, m_free.bindings.get());
     draw(commands, size, m_building_pipeline.get(), draws.buildings, buildings, m_free.bindings.get());
+    /* The lowest part of a wall is never transparent, and can be over a road. With its depths in this part of the range
+     * the vehicle is in front of all, except for its own parts. */
+    if (is_free) draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles, nullptr, 0.1f);
 }
 
 /** Draw the copy of the first picture over the next one */

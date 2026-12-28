@@ -267,7 +267,7 @@ class MapRenderer {
     bool updateUniforms(std::span<const Picture> pictures, QSize size, QRhiResourceUpdateBatch *updates);
     void draw(
         QRhiCommandBuffer *commands, QSize size, QRhiGraphicsPipeline *pipeline, std::span<const Draw> draws,
-        quint32 first_uniform, QRhiShaderResourceBindings *bindings = nullptr) const;
+        quint32 first_uniform, QRhiShaderResourceBindings *bindings = nullptr, float farthest = 1) const;
     void drawPicture(QRhiCommandBuffer *commands, QSize size, const Draws &draws, quint32 first_uniform) const;
     void drawFade(QRhiCommandBuffer *commands, QSize size, float part) const;
 };
