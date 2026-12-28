@@ -458,7 +458,7 @@ class TestScreens : public QObject {
         /* noon in summer, the layout for the night would be used otherwise */
         PositionRecord record;
         record.fix = {
-            .coord = {48.0970, 11.4993}, .speed = 47, .direction = 20, .valid = true, .timestampSecs = 1718966400};
+            .coord = {48.0970, 11.4993}, .speed = 47, .direction = 350, .valid = true, .timestampSecs = 1718966400};
         m_gui.writeTrack("parked.nmea", {record});
         m_gui.start([this](QJsonObject &config) {
             config["default_layout"] = "Car";

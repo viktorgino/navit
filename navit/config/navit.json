@@ -96,7 +96,7 @@
     ],
     "tracking": {
         "cdf_histsize": 0,
-        "history": false,
+        "history": true,
         "tunnels": true
     },
     "route": {

@@ -67,13 +67,13 @@ The map drawn by the graphics hardware also comes closer to the maneuver from th
 
 The street of the vehicle
 -------------------------
-A receiver is wrong by some meters, often by more than the distance between two roads. Navit usually only looks at the last position, so the vehicle sometimes jumps to a service road, the other carriageway, a slip road or a bridge close to its road. It can also find the street from the way of the vehicle up to now: from the last positions and directions, from how the streets are connected, and from the accuracy that the receiver tells. The route only counts a bit there, so a wrong turn is noticed after a few seconds:
+A receiver is wrong by some meters, often by more than the distance between two roads. With only the last position the vehicle would sometimes jump to a service road, the other carriageway, a slip road or a bridge close to its road. So Navit finds the street from the way of the vehicle up to now: from the last positions and directions, from how the streets are connected, and from the accuracy that the receiver tells. The route only counts a bit there, so a wrong turn is noticed after a few seconds. To look only at the last position, like older versions:
 
 .. code-block:: json
 
-  "tracking": {"history": true}
+  "tracking": {"history": false}
 
-* **history**: ``true`` to look at the way up to now. The vehicle is on the right street more often then, there are fewer new routes that nobody needs, and it also works with a receiver that doesn't tell a direction. The default is ``false``, because it isn't better everywhere yet. A wrong exit of a motorway is noticed earlier with it, but often later than after 5 s. If houses or rock reflect the signal and the position is 15 m or more beside the street for several seconds, there can still be a new route sometimes, but less often than without the history.
+* **history**: The default is ``true``: the vehicle is on the right street more often then, there are fewer new routes that nobody needs, and it also works with a receiver that doesn't tell a direction. A wrong exit of a motorway is noticed earlier with it, but often only after about 10 s. If houses or rock reflect the signal and the position is 15 m or more beside the street for several seconds, there can still be a new route sometimes, but less often than without the history.
 
 Tunnels
 -------
