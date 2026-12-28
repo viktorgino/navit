@@ -65,7 +65,7 @@ class RoadShields {
     /**
      * @brief Get the shields of a road
      *
-     * @param numbers With a ';' or a '/' between them
+     * @param numbers With a ';' between them. Without networks it can also be a '/' if each part is a complete number.
      * @param networks What the map says about each of them, in the same order: the kind of road in its country. Empty
      * if the map doesn't know it.
      * @param place Where the road is, in degrees. x is the longitude.

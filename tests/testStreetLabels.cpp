@@ -684,6 +684,18 @@ class TestStreetLabels : public QObject {
         row("D in France", "D920", "", Primary, paris, {"D920"}, {neutral});
         row("Europe", "E40", "", Motorway, saxony, {"E40"}, {europe});
         row("E on a small road", "E40", "", Other, saxony, {"E40"}, {neutral});
+        row("M in Hungary", "M7", "", Motorway, budapest, {"M7"}, {blue});
+        row("M in Ireland", "M7", "", Motorway, {-6.9, 53.1}, {"M7"}, {blue});
+        row("M in Michigan", "M 14", "", Motorway, {-83.6, 42.3}, {"M 14"}, {neutral});
+        row("M in Sydney", "M1", "", Motorway, {151.1, -33.7}, {"M1"}, {neutral});
+        row("M in Ukraine", "M06", "", Motorway, {22.6, 48.4}, {"M06"}, {neutral});
+        row("A on the Isle of Man", "A1", "", Primary, {-4.48, 54.15}, {"A1"}, {neutral});
+        row("B on the Isle of Man", "B80", "", Other, {-4.48, 54.15}, {"B80"}, {neutral});
+        row("number with a slash", "SP 12/A", "", Primary, {11, 45}, {"SP 12/A"}, {neutral});
+        row("slash and networks", "D 12/3;N 20", "FR:75:D-road;FR:N-road", Primary, paris, {"D 12/3", "N 20"},
+            {yellow, red});
+        row("slash and the next one", "III/1083;17", "x;HU:national", Other, budapest, {"III/1083", "17"},
+            {neutral, green});
         row("two without networks", "A1(M)/A1", "", Motorway, {-1.5, 54.5}, {"A1(M)", "A1"}, {blue, neutral});
     }
     /** What is wrong would be worse than what belongs to no country */

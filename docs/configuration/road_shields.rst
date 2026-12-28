@@ -12,7 +12,7 @@ The numbers of roads are on shields that look like the ones beside the road, for
       { "network": "gb:motorway", "style": "blue" },
       { "network": "BAB", "number": "A#", "only_number": true, "style": "autobahn" },
       { "number": "A#(M)", "style": "blue" },
-      { "number": "M#", "roads": ["motorway"], "style": "blue" }
+      { "number": "M#", "roads": ["motorway"], "areas": [[-5.4, 49.9, 1.4, 61]], "style": "blue" }
     ]
   }
 

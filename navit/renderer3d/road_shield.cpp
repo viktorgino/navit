@@ -127,12 +127,29 @@ std::shared_ptr<const RoadShields> RoadShields::instance() {
     return shields;
 }
 
+/** Some numbers have a '/' themselves, like "III/1083" or "SP 12/A". It is only between two of them if both are
+ * complete like in "A1(M)/A1", and never if the map knows the network of each one. */
+static QStringList split_numbers(const QString &numbers, bool has_networks) {
+    static const QRegularExpression complete(
+        QRegularExpression::anchoredPattern(QStringLiteral("\\s*[A-Z]+ ?[0-9]+[A-Z]?(\\([A-Z]\\))?\\s*")));
+    QStringList ret;
+    for (const QString &number : numbers.split(QLatin1Char(';'))) {
+        const QStringList parts = number.split(QLatin1Char('/'));
+        const bool is_list =
+            !has_networks && std::ranges::all_of(parts, [&](const QString &p) { return complete.match(p).hasMatch(); });
+        if (is_list)
+            ret += parts;
+        else
+            ret << number;
+    }
+    return ret;
+}
+
 std::vector<RoadShield> RoadShields::find(
     const QString &numbers, const QString &networks, RoadClass road, QPointF place) const {
-    static const QRegularExpression separator(QStringLiteral("[;/]"));
     const QStringList network_list = networks.split(QLatin1Char(';'));
     std::vector<RoadShield> ret;
-    const QStringList number_list = numbers.split(separator);
+    const QStringList number_list = split_numbers(numbers, !networks.isEmpty());
     for (qsizetype i = 0; i < number_list.size() && ret.size() < max_numbers; i++) {
         const QString number = number_list[i].simplified();
         /* a whole sentence isn't a number */
