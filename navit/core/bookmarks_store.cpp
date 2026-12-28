@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMultiHash>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QThread>
@@ -31,7 +32,18 @@ static QJsonObject to_json(const GeoCoord &geo) { return {{"lat", geo.lat}, {"ln
 static QJsonObject to_json(const SavedPlace &place) {
     QJsonObject ret = to_json(place.geo);
     ret["label"] = place.label;
+    if (!place.folder.isEmpty()) ret["folder"] = place.folder;
     return ret;
+}
+
+/** Some thousand points, so their names would take more space than the numbers */
+static QJsonObject to_json(const SavedWay &way) {
+    QJsonArray line;
+    for (const GeoCoord &geo : way.line) {
+        line.append(geo.lat);
+        line.append(geo.lng);
+    }
+    return {{"waypoint", way.waypoint}, {"done", way.done}, {"line", line}};
 }
 
 template <class T>
@@ -51,7 +63,20 @@ static bool read(const QJsonValue &value, GeoCoord &geo) {
 
 static bool read(const QJsonValue &value, SavedPlace &place) {
     place.label = value["label"].toString();
+    place.folder = value["folder"].toString();
     return read(value, place.geo);
+}
+
+static bool read(const QJsonValue &value, SavedWay &way) {
+    way.waypoint = value["waypoint"].toInt(-1);
+    way.done = value["done"].toDouble();
+    const QJsonArray line = value["line"].toArray();
+    for (qsizetype i = 0; i + 1 < line.size(); i += 2) {
+        const GeoCoord geo{.lat = line[i].toDouble(1000), .lng = line[i + 1].toDouble(1000)};
+        if (std::abs(geo.lat) > 90 || std::abs(geo.lng) > 180) return false;
+        way.line << geo;
+    }
+    return way.waypoint >= 0;
 }
 
 template <class T>
@@ -114,6 +139,7 @@ void BookmarksStore::load() {
 
     QJsonObject root = document.object();
     m_favourites = read_list<SavedPlace>(root.take("favourites"));
+    std::ranges::stable_partition(m_favourites, [](const SavedPlace &place) { return place.folder.isEmpty(); });
     m_recents = read_list<SavedPlace>(root.take("recents"));
     read(root.take("home"), m_home);
     read(root.take("work"), m_work);
@@ -124,7 +150,7 @@ void BookmarksStore::load() {
     for (SavedPlace &waypoint : waypoints) {
         if (waypoint.label.isEmpty()) waypoint.label = destination["label"].toString();
     }
-    if (!waypoints.isEmpty()) m_destination = {waypoints};
+    if (!waypoints.isEmpty()) m_destination = {waypoints, read_list<SavedWay>(destination["ways"])};
     const QJsonValue options = root.take("route_options");
     if (options["avoid"].isString()) m_route_options = RouteOptions::fromNames(options["avoid"].toString());
     if (const QJsonValue alerts = root.take("alerts"); alerts.isObject()) {
@@ -152,9 +178,12 @@ QJsonObject BookmarksStore::toJson() const {
     }
     if (m_voice_muted) root["voice_muted"] = true;
     if (!m_show_buildings) root["show_buildings"] = false;
-    if (m_destination)
-        root["destination"] = QJsonObject{
+    if (m_destination) {
+        QJsonObject destination{
             {"waypoints", to_json(m_destination->waypoints)}, {"label", m_destination->waypoints.last().label}};
+        if (!m_destination->ways.isEmpty()) destination["ways"] = to_json(m_destination->ways);
+        root["destination"] = destination;
+    }
     return root;
 }
 
@@ -214,12 +243,66 @@ bool BookmarksStore::addFavourite(const SavedPlace &place) {
         if (std::ranges::any_of(m_favourites, is_same)) return false;
         {
             std::lock_guard lock(m_mutex);
-            m_favourites << place;
+            m_favourites.insert(endOfFolder(place.folder), place);
         }
         save();
     }
     emit bookmarksChanged();
     return true;
+}
+
+/** Where the next place of a folder comes, behind the last one of it */
+qsizetype BookmarksStore::endOfFolder(const QString &folder) const {
+    const auto last = std::ranges::find(m_favourites.crbegin(), m_favourites.crend(), folder, &SavedPlace::folder);
+    if (last != m_favourites.crend()) return last.base() - m_favourites.cbegin();
+    return folder.isEmpty() ? 0 : m_favourites.size();
+}
+
+int BookmarksStore::addFavourites(const QList<SavedPlace> &places, const QString &folder) {
+    int added = 0;
+    {
+        std::lock_guard change(m_change);
+        /* there can be thousands of them */
+        QMultiHash<QString, GeoCoord> known;
+        for (const SavedPlace &place : std::as_const(m_favourites)) known.insert(place.label, place.geo);
+        QList<SavedPlace> next;
+        for (SavedPlace place : places) {
+            const auto [begin, end] = std::as_const(known).equal_range(place.label);
+            if (std::any_of(begin, end, [&](const GeoCoord &other) { return place.isAt(other); })) continue;
+            known.insert(place.label, place.geo);
+            place.folder = folder;
+            next << place;
+        }
+        if (next.isEmpty()) return 0;
+        added = static_cast<int>(next.size());
+        {
+            std::lock_guard lock(m_mutex);
+            const qsizetype at = endOfFolder(folder);
+            QList<SavedPlace> all = m_favourites.first(at);
+            all << next << m_favourites.sliced(at);
+            m_favourites.swap(all);
+        }
+        save();
+    }
+    emit bookmarksChanged();
+    return added;
+}
+
+int BookmarksStore::removeFolder(const QString &folder) {
+    if (folder.isEmpty()) return 0;
+    int removed = 0;
+    {
+        std::lock_guard change(m_change);
+        {
+            std::lock_guard lock(m_mutex);
+            removed = static_cast<int>(
+                m_favourites.removeIf([&](const SavedPlace &place) { return place.folder == folder; }));
+        }
+        if (removed == 0) return 0;
+        save();
+    }
+    emit bookmarksChanged();
+    return removed;
 }
 
 bool BookmarksStore::renameFavourite(int index, const QString &label) {

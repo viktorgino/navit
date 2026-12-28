@@ -70,6 +70,8 @@ class Vehicle : public QObject {
     const QString &getName();
     const QString &getCursorName();
     const QString &getProfileName();
+    /** The file where the track is recorded, with everything until now. Empty if there is none. */
+    QString recording();
 
     // Setters
     /** @return `false` if the position only comes from somewhere else, see NavitVehiclePlugin::placeAt() */

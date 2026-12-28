@@ -133,6 +133,10 @@ add_library(
     core/route_details.cpp
     core/chosen_way.h
     core/chosen_way.cpp
+    core/given_way.h
+    core/given_way.cpp
+    core/given_way_routing.h
+    core/given_way_routing.cpp
     core/route_corridor.h
     core/route_corridor.cpp
     core/route_follower.h
@@ -195,6 +199,14 @@ add_library(
     core/sun.cpp
     core/text_normaliser.h
     core/text_normaliser.cpp
+    core/tour_file.h
+    core/tour_file.cpp
+    core/tour_folders.h
+    core/tour_folders.cpp
+    core/storage_drives.h
+    core/storage_drives.cpp
+    core/zip_reader.h
+    core/zip_reader.cpp
     core/track_file.h
     core/track_file.cpp
     core/map_matcher.h
@@ -205,6 +217,12 @@ add_library(
     core/tracking.cpp
     core/translations.cpp
     core/vehicle_profile.cpp
+    core/link_registration.h
+    core/link_registration.cpp
+    core/open_requests.h
+    core/open_requests.cpp
+    core/running_instance.h
+    core/running_instance.cpp
     core/only_way.h
     core/only_way.cpp
     core/tunnel_drive.h
@@ -250,8 +268,8 @@ endif()
 
 if(NAVIT_ENABLE_DOWNLOADS)
     target_sources(navit_core PRIVATE core/download_rules.h core/download_rules.cpp core/downloader.h
-                                      core/downloader.cpp)
-    target_link_libraries(navit_core PUBLIC Qt6::Network)
+                                      core/downloader.cpp core/link_lookup.h core/link_lookup.cpp)
+    target_compile_definitions(navit_core PUBLIC NAVIT_ENABLE_DOWNLOADS=1)
 endif()
 
 # Changes the class Navit, so that everything that uses it needs to know it
@@ -275,8 +293,6 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/signed_list.cpp
                 core/small_download.h
                 core/small_download.cpp
-                core/storage_drives.h
-                core/storage_drives.cpp
                 core/unpacker.h
                 core/unpacker.cpp
                 core/voice_catalog.h
@@ -325,7 +341,8 @@ if(TARGET Qt6::Multimedia)
     target_compile_definitions(navit_core PRIVATE NAVIT_HAVE_QT_MULTIMEDIA=1)
     target_link_libraries(navit_core PRIVATE Qt6::Multimedia)
 endif()
-target_link_libraries(navit_core PUBLIC ${NAVIT_LIBS})
+# Another start of Navit gives its link to the one that runs, also without the downloads
+target_link_libraries(navit_core PUBLIC ${NAVIT_LIBS} Qt6::Network)
 
 target_include_directories(navit_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/graphics/
                                              ${CMAKE_CURRENT_SOURCE_DIR}/includes/ ${CMAKE_BINARY_DIR})

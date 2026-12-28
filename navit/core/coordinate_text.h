@@ -4,6 +4,7 @@
 
 #include <QString>
 #include <QStringView>
+#include <QUrl>
 
 #include "core/geo_coord.h"
 
@@ -31,23 +32,46 @@
  */
 std::optional<GeoCoord> read_coordinates(QStringView text, bool o_is_east = false);
 
-/** @brief What a link to a map says about a place */
+/** @brief What a link to a map says about a place. All texts are from somebody else, see clean_text(). */
 struct LinkedPlace {
-    std::optional<GeoCoord> position;
+    std::optional<GeoCoord> position = {};
     /** The #position is only what the link shows around the place with the name #text. The view of a route isn't used:
      * nobody wants to go to the middle between its start and its destination. */
     bool is_view = false;
     /** What to search for if there is no position: from the link, otherwise what was written around it. Can be empty,
-     * for example for a short link. Navit doesn't ask the website what it means. */
-    QString text;
+     * for example for a short link. */
+    QString text = {};
+    /** What the link calls the place at the #position. Empty if it only has the position. */
+    QString name = {};
+    /** The link describes a route, and this is only its destination */
+    bool is_route = false;
+    /** It is a short link: only this website knows what it means, see LinkLookup. There can be a #text nevertheless, if
+     * something was written around it. */
+    QUrl lookup = {};
 };
 
 /**
  * @brief Read a `geo:` link, or one of a website with a map, that is the text or a part of it
  *
- * Only what is written in the link counts. Websites that aren't known only count if they name the numbers `lat` and
- * `lon`: some of them have the longitude first.
+ * Only what is written in the link counts, nothing is loaded. If there are several ones, it is the first one that says
+ * something about a place. Websites that aren't known only count if they name the
+ * numbers `lat` and `lon`: some of them have the longitude first.
  *
  * @return Nothing if there is no link in the text
  */
 std::optional<LinkedPlace> read_map_link(QStringView text);
+
+/** @brief Who makes the short links of a website, like "Google". Empty if it isn't one that Navit asks. */
+QString short_link_owner(const QUrl &link);
+
+/**
+ * @brief Whose website an address belongs to, if it may be asked where a short link of the same owner leads to
+ *
+ * That is a short list, and only with encryption. is_map_website() knows more of them, but these are only read.
+ *
+ * @return The same name as short_link_owner(), empty for all other websites
+ */
+QString link_owner(const QUrl &link);
+
+/** @brief Whether an address belongs to one of the websites whose links read_map_link() knows */
+bool is_map_website(const QUrl &link);

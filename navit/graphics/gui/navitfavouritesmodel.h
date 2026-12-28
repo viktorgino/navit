@@ -16,6 +16,11 @@ class NavitFavouritesModel : public NavitPlacesModel {
         if (isValid(from) && isValid(to)) store()->moveFavourite(from, to);
     }
 
+    /** Delete all places that came with the same file as this one */
+    Q_INVOKABLE void removeFolder(int index) {
+        if (isValid(index)) store()->removeFolder(placeAt(index).folder);
+    }
+
    protected:
     void connectStore(BookmarksStore &store) override {
         connect(&store, &BookmarksStore::bookmarksChanged, this, &NavitFavouritesModel::update);

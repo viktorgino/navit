@@ -40,6 +40,8 @@ RoutePlace RouteLines::placeOf(const RouteProgress &progress) const {
 /** Find the last place that is the same on both routes */
 static RoutePlace find_fork(const std::vector<RoutePath> &paths, const std::vector<RoutePath> &others) {
     RoutePlace ret;
+    /* they can also be the same nowhere */
+    if (!paths.empty() && !paths.front().empty()) ret.coordinate = paths.front().front();
     for (size_t path = 0; path < std::min(paths.size(), others.size()); path++) {
         const auto [end, other] = std::ranges::mismatch(paths[path], others[path]);
         if (end == paths[path].begin()) break;
@@ -78,11 +80,19 @@ RouteReader::RouteReader(NavitInterface &navit) : m_navit(navit) {
 }
 
 void RouteReader::read() {
+    readPreview();
     const Router *router = m_navit.get_route();
     readRoute(router);
     if (!router) return;
     readOthers(router);
     readEnds(router);
+}
+
+void RouteReader::readPreview() {
+    if (std::exchange(m_preview, m_navit.getShownLines()) == m_preview) return;
+    std::vector<OtherRoute> preview;
+    if (m_preview) preview.emplace_back(*m_preview, RouteLines());
+    emit previewRead(preview);
 }
 
 /** They only have to be made again if there are others, or if they leave another route */
@@ -146,6 +156,7 @@ void MapRoute::setNavit(NavitController *navit) {
         connect(m_reader.get(), &RouteReader::progressRead, this, &MapRoute::setProgress);
         connect(m_reader.get(), &RouteReader::othersRead, this, &MapRoute::setOthers);
         connect(m_reader.get(), &RouteReader::endsRead, this, &MapRoute::setEnds);
+        connect(m_reader.get(), &RouteReader::previewRead, this, &MapRoute::setPreview);
         CoreThread::adopt(m_reader.get());
         CoreThread::run([reader = m_reader.get()] { reader->read(); });
     }
@@ -177,6 +188,7 @@ void MapRoute::updateOverview() {
 
 const std::vector<OtherRoute> &MapRoute::others() const {
     static const std::vector<OtherRoute> none;
+    if (!m_preview.empty()) return m_preview;
     return m_show_others ? m_others : none;
 }
 
@@ -195,6 +207,12 @@ void MapRoute::setOthers(std::vector<OtherRoute> others) {
     updateOverview();
 }
 
+void MapRoute::setPreview(std::vector<OtherRoute> preview) {
+    m_preview = std::move(preview);
+    emit othersChanged();
+    updateOverview();
+}
+
 void MapRoute::setEnds(std::vector<QPointF> ends, bool outdated) {
     m_ends = std::move(ends);
     if (std::exchange(m_outdated, outdated) != outdated && m_show_others) emit routeChanged();
@@ -205,7 +223,7 @@ QRectF MapRoute::routeArea() const {
     QRectF area;
     const auto add = [&](const QRectF &other) { area = area.isNull() ? other : area.united(other); };
     const auto add_point = [&](const QPointF &p) { add(QRectF(p, QSizeF(1, 1))); };
-    if (!m_outdated) {
+    if (!m_outdated && m_preview.empty()) {
         for (size_t path = m_progress ? m_progress->path : 0; path < paths().size(); path++) {
             const RoutePath &points = paths()[path];
             for (size_t i = m_progress && path == m_progress->path ? m_progress->point + 1 : 0; i < points.size(); i++)

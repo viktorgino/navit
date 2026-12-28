@@ -259,8 +259,278 @@ class TestCoordinateText : public QObject {
         if (has_view) QVERIFY(isClose(found->position, castle));
     }
 
+    /** What the link calls the place, and whether it is only the destination of a route */
+    void namesInLinks_data() {
+        QTest::addColumn<QString>("link");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("is_route");
+        const auto add = [](const char *link, const char *name, bool is_route = false) {
+            QTest::newRow(link) << QString::fromUtf8(link) << QString::fromUtf8(name) << is_route;
+        };
+        add("geo:51.4825,-3.1810", "");
+        add("geo:0,0?q=51.4825,-3.1810(Cardiff+Castle)", "Cardiff Castle");
+        add("geo:51.4825,-3.1810,20;crs=wgs84;u=35?q=51.4825,-3.1810(Cardiff%20Castle%20(Wales))",
+            "Cardiff Castle (Wales)");
+        add("geo:51.4825,-3.1810?q=Cardiff%20Castle", "Cardiff Castle");
+        add("geo:51.4825,-3.1810(Castle)", "Castle");
+        add("geo:0,0?q=51.4825,-3.1810(%D0%97%D0%B0%D0%BC%D0%BE%D0%BA)", "\u0417\u0430\u043c\u043e\u043a");
+        add("geo:0,0?q=51.4825,-3.1810(%E5%9F%8E%20%D7%98%D7%99%D7%A8%D7%94)", "\u57ce \u05d8\u05d9\u05e8\u05d4");
+        /* the place is what counts, not the middle of the view */
+        add("https://www.google.com/maps/place/Cardiff+Castle/@51.40,-3.10,17z/"
+            "data=!3m1!4b1!4m6!3m5!1s0x486e1cb6b!8m2!3d51.4825!4d-3.1810!16zL20",
+            "Cardiff Castle");
+        add("https://www.google.com/maps/place/51%C2%B028'57.0%22N+3%C2%B010'51.6%22W/@51.40,-3.10,17z", "");
+        add("https://www.google.com/maps/dir/Tenby/Cardiff+Castle/@52.10,-4.10,9z/"
+            "data=!3m1!4b1!4m13!1m5!2m2!1d-4.7037!2d51.6725!1m5!2m2!1d-3.1810!2d51.4825!3e0",
+            "Cardiff Castle", true);
+        add("https://www.google.com/maps/dir/?api=1&destination=51.4825,-3.1810&dir_action=navigate", "", true);
+        add("https://maps.google.com/maps?saddr=Tenby&daddr=Swansea+to:51.4825,-3.1810", "", true);
+        add("https://maps.apple.com/?ll=51.4825,-3.1810&q=Cardiff%20Castle&t=m", "Cardiff Castle");
+        add("https://maps.apple.com/place?address=Castle%20St&coordinate=51.4825,-3.1810&name=Cardiff%20Castle",
+            "Cardiff Castle");
+        add("https://maps.apple.com/?saddr=52.1,-4.1&daddr=51.4825,-3.1810&dirflg=d", "", true);
+        add("https://www.openstreetmap.org/directions?route=52.1%2C-4.1%3B51.4825%2C-3.1810", "", true);
+        add("https://www.bing.com/maps?sp=point.51.4825_-3.1810_Cardiff%20Castle_A%20nice%20place", "Cardiff Castle");
+        add("https://www.bing.com/maps?rtp=pos.52.1_-4.1~pos.51.4825_-3.1810_Cardiff%20Castle", "Cardiff Castle", true);
+        add("https://share.here.com/l/51.4825,-3.1810,Castle", "Castle");
+        add("https://wego.here.com/directions/drive/Tenby:51.67250,-4.70370/Cardiff-Castle:51.4825,-3.1810",
+            "Cardiff Castle", true);
+        add("https://share.here.com/r/51.6725,-4.7037/51.4825,-3.1810?m=d", "", true);
+        add("https://www.waze.com/live-map/directions?to=ll.51.4825%2C-3.1810&navigate=yes", "", true);
+        /* everything of this is only there to look like something else */
+        add("geo:0,0?q=51.4825,-3.1810(%3Cb%3EHome%3C/b%3E%0A%0A%1B%5B31m)", "<b>Home</b> [31m");
+        add("geo:0,0?q=51.4825,-3.1810(%E2%80%AEeltsaC%E2%80%AC%E2%81%A6)", "eltsaC");
+        add("geo:0,0?q=51.4825,-3.1810(%00%01%02)", "");
+        add("geo:0,0?q=51.4825,-3.1810(%FF%FE%)", "\ufffd\ufffd%");
+    }
+    void namesInLinks() {
+        QFETCH(QString, link);
+        QFETCH(QString, name);
+        QFETCH(bool, is_route);
+        const std::optional<LinkedPlace> found = read_map_link(link);
+        QVERIFY(found);
+        QVERIFY(isClose(found->position, castle));
+        QCOMPARE(found->name, name);
+        QCOMPARE(found->is_route, is_route);
+        QVERIFY(!found->is_view);
+        QVERIFY(found->lookup.isEmpty());
+        /* the same in the middle of a message */
+        const std::optional<LinkedPlace> inside =
+            read_map_link(QString::fromUtf8("Until 8 \u2013 we meet here: ") + link.section(' ', 0, 0) + "\nBye!");
+        QVERIFY(inside);
+        QVERIFY(isClose(inside->position, castle));
+        QCOMPARE(inside->name, name);
+    }
+
+    /** A link in the middle of a sentence. What is behind it belongs to the sentence. */
+    void punctuation_data() {
+        QTest::addColumn<QString>("link");
+        QTest::addColumn<GeoCoord>("place");
+        const GeoCoord waze{.lat = 57.64911, .lng = 10.40744}, osm{.lat = 51.5110, .lng = 0.0550};
+        QTest::newRow("OpenStreetMap") << "https://www.openstreetmap.org/?mlat=51.4825&mlon=-3.1810" << castle;
+        QTest::newRow("OpenStreetMap, short") << "https://osm.org/go/0EEQjE" << osm;
+        QTest::newRow("Google") << "https://www.google.com/maps?q=51.4825,-3.1810" << castle;
+        QTest::newRow("Waze") << "https://waze.com/ul/hu4pruydqqvj" << waze;
+        QTest::newRow("geo") << "geo:51.4825,-3.1810" << castle;
+        QTest::newRow("short") << "https://maps.app.goo.gl/AbC123" << GeoCoord{};
+    }
+    void punctuation() {
+        QFETCH(QString, link);
+        QFETCH(GeoCoord, place);
+        for (const char *text :
+             {"%1",
+              "See %1, ok",
+              "See %1. Bye",
+              "%1!",
+              "Where is %1?",
+              "At 8: %1; bye",
+              "%1...",
+              "%1:\nour shop",
+              "[here](%1)",
+              "[here](%1).",
+              "*%1*",
+              "_%1_",
+              "~%1~",
+              "(%1)",
+              "(see %1).",
+              "\"%1\",",
+              "'%1'.",
+              "<%1>.",
+              "Here:%1",
+              "(the shop:%1)",
+              "\u201E%1\u201C.",
+              "\u00AB%1\u00BB,",
+              "\u57CE%1\u3002",
+              "%1\u060C \u0645\u0631"}) {
+            const QString message = QString::fromUtf8(text).arg(link);
+            const std::optional<LinkedPlace> found = read_map_link(message);
+            QVERIFY2(found, qPrintable(message));
+            if (place == GeoCoord{})
+                QVERIFY2(found->lookup.toString() == link, qPrintable(message + " -> " + found->lookup.toString()));
+            else
+                QVERIFY2(isClose(found->position, place, 0.01), qPrintable(message));
+        }
+    }
+
+    /** The first link of a message can be something else */
+    void severalLinks() {
+        const auto read = [](const char *text) {
+            return read_map_link(QString::fromUtf8(text)).value_or(LinkedPlace{.text = "no link"});
+        };
+        for (const char *text :
+             {"Our shop https://example.com/a and https://maps.google.com/?q=51.4825,-3.1810",
+              "https://example.com/ https://example.org/x?y=1 geo:51.4825,-3.1810",
+              "https://www.openstreetmap.org/ geo:51.4825,-3.1810 https://www.google.com/maps?q=52,-4.5",
+              "geo:0,0 https://www.google.com/maps?q=51.4825,-3.1810"})
+            QVERIFY2(isClose(read(text).position, castle), text);
+        const LinkedPlace lookup = read("Shop: https://example.com/a https://maps.app.goo.gl/AbC123 Bye");
+        QCOMPARE(lookup.lookup.toString(), "https://maps.app.goo.gl/AbC123");
+        QCOMPARE(lookup.text, "Shop: Bye");
+        QCOMPARE(read("https://example.com/a https://maps.apple.com/?address=Tenby").text, "Tenby");
+        /* only websites that nobody knows */
+        QCOMPARE(read("Cardiff Castle https://example.com/a https://example.com/b").text, "Cardiff Castle");
+    }
+
+    /** Some programs write the numbers in the way of the language */
+    void decimalCommas() {
+        for (const char *link :
+             {"geo:51,48,-3,18", "geo:51,4800,-3,1800", "geo:0,0?q=51,48,-3,18", "geo:51,48,-3,18?z=12",
+              "https://www.google.com/maps?q=51,48,-3,18"}) {
+            const std::optional<LinkedPlace> found = read_map_link(QString(link));
+            QVERIFY2(found && isClose(found->position, {.lat = 51.48, .lng = -3.18}), link);
+        }
+        /* nobody knows what these are */
+        for (const char *link : {"geo:51,48,-3,18,20", "geo:51,48,-3,-18", "geo:51,48,-3,18,20,5"}) {
+            const std::optional<LinkedPlace> found = read_map_link(QString(link));
+            QVERIFY2(found && !found->position, link);
+        }
+        /* with a height, as the standard says */
+        QVERIFY(isClose(read_map_link(QString("geo:51,-3,18"))->position, {.lat = 51, .lng = -3}));
+        QVERIFY(isClose(read_map_link(QString("geo:51.48,-3.18,20.5"))->position, {.lat = 51.48, .lng = -3.18}));
+    }
+
+    /** Somebody has only chosen where a route begins, nobody wants to go there */
+    void routesWithoutADestination() {
+        for (const char *link :
+             {"https://www.google.com/maps/dir/51.48,-3.18//@51.4,-3.1,12z",
+              "https://www.google.com/maps/dir/51.48,-3.18/", "https://www.google.com/maps/dir/51.48,-3.18",
+              "https://www.google.com/maps/dir/Tenby//@51.4,-3.1,12z/"
+              "data=!4m8!4m7!1m5!1m1!1s0x1!2m2!1d-4.7037!2d51.6725",
+              "https://www.google.com/maps/dir///@51.4,-3.1,12z", "https://www.google.com/maps/dir/",
+              "https://maps.google.com/maps?saddr=51.48,-3.18&ll=51.4,-3.1",
+              "https://wego.here.com/directions/drive/Tenby:51.67250,-4.70370"}) {
+            const std::optional<LinkedPlace> found = read_map_link(QString(link));
+            QVERIFY2(found && found->is_route, link);
+            QVERIFY2(!found->position && found->text.isEmpty(), link);
+        }
+        /* only the start is missing */
+        for (const char *link :
+             {"https://www.google.com/maps/dir//51.4825,-3.1810/@51.4,-3.1,12z",
+              "https://www.google.com/maps/dir//51.4825,-3.1810",
+              "https://www.google.com/maps/dir/Tenby/51.4825,-3.1810/",
+              "https://www.google.com/maps/dir//Cardiff+Castle/@51.4,-3.1,12z/data=!4m8!4m7!1m0!1m5!1m1!1s0x1!2m2!"
+              "1d-3.1810!2d51.4825"}) {
+            const std::optional<LinkedPlace> found = read_map_link(QString(link));
+            QVERIFY2(found && found->is_route && isClose(found->position, castle), link);
+        }
+    }
+
+    void longNames() {
+        const std::optional<LinkedPlace> found = read_map_link("geo:0,0?q=51.4825,-3.1810(" + QString(3000, 'x') + ")");
+        QVERIFY(found);
+        QVERIFY(isClose(found->position, castle));
+        QVERIFY(found->name.size() <= 121);
+        /* only the beginning of a text is read, whatever its length */
+        QVERIFY(!read_map_link(QString(100'000, 'x') + " geo:51.4825,-3.1810"));
+        QVERIFY(read_map_link("geo:51.4825,-3.1810 " + QString(100'000, 'x')));
+    }
+
+    /** The short links that need no network: OpenStreetMap has the position in it, and Waze a geohash */
+    void codesInLinks() {
+        /* the opposite of what is tested, from the description of the format */
+        const auto code_of = [](const GeoCoord &place, int letters) {
+            const QString alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_~";
+            const auto x = static_cast<quint32>((place.lng + 180) / 360 * 4294967296.0);
+            const auto y = static_cast<quint32>((place.lat + 90) / 180 * 4294967296.0);
+            quint64 both = 0;
+            for (int i = 31; i >= 0; i--) both = both << 2 | (x >> i & 1) << 1 | (y >> i & 1);
+            QString ret;
+            for (int i = 0; i < letters; i++) ret += alphabet[both >> (58 - 6 * i) & 63];
+            return ret;
+        };
+        for (const GeoCoord &place :
+             {castle, GeoCoord{.lat = 57.4778, .lng = -4.2247}, GeoCoord{.lat = -33.86, .lng = 151.21}}) {
+            for (const char *link :
+                 {"https://osm.org/go/%1?m", "https://osm.org/go/%1--?m",
+                  "osm.org/go/%1=?m=", "http://www.openstreetmap.org/go/%1?node=17", "https://osm.org/go/%1"}) {
+                const std::optional<LinkedPlace> found = read_map_link(QString(link).arg(code_of(place, 9)));
+                QVERIFY2(found, link);
+                QVERIFY2(isClose(found->position, place, 3e-6), link);
+                QVERIFY(found->lookup.isEmpty());
+            }
+        }
+        QCOMPARE(code_of({.lat = 51.5110, .lng = 0.0550}, 7).first(5), "0EEQj"); /* from its wiki */
+        /* older links have another letter for the last one */
+        const std::optional<LinkedPlace> old = read_map_link(QString("https://osm.org/go/~@~@~@~@")),
+                                         next = read_map_link(QString("https://osm.org/go/~~~~~~~~"));
+        QVERIFY(old && next && old->position && next->position);
+        QCOMPARE(old->position->lat, next->position->lat);
+        for (const char *link :
+             {"https://osm.org/go/A", "https://osm.org/go/", "https://osm.org/go/0EE!jE",
+              "https://osm.org/go/0EEQjE0EEQjE0EEQjE"}) {
+            const std::optional<LinkedPlace> found = read_map_link(QString(link));
+            QVERIFY2(found && !found->position, link);
+        }
+
+        const std::optional<LinkedPlace> waze = read_map_link(QString("https://waze.com/ul/hu4pruydqqvj"));
+        QVERIFY(waze);
+        QVERIFY(isClose(waze->position, {.lat = 57.64911, .lng = 10.40744}, 1e-5));
+        const std::optional<LinkedPlace> wrong = read_map_link(QString("https://waze.com/ul/haaaaaaaaaa"));
+        QVERIFY(wrong && !wrong->position);
+    }
+
+    /** Only somebody else knows what these mean, and only the websites of the list are asked */
+    void shortLinks() {
+        const auto lookup = [](const char *text) {
+            const std::optional<LinkedPlace> link = read_map_link(QString::fromUtf8(text));
+            return link ? link->lookup.toString() : QString("no link");
+        };
+        QCOMPARE(lookup("https://maps.app.goo.gl/AbCdEf123"), "https://maps.app.goo.gl/AbCdEf123");
+        QCOMPARE(lookup("Look: http://maps.app.goo.gl/AbCdEf123?g_st=ic"), "https://maps.app.goo.gl/AbCdEf123?g_st=ic");
+        QCOMPARE(lookup("maps.app.goo.gl/AbCdEf123"), "https://maps.app.goo.gl/AbCdEf123");
+        QCOMPARE(lookup("https://goo.gl/maps/AbCdEf123"), "https://goo.gl/maps/AbCdEf123");
+        QCOMPARE(lookup("https://maps.apple/p/AbCdEf"), "https://maps.apple/p/AbCdEf");
+        QCOMPARE(lookup("https://her.is/AbCdEf"), "https://her.is/AbCdEf");
+        for (const char *text :
+             {"https://goo.gl/AbCdEf123", "https://goo.gl/maps/", "https://maps.app.goo.gl/", "https://maps.app.goo.gl",
+              "https://bit.ly/AbCdEf", "https://maps.app.goo.gl.example.org/AbCdEf",
+              "https://example.org/maps.app.goo.gl/AbCdEf", "https://maps.app.goo.gl@example.org/AbCdEf",
+              "https://somebody@maps.app.goo.gl/AbCdEf", "https://maps.app.goo.gl:8443/AbCdEf",
+              "ftp://maps.app.goo.gl/AbCdEf"}) {
+            const std::optional<LinkedPlace> link = read_map_link(QString(text));
+            QVERIFY2(!link || link->lookup.isEmpty(), text);
+        }
+        QCOMPARE(short_link_owner(QUrl("https://maps.app.goo.gl/AbCdEf123")), "Google");
+        QCOMPARE(short_link_owner(QUrl("https://www.google.com/maps")), "");
+        /* something that belongs to the owner can be asked where the link leads to, and nothing else */
+        QCOMPARE(link_owner(QUrl("https://consent.google.com/x")), "Google");
+        QCOMPARE(link_owner(QUrl("https://share.here.com/l/x")), "HERE");
+        QCOMPARE(link_owner(QUrl("https://maps.apple.com/x")), "Apple");
+        QCOMPARE(link_owner(QUrl("https://www.bing.com/maps")), "Bing");
+        for (const char *link :
+             {"https://google.abc.xyz/x", "https://www.google.zip/x", "https://notgoogle.com/x", "https://yandex.ru/x",
+              "https://www.openstreetmap.org/x", "https://goo.gl/x", "http://www.google.com/maps",
+              "https://apple.com/x", "https://www.google.com:8443/maps", "https://somebody@www.google.com/maps"})
+            QCOMPARE(link_owner(QUrl(link)), "");
+        QVERIFY(is_map_website(QUrl("https://www.google.co.uk/maps/x")));
+        QVERIFY(!is_map_website(QUrl("https://www.google.example.org/maps/x")));
+        QVERIFY(!is_map_website(QUrl("https://notgoogle.com/maps/x")));
+    }
+
     void noLinks() {
-        for (const char *text : {"", "Cardiff", "24/7 garage", "geography museum", "http", "Google, Dublin", "a/b c/d"})
+        for (const char *text :
+             {"", "Cardiff", "24/7 garage", "geography museum", "http", "Google, Dublin", "a/b c/d", "Ageo:51,48",
+              "(a/b)", "...", "["})
             QVERIFY2(!read_map_link(QString::fromUtf8(text)), text);
     }
 

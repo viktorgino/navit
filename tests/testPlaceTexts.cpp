@@ -98,6 +98,13 @@ class TestPlaceTexts : public QObject {
         QTest::newRow("coordinates") << FoundPlace{.kind = Kind::Coordinates, .position = {51.4816, -3.1791}}
                                      << "Place at 51.48160, -3.17910 | " << "Ort bei 51.48160, -3.17910 | "
                                      << "51.48160, -3.17910";
+        QTest::newRow("position of a link")
+            << FoundPlace{.kind = Kind::Coordinates, .name = "Cardiff Castle", .position = {51.4816, -3.1791}}
+            << "Cardiff Castle | 51.48160, -3.17910" << "Cardiff Castle | 51.48160, -3.17910" << "Cardiff Castle";
+        QTest::newRow("route of a link")
+            << FoundPlace{.kind = Kind::Coordinates, .name = "Castle", .position = {51.4816, -3.1791}, .from_route = true}
+            << "Castle | Only the destination of the route · 51.48160, -3.17910"
+            << "Castle | Nur das Ziel der Route · 51.48160, -3.17910" << "Castle";
         QTest::newRow("saved") << FoundPlace{.kind = Kind::Saved, .name = "Work, Ringallee 7, Alphastadt", .saved = 0}
                                << "Work | Ringallee 7, Alphastadt" << "Work | Ringallee 7, Alphastadt"
                                << "Work, Ringallee 7, Alphastadt";

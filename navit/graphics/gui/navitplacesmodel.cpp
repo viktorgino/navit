@@ -10,7 +10,7 @@
 QHash<int, QByteArray> NavitPlacesModel::roleNames() const {
     return {
         {LabelRole, "label"},   {CoordinatesRole, "coords"}, {NameRole, "name"},
-        {DetailRole, "detail"}, {DistanceRole, "distance"},
+        {DetailRole, "detail"}, {DistanceRole, "distance"},  {FolderRole, "folder"},
     };
 }
 
@@ -19,6 +19,7 @@ QVariant NavitPlacesModel::data(const QModelIndex &index, int role) const {
     if (role == LabelRole) return m_places[index.row()].label;
     if (role == CoordinatesRole) return coordinate(index.row());
     if (role == DistanceRole) return distance(index.row());
+    if (role == FolderRole) return m_places[index.row()].folder;
     if (role == NameRole) return split_label(m_places[index.row()].label).first;
     if (role == DetailRole) return split_label(m_places[index.row()].label).second;
     return {};

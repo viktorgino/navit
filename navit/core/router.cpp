@@ -14,6 +14,8 @@
 
 #include "core/clock.h"
 #include "core/geometry.h"
+#include "core/given_way.h"
+#include "core/given_way_routing.h"
 #include "core/graph_routing.h"
 #include "core/maneuver.h"
 #include "core/package_routing.h"
@@ -453,7 +455,19 @@ void Router::setProgress(const RouteProgress &progress) {
         std::lock_guard lock(m_mutex);
         m_progress = progress;
     }
+    rememberGivenWay(progress);
     emit progressChanged(progress);
+}
+
+/** Who comes back to a given way later doesn't start it again, also after a pause or a new calculation */
+void Router::rememberGivenWay(const RouteProgress &progress) const {
+    const std::shared_ptr<const RouteResult> route = result();
+    if (!progress.onRoute || progress.segment >= route->segments.size()) return;
+    const RouteSegment &segment = route->segments[progress.segment];
+    const auto leg = static_cast<std::size_t>(segment.legIndex);
+    if (segment.givenTo < 0 || leg >= route->waypoints.size() || !route->waypoints[leg].way) return;
+    const int end = route->totalDistance - segment.distanceTo - segment.length;
+    route->waypoints[leg].way->setDone(segment.givenTo - (progress.remainingDistance - end));
 }
 
 void Router::setStatus(RouteStatus status) {
@@ -752,8 +766,13 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
     const auto whyNot = [&](const std::vector<bool> &others) {
         return PackageRouting::whyNoRoute(task.maps, request.profile, task.places, others);
     };
-    for (const std::shared_ptr<RoutingBackend> &backend : task.backends) {
-        WayAnswer found = calculate_on_way(backend, task.task, task.way.get(), canceled);
+    const bool isGiven = has_given_way(request.waypoints);
+    std::vector<std::shared_ptr<RoutingBackend>> backends = task.backends;
+    /* one can follow a line also without any map */
+    if (isGiven && backends.empty()) backends.push_back(nullptr);
+    for (const std::shared_ptr<RoutingBackend> &backend : backends) {
+        WayAnswer found = isGiven ? WayAnswer{.answer = calculate_with_given_ways(backend, task.task, canceled)}
+                                  : calculate_on_way(backend, task.task, task.way.get(), canceled);
         RoutingBackend::Answer &answer = found.answer;
         if (canceled && canceled->load(std::memory_order_relaxed)) return {};
         /* Also without a route, the next calculation may only need it for another start. A new graph of our own takes
@@ -792,7 +811,7 @@ Router::Calculated Router::calculate(const Task &task, const std::atomic<bool> *
         }
         if (error.isEmpty()) error = reason;
     }
-    if (task.backends.empty()) error = whyNot({});
+    if (backends.empty()) error = whyNot({});
     RouteResult none;
     none.status = RouteStatus::NotFound;
     none.error = error;
@@ -999,7 +1018,8 @@ std::shared_ptr<const RouteResult> Router::lastWay() const {
 bool Router::hasPlan() const {
     const RouteState current = state();
     return m_pending != Reason::Request && !current.route->segments.empty() &&
-           current.route->waypoints == m_waypoints && m_position && m_profile && !current.outdated;
+           current.route->waypoints == m_waypoints && m_position && m_profile && !current.outdated &&
+           !has_given_way(m_waypoints);
 }
 
 std::optional<RoutePlan> Router::plan() const {
@@ -1132,6 +1152,11 @@ int Router::destinationReached() const {
     if (nextLeg == current) return 1;
     const RouteSegment &legEnd = *std::prev(nextLeg);
     if (legEnd.coords.empty()) return 0;
+
+    /* a tour often ends where it has begun, or where it has passed already */
+    const int left =
+        legEnd.distanceTo + legEnd.length - (m_locator->route()->totalDistance - m_progress.remainingDistance);
+    if (m_waypoints.front().way && left > 2 * m_destinationDistance) return 0;
 
     /* The last street can be a very short one, some maps have a new one at each junction. So it is also reached from
      * the streets before it if there is nothing to do between them. */

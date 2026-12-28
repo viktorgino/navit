@@ -2991,6 +2991,241 @@ msgstr "Keine Nummer %1"
 msgid "Approximate"
 msgstr "Ungefähr"
 
+#. A place from a link that describes a route
+msgid "Only the destination of the route"
+msgstr "Nur das Ziel der Route"
+
+#. A short link to a place, %1 is a company like Google
+msgid "This link has to be looked up at %1. Open it?"
+msgstr "Dieser Link muss bei %1 nachgeschlagen werden. Öffnen?"
+
+#. A short link in the search field
+msgid "Open this link"
+msgstr "Diesen Link öffnen"
+
+#. The button for a short link
+msgid "Open link"
+msgstr "Link öffnen"
+
+#. A short link in the search field, %1 is a company like Google
+msgid "It has to be looked up at %1"
+msgstr "Er muss bei %1 nachgeschlagen werden"
+
+#. A short link to a place
+msgid "%1 is asked for the place ..."
+msgstr "%1 wird nach dem Ort gefragt ..."
+
+#. The link or the command line names a file in a shared folder
+msgid ""
+"Navit only opens files on this computer. Copy the file to it first."
+msgstr ""
+"Navit öffnet nur Dateien auf diesem Computer. Kopieren Sie die Datei zuerst "
+"dorthin."
+
+#. A short link to a place
+msgid "The link can't be looked up without a connection to the internet"
+msgstr "Der Link kann ohne Verbindung zum Internet nicht nachgeschlagen werden"
+
+#. A short link to a place, %1 is a company like Google
+msgid "%1 doesn't know a place for this link"
+msgstr "%1 kennt keinen Ort für diesen Link"
+
+#. A link that was opened with Navit
+msgid "Navit doesn't know a place for this link"
+msgstr "Navit kennt keinen Ort für diesen Link"
+
+#. A link that was opened with Navit
+msgid "This version of Navit can't look up short links"
+msgstr "Diese Version von Navit kann keine kurzen Links nachschlagen"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Routes and Tracks"
+msgstr "Routen und Tracks"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Write a File"
+msgstr "Datei schreiben"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Write a file"
+msgstr "Datei schreiben"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file is read ... %1 %"
+msgstr "Die Datei wird gelesen ... %1 %"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Navit looks for files ..."
+msgstr "Navit sucht nach Dateien ..."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "There are no GPX, KML or KMZ files on a USB stick or in your downloads and documents"
+msgstr "Auf einem USB-Stick und in Ihren Downloads und Dokumenten sind keine GPX-, KML- oder KMZ-Dateien"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Plug in a USB stick to write a file"
+msgstr "Stecken Sie einen USB-Stick ein, um eine Datei zu schreiben"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Follow as it is"
+msgstr "Genau so folgen"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Calculate a route"
+msgstr "Route berechnen"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Save the places as favourites"
+msgstr "Orte als Favoriten speichern"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file can be opened when parked"
+msgstr "Die Datei kann beim Parken geöffnet werden"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Delete all of \"%1\""
+msgstr "Alles in „%1“ löschen"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file can't be read. Is the drive still there?"
+msgstr "Die Datei kann nicht gelesen werden. Ist das Laufwerk noch da?"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "This isn't a file with places or tracks that Navit knows"
+msgstr "Das ist keine Datei mit Orten oder Tracks, die Navit kennt"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file is damaged. This is what comes before the mistake."
+msgstr "Die Datei ist beschädigt. Das hier steht vor dem Fehler."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file is damaged, nothing in it can be used"
+msgstr "Die Datei ist beschädigt, nichts darin kann verwendet werden"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file is too large. This is only the first part of it."
+msgstr "Die Datei ist zu groß. Das hier ist nur der erste Teil davon."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file is too large"
+msgstr "Die Datei ist zu groß"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "There are no places and no tracks in this file"
+msgstr "In dieser Datei sind keine Orte und keine Tracks"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "%1 point was left out because there is no such place"
+msgid_plural "%1 points were left out because there are no such places"
+msgstr[0] "%1 Punkt wurde weggelassen, weil es diesen Ort nicht gibt"
+msgstr[1] "%1 Punkte wurden weggelassen, weil es diese Orte nicht gibt"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Recorded drive"
+msgstr "Aufgezeichnete Fahrt"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Current route"
+msgstr "Aktuelle Route"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "%1 stop"
+msgid_plural "%1 stops"
+msgstr[0] "%1 Halt"
+msgstr[1] "%1 Halte"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "%1 point"
+msgid_plural "%1 points"
+msgstr[0] "%1 Punkt"
+msgstr[1] "%1 Punkte"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Track"
+msgstr "Track"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The way is prepared ..."
+msgstr "Der Weg wird vorbereitet ..."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Navit can't follow this track"
+msgstr "Navit kann diesem Track nicht folgen"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The stops are chosen ..."
+msgstr "Die Zwischenziele werden ausgewählt ..."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Places: %1"
+msgstr "Orte: %1"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Stop %1"
+msgstr "Zwischenziel %1"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The route only has the first %1 of %2 stops"
+msgstr "Die Route hat nur die ersten %1 von %2 Stopps"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml. The current route is written to a file.
+msgid "It contains the place where you have started."
+msgstr "Sie enthält den Ort, an dem Sie losgefahren sind."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "There is no route for this"
+msgstr "Dafür gibt es keine Route"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The places are saved ..."
+msgstr "Die Orte werden gespeichert ..."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Place %1"
+msgstr "Ort %1"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "All of these places are favourites already"
+msgstr "Alle diese Orte sind schon Favoriten"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "%1 place is now in the folder \"%2\" of your favourites"
+msgid_plural "%1 places are now in the folder \"%2\" of your favourites"
+msgstr[0] "%1 Ort ist jetzt im Ordner „%2“ Ihrer Favoriten"
+msgstr[1] "%1 Orte sind jetzt im Ordner „%2“ Ihrer Favoriten"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "It tells where you live and where you have been. Only give it to people you trust."
+msgstr "Sie verrät, wo Sie wohnen und wo Sie waren. Geben Sie sie nur Leuten, denen Sie vertrauen."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file is written ..."
+msgstr "Die Datei wird geschrieben ..."
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "There is nothing to write yet"
+msgstr "Es gibt noch nichts zu schreiben"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "The file couldn't be written. Is there space on the drive?"
+msgstr "Die Datei konnte nicht geschrieben werden. Ist auf dem Laufwerk noch Platz?"
+
+#. A page with places, routes and tracks of files, see TourSheet.qml
+msgid "Saved as %1"
+msgstr "Gespeichert als %1"
+
+#. Where a track that the user follows leads over a field
+msgid "There is no road here. Follow the line."
+msgstr "Hier ist keine Straße. Folgen Sie der Linie."
+
+#. Where a track that the user follows leads over a field
+msgid "The way leaves the road in %1. Follow the line then."
+msgstr "In %1 führt der Weg von der Straße weg. Folgen Sie dann der Linie."
+
+#. Where a track that the user follows leads over a field
+msgid "There is no road here. The line is %1 away."
+msgstr "Hier ist keine Straße. Die Linie ist %1 entfernt."
+
 #. The page with the house numbers of a street, see SearchNumbers.qml
 msgid "Middle of the street"
 msgstr "Mitte der Straße"

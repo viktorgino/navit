@@ -16,6 +16,7 @@
 #include "core/place_search.h"
 #include "core/query_parser.h"
 #include "core/search_words.h"
+#include "navit_core_export.h"
 
 /**
  * @file
@@ -186,4 +187,4 @@ class PlaceQuestions {
 
 /** @return The distance in a straight line. For what is far away it is only roughly right, but there it doesn't matter.
  */
-double meters_between(const GeoCoord &a, const GeoCoord &b);
+NAVIT_CORE_EXPORT double meters_between(const GeoCoord &a, const GeoCoord &b);

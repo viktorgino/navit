@@ -64,6 +64,9 @@ struct QueryReading {
      * nothing. */
     std::optional<Postcode> postcode = {};
     std::optional<GeoCoord> position = {};
+    QString position_name = {}; /**< What a link calls the place at the #position, see LinkedPlace::name */
+    /** It is the destination of the route in a link, and the rest of it isn't used */
+    bool from_route = false;
     /* only the places that are open */
     bool open_now = false;
     bool always_open = false;

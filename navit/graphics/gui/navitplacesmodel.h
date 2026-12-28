@@ -18,7 +18,14 @@ class NavitPlacesModel : public QAbstractListModel {
     QML_ANONYMOUS
     Q_PROPERTY(NavitController *navit READ navit WRITE setNavit NOTIFY navitChanged)
    public:
-    enum PlacesModelRoles { LabelRole = Qt::UserRole + 1, CoordinatesRole, NameRole, DetailRole, DistanceRole };
+    enum PlacesModelRoles {
+        LabelRole = Qt::UserRole + 1,
+        CoordinatesRole,
+        NameRole,
+        DetailRole,
+        DistanceRole,
+        FolderRole
+    };
 
     using QAbstractListModel::QAbstractListModel;
 
@@ -48,6 +55,7 @@ class NavitPlacesModel : public QAbstractListModel {
     virtual void removeFrom(BookmarksStore &store, int index) = 0;
     void update();
     BookmarksStore *store() const { return m_navit ? &m_navit->getNavit().getBookmarks() : nullptr; }
+    const SavedPlace &placeAt(int index) const { return m_places[index]; }
     bool isValid(int index) const { return m_navit && index >= 0 && index < m_places.size(); }
 
    private:

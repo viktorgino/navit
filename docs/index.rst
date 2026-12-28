@@ -31,6 +31,8 @@ Navit is highly customizable, from map layouts and on-screen display to the deta
    basic_configuration
    maps
    voice_package
+   links
+   tracks
    configuration/index
 
 

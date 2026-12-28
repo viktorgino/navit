@@ -46,6 +46,8 @@ QString place_name(const FoundPlace &place);
  * approximate. Empty if there is nothing to say, for example for a house.
  */
 QString place_kind(const FoundPlace &place);
+/** @brief What the user has to know about a result that was found for a link with a route. Empty for all others. */
+QString link_notice(const FoundPlace &place);
 /** @brief Where a result is: `Bute Street 8, Cardiff`, or `Near Bute Street, Cardiff` if the street is only the closest
  * one. Can be empty. */
 QString place_where(const FoundPlace &place);

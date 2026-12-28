@@ -628,7 +628,12 @@ std::vector<QueryReading> parse_query(QStringView text, const SearchWords &words
     std::optional<GeoCoord> view;
     const std::optional<LinkedPlace> link = read_map_link(text);
     if (link) {
-        if (link->position && !link->is_view) return {{.kind = Kind::Coordinates, .position = link->position}};
+        if (link->position && !link->is_view)
+            return {
+                {.kind = Kind::Coordinates,
+                 .position = link->position,
+                 .position_name = link->name,
+                 .from_route = link->is_route}};
         text = link->text;
         view = link->position;
     }
@@ -639,5 +644,6 @@ std::vector<QueryReading> parse_query(QStringView text, const SearchWords &words
     std::vector<QueryReading> ret;
     if (!tokens.empty()) ret = Parser(tokens, words).readings();
     if (view) ret.push_back({.kind = Kind::Coordinates, .position = view});
+    for (QueryReading &reading : ret) reading.from_route = link && link->is_route;
     return ret;
 }

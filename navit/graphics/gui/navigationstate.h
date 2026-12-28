@@ -32,6 +32,7 @@ struct NavigationSnapshot {
     bool routeLost = false;
     QString routeError;
     QString routeNotice;
+    QString lineHint;
     bool imperial = false;
     QString street;
     bool estimated = false; /**< See NavitVehicleState::estimated */
@@ -112,6 +113,9 @@ class NavigationState : public QObject {
     Q_PROPERTY(QString routeError READ routeError NOTIFY routeErrorChanged)
     /** Why there is another route than before, for example because a street ahead will be closed. Empty for others. */
     Q_PROPERTY(QString routeNotice READ routeNotice NOTIFY routeNoticeChanged)
+    /** Where the route follows a line because there is no street: that, and how far away the line is. Empty elsewhere.
+     */
+    Q_PROPERTY(QString lineHint READ lineHint NOTIFY lineHintChanged)
     Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
     /** The vehicle is in a tunnel without a position, the map and #currentStreet only show where it probably is */
     Q_PROPERTY(bool positionEstimated READ isPositionEstimated NOTIFY positionEstimatedChanged)
@@ -153,6 +157,7 @@ class NavigationState : public QObject {
     bool isRouteLost() const { return m_state.routeLost; }
     QString routeError() const { return m_state.routeError; }
     QString routeNotice() const { return m_state.routeNotice; }
+    QString lineHint() const { return m_state.lineHint; }
     QString currentStreet() const { return m_state.street; }
     bool isPositionEstimated() const { return m_state.estimated; }
 
@@ -182,6 +187,7 @@ class NavigationState : public QObject {
     void routeLostChanged();
     void routeErrorChanged();
     void routeNoticeChanged();
+    void lineHintChanged();
     void currentStreetChanged();
     void positionEstimatedChanged();
     /** Something has happened that the driver should see for some seconds, see NavitSignals::noticed() */

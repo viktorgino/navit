@@ -678,6 +678,7 @@ class Search {
         Candidate candidate;
         candidate.place.kind = FoundPlace::Kind::Coordinates;
         candidate.place.position = *reading.position;
+        candidate.place.name = reading.position_name;
         /* If there is something else, it is the name in a link, and this is only what the link shows around it */
         candidate.rank.position = *reading.position;
         m_found.push_back(std::move(candidate));
@@ -1130,6 +1131,8 @@ class Search {
         if (best.size() > m_request.limit)
             best.erase(best.begin() + static_cast<std::ptrdiff_t>(m_request.limit), best.end());
         for (Candidate &candidate : best) ret.places.push_back(toPlace(candidate));
+        const bool is_from_route = std::ranges::any_of(m_readings, &QueryReading::from_route);
+        for (FoundPlace &place : ret.places) place.from_route = is_from_route;
         putClosedLast(ret);
         ret.is_complete = !m_questions.stop().isDue() && !m_lacks_vocabulary;
         for (const SearchedMap &map : m_maps) {

@@ -36,6 +36,7 @@
 #include "core/alert_watcher.h"
 #include "core/bookmarks_store.h"
 #include "core/map_transform.h"
+#include "core/open_requests.h"
 #include "core/paused_trip.h"
 #include "core/tunnel_drive.h"
 #include "graphics_displaylist.h"
@@ -82,6 +83,7 @@ class Navit : public QObject, public NavitInterface {
     void zoom_level(int level, struct point *p) override;
     void set_destination(struct pcoord *c, const char *description, int async) override;
     void lookAtDestination(const RouteWaypoint &place) override;
+    void lookAtRoute(const std::vector<RouteWaypoint> &stops) override;
     void startTrip() override;
     void restoreTrip() override;
     bool isTripStarted() const override { return m_trip_started; }
@@ -100,6 +102,9 @@ class Navit : public QObject, public NavitInterface {
     void zoom_out(int factor, struct point *p) override;
     void zoom_to_route(const QRect &viewport) override;
     void setShowOtherRoutes(bool show) override;
+    void showLines(const std::vector<PointList> &lines) override;
+    std::shared_ptr<const RouteResult> getShownLines() const override { return m_shown_lines; }
+    QString getRecording() override;
     void set_center_cursor_draw() override;
 
     void setPitch(const int &pitch) override;
@@ -137,6 +142,7 @@ class Navit : public QObject, public NavitInterface {
     NavitVehicleState getVehicleState() const override;
     NavitSignals &getSignals() override { return m_signals; }
     BookmarksStore &getBookmarks() override { return m_bookmarks; }
+    OpenRequests &getOpenRequests() override { return m_open_requests; }
 
     // Other public functions
     /**
@@ -184,6 +190,7 @@ class Navit : public QObject, public NavitInterface {
 
    private:
     NavitSignals m_signals;
+    OpenRequests m_open_requests;
     NavitConfig &m_config;
     /** They are not changed after Navit has started. Declared first, because the vehicle, the graphics and the display
      * list keep pointers to them and to their parts, so they have to be destroyed last. */
@@ -192,6 +199,7 @@ class Navit : public QObject, public NavitInterface {
     Graphics m_graphics;
     GraphicsDisplayList m_displaylist;
     bool m_show_other_routes = false;
+    std::shared_ptr<const RouteResult> m_shown_lines; /**< See showLines() */
     /** The one that is used to display the map, one of m_layouts. The interface reads it, too. */
     std::atomic<Layout *> m_layout_current = nullptr;
 
@@ -200,6 +208,8 @@ class Navit : public QObject, public NavitInterface {
     Transform m_trans_cursor;     /**< The view of the last time the map was drawn */
     std::atomic<int> m_pitch = 0; /**< The one that was set, m_trans has one that depends on the size of the map */
     BookmarksStore m_bookmarks{BookmarksStore::defaultFile()};
+    double m_saved_way = 0;  /**< GivenWay::done() when the destinations were saved the last time */
+    QThreadPool m_way_saver; /**< See saveGivenWay(). Has to come after the bookmarks, it waits for its thread. */
     /* only for the core thread */
     bool m_trip_started = false;               /**< See startTrip() */
     std::optional<PausedTrip> m_paused_trip;   /**< The last one that was started, if other destinations replaced it */
@@ -256,6 +266,8 @@ class Navit : public QObject, public NavitInterface {
 
     void requestDraw();
     void updateOtherRoutes();
+    void saveGivenWay();
+    SavedDestination toSaved(const std::vector<RouteWaypoint> &destinations);
     void useMaps();
     void replaceMaps(const MapCollection &maps);
     void stopOpeningMaps();

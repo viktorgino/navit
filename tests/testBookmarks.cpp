@@ -15,6 +15,7 @@
 #include "core/bookmarks_store.h"
 #include "core/coordinates.h"
 #include "map_fixture.h"
+#include "sanitizers.h"
 
 static const SavedPlace zoo{"Zoo", {52.508, 13.337}};
 static const SavedPlace park{"Park \"am See\" \u00e4\u00f6", {-33.9, 151.2}};
@@ -97,6 +98,74 @@ class TestBookmarks : public QObject {
         QVERIFY(store.isVoiceMuted());
         QVERIFY((store.alertSettings() == AlertSettings{.sharpBends = false, .speedCameras = true}));
         QVERIFY(!store.isShowingBuildings());
+    }
+
+    /** The places of a file are in a folder of their own. If it is opened twice they are only there once. */
+    void folders() {
+        const QString folder = "Walk <1>";
+        {
+            BookmarksStore store(m_file);
+            QSignalSpy changed(&store, &BookmarksStore::bookmarksChanged);
+            QVERIFY(store.addFavourite(zoo));
+            QCOMPARE(store.addFavourites({harbour, zoo, park, harbour}, folder), 2);
+            QCOMPARE(changed.count(), 2);
+            QCOMPARE(store.addFavourites({park, harbour}, folder), 0);
+            QCOMPARE(store.addFavourites({park}, "Another"), 0);
+            QCOMPARE(store.addFavourites({}, folder), 0);
+            QCOMPARE(changed.count(), 2);
+            /* the same name somewhere else is another place */
+            QCOMPARE(store.addFavourites({{park.label, {1, 2}}}, "Another"), 1);
+            QCOMPARE(store.addFavourites({{"Last", {1, 2}}}, folder), 1);
+            QVERIFY(store.addFavourite({"Own", {3, 4}}));
+        }
+        BookmarksStore store(m_file);
+        QCOMPARE(labels(store.favourites()), (QStringList{"Zoo", "Own", "Harbour", park.label, "Last", park.label}));
+        QStringList folders;
+        for (const SavedPlace &place : store.favourites()) folders << place.folder;
+        QCOMPARE(folders, (QStringList{"", "", folder, folder, folder, "Another"}));
+        QCOMPARE(store.removeFolder(""), 0);
+        QCOMPARE(store.removeFolder("Unknown"), 0);
+        QCOMPARE(store.removeFolder(folder), 3);
+        QCOMPARE(labels(BookmarksStore(m_file).favourites()), (QStringList{"Zoo", "Own", park.label}));
+        QCOMPARE(store.addFavourites({harbour}, folder), 1);
+    }
+
+    /** Thousands of places of a file don't make the program wait */
+    void largeFolder() {
+        QList<SavedPlace> places;
+        for (int i = 0; i < 20000; i++) places << SavedPlace{QString::number(i / 2), {i % 2 ? 1. : 2., i / 1000.}};
+        BookmarksStore store(m_file);
+        QElapsedTimer timer;
+        timer.start();
+        QCOMPARE(store.addFavourites(places, "Many"), 20000);
+        QCOMPARE(store.addFavourites(places, "Many"), 0);
+        QVERIFY2(timer.elapsed() < 5000 * slower, qPrintable(QString::number(timer.elapsed())));
+        QCOMPARE(BookmarksStore(m_file).favourites().size(), 20000);
+    }
+
+    /** The way that the user follows is still there after a restart, and an old or damaged file is no problem */
+    void ways() {
+        {
+            BookmarksStore store(m_file);
+            store.setDestination(SavedDestination{
+                {zoo, park}, {{.waypoint = 1, .line = {zoo.geo, harbour.geo, park.geo}, .done = 1234.5}}});
+        }
+        const BookmarksStore store(m_file);
+        QCOMPARE(store.destination()->ways.size(), 1);
+        const SavedWay way = store.destination()->ways[0];
+        QCOMPARE(way.waypoint, 1);
+        QCOMPARE(way.done, 1234.5);
+        QCOMPARE(way.line, (QList<GeoCoord>{zoo.geo, harbour.geo, park.geo}));
+
+        write(
+            m_file,
+            "{\"destination\": {\"waypoints\": [{\"lat\": 1, \"lng\": 2, \"label\": \"A\"}], \"ways\": ["
+            "{\"waypoint\": 0, \"line\": [1, 2, 3]}, {\"waypoint\": -3, \"line\": []}, {\"line\": [1, 2]}, 7, "
+            "{\"waypoint\": 0, \"line\": [1, 200]}, {\"waypoint\": 0, \"line\": [\"x\", 1]}]}}");
+        const BookmarksStore damaged(m_file);
+        QCOMPARE(labels(damaged.destination()->waypoints), QStringList{"A"});
+        QCOMPARE(damaged.destination()->ways.size(), 1);
+        QCOMPARE(damaged.destination()->ways[0].line, (QList<GeoCoord>{{1, 2}}));
     }
 
     void showsBuildingsAgain() {

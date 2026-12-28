@@ -21,6 +21,8 @@
 #include "core/street_closure.h"
 #include "navit_core_export.h"
 
+class GivenWay;
+
 /**
  * @brief Status of route calculation (integer values align with legacy attr_route_status)
  */
@@ -40,6 +42,8 @@ struct RouteWaypoint {
     Point2i point{};
     projection pro = projection_mg;
     QString description;
+    /** The vehicle follows it to get here, instead of the best way. It ends at `point`. `nullptr` as usual. */
+    std::shared_ptr<const GivenWay> way = nullptr;
 
     bool operator==(const RouteWaypoint &) const = default;
 };
@@ -127,6 +131,8 @@ struct NAVIT_CORE_EXPORT RouteSegment {
     int legIndex = 0;    /**< 0-based waypoint leg this segment belongs to */
     int distanceTo = 0;  /**< From the start of the route to the start of the segment in meters */
     int durationTo = 0;  /**< From the start of the route to the start of the segment in tenths of a second */
+    /** Where it ends on the RouteWaypoint::way of its leg, in meters from the start of that. -1 if it isn't on it. */
+    float givenTo = -1;
     StreetNames names;
     /** The other roads where it ends and the next segment begins, none if there is no junction */
     std::vector<RouteBranch> branches;
@@ -246,6 +252,11 @@ class NAVIT_CORE_EXPORT RouteLocator {
     /** Is never `nullptr` */
     const std::shared_ptr<const RouteResult> &route() const { return m_route; }
 
+    /** Whether the route uses streets, or goes straight on where there are none. A route along a RouteWaypoint::way
+     * can do both. The segments without a street are found as `ItemRef{}`. */
+    bool hasStreets() const { return m_hasStreets; }
+    bool hasLines() const { return m_streets.contains(ItemRef{}); }
+
     /** Whether a street is part of the route that is still ahead, or the one where the vehicle is */
     bool isAhead(const ItemRef &street, const RouteProgress &progress) const;
     /**
@@ -278,6 +289,7 @@ class NAVIT_CORE_EXPORT RouteLocator {
     std::shared_ptr<const RouteResult> m_route;
     /** The segments of each street. The route may use a street several times. */
     std::unordered_multimap<ItemRef, std::size_t, ItemRefHash> m_streets;
+    bool m_hasStreets = false;
     /** The areas around a fixed number of consecutive segments */
     std::vector<CoordRect> m_areas;
 };

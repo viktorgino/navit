@@ -105,8 +105,13 @@ void PlaceController::selectSymbol(const MapSymbol &symbol) {
 }
 
 void PlaceController::describe(const FoundPlace &place) {
+    if (m_position.isEmpty()) return;
+    m_link_notice = link_notice(place);
     /* a position has nothing but its address */
-    if (m_position.isEmpty() || place.kind == FoundPlace::Kind::Coordinates) return;
+    if (place.kind == FoundPlace::Kind::Coordinates) {
+        if (!m_link_notice.isEmpty()) emit addressChanged();
+        return;
+    }
     m_found = place;
     emit addressChanged();
     findDetails();
@@ -124,11 +129,13 @@ QString PlaceController::title() const {
     return m_found ? clean_text(place_name(*m_found), max_text_length) : QString();
 }
 QString PlaceController::kind() const {
-    if (!m_found) return {};
+    if (!m_found) return m_link_notice;
     FoundPlace place = *m_found;
     /* there is a better text, see isWithoutNumbers() */
     if (m_has_no_houses) place.missing_number.clear();
-    return clean_text(place_kind(place), max_text_length);
+    const QString kind = clean_text(place_kind(place), max_text_length);
+    if (m_link_notice.isEmpty()) return kind;
+    return kind.isEmpty() ? m_link_notice : m_link_notice + QStringLiteral(" \u00b7 ") + kind;
 }
 QString PlaceController::where() const {
     return m_found ? clean_text(place_where(*m_found), max_text_length) : QString();
@@ -356,6 +363,7 @@ void PlaceController::clear() {
     m_position.clear();
     m_name.clear();
     m_address.clear();
+    m_link_notice.clear();
     m_found.reset();
     m_symbol.reset();
     m_symbol_address.reset();

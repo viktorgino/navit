@@ -29,6 +29,8 @@ navit_add_plugin(
     gui/icon.cpp
     gui/keyboardlayout.h
     gui/keyboardlayout.cpp
+    gui/linkcontroller.h
+    gui/linkcontroller.cpp
     gui/mapscontroller.h
     gui/mapscontroller.cpp
     gui/navigationstate.h
@@ -83,6 +85,8 @@ navit_add_plugin(
     gui/alertstate.cpp
     gui/speedstate.h
     gui/speedstate.cpp
+    gui/tourcontroller.h
+    gui/tourcontroller.cpp
     gui/stopsuggestion.h
     gui/stopsuggestion.cpp
     gui/voicestate.h
@@ -246,6 +250,7 @@ set(NAVIT_GUI_QML_FILES
     JunctionInfo.qml
     KeyPad.qml
     LaneBar.qml
+    LinkQuestion.qml
     MainLayout.qml
     MapControls.qml
     MapHint.qml
@@ -286,6 +291,7 @@ set(NAVIT_GUI_QML_FILES
     Theme.qml
     ThemeButton.qml
     Voices.qml
+    TourSheet.qml
     ${NAVIT_RENDERER3D_QML_FILES})
 
 set(NAVIT_GUI_QML_PATHS "")

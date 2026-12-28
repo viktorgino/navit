@@ -24,6 +24,8 @@ Item {
     signal removeRequested(string kind)
     //* Something else may be at the place where a finger is about to touch the page
     signal entriesMoved()
+    //* The user wants to open or write a file with places or tracks
+    signal toursRequested()
 
     function close() {
         while (menuStack.depth > 1)menuStack.pop()
@@ -49,6 +51,7 @@ Item {
         case "layers":
         case "regions":
         case "voices":
+        case "tours":
             return !driving.reduced;
         case "deleteHome":
             return places.home.isSet && !places.home.saving;
@@ -124,6 +127,9 @@ Item {
             break;
         case "regions":
             __root.openMaps();
+            break;
+        case "tours":
+            __root.toursRequested();
             break;
         case "voice":
             __root.voice.muted = !__root.voice.muted;
@@ -551,6 +557,12 @@ Item {
             name: qsTr("Settings")
             action: "settings"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-settings.svg"
+        }
+
+        ListElement {
+            name: qsTr("Routes and Tracks")
+            action: "tours"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-walk.svg"
         }
 
     }

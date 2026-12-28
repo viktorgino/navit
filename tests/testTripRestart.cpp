@@ -15,6 +15,7 @@
 
 #include "core/bookmarks_store.h"
 #include "core/core_thread.h"
+#include "core/given_way.h"
 #include "core/router.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/routecontroller.h"
@@ -369,6 +370,8 @@ class TestTripRestart : public QObject {
         QTest::addColumn<QString>("expected");
         QTest::newRow("page of a route") << QStringList{"look"} << "";
         QTest::newRow("page of a route during a trip") << QStringList{"trip", "look"} << "Market|Zoo started";
+        QTest::newRow("a way that is followed as it is")
+            << QStringList{"given"} << "Harbour started way 1200 after 500";
         QTest::newRow("without buildings") << QStringList{"flat"} << " flat";
         QTest::newRow("without the voice") << QStringList{"trip", "mute"} << "Market|Zoo started muted";
     }
@@ -439,6 +442,11 @@ class SecondProcess : public QObject {
             QFile found(m_arguments[2] + "/trip.txt");
             QVERIFY(found.open(QIODevice::WriteOnly));
             found.write((trip.isEmpty() ? trip : trip + (car.route().isStarted() ? " started" : "")).toUtf8());
+            for (const RouteWaypoint &stop : car.gui.navit->get_route()->destinations()) {
+                if (!stop.way) continue;
+                found.write(" way " + QByteArray::number(qRound(stop.way->length() / 50) * 50));
+                found.write(" after " + QByteArray::number(qRound(stop.way->done() / 50) * 50));
+            }
             if (car.gui.navit->get_speech()->isMuted()) found.write(" muted");
             if (!car.gui.navit->isShowingBuildings()) found.write(" flat");
             car.gui.stop();
@@ -453,7 +461,18 @@ class SecondProcess : public QObject {
             car.click("md-volume-high.svg");
             QTRY_VERIFY(BookmarksStore(BookmarksStore::defaultFile()).isVoiceMuted());
         }
-        car.choose("Harbour", 48.100);
+        if (m_arguments.contains("given")) {
+            const std::shared_ptr<const GivenWay> way = GivenWay::of({{{48.0912, 11.501}, {48.102, 11.501}}});
+            QVERIFY(way);
+            way->setDone(500);
+            const struct pcoord end = GuiFixture::place(48.102, 11.501);
+            car.gui.navit->lookAtRoute(
+                {RouteWaypoint{.point = {end.x, end.y}, .pro = end.pro, .description = "Harbour", .way = way}});
+            car.gui.navit->startTrip();
+        }
+        else {
+            car.choose("Harbour", 48.100);
+        }
         if (QTest::currentTestFailed()) return;
         CoreThread::run([] {}, true);
 #ifdef Q_OS_WIN

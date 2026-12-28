@@ -69,7 +69,8 @@ struct FoundPlace {
     QString tag;   /**< What it is, like `amenity=dentist`. See PlaceIndex::Row::tag */
     QString icon;  /**< Only for ItemType::isCustomPoi() */
     /** The one that fits to the text best. Of a house it is the one of the street. A point of interest without a name
-     * has its brand here, otherwise who operates it, or nothing: then the user has to see what it is. */
+     * has its brand here, otherwise who operates it, or nothing: then the user has to see what it is. Coordinates have
+     * the name from the link that they are from, if there is one. */
     QString name;
     QString other_name; /**< The one on the signs, if #name is another one, for example in another language */
     Address address;    /**< What the index knows. Everything can be empty. */
@@ -87,6 +88,8 @@ struct FoundPlace {
     std::optional<int> saved;
     /** Only of a point of interest or a saved one, and only for a list. PlaceController reads the details. */
     PlaceHours hours;
+    /** The text was a link with a route, and this is its destination. The user has to know that the rest is missing. */
+    bool from_route = false;
 
     bool operator==(const FoundPlace &) const = default;
 };

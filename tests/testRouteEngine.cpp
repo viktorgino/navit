@@ -67,6 +67,7 @@ class TestRouteEngine : public QObject {
     void cancelsAtEachQuestion();
     void waitsAtTrafficLights();
     void searchesNotTooLong();
+    void takesManyStops();
 };
 
 void TestRouteEngine::initTestCase() {
@@ -149,6 +150,13 @@ void TestRouteEngine::searchesNotTooLong() {
     QCOMPARE(
         hasty.calculate({.places = nowhere, .costing = "auto"}, {}).status,
         usual.calculate({.places = nowhere, .costing = "auto"}, {}).status);
+}
+
+/** The 80 stops that can come from a file, the start, and some that the driver adds */
+void TestRouteEngine::takesManyStops() {
+    Places places;
+    for (std::size_t i = 0; i < 100; i++) places.push_back(two_places[i % 2]);
+    QCOMPARE(m_engine->calculate({.places = places, .costing = "auto"}, {}).status, Status::Done);
 }
 
 QTEST_GUILESS_MAIN(TestRouteEngine)

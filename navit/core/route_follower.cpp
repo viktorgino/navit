@@ -171,13 +171,15 @@ double RouteFollower::distanceToWaypoint() const {
  * been there, so what comes after it is only used if the vehicle can have driven through.
  */
 std::optional<RouteProgress> RouteFollower::find(const RoutePosition &position, double ahead) const {
-    const RouteResult &route = *m_locator->route();
     /* a route that doesn't use streets goes straight to the destination */
-    const bool hasStreets = route.segments.front().item.map != MapId::None;
+    const bool hasStreets = m_locator->hasStreets();
     const std::optional<ItemRef> street = hasStreets ? position.street : std::nullopt;
     const auto search = [&](double distance) {
         std::optional<RouteProgress> ret = m_locator->find(
             m_progress, position.point, street, tolerance(street), hasStreets ? position.streetDirection : 0, distance);
+        /* where the route has no street the vehicle seems to be on one beside it */
+        if (!ret && street && m_locator->hasLines())
+            ret = m_locator->find(m_progress, position.point, ItemRef{}, max_distance, 0, distance);
         if (ret && isOpposite(position, headingAt(*ret))) ret.reset();
         return ret;
     };

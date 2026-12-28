@@ -14,6 +14,8 @@ GlanceList {
     //* Something else is under the finger now
     signal menuClosed()
 
+    // the ones of a file are below its name
+    section.property: "folder"
     // the other places have the distances from when they were shown the last time
     onModelChanged: {
         if (model)
@@ -47,9 +49,12 @@ GlanceList {
         id: menu
 
         property int entry: -1
+        //* The entry came with others from a file
+        property string folder: ""
 
         function openAt(row, x, y) {
             entry = row.index;
+            folder = row.folder;
             popup(__root, __root.mapFromItem(row, x, y));
         }
 
@@ -79,10 +84,36 @@ GlanceList {
             onTriggered: __root.model.remove(menu.entry)
         }
 
+        SearchDrawerContextMenu.Entry {
+            visible: menu.folder !== ""
+            text: qsTr("Delete all of \"%1\"").arg(menu.folder)
+            onTriggered: __root.model.removeFolder(menu.entry)
+        }
+
+    }
+
+    section.delegate: PlainText {
+        required property string section
+
+        objectName: "placeFolder"
+        width: __root.width
+        // the ones without a folder come first
+        height: section === "" ? 0 : implicitHeight
+        visible: section !== ""
+        topPadding: Theme.spacing
+        bottomPadding: Theme.spacing / 2
+        leftPadding: Theme.spacing
+        elide: Text.ElideRight
+        text: section
+        color: Theme.secondary
+        font.pixelSize: Theme.smallTextSize
+        font.bold: true
     }
 
     delegate: PlaceRow {
         id: row
+
+        required property string folder
 
         width: ListView.view.width
         icon: __root.icon

@@ -91,7 +91,7 @@ boost::property_tree::ptree make_configuration() {
     for (const auto &[costing, distance] : distances) {
         boost::property_tree::ptree limits;
         limits.put("max_distance", distance);
-        limits.put("max_locations", 50);
+        limits.put("max_locations", 100);
         limits.put("max_matrix_distance", 0);
         limits.put("max_matrix_location_pairs", 0);
         if (std::string_view(costing) == "pedestrian") {

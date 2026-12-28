@@ -32,6 +32,8 @@ Item {
     }
     //* The driver looks at the routes to the destination
     readonly property bool overview: state === "routeOverview" || state === "routeOverviewPOIs"
+    //* The user looks at a file with places or tracks
+    readonly property bool tourOpen: state === "tourOpen"
     readonly property bool portrait: controls.width < controls.height
     readonly property bool menuOpen: state === "menuDrawerOpen"
     readonly property bool drawerOpen: menuOpen || ["searchDrawerOpen", "searchDrawerSearchActive", "routeOverviewPOIs"].includes(state)
@@ -76,6 +78,7 @@ Item {
         if (state === "mapControlsVisible")
             state = prevState;
 
+        tourController.close();
         if (!placeSheet.visible)
             followAfterPlace = navit1.followVehicle;
 
@@ -135,6 +138,17 @@ Item {
         settlingEverywhere.restart();
     }
 
+    //* Something was opened with Navit, so nothing else is in front of it
+    function leaveDrawers() {
+        if (!drawerOpen)
+            return ;
+
+        menuDrawer.close();
+        searchDrawer.close();
+        closeDrawer();
+        settlingEverywhere.restart();
+    }
+
     function backToResults() {
         settling.restart();
         resultsBehind = false;
@@ -173,6 +187,17 @@ Item {
         }
     }
 
+    //* The page is beside the map, which shows what is in the file
+    function openTours() {
+        leaveDrawers();
+        leavePlace();
+        if (navigation.newTrip)
+            routeController.restoreTrip();
+
+        prevState = "";
+        state = "tourOpen";
+    }
+
     //* Go back to what was there before the drawer
     function closeDrawer() {
         // the buttons on the map were about to disappear
@@ -195,6 +220,9 @@ Item {
         closePlace();
         if (state !== "routeOverview")
             forgetResults();
+
+        if (state !== "tourOpen")
+            tourController.close();
 
     }
     // the size of the window or the instructions
@@ -247,6 +275,15 @@ Item {
         },
         State {
             name: "routeOverview"
+
+            PropertyChanges {
+                target: mapNavigationBar
+                width: 0
+            }
+
+        },
+        State {
+            name: "tourOpen"
 
             PropertyChanges {
                 target: mapNavigationBar
@@ -539,6 +576,73 @@ Item {
         navit: NavitController
     }
 
+    LinkController {
+        id: linkController
+
+        navit: NavitController
+        onPlaceRequested: (coordinate, label, place, isTyped) => {
+            if (isTyped && searchDrawer.choosing !== "") {
+                searchDrawer.chooseAt(coordinate, label);
+                return ;
+            }
+            __root.leaveDrawers();
+            __root.choosingOnMap = "";
+            __root.openPlace(coordinate, label);
+            placeController.describe(place);
+        }
+        onSearchRequested: (text, link, isTyped) => {
+            if (isTyped && searchDrawer.choosing !== "") {
+                searchDrawer.editLink(text, link);
+                return ;
+            }
+            __root.leaveDrawers();
+            __root.choosingOnMap = "";
+            __root.leavePlace();
+            __root.prevState = __root.overview ? "routeOverview" : "";
+            __root.state = __root.overview ? "routeOverviewPOIs" : "searchDrawerOpen";
+            searchDrawer.openWith(text, link);
+        }
+        onFileRequested: (path) => {
+            if (drivingState.reduced) {
+                noRoute.tell(qsTr("The file can be opened when parked"));
+                return ;
+            }
+            __root.openTours();
+            tourController.openFile(path);
+        }
+    }
+
+    TourController {
+        id: tourController
+
+        navit: NavitController
+        onPageChanged: {
+            if (page === TourController.Closed && __root.tourOpen) {
+                // before the state, like in navigation.closeOverview()
+                navit1.followVehicle = true;
+                __root.state = "";
+            }
+        }
+        onRouteRequested: (notice) => {
+            navigation.routeOverview();
+            if (notice !== "")
+                noRoute.tell(notice);
+
+        }
+        onPreviewRequested: navit1.zoomToRoute()
+    }
+
+    // The driver has something else to do, and he needs the map
+    Connections {
+        function onReducedChanged() {
+            if (drivingState.reduced)
+                tourController.close();
+
+        }
+
+        target: drivingState
+    }
+
     Timer {
         id: settling
 
@@ -682,6 +786,8 @@ Item {
         function onLeftButtonClicked(position) {
             if (placeSheet.visible)
                 __root.leavePlace();
+            else if (__root.tourOpen)
+                return ;
             else if (__root.overview)
                 controls.chooseRouteAt(position);
             else if (__root.state == "")
@@ -690,6 +796,9 @@ Item {
 
         function onRightButtonClicked(position) {
             // a tap shows the route while driving, so this is the way to its other buttons
+            if (__root.tourOpen)
+                return ;
+
             const poi = navit1.pressedPoi;
             if (drivingState.reduced && poi && poi.exact)
                 __root.openSymbol(poi);
@@ -710,6 +819,9 @@ Item {
 
         // MapView2D doesn't know what is selected
         function onPoiClicked(poi, position) {
+            if (__root.tourOpen)
+                return ;
+
             // It is behind the label of a route. The routes can be anywhere, so nothing beside a symbol is for it.
             if (__root.overview && (routeTimes.rowAt(position) >= 0 || !poi.exact)) {
                 onLeftButtonClicked(position);
@@ -753,6 +865,22 @@ Item {
         source: alertState.active ? "assets/alert-" + alertState.image + ".svg" : ""
     }
 
+    // The places in a file that the user looks at
+    Repeater {
+        model: tourController.marks
+
+        delegate: MapPin {
+            required property point modelData
+
+            objectName: "tourPin"
+            width: Theme.touchSize * 0.5
+            map: __root.navit1
+            coordinate: modelData
+            active: true
+        }
+
+    }
+
     RouteStops {
         anchors.fill: parent
         map: __root.navit1
@@ -781,11 +909,19 @@ Item {
             }
             return Qt.rect(x, y, right - x, routePreview.y);
         }
+        //* The same with the page for files
+        readonly property rect tourArea: {
+            if (!tourSheet.beside)
+                return Qt.rect(x, y, width, tourSheet.y);
+
+            const left = tourSheet.x + tourSheet.width;
+            return Qt.rect(x + left, y, width - left, height);
+        }
         //* The part of the map that isn't covered, empty if that is all of it. There is nothing beside a drawer if the
         //* screen is high, or if the vehicle is parked and the search needs all of the width.
         readonly property rect freeArea: {
             if (!__root.drawerOpen || __root.portrait)
-                return __root.overview ? routeArea : Qt.rect(0, 0, 0, 0);
+                return __root.overview ? routeArea : __root.tourOpen ? tourArea : Qt.rect(0, 0, 0, 0);
 
             const all = __root.state === "searchDrawerSearchActive" && !drivingState.reduced;
             const covered = all ? width : __root.drawerWidth;
@@ -938,7 +1074,7 @@ Item {
             objectName: "alertSign"
             x: Math.max(freeLeft + margin, mapControls.x + mapControls.width + Theme.spacing)
             y: muteButton.y - height - Theme.spacing
-            visible: alertState.active && !placeSheet.visible && !__root.overview && !(__root.drawerOpen && __root.portrait)
+            visible: alertState.active && !placeSheet.visible && !__root.overview && !__root.tourOpen && !(__root.drawerOpen && __root.portrait)
             image: alertState.image
             distance: alertState.distance
             limit: alertState.limit
@@ -965,7 +1101,7 @@ Item {
             readonly property real usualY: parent.height * 0.025
             //* The driver needs them while something else is open, too. They are next to the drawer, or below it.
             readonly property bool besideDrawer: drivingState.reduced && __root.drawerOpen
-            readonly property bool driving: mapNavigationBar.state == "navigationState" && !__root.overview
+            readonly property bool driving: mapNavigationBar.state == "navigationState" && !__root.overview && !__root.tourOpen
             readonly property bool atLeft: besideDrawer && (__root.menuOpen || __root.portrait)
 
             maximumWidth: {
@@ -1011,6 +1147,13 @@ Item {
             property string notice: navigationState.routeNotice
             //* Something that has nothing to do with the route, like a card with maps that was taken out
             property string news: ""
+            //* What the driver follows where there is no road
+            property string line: navigationState.lineHint
+
+            function tell(text) {
+                news = text;
+                newsTimer.restart();
+            }
 
             objectName: "noRoute"
             // the overview has its panel and its buttons beside it
@@ -1023,7 +1166,7 @@ Item {
                 return instructions.x + (instructions.atLeft ? 0 : instructions.width - width);
             }
             y: instructions.y + (lost || !instructions.driving ? 0 : instructions.height + junctionInfo.usedHeight + Theme.spacing)
-            visible: newsTimer.running || instructions.driving && (lost || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
+            visible: newsTimer.running || instructions.driving && (lost || line !== "" || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
             color: Theme.surface
             radius: noRouteMetrics.height / 2 + Theme.spacing
             border.color: Theme.warning
@@ -1044,6 +1187,9 @@ Item {
 
                     if (parent.lost)
                         return navigationState.routeError || qsTr("No route found");
+
+                    if (parent.line !== "")
+                        return parent.line;
 
                     return navigationState.routeOutdated ? qsTr("No route found on the new maps") : parent.notice;
                 }
@@ -1068,8 +1214,7 @@ Item {
 
             Connections {
                 function onNoticed(text) {
-                    noRoute.news = text;
-                    newsTimer.restart();
+                    noRoute.tell(text);
                 }
 
                 target: navigationState
@@ -1133,6 +1278,20 @@ Item {
 
         }
 
+        TourSheet {
+            id: tourSheet
+
+            readonly property bool beside: parent.width > parent.height
+            readonly property real margin: parent.width * 0.025
+
+            x: margin
+            y: parent.height - height - margin
+            width: beside ? Math.min(Theme.touchSize * 6.5, parent.width * 0.5) : parent.width - 2 * margin
+            height: beside ? parent.height - 2 * margin : parent.height * 0.62
+            visible: __root.tourOpen
+            tours: tourController
+        }
+
         // Of the overview, the other ones are for a map that follows the vehicle
         Column {
             id: overviewButtons
@@ -1181,7 +1340,7 @@ Item {
             }
             stays: __root.choosingOnMap !== ""
             onCanceled: __root.choosingOnMap = ""
-            covered: placeSheet.visible || __root.overview || __root.drawerOpen
+            covered: placeSheet.visible || __root.overview || __root.tourOpen || __root.drawerOpen
         }
 
         Rectangle {
@@ -1196,7 +1355,7 @@ Item {
             anchors.topMargin: parent.height * 0.05
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            visible: (waiting || navigationState.status === NavigationState.Calculating) && !__root.overview
+            visible: (waiting || navigationState.status === NavigationState.Calculating) && !__root.overview && !__root.tourOpen
             color: Theme.surface
             radius: height / 2
             border.color: Theme.border
@@ -1223,7 +1382,7 @@ Item {
             id: recenterButton
 
             // closing the sheet of a place does the same
-            x: placeSheet.visible || __root.overview || (navit1 && !navit1.away) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+            x: placeSheet.visible || __root.overview || __root.tourOpen || (navit1 && !navit1.away) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
             anchors.verticalCenter: parent.verticalCenter
             icon: "assets/ionicons/md-locate.svg"
             onClicked: {
@@ -1270,10 +1429,10 @@ Item {
 
             x: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
             y: {
-                if (placeSheet.beside || (!placeSheet.visible && !__root.overview))
+                if (placeSheet.beside || (!placeSheet.visible && !__root.overview && !__root.tourOpen))
                     return normalY;
 
-                const sheet = placeSheet.visible ? placeSheet : routePreview;
+                const sheet = placeSheet.visible ? placeSheet : __root.tourOpen ? tourSheet : routePreview;
                 return Math.min(normalY, sheet.y - height - Theme.spacing);
             }
             speed: speedState.speed
@@ -1333,7 +1492,7 @@ Item {
             anchors.centerIn: parent
             maximumWidth: parent.width - 2 * (Theme.touchSize + 2 * instructions.margin)
             maximumHeight: mapNavigationBar.y - 2 * instructions.usualY
-            visible: mapsController.noMaps && !placeSheet.visible && !__root.overview && __root.choosingOnMap === ""
+            visible: mapsController.noMaps && !placeSheet.visible && !__root.overview && !__root.tourOpen && __root.choosingOnMap === ""
             maps: mapsController
             driving: drivingState
             onMapsRequested: {
@@ -1383,6 +1542,7 @@ Item {
             visible: false
             compact: keyPad.visible
             driving: drivingState
+            links: linkController
             places: savedPlaces
             // the map shows the route then
             hasMap: __root.prevState !== "routeOverview"
@@ -1452,6 +1612,10 @@ Item {
                 savedPlaces[kind].clear();
             }
             onCloseMenu: __root.closeDrawer()
+            onToursRequested: {
+                __root.openTours();
+                tourController.showFiles();
+            }
             onRouteOverview: {
                 navigation.routeOverview();
             }
@@ -1470,6 +1634,11 @@ Item {
             places: savedPlaces
             driving: drivingState
             onAccepted: __root.endChoice()
+        }
+
+        LinkQuestion {
+            anchors.fill: parent
+            links: linkController
         }
 
         // Usually only in front of the drawers, nothing else changes
