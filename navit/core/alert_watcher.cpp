@@ -135,6 +135,7 @@ std::optional<DriverAlert> AlertWatcher::update(
          .direction = position.matchedDirection + (position.streetDirection < 0 ? 180 : 0),
          .speed = position.speed,
          .confidence = isCurrent ? position.confidence : 0,
+         .street = route ? std::nullopt : position.matchedItem,
          .camerasAllowed = cameras_allowed(position.countryId),
          .clock = &m_clock,
          .time = now});
@@ -143,7 +144,7 @@ std::optional<DriverAlert> AlertWatcher::update(
     if (m_isBusy || position.speed < DriverAlerts::min_speed) return ret;
     const std::optional<double> driven = m_alerts.driven();
     const bool isEnough = driven && (!m_alerts.way().goesOn || m_alerts.way().length() - *driven > rest);
-    if (isCurrent && isEnough && !(settings.schools && now - m_asked > clock_time)) return ret;
+    if (isCurrent && isEnough && m_alerts.isOnStreet() && !(settings.schools && now - m_asked > clock_time)) return ret;
     std::optional<OnlyWay::Street> ahead = route ? std::nullopt : street_ahead(position, street);
     if (!route && !ahead) return ret;
     m_route = number;

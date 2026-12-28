@@ -83,6 +83,8 @@ the few items that have it:
   From ``railway=level_crossing``. ``barrier`` is ``no`` if the crossing has none (``crossing:barrier=no``), and ``yes``
   for ``half``, ``full``, ``double_half`` and ``gate``. It is left out if the tag is missing. Navit shows another sign for
   ``no``. Crossings where no way of a street that a car may use goes through the same node can be left out.
+  The streets have to keep their point at the crossing when they are simplified. That is how Navit knows which street it
+  belongs to, and that another one is on a bridge over it.
 ``tec_common``
   From ``highway=speed_camera``. ``maxspeed`` is the limit in km/h, from ``maxspeed`` at the node, otherwise from a relation
   with ``type=enforcement`` and ``enforcement=maxspeed`` that has the node in the role ``device``. ``direction`` is the one

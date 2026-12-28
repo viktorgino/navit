@@ -75,6 +75,7 @@ struct Drive {
     DriverAlerts alerts;
     DriverAlerts::Position position{.direction = 90, .camerasAllowed = true};
     std::vector<Seen> seen;
+    std::vector<AlertKind> said; /**< What the driver heard, if the voice is always ready */
 
     explicit Drive(AlertWay way, const AlertSettings &settings = everything()) {
         alerts.setSettings(settings);
@@ -89,6 +90,11 @@ struct Drive {
         position.time += std::chrono::seconds(1);
         const std::optional<DriverAlert> ret = alerts.update(position);
         if (ret) seen.push_back({driven, *ret});
+        /* like Navit::findAlert() */
+        if (ret && !alerts.isSaid(ret->number)) {
+            if (ret->kind != AlertKind::School) said.push_back(ret->kind);
+            alerts.setSaid(ret->number);
+        }
         return ret;
     }
     void run(double from, double to, double speed = 50) {
@@ -116,6 +122,9 @@ void add_bend(Line &line, double radius, double degrees, bool isLeft, double &he
              line.back().north + step * std::cos(heading * degree)});
     }
 }
+
+/** A Tuesday, when there are children at the schools */
+QDateTime morning() { return QDateTime::fromString("2026-11-24T08:30:00Z", Qt::ISODate); }
 
 AlertWay way_of(const Line &line, int flags = AF_ALL) {
     AlertWay ret;
@@ -303,6 +312,19 @@ class TestDriverAlerts : public QObject {
         QVERIFY(!drive.at(1480));
         QVERIFY(!drive.at(1490));
         QCOMPARE(drive.count(), 0);
+        /* a bend has a length, but its alert ends where it begins */
+        Drive bend(straight(3000, {place(AlertKind::SharpBend, 1500, 35)}));
+        QVERIFY(!bend.at(1460, 90));
+        QVERIFY(!bend.at(1495, 90));
+        /* there is still enough of a school zone */
+        AlertPlace zone = place(AlertKind::School, 1500);
+        zone.length = 300;
+        const PlaceClock clock("Europe/London", 2026010100, morning());
+        if (!clock.isKnown()) QSKIP("There are no time zones");
+        Drive school(straight(3000, {zone}));
+        school.position.clock = &clock;
+        QVERIFY(!school.at(1795, 30));
+        QCOMPARE(school.at(1600, 30).value_or(DriverAlert{.distance = -1}).distance, 0);
     }
 
     void doesntRepeatAPlace() {
@@ -355,6 +377,132 @@ class TestDriverAlerts : public QObject {
         /* at the same place the crossing is more important */
         Drive both(straight(3000, {place(AlertKind::SpeedCamera, 1495), place(AlertKind::LevelCrossing, 1500)}));
         QCOMPARE(both.at(1400).value_or(DriverAlert{.kind = AlertKind::School}).kind, AlertKind::LevelCrossing);
+    }
+
+    /** Another one comes first for a while. The sign of the first one comes back, but nobody has to say it again. */
+    void saysEachPlaceOnce() {
+        Drive drive(straight(3000, {place(AlertKind::SharpBend, 1000, 35), place(AlertKind::LevelCrossing, 1080)}));
+        drive.run(700, 960, 60);
+        QCOMPARE(drive.seen.back().alert.kind, AlertKind::SharpBend);
+        drive.run(960, 1200, 32);
+        QCOMPARE(drive.seen.front().alert.kind, AlertKind::LevelCrossing);
+        QCOMPARE(drive.seen.back().alert.kind, AlertKind::LevelCrossing);
+        QCOMPARE(drive.seen.back().alert.number, drive.seen.front().alert.number);
+        QCOMPARE(drive.said, (std::vector{AlertKind::LevelCrossing, AlertKind::SharpBend}));
+        /* later it is another trip */
+        drive.run(1200, 2900);
+        drive.run(700, 1200, 60);
+        QCOMPARE(drive.said.size(), std::size_t(4));
+    }
+
+    /** It is only a sign, and in a zone it would be there for a long time */
+    void aSchoolHidesNothing_data() {
+        QTest::addColumn<double>("begin");
+        QTest::addColumn<double>("length");
+        QTest::newRow("point") << 1240. << 0.;
+        QTest::newRow("zone") << 1000. << 700.;
+    }
+    void aSchoolHidesNothing() {
+        QFETCH(double, begin);
+        QFETCH(double, length);
+        const PlaceClock clock("Europe/London", 2026010100, morning());
+        if (!clock.isKnown()) QSKIP("There are no time zones");
+        AlertPlace school = place(AlertKind::School, begin);
+        school.length = length;
+        Drive drive(straight(
+            3000, {school, place(AlertKind::LevelCrossing, 1300), place(AlertKind::SharpBend, 1450, 20),
+                   place(AlertKind::SpeedCamera, 1650)}));
+        drive.position.clock = &clock;
+        drive.run(800, 2000, 50);
+        QCOMPARE(drive.said, (std::vector{AlertKind::LevelCrossing, AlertKind::SharpBend, AlertKind::SpeedCamera}));
+        /* the whole time, like without the school */
+        QVERIFY(std::ranges::none_of(drive.seen, [](const Drive::Seen &seen) {
+            return seen.alert.kind == AlertKind::School && seen.driven > 1140 && seen.driven < 1300;
+        }));
+        QCOMPARE(drive.count(), length > 0 ? 4 : 3);
+    }
+
+    /** The way is looked for again now and then, and it begins at the vehicle */
+    void oneSignForASchoolAfterANewWay() {
+        const PlaceClock clock("Europe/London", 2026010100, morning());
+        if (!clock.isKnown()) QSKIP("There are no time zones");
+        /* two points of the same school, the first one is already behind the new way */
+        Drive drive(straight(3000, {place(AlertKind::School, 500)}));
+        drive.position.clock = &clock;
+        drive.run(300, 550, 30);
+        QCOMPARE(drive.count(), 1);
+        drive.alerts.setWay(straight(3000, {place(AlertKind::School, 650), place(AlertKind::School, 1500)}));
+        drive.run(550, 800, 30);
+        QCOMPARE(drive.count(), 1);
+        drive.run(800, 1600, 30);
+        QCOMPARE(drive.count(), 2);
+    }
+
+    void oneSignForAZoneAfterANewWay() {
+        const PlaceClock clock("Europe/London", 2026010100, morning());
+        if (!clock.isKnown()) QSKIP("There are no time zones");
+        AlertPlace zone = place(AlertKind::School, 1000);
+        zone.length = 600;
+        const auto rest = [&](double from) {
+            AlertWay way;
+            way.add(points({{from, 0}, {3000, 0}}), type_street_2_land, AF_ALL, -1);
+            AlertPlace there = zone;
+            there.distance = 0;
+            there.length = 1600 - from;
+            there.position = way.at(0);
+            way.places = {there};
+            return way;
+        };
+        const auto along = [](Drive &drive, double from, double to, double speed) {
+            for (double x = from; x < to; x += 8) {
+                drive.position.point = on_map({x, 0});
+                drive.show(x, speed);
+            }
+        };
+        Drive drive(straight(3000, {zone}));
+        drive.position.clock = &clock;
+        along(drive, 850, 1300, 30);
+        drive.alerts.setWay(rest(1290));
+        along(drive, 1300, 1700, 30);
+        QCOMPARE(drive.count(), 1);
+        /* the mark on the map stays where it was */
+        QCOMPARE(drive.seen.back().alert.position, drive.seen.front().alert.position);
+        QVERIFY(drive.seen.back().driven > 1580);
+
+        /* and it doesn't come back after a stop */
+        Drive other(straight(3000, {zone}));
+        other.position.clock = &clock;
+        along(other, 850, 1300, 30);
+        other.show(1300, 0);
+        const std::size_t before = other.seen.size();
+        along(other, 1300, 1400, 30);
+        other.alerts.setWay(rest(1390));
+        along(other, 1400, 1700, 30);
+        QCOMPARE(other.seen.size(), before);
+    }
+
+    /** Without a route the way was the one of an exit, but the vehicle turns out to be still on the main road */
+    void tellsNothingOfTheStreetBesideIt() {
+        const ItemRef exit{.type = type_ramp, .id_lo = 1}, road{.type = type_highway_land, .id_lo = 2},
+            next{.type = type_street_4_land, .id_lo = 3};
+        AlertWay way;
+        way.add(points({{0, 0}, {1200, 0}}), type_ramp, AF_ALL, -1, exit);
+        way.add(points({{1200, 0}, {3000, 0}}), type_street_4_land, AF_ALL, -1, next);
+        AlertPlace bend = place(AlertKind::SharpBend, 1000, 35);
+        bend.position = way.at(1000);
+        way.places = {bend};
+        Drive drive(way);
+        drive.position.street = road;
+        QVERIFY(!drive.at(800, 90));
+        QVERIFY(!drive.alerts.isOnStreet());
+        drive.position.street = next;
+        QVERIFY(!drive.at(810, 90));
+        drive.position.street = exit;
+        const std::optional<DriverAlert> alert = drive.at(820, 90);
+        QVERIFY(alert && drive.alerts.isOnStreet());
+        /* one that has begun goes on until there is another way */
+        drive.position.street = road;
+        QCOMPARE(drive.at(830, 90).value_or(DriverAlert()).number, alert->number);
     }
 
     void tellsABendOnlyIfTheVehicleIsTooFast() {
@@ -456,8 +604,7 @@ class TestDriverAlerts : public QObject {
         zone.length = 300;
         zone.hours = OpeningHours::parse(QStringLiteral("Mo-Fr 08:00-09:00,15:00-16:00"));
         if (!zone.hours.isKnown()) QSKIP("The format of the hours is another one");
-        const PlaceClock morning(
-            "Europe/London", 2026010100, QDateTime::fromString("2026-11-24T08:30:00Z", Qt::ISODate));
+        const PlaceClock early("Europe/London", 2026010100, morning());
         const PlaceClock noon("Europe/London", 2026010100, QDateTime::fromString("2026-11-24T12:00:00Z", Qt::ISODate));
         if (!noon.isKnown()) QSKIP("There are no time zones");
         Drive drive(straight(3000, {zone}));
@@ -465,7 +612,7 @@ class TestDriverAlerts : public QObject {
         drive.run(800, 1500, 30);
         QCOMPARE(drive.count(), 0);
         Drive other(straight(3000, {zone}));
-        other.position.clock = &morning;
+        other.position.clock = &early;
         other.run(800, 1500, 30);
         QCOMPARE(other.count(), 1);
         /* it stays until the end of the zone */
@@ -556,6 +703,87 @@ class TestDriverAlerts : public QObject {
         AlertSettings settings;
         settings.levelCrossings = false;
         QVERIFY(placesOn(town, settings).empty());
+    }
+
+    /** From above it looks like a crossing on the street, but it is the one of the road below the bridge */
+    void ignoresTheCrossingBelowABridge() {
+        const Line bridge{{0, 0}, {2000, 0}}, below{{480, -200}, {500, 0}, {520, 200}},
+            rail{{300, -200}, {500, 0}, {700, 200}};
+        Town town;
+        town.line("street_4_land", bridge);
+        town.line("street_1_city", below);
+        town.line("rail", rail);
+        town.point("poi_level_crossing", {500, 0});
+        QVERIFY(placesOn(town).empty());
+        /* and the other way round the road through it has one */
+        const MapCollection maps = open(town);
+        AlertWay way;
+        way.add(points(below), type_street_1_city, AF_ALL, -1);
+        QCOMPARE(find_alert_places(way, maps, car(), AlertSettings()).size(), std::size_t(1));
+
+        /* the line of a route can be simplified, then the drawn street still has the point */
+        Town simple;
+        simple.line("street_4_land", {{0, 0}, {500, 0}, {2000, 0}});
+        simple.line("footway", {{500, 0}, {500, 200}});
+        simple.line("rail", rail);
+        simple.point("poi_level_crossing", {500, 0});
+        const MapCollection drawn = open(simple);
+        way = {};
+        way.add(points(bridge), type_street_4_land, AF_ALL, -1);
+        QCOMPARE(find_alert_places(way, drawn, car(), AlertSettings()).size(), std::size_t(1));
+        /* never in a tunnel or on a motorway */
+        way.streets.front().flags |= AF_UNDERGROUND;
+        QVERIFY(find_alert_places(way, drawn, car(), AlertSettings()).empty());
+        way.streets.front() = {.type = type_highway_land, .flags = AF_ALL, .begin = 0, .end = way.length()};
+        QVERIFY(find_alert_places(way, drawn, car(), AlertSettings()).empty());
+    }
+
+    void knowsTramsFromLightRails_data() {
+        QTest::addColumn<double>("beside"); /**< How far the track is from the street into which it goes */
+        QTest::addColumn<bool>("hasSignals");
+        QTest::addColumn<bool>("expected");
+        QTest::newRow("own track") << 20. << false << true;
+        QTest::newRow("in a street") << 2. << false << false;
+        QTest::newRow("traffic signals") << 20. << true << false;
+    }
+    void knowsTramsFromLightRails() {
+        QFETCH(double, beside);
+        QFETCH(bool, hasSignals);
+        QFETCH(bool, expected);
+        Town town;
+        town.line("street_2_city", {{0, 0}, {500, 0}, {2000, 0}});
+        town.line("street_1_city", {{500 + beside, 5}, {500 + beside, 300}});
+        town.line("rail_light", {{500, -300}, {500, 0}, {500, 300}});
+        town.point("poi_level_crossing", {500, 0});
+        if (hasSignals) town.point("traffic_signals", {490, 0});
+        QCOMPARE(placesOn(town).size(), std::size_t(expected));
+    }
+
+    void tellsCloseCrossingsOnce() {
+        Drive drive(straight(
+            3000, {place(AlertKind::LevelCrossing, 1000), place(AlertKind::LevelCrossing, 1120),
+                   place(AlertKind::LevelCrossing, 1500)}));
+        drive.run(500, 1600);
+        QCOMPARE(drive.count(), 2);
+        /* but one without barriers is worth another one */
+        AlertPlace open = place(AlertKind::LevelCrossing, 1120);
+        open.isOpen = true;
+        Drive other(straight(3000, {place(AlertKind::LevelCrossing, 1000), open}));
+        other.run(500, 1600);
+        QCOMPARE(other.count(), 2);
+    }
+
+    void joinsThePartsOfAZone() {
+        const QByteArray hazard = "maxspeed=32 street_hazard=school_zone";
+        Town town;
+        town.line("street_2_city", {{0, 0}, {500, 0}});
+        town.line("street_2_city", {{500, 0}, {700, 0}}, hazard);
+        town.line("street_2_city", {{700, 0}, {900, 0}}, hazard);
+        town.line("street_2_city", {{900, 0}, {2000, 0}});
+        const std::vector<AlertPlace> places = placesOn(town);
+        QCOMPARE(places.size(), std::size_t(1));
+        QVERIFY(std::abs(places.front().distance - 500) <= 10);
+        QVERIFY(std::abs(places.front().length - 400) <= 20);
     }
 
     void findsCamerasOfTheStreetAndTheDirection() {

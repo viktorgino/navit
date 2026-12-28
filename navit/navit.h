@@ -246,7 +246,6 @@ class Navit : public QObject, public NavitInterface {
     AlertWatcher m_alerts; /**< Only for the core thread */
     mutable std::mutex m_alert_settings_mutex;
     AlertSettings m_alert_settings;
-    quint64 m_told_alert = 0;       /**< DriverAlert::number of the last one that the voice is done with */
     QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
 
     void requestDraw();

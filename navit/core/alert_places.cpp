@@ -15,8 +15,14 @@ namespace {
 
 /** In meters, the coordinates of the drawn map are rounded */
 constexpr double on_street = 3;
+/** In meters, a street has a point of its own where it crosses a railway */
+constexpr double same_point = 1;
+/** In meters before and behind a crossing, there two streets that only cross there are away from each other */
+constexpr double beside_crossing = 15;
 /** In meters, the rail of a crossing goes through the same point */
 constexpr double on_rail = 3;
+/** In meters, traffic signals that are so close to a light rail are for its crossing */
+constexpr double at_signals = 35;
 /** In meters, the tracks of a railway that are so close together have the same barriers */
 constexpr double same_crossing = 60;
 /** In meters, cameras stand beside the street or above it */
@@ -66,6 +72,9 @@ bool is_town(ItemType type) {
     }
 }
 
+/** Whether there never is a level crossing */
+bool is_motorway(ItemType type) { return type == type_highway_city || type == type_highway_land; }
+
 /** Whether there are trains that somebody has to wait for. A disused line often still has its crossings on the map. */
 bool has_trains(ItemType type) {
     switch (type) {
@@ -98,8 +107,12 @@ struct Nearby {
     std::vector<Crossing> crossings;
     std::vector<Camera> cameras;
     std::vector<Point2i> schools;
+    std::vector<Point2i> trafficSignals;
     std::vector<Zone> zones;
-    std::vector<PointList> rails, streets;
+    std::vector<PointList> rails;
+    std::vector<PointList> lightRails; /**< Some are like a railway, others are trams */
+    std::vector<PointList> streets;    /**< For the vehicle */
+    std::vector<PointList> paths;      /**< All the other ones */
 };
 
 /** The way in small pieces, so that nobody has to read what is in the middle of a large bend */
@@ -128,12 +141,13 @@ Nearby read(
         MapCursor cursor(active, {.area = area}, canceled);
         while (MapItem *item = cursor.next()) {
             const ItemType type = item->type();
-            const bool isCrossing = type == type_poi_level_crossing, isRail = has_trains(type);
-            const std::optional<int> flags =
-                settings.speedCameras || settings.schools ? type.defaultFlags() : std::nullopt;
-            const bool isWanted = ((isCrossing || isRail) && settings.levelCrossings) ||
+            const bool isCrossing = type == type_poi_level_crossing, isRail = has_trains(type),
+                       isSignal = type == type_traffic_signals;
+            const std::optional<int> flags = type.defaultFlags();
+            const bool isWanted = ((isCrossing || isRail || isSignal) && settings.levelCrossings) ||
                                   (type == type_tec_common && settings.speedCameras) ||
-                                  (type == type_poi_school && settings.schools) || (flags && profile.road(type));
+                                  (type == type_poi_school && settings.schools) ||
+                                  (flags && (settings.levelCrossings || profile.road(type)));
             if (!isWanted || !known.insert(item->ref()).second) continue;
             const auto line = [&] {
                 PointList points;
@@ -145,6 +159,8 @@ Nearby read(
                 if (!place) continue;
                 if (isCrossing)
                     ret.crossings.push_back({*place, item->text(attr_crossing_barrier) == QLatin1String("no")});
+                else if (isSignal)
+                    ret.trafficSignals.push_back(*place);
                 else if (type == type_poi_school)
                     ret.schools.push_back(*place);
                 else
@@ -152,14 +168,17 @@ Nearby read(
                         {*place, item->number(attr_maxspeed).value_or(0), item->number(attr_direction)});
             }
             else if (isRail) {
-                ret.rails.push_back(line());
+                (type == type_rail_light ? ret.lightRails : ret.rails).push_back(line());
             }
             else {
                 const int street = item->number(attr_flags).value_or(*flags);
-                if (!profile.allows(street, true) && !profile.allows(street, false)) continue;
+                if (!profile.road(type) || (!profile.allows(street, true) && !profile.allows(street, false))) {
+                    if (settings.levelCrossings) ret.paths.push_back(line());
+                    continue;
+                }
                 if (settings.schools && item->text(attr_street_hazard) == QLatin1String("school_zone"))
                     ret.zones.push_back({line(), OpeningHours::parse(item->text(attr_open_hours))});
-                if (settings.speedCameras) ret.streets.push_back(line());
+                ret.streets.push_back(line());
             }
         }
     }
@@ -171,13 +190,68 @@ double distance_to(std::span<const Point2i> line, Point2i place) {
     return closest ? map_distance(projection_mg, closest->point, place) : INFINITY;
 }
 
+/**
+ * @brief Whether the way goes through a level crossing, and not over it on a bridge or below it
+ *
+ * The street of the crossing has a point there. The line of the way can be a simplified one without it, then the drawn
+ * street has it.
+ */
+bool leads_through(const AlertWay &way, double distance, Point2i crossing, const Nearby &nearby) {
+    const AlertWay::Street *street = way.streetAt(distance);
+    if (!street || (street->flags & AF_UNDERGROUND) || is_motorway(street->type)) return false;
+    const auto hasPoint = [&](const PointList &line) {
+        return std::ranges::any_of(
+            line, [&](Point2i p) { return map_distance(projection_mg, p, crossing) <= same_point; });
+    };
+    if (hasPoint(way.line)) return true;
+    const Point2i before = way.at(distance - beside_crossing), behind = way.at(distance + beside_crossing);
+    bool isOfAnother = false;
+    for (const std::vector<PointList> *lines : {&nearby.streets, &nearby.paths}) {
+        for (const PointList &line : *lines) {
+            if (!hasPoint(line)) continue;
+            /* a street can end at the crossing, and another one goes on there */
+            if (distance_to(line, before) <= on_street || distance_to(line, behind) <= on_street) return true;
+            isOfAnother = true;
+        }
+    }
+    return !isOfAnother;
+}
+
+/** Whether a light rail is a tram at a crossing, which nobody has to be told about: some of its track near it is in a
+ * street, or there are traffic signals like at every other junction. */
+bool is_tram(Point2i crossing, const Nearby &nearby) {
+    const auto isWithin = [&](Point2i place, double distance) {
+        return map_distance(projection_mg, place, crossing) <= distance;
+    };
+    if (std::ranges::any_of(nearby.trafficSignals, [&](Point2i signal) { return isWithin(signal, at_signals); }))
+        return true;
+    /* where it only crosses another street that is one or two steps for each of the tracks */
+    constexpr double near = 60, step = 5;
+    constexpr int in_street = 6;
+    int count = 0;
+    for (const PointList &rail : nearby.lightRails) {
+        AlertWay track;
+        track.add(rail, type_rail_light, 0, -1);
+        for (double distance = 0; distance <= track.length(); distance += step) {
+            const Point2i place = track.at(distance);
+            if (!isWithin(place, near) || isWithin(place, 2 * step)) continue;
+            const auto isHere = [&](const PointList &street) { return distance_to(street, place) <= on_street; };
+            if (std::ranges::any_of(nearby.streets, isHere) && ++count >= in_street) return true;
+        }
+    }
+    return false;
+}
+
 void add_crossings(const AlertWay &way, const Nearby &nearby, std::vector<AlertPlace> &places) {
     std::vector<AlertPlace> found;
     for (const Nearby::Crossing &crossing : nearby.crossings) {
         const std::optional<AlertWay::Spot> spot = way.closest(crossing.place);
         if (!spot || spot->beside > on_street) continue;
         const auto isAtRail = [&](const PointList &rail) { return distance_to(rail, crossing.place) <= on_rail; };
-        if (std::ranges::none_of(nearby.rails, isAtRail)) continue;
+        if (std::ranges::none_of(nearby.rails, isAtRail) &&
+            (std::ranges::none_of(nearby.lightRails, isAtRail) || is_tram(crossing.place, nearby)))
+            continue;
+        if (!leads_through(way, spot->distance, crossing.place, nearby)) continue;
         found.push_back(
             {.kind = AlertKind::LevelCrossing,
              .distance = spot->distance,
@@ -216,6 +290,7 @@ void add_cameras(const AlertWay &way, const Nearby &nearby, std::vector<AlertPla
 /** The parts of the way that are in a school zone. A line of the map can go on where the driver turns off. */
 void add_zones(const AlertWay &way, const Nearby &nearby, std::vector<AlertPlace> &places) {
     constexpr double step = 10;
+    std::vector<AlertPlace> found;
     for (const Nearby::Zone &zone : nearby.zones) {
         std::optional<double> begin;
         for (double distance = 0; distance <= way.length() + step; distance += step) {
@@ -223,9 +298,9 @@ void add_zones(const AlertWay &way, const Nearby &nearby, std::vector<AlertPlace
             const bool isInside = distance <= way.length() && distance_to(zone.line, way.at(distance)) <= on_street;
             if (isInside && !begin) begin = distance;
             if (isInside || !begin) continue;
-            const double length = distance - step - *begin;
+            const double length = (distance > way.length() ? way.length() : distance - step) - *begin;
             if (length >= 2 * step)
-                places.push_back(
+                found.push_back(
                     {.kind = AlertKind::School,
                      .distance = *begin,
                      .length = length,
@@ -233,6 +308,20 @@ void add_zones(const AlertWay &way, const Nearby &nearby, std::vector<AlertPlace
                      .hours = zone.hours});
             begin.reset();
         }
+    }
+    /* a zone often has several streets, and the drawn ones also end at the borders of the tiles */
+    std::ranges::sort(found, {}, &AlertPlace::distance);
+    std::optional<std::size_t> last;
+    for (AlertPlace &place : found) {
+        if (last) {
+            AlertPlace &before = places[*last];
+            if (place.distance - before.distance - before.length <= 2 * step && place.hours == before.hours) {
+                before.length = std::max(before.length, place.distance + place.length - before.distance);
+                continue;
+            }
+        }
+        last = places.size();
+        places.push_back(std::move(place));
     }
 }
 
@@ -297,7 +386,7 @@ AlertWay alert_way(
     AlertWay ret;
     const Map map = find_map(maps.all(), street.item.map);
     if (!map || street.line.size() < 2) return ret;
-    ret.add(street.line, street.item.type, street.flags, street.limit);
+    ret.add(street.line, street.item.type, street.flags, street.limit, street.item);
     OnlyWay::Street last = street;
     /* a road can lead back to itself */
     for (int i = 0; i < 1000 && !(canceled && *canceled); i++) {
@@ -312,7 +401,7 @@ AlertWay alert_way(
         });
         if (next.size() != 1) break;
         last = std::move(next.front());
-        ret.add(last.line, last.item.type, last.flags, last.limit);
+        ret.add(last.line, last.item.type, last.flags, last.limit, last.item);
     }
     return ret;
 }

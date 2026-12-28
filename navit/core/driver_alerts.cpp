@@ -39,11 +39,18 @@ constexpr double tighter = 0.7;
 
 /** Places of the same kind that are so close are the same one on another way, in meters */
 constexpr double same_place = 60;
+/** In meters, for a school the driver only needs one sign. The map can have several points of it. */
+constexpr double same_school = 200;
+/** In meters. Who was told about a level crossing also sees the next one that is so close. */
+constexpr double next_crossing = 150;
 /** The one that comes first is more important, unless they are so close. In meters. */
 constexpr double same_time = 15;
 
 /** In seconds, nobody could react any more if an alert began so shortly before a place */
 constexpr double too_late = 2;
+
+/** In meters, the position and the street can be from before and behind a junction */
+constexpr double beside_junction = 50;
 
 /** On weekdays there are children at a school between these hours */
 constexpr int school_begins = 7, school_ends = 17;
@@ -91,14 +98,15 @@ void AlertSettings::set(AlertKind kind, bool on) {
     }
 }
 
-void AlertWay::add(std::span<const Point2i> points, ItemType type, int flags, int limit) {
+void AlertWay::add(
+    std::span<const Point2i> points, ItemType type, int flags, int limit, const std::optional<ItemRef> &item) {
     const double begin = length();
     for (const Point2i &p : points) {
         if (!line.empty() && line.back() == p) continue;
         distances.push_back(line.empty() ? 0 : distances.back() + map_distance(projection_mg, line.back(), p));
         line.push_back(p);
     }
-    if (length() > begin) streets.push_back({type, flags, limit, begin, length()});
+    if (length() > begin) streets.push_back({type, flags, limit, begin, length(), item});
 }
 
 const AlertWay::Street *AlertWay::streetAt(double distance) const {
@@ -232,6 +240,24 @@ std::vector<AlertPlace> find_sharp_bends(const AlertWay &way, double speed) {
 void DriverAlerts::setWay(AlertWay way) {
     m_way = std::move(way);
     m_driven.reset();
+    /* A way that was looked for in a school zone only has the rest of it, from the vehicle on. It is still the same. */
+    for (AlertPlace &place : m_way.places) {
+        if (place.kind != AlertKind::School || place.length <= 0 || place.distance > 0) continue;
+        const auto told = std::ranges::find_if(m_told, [&](const Told &t) {
+            return t.kind == AlertKind::School && map_distance(projection_mg, t.inside, place.position) < same_place;
+        });
+        if (told != m_told.end()) place.position = told->position;
+    }
+}
+
+void DriverAlerts::setSaid(uint64_t number) {
+    const auto found = std::ranges::find(m_told, number, &Told::number);
+    if (found != m_told.end()) found->isSaid = true;
+}
+
+bool DriverAlerts::isSaid(uint64_t number) const {
+    const auto found = std::ranges::find(m_told, number, &Told::number);
+    return found != m_told.end() && found->isSaid;
 }
 
 void DriverAlerts::locate(const Position &position) {
@@ -260,12 +286,23 @@ DriverAlerts::Told *DriverAlerts::findTold(const AlertPlace &place) {
     return found == m_told.end() ? nullptr : &*found;
 }
 
-/** @brief Whether it is one of several bends, and the driver knows it from another one */
+/** @brief Whether the driver knows it from another place that is close to it */
 bool DriverAlerts::isExpected(const AlertPlace &place) const {
-    return place.kind == AlertKind::SharpBend && std::ranges::any_of(m_told, [&](const Told &told) {
-               return told.kind == AlertKind::SharpBend && place.speed > told.speed * tighter &&
-                      map_distance(projection_mg, told.position, place.position) < winding;
-           });
+    return std::ranges::any_of(m_told, [&](const Told &told) {
+        if (told.kind != place.kind) return false;
+        const double distance = map_distance(projection_mg, told.position, place.position);
+        switch (place.kind) {
+            case AlertKind::LevelCrossing:
+                return distance < next_crossing && !place.isOpen;
+            case AlertKind::SharpBend:
+                return distance < winding && place.speed > told.speed * tighter;
+            case AlertKind::School:
+                return distance < same_school;
+            case AlertKind::SpeedCamera:
+                break;
+        }
+        return false;
+    });
 }
 
 void DriverAlerts::forget(const Position &position) {
@@ -290,6 +327,11 @@ double DriverAlerts::leadFor(const AlertPlace &place, double speed) const {
 std::optional<DriverAlert> DriverAlerts::update(const Position &position) {
     forget(position);
     locate(position);
+    m_isOnStreet =
+        !position.street || !m_driven || std::ranges::any_of(m_way.streets, [&](const AlertWay::Street &street) {
+            return (!street.item || street.item == position.street) && street.begin - beside_junction <= *m_driven &&
+                   street.end + beside_junction >= *m_driven;
+        });
     if (position.speed < min_speed) {
         for (Told &told : m_told) told.isOver = true;
         return std::nullopt;
@@ -303,6 +345,10 @@ std::optional<DriverAlert> DriverAlerts::update(const Position &position) {
         const double left = place.distance - *m_driven;
         const double end = place.kind == AlertKind::School ? left + place.length : left;
         Told *told = findTold(place);
+        if (told && left <= 0 && end > 0) {
+            told->inside = position.point;
+            told->close = position.time;
+        }
         if (end <= 0) {
             if (told && end > -same_place) told->isOver = true;
             continue;
@@ -317,13 +363,17 @@ std::optional<DriverAlert> DriverAlerts::update(const Position &position) {
             }
         }
         else if (
-            position.confidence < min_confidence || isExpected(place) || left > leadFor(place, speed) ||
-            (left < speed * too_late && place.length == 0)) {
+            position.confidence < min_confidence || !m_isOnStreet || left > leadFor(place, speed) ||
+            end < speed * too_late || isExpected(place)) {
             continue;
         }
-        const bool isBetter = !best || left < best->distance - *m_driven - same_time ||
-                              (left < best->distance - *m_driven + same_time && place.kind < best->kind);
-        if (!isBetter) continue;
+        if (best) {
+            /* A school is only a sign, and the vehicle can be in its zone for a long time. It never hides anything. */
+            const bool isSchool = place.kind == AlertKind::School, isBestSchool = best->kind == AlertKind::School;
+            const double before = best->distance - place.distance;
+            const bool isFirst = before > same_time || (before > -same_time && place.kind < best->kind);
+            if (isSchool != isBestSchool ? isSchool : !isFirst) continue;
+        }
         best = &place;
         bestTold = told;
     }
@@ -334,6 +384,7 @@ std::optional<DriverAlert> DriverAlerts::update(const Position &position) {
             .position = best->position,
             .speed = best->speed,
             .number = ++m_number,
+            .inside = best->position,
             .close = position.time});
     return DriverAlert{
         .kind = best->kind,

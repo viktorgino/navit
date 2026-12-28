@@ -57,6 +57,7 @@ struct NAVIT_CORE_EXPORT AlertWay {
         int flags = 0;  /**< AF_* */
         int limit = -1; /**< In km/h */
         double begin = 0, end = 0;
+        std::optional<ItemRef> item = std::nullopt; /**< Nothing if it doesn't matter, like on a route */
     };
 
     PointList line = {};                /**< In projection_mg and in the direction of the vehicle */
@@ -71,7 +72,9 @@ struct NAVIT_CORE_EXPORT AlertWay {
 
     double length() const { return distances.empty() ? 0 : distances.back(); }
     /** @brief Add a street that begins where the last one ends */
-    void add(std::span<const Point2i> points, ItemType type, int flags, int limit);
+    void add(
+        std::span<const Point2i> points, ItemType type, int flags, int limit,
+        const std::optional<ItemRef> &item = std::nullopt);
     const Street *streetAt(double distance) const;
     /** @brief The point at a distance, which has to be on the way */
     Point2i at(double distance) const;
@@ -118,9 +121,9 @@ struct DriverAlert {
 /**
  * @brief Decides when the driver is told about the places on his way
  *
- * Few alerts that are right are better than many. There is only one at a time, the one that comes first. It begins some
- * seconds before the place, and ends there. A bend is only of interest for somebody who is clearly too fast for it, and
- * on a winding road only the first one.
+ * Few alerts that are right are better than many. There is only one at a time, the one that comes first, but a school
+ * only if there is nothing else. It begins some seconds before the place, and ends there. A bend is only of interest
+ * for somebody who is clearly too fast for it, and on a winding road only the first one.
  *
  * Nothing begins as long as it isn't sure on which street the vehicle is, or if that is slower than walking speed. Each
  * place comes only once, also if there is another route, if the vehicle stops before it or if a position is wrong. Who
@@ -155,10 +158,13 @@ class NAVIT_CORE_EXPORT DriverAlerts {
     static constexpr double away_distance = 700; /**< In meters */
 
     struct Position {
-        Point2i point{};                   /**< In projection_mg, on the street */
-        double direction = 0;              /**< Of the street into which the vehicle drives, in degrees */
-        double speed = 0;                  /**< In km/h */
-        double confidence = 1;             /**< See TrackingUpdate::confidence */
+        Point2i point{};       /**< In projection_mg, on the street */
+        double direction = 0;  /**< Of the street into which the vehicle drives, in degrees */
+        double speed = 0;      /**< In km/h */
+        double confidence = 1; /**< See TrackingUpdate::confidence */
+        /** The one of the vehicle, if it has to be one of AlertWay::streets. Without a route the way only is a guess,
+         * and the vehicle can turn out to be on the road beside it. */
+        std::optional<ItemRef> street = std::nullopt;
         bool camerasAllowed = false;       /**< In the country of the vehicle */
         const PlaceClock *clock = nullptr; /**< At the vehicle, for the schools. `nullptr` if it isn't known. */
         Time time{};                       /**< Of any clock that doesn't go back */
@@ -176,6 +182,13 @@ class NAVIT_CORE_EXPORT DriverAlerts {
 
     /** @brief Where the vehicle is on the way in meters, nothing if the last position wasn't on it */
     std::optional<double> driven() const { return m_driven; }
+    /** @brief Whether the last position was on one of the streets of the way, see Position::street */
+    bool isOnStreet() const { return m_isOnStreet; }
+
+    /** @brief The voice is done with an alert, also if there was nothing to say */
+    void setSaid(uint64_t number);
+    /** @brief Another alert can come first for a while, so this has to be known for each of them */
+    bool isSaid(uint64_t number) const;
 
    private:
     struct Told {
@@ -183,13 +196,16 @@ class NAVIT_CORE_EXPORT DriverAlerts {
         Point2i position;
         double speed;        /**< Like AlertPlace::speed */
         uint64_t number;     /**< See DriverAlert::number */
+        Point2i inside;      /**< Where the vehicle was in the school zone, #position before that */
         Time close{};        /**< When the vehicle was near it for the last time */
         bool isOver = false; /**< It doesn't come back */
+        bool isSaid = false;
     };
 
     AlertSettings m_settings;
     AlertWay m_way;
     std::optional<double> m_driven;
+    bool m_isOnStreet = true;
     std::vector<Told> m_told;
     uint64_t m_number = 0;
 

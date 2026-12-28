@@ -1437,17 +1437,20 @@ void Navit::useVehiclePosition(
         /* It doesn't move, or it isn't known where it is any more. A vehicle that doesn't move is still close to the
          * last position of the tracking, also if the position was lost since then. */
         const bool valid = tracking && tracking->current().validity == TrackingValidity::Static;
+        /* who stops in front of a place has seen it */
+        NavitVehicleState standing;
+        if (valid) findAlert(standing, time);
         std::unique_lock lock(m_vehicle_state_mutex);
-        const bool changed =
-            m_vehicle_state.speed != 0 || m_vehicle_state.valid != valid || m_vehicle_state.alert.has_value();
+        const bool changed = m_vehicle_state.speed != 0 || m_vehicle_state.valid != valid ||
+                             m_vehicle_state.alert.has_value() ||
+                             (valid && m_vehicle_state.country != standing.country);
+        if (valid) m_vehicle_state.country = standing.country;
         m_vehicle_state.speed = 0;
         m_vehicle_state.alert.reset();
         m_vehicle_state.valid = valid;
         m_vehicle_state.time = time;
         lock.unlock();
         if (changed) emit m_signals.vehicleMoved();
-        /* who stops in front of a place has seen it */
-        if (NavitVehicleState standing; valid) findAlert(standing, time);
         if (Router *router = m_plugins.getRoute(); router && valid) router->setStanding();
         return;
     }
@@ -1546,10 +1549,10 @@ void Navit::findAlert(NavitVehicleState &state, std::chrono::steady_clock::time_
         tracking->current(), route ? route->route : nullptr, route ? route->progress : RouteProgress(),
         tracking->currentStreetCoords(), m_vehicleprofile,
         std::chrono::duration_cast<DriverAlerts::Time>(time.time_since_epoch()));
-    if (!state.alert || state.alert->number == m_told_alert) return;
+    if (!state.alert || m_alerts.isSaid(state.alert->number)) return;
     Navigation *navigation = m_plugins.getNavigation();
     if (navigation && getAlertSettings().voice && !navigation->announceAlert(*state.alert)) return;
-    m_told_alert = state.alert->number;
+    m_alerts.setSaid(state.alert->number);
 }
 
 AlertSettings Navit::getAlertSettings() const {

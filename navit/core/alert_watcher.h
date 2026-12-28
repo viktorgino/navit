@@ -59,6 +59,10 @@ class NAVIT_CORE_EXPORT AlertWatcher {
         const TrackingUpdate &position, const std::shared_ptr<const RouteResult> &route, const RouteProgress &progress,
         std::span<const Point2i> street, const VehicleProfile *profile, DriverAlerts::Time now);
 
+    /** @brief See DriverAlerts::setSaid() */
+    void setSaid(uint64_t number) { m_alerts.setSaid(number); }
+    bool isSaid(uint64_t number) const { return m_alerts.isSaid(number); }
+
     /** @brief Stop looking for anything. Waits for the thread, which ends soon. */
     void stop();
     /** @brief Wait until everything is found that was looked for, only for tests */
