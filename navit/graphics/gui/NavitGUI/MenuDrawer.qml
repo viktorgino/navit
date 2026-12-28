@@ -12,6 +12,7 @@ Item {
     required property MapsController maps
     required property VoiceState voice
     required property BuildingState buildings
+    required property PerformanceState performance
     //* Whether the map can show buildings with their height
     required property bool hasBuildings
     required property AlertState alerts
@@ -86,6 +87,26 @@ Item {
             menuModel.remove(3);
     }
 
+    //* @param details See PerformanceState::details
+    function nameOfDetails(details) {
+        switch (details) {
+        case "less":
+            return qsTr("Less");
+        case "more":
+            return qsTr("More");
+        default:
+            return qsTr("Automatic");
+        }
+    }
+
+    //* The one of several entries that is used has a mark
+    function iconOf(action, url) {
+        if (action === "voice" && voice.muted)
+            return "assets/ionicons/md-volume-off.svg";
+
+        return action === performance.details + "Details" ? "qrc:/NavitGUI/assets/ionicons/md-checkmark-circle-outline.svg" : url;
+    }
+
     //* What is below the name of an entry
     function statusOf(action) {
         switch (action) {
@@ -98,6 +119,21 @@ Item {
             return voice.name;
         case "buildings":
             return buildings.shown ? qsTr("On") : qsTr("Off");
+        case "mapDetails":
+            return nameOfDetails(performance.details);
+        case "automaticDetails":
+            switch (performance.automatic) {
+            case "low":
+                return qsTr("This device gets fewer of them");
+            case "medium":
+                return qsTr("This device gets most of them");
+            default:
+                return qsTr("This device gets all of them");
+            }
+        case "lessDetails":
+            return qsTr("Moves smoothly on small devices");
+        case "moreDetails":
+            return qsTr("Needs a fast device");
         default:
             return "";
         }
@@ -133,6 +169,18 @@ Item {
             break;
         case "buildings":
             __root.buildings.shown = !__root.buildings.shown;
+            break;
+        case "mapDetails":
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": detailsModel
+            });
+            break;
+        case "automaticDetails":
+        case "lessDetails":
+        case "moreDetails":
+            // the map changes at once, it can be seen beside the page
+            __root.performance.details = action.replace("Details", "");
             break;
         case "mapRules":
             menuStack.push(menuListView, {
@@ -307,7 +355,7 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: (parent.height - height) / 2
                             anchors.verticalCenter: parent.verticalCenter
-                            source: action === "voice" && __root.voice.muted ? "assets/ionicons/md-volume-off.svg" : imageUrl || ""
+                            source: __root.iconOf(action, imageUrl || "")
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                         }
 
@@ -680,6 +728,29 @@ Item {
     }
 
     ListModel {
+        id: detailsModel
+
+        ListElement {
+            name: qsTr("Automatic")
+            action: "automaticDetails"
+            imageUrl: ""
+        }
+
+        ListElement {
+            name: qsTr("Less")
+            action: "lessDetails"
+            imageUrl: ""
+        }
+
+        ListElement {
+            name: qsTr("More")
+            action: "moreDetails"
+            imageUrl: ""
+        }
+
+    }
+
+    ListModel {
         // and "buildings", see updateBuildings()
         id: menuDisplaySettingsModel
 
@@ -687,6 +758,12 @@ Item {
             name: qsTr("Layout")
             action: "layouts"
             imageUrl: ""
+        }
+
+        ListElement {
+            name: qsTr("Map Details")
+            action: "mapDetails"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-map.svg"
         }
 
         ListElement {

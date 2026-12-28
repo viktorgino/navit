@@ -2779,6 +2779,27 @@ msgstr "Aus"
 msgid "3D Buildings"
 msgstr "3D-Gebäude"
 
+msgid "Map Details"
+msgstr "Details der Karte"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "This device gets fewer of them"
+msgstr "Dieses Gerät bekommt weniger davon"
+
+msgid "This device gets most of them"
+msgstr "Dieses Gerät bekommt die meisten"
+
+msgid "This device gets all of them"
+msgstr "Dieses Gerät bekommt alle"
+
+msgid "Moves smoothly on small devices"
+msgstr "Bewegt sich auch auf kleinen Geräten flüssig"
+
+msgid "Needs a fast device"
+msgstr "Braucht ein schnelles Gerät"
+
 msgid "Muted"
 msgstr "Stumm"
 

@@ -1467,6 +1467,7 @@ Item {
             places: savedPlaces
             voice: voiceState
             buildings: buildingState
+            performance: performanceState
             hasBuildings: __root.navit1 !== null && __root.navit1.enable3DBuildings !== undefined
             alerts: alertState
             onChoiceRequested: (kind) => {

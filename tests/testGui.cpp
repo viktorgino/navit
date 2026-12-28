@@ -364,6 +364,51 @@ class TestGui : public QObject {
     void setsTheSizeOfTheCache() { QCOMPARE(FileCache::instance()->capacity(), std::size_t(12) << 20); }
 
 #ifdef HAVE_GPU_RENDERER
+    /** A page of the menu, the map changes at once. Without a choice, the buildings depend on it as well. */
+    void detailsOfTheMapCanBeChosen() {
+        const auto click = [this](const char *action) {
+            QVERIFY(QMetaObject::invokeMethod(
+                findItem("MenuDrawer"), "menuItemClicked", QVariant("Title"), QVariant(action), QVariant(),
+                QVariant(0)));
+        };
+        const auto status = [this](const QString &name) {
+            QString ret = "nothing";
+            for (const QQuickItem *item : GuiFixture::findItems(findItem("MenuDrawer"), "QQuickText")) {
+                if (item->property("text") != name || !item->isVisible()) continue;
+                if (const auto *text = item->parentItem()->findChild<QQuickItem *>("itemStatus"))
+                    ret = text->property("text").toString();
+            }
+            return ret;
+        };
+        const auto map = [this](const char *name) { return findItem("MapViewGpu")->property(name).toInt(); };
+        showView("MapViewGpu");
+        QCOMPARE(map("samples"), 4);
+        QCOMPARE(map("pictureLimit"), 0);
+        m_layout->setState("menuDrawerOpen");
+        click("display");
+        QTRY_COMPARE(status("Map Details"), "Automatic");
+        click("mapDetails");
+        QTRY_VERIFY(status("Automatic").contains("all of them"));
+        click("lessDetails");
+        QCOMPARE(map("samples"), 1);
+        QCOMPARE(map("pictureLimit"), 30);
+        const Performance &performance = m_navit->getPerformance();
+        QCOMPARE(performance.preset(), PerformancePreset::Low);
+        /* this one is in the configuration of the test, it always wins */
+        QCOMPARE(FileCache::instance()->capacity(), std::size_t(12) << 20);
+        QTRY_COMPARE(m_navit->getBookmarks().mapDetails(), "less");
+        click("moreDetails");
+        QCOMPARE(map("samples"), 4);
+        QTRY_COMPARE(m_navit->getBookmarks().mapDetails(), "more");
+        click("automaticDetails");
+        QCOMPARE(performance.details(), Performance::Details::Automatic);
+        QTRY_COMPARE(m_navit->getBookmarks().mapDetails(), "");
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+        QTRY_VERIFY(!m_gui.isSettling());
+    }
+
     /** The map stands still behind it, and goes on as soon as a part of it can be seen */
     void searchCoversTheMap() {
         showView("MapViewGpu");
