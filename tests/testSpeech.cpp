@@ -1071,6 +1071,9 @@ class TestSpeech : public QObject {
         QCOMPARE(first->log, (QStringList{"a", "b"})); /* the other one isn't ready */
         m_speech->speak("c");
         if (isBroken) {
+            /* it was ready for a moment */
+            third->becomeReady();
+            third->isThere = false;
             emit third->broken("test");
             QCoreApplication::processEvents();
         }
@@ -1078,12 +1081,24 @@ class TestSpeech : public QObject {
             third->becomeReady();
         QCOMPARE(first->log, (QStringList{"a", "b"}));
         first->finish();
-        QCOMPARE(third->log, isBroken ? QStringList() : QStringList{"c"});
-        QCOMPARE(takeLog(), isBroken ? QStringList{"c"} : QStringList());
+        QCOMPARE(takeLog(), QStringList());
+        if (isBroken) {
+            /* the one before it still works */
+            QCOMPARE(first->log, (QStringList{"a", "b", "c"}));
+            QCOMPARE(third->log, QStringList());
+            QCOMPARE(m_speech->naturalVoice(), first.data());
+            QVERIFY(!m_speech->needsNaturalReserve());
+            first->finish();
+            third->becomeReady(); /* it was started again */
+        }
+        else
+            QCOMPARE(third->log, QStringList{"c"});
         QTRY_VERIFY_WITH_TIMEOUT(!first, timeout);
         QVERIFY(third);
+        QCOMPARE(m_speech->naturalVoice(), third.data());
 
         /* whoever mutes it also ends the sentence */
+        if (isBroken) m_speech->speak("d");
         const auto fourth = add();
         fourth->becomeReady();
         QVERIFY(third); /* it has said nothing to its end yet */
@@ -1094,6 +1109,70 @@ class TestSpeech : public QObject {
         const auto fifth = add();
         m_speech.reset();
         QVERIFY(!fourth && !fifth);
+    }
+
+    /** After a start only the new one is there, so whoever has the old one brings it back */
+    void naturalReserve() {
+        const auto make = [] {
+            auto voice = std::make_unique<RecordingVoice>();
+            voice->isThere = false;
+            return voice;
+        };
+        QVERIFY(!m_speech->needsNaturalReserve());
+        auto owner = make();
+        const QPointer<RecordingVoice> chosen = owner.get();
+        m_speech->setNaturalVoice(std::move(owner));
+        QVERIFY(m_speech->needsNaturalReserve());
+        m_speech->prepare({"b"});
+        m_speech->speak("a");
+        owner = make();
+        const QPointer<RecordingVoice> reserve = owner.get();
+        m_speech->setNaturalReserve(std::move(owner));
+        QVERIFY(!m_speech->needsNaturalReserve());
+        QCOMPARE(reserve->expected, QStringList{"b"});
+        QCOMPARE(m_speech->naturalVoice(), nullptr);
+        m_voice->finish(); /* the voice of the system has said it */
+        QCOMPARE(takeLog(), QStringList{"a"});
+        reserve->becomeReady();
+        m_speech->speak("b");
+        QCOMPARE(reserve->log, QStringList{"b"});
+
+        /* there is one already */
+        owner = make();
+        const QPointer<RecordingVoice> third = owner.get();
+        m_speech->setNaturalReserve(std::move(owner));
+        QVERIFY(!third);
+
+        /* the user deletes it: it ends its sentence, although the other one isn't ready */
+        m_speech->dropNaturalVoice(chosen);
+        m_speech->dropNaturalVoice(reserve);
+        QVERIFY(reserve);
+        m_speech->speak("c");
+        reserve->finish();
+        QCOMPARE(reserve ? reserve->log : QStringList{"b"}, QStringList{"b"});
+        QCOMPARE(takeLog(), QStringList{"c"});
+        QTRY_VERIFY_WITH_TIMEOUT(!reserve, timeout);
+        m_voice->finish();
+        chosen->becomeReady();
+        m_speech->speak("d");
+        QCOMPARE(chosen->log, QStringList{"d"});
+    }
+
+    /** Somebody listens to a sample and has heard enough. The prompts stay. */
+    void withdraws() {
+        m_speech->speak("sample");
+        m_speech->speak("Turn left", {.place = 1});
+        m_speech->withdraw("Turn left");
+        m_speech->withdraw("sample");
+        QCOMPARE(takeLog(), (QStringList{"sample", "stop", "Turn left"}));
+        m_speech->withdraw("Turn left");
+        QCOMPARE(takeLog(), QStringList());
+        m_speech->speak("sample");
+        m_speech->withdraw("sample");
+        m_voice->finish();
+        QCOMPARE(takeLog(), QStringList());
+        QVERIFY(m_speech->isSpeaking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_speech->isSpeaking(), timeout);
     }
 
     /** Without a voice of the system there is nobody who could say it instead */

@@ -137,29 +137,55 @@ void SpeechService::setNaturalVoice(std::unique_ptr<NavitSpeechBackend> backend)
     if (m_nextVoice) retire(std::move(m_nextVoice->backend));
     m_nextVoice.reset();
     if (!backend && !m_voices.front().isNatural) return;
-    if (NavitSpeechBackend *const voice = backend.get()) {
-        connectVoice(*voice);
-        const auto decided = [this, voice] {
-            if (!m_nextVoice || m_nextVoice->backend.get() != voice) return;
-            m_nextVoice->isReady = true;
-            exchangeVoice();
-        };
-        connect(voice, &NavitSpeechBackend::availabilityChanged, this, decided, Qt::QueuedConnection);
-        connect(voice, &NavitSpeechBackend::broken, this, decided, Qt::QueuedConnection);
-        voice->setLanguage(m_language);
-        voice->setRate(m_rate + m_speed);
-        voice->setVolume(m_volume);
-    }
-    const bool isFirst = !m_voices.front().isNatural;
+    if (backend) connectNaturalVoice(*backend);
     m_nextVoice = NextVoice();
-    m_nextVoice->isReady = isFirst || !backend || backend->isAvailable();
     m_nextVoice->backend = std::move(backend);
     exchangeVoice();
 }
 
+void SpeechService::connectNaturalVoice(NavitSpeechBackend &backend) {
+    connectVoice(backend);
+    connect(
+        &backend, &NavitSpeechBackend::availabilityChanged, this, &SpeechService::exchangeVoice, Qt::QueuedConnection);
+    backend.setLanguage(m_language);
+    backend.setRate(m_rate + m_speed);
+    backend.setVolume(m_volume);
+}
+
+bool SpeechService::needsNaturalReserve() const {
+    const Voice &first = m_voices.front();
+    return first.isNatural && !m_nextVoice && !first.backend->isAvailable();
+}
+
+void SpeechService::setNaturalReserve(std::unique_ptr<NavitSpeechBackend> backend) {
+    if (!backend || !needsNaturalReserve()) return;
+    connectNaturalVoice(*backend);
+    m_nextVoice = NextVoice();
+    /* it takes the place of the other one, so the numbers of the voices stay the same while one of them speaks */
+    m_nextVoice->backend = std::exchange(m_voices.front().backend, std::move(backend));
+    m_voices.front().failures = 0;
+    m_voices.front().pausedUntil = Time::min();
+    prepareVoices();
+    emit voicesChanged();
+}
+
+void SpeechService::dropNaturalVoice(const QObject *voice) {
+    if (!m_nextVoice || !m_voices.front().isNatural || m_voices.front().backend.get() != voice) return;
+    m_nextVoice->isWanted = true;
+    exchangeVoice();
+}
+
+const NavitSpeechBackend *SpeechService::naturalVoice() const {
+    const std::optional<std::size_t> voice = choose(0);
+    return voice && m_voices[*voice].isNatural ? m_voices[*voice].backend.get() : nullptr;
+}
+
 /** @brief Use the next natural voice, if it is time for that */
 void SpeechService::exchangeVoice() {
-    if (m_current || !m_nextVoice || !m_nextVoice->isReady) return;
+    if (m_current || !m_nextVoice) return;
+    /* it can have crashed since it was ready, so this is only decided now */
+    const bool isReady = !m_nextVoice->backend || m_nextVoice->backend->isAvailable();
+    if (!isReady && !m_nextVoice->isWanted && m_voices.front().isNatural) return;
     std::unique_ptr<NavitSpeechBackend> next = std::move(m_nextVoice->backend);
     m_nextVoice.reset();
     if (m_voices.front().isNatural) {
@@ -313,6 +339,14 @@ void SpeechService::discard(quint64 except, bool isSameTrip) {
     };
     std::erase_if(m_waiting, isOutdated);
     if (!m_current || !isOutdated(*m_current)) return;
+    interrupt();
+    next();
+}
+
+void SpeechService::withdraw(const QString &text) {
+    const auto isMeant = [&](const Entry &entry) { return !entry.info.place && entry.text == text; };
+    std::erase_if(m_waiting, isMeant);
+    if (!m_current || !isMeant(*m_current)) return;
     interrupt();
     next();
 }

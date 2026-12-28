@@ -66,13 +66,21 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     /**
      * @brief Let this voice speak, and the other ones only if it can't
      *
-     * What is being spoken is finished first. If there was such a voice before, it goes on until this one is ready or
-     * has failed, so that the driver doesn't hear a third one in between. The last one is destroyed as soon as that
-     * takes no time.
+     * What is being spoken is finished first. If there was such a voice before, it goes on until this one is ready, so
+     * that the driver doesn't hear a third one in between. If this one never gets ready, the last one stays: it is
+     * still a good one, and there may be nobody else. The last one is destroyed as soon as that takes no time.
      *
      * @param backend `nullptr` if only the others should speak
      */
     void setNaturalVoice(std::unique_ptr<NavitSpeechBackend> backend);
+    /** Whether there is a natural voice that can't speak now, and no other one that goes on until then */
+    bool needsNaturalReserve() const;
+    /** @brief Let this voice speak until the natural one is ready. Only if needsNaturalReserve(). */
+    void setNaturalReserve(std::unique_ptr<NavitSpeechBackend> backend);
+    /** @brief The user doesn't want this voice any more, so it doesn't go on until the next one is ready */
+    void dropNaturalVoice(const QObject *voice);
+    /** @return The natural voice that would speak now, `nullptr` if it is another one or if there is none */
+    const NavitSpeechBackend *naturalVoice() const;
     /** @brief Let all voices speak faster or slower. @param change Is added to the rate of the configuration. */
     void setSpeed(double change);
 
@@ -123,6 +131,8 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     /** @brief Give the voice time to prepare what comes next. See Navigation::promptsExpected(). It is remembered while
      * the voice is muted or off. */
     void prepare(const QStringList &texts);
+    /** @brief Don't say this any more, or not to its end. Only for a text that isn't about a maneuver. */
+    void withdraw(const QString &text);
 
    signals:
     /** The voice begins with a text. It isn't emitted again if another voice has to repeat it. */
@@ -162,7 +172,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     /** Takes the place of the natural voice as soon as it is ready and nothing is spoken */
     struct NextVoice {
         std::unique_ptr<NavitSpeechBackend> backend; /**< `nullptr` for none */
-        bool isReady = false;                        /**< Or it has failed */
+        bool isWanted = false;                       /**< Also if it isn't ready */
     };
     struct Last {
         Entry entry;
@@ -193,6 +203,7 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     bool isKnown(const Entry &entry) const;
     void prepareVoices();
     void connectVoice(NavitSpeechBackend &backend);
+    void connectNaturalVoice(NavitSpeechBackend &backend);
     void exchangeVoice();
     void retire(std::unique_ptr<NavitSpeechBackend> backend);
     std::optional<std::size_t> choose(std::size_t first) const;
