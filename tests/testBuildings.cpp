@@ -215,12 +215,15 @@ class TestBuildings : public QObject {
         for (Point2i &p : west) p.x = std::min(p.x, cut.x);
         for (Point2i &p : east) p.x = std::max(p.x, cut.x);
         const int far = 100000;
-        const auto top = [&](const PointList &points, const CoordRect &tile) {
-            return build({.type = type_poly_building, .points = points, .cut = tile}).top;
-        };
-        const double height = top(west, {cut.x - far, cut.y - far, cut.x, cut.y + far});
-        QCOMPARE(height, top(east, {cut.x, cut.y - far, cut.x + far, cut.y + far}));
-        QVERIFY(isClose(height, 8));
+        /* a map can know how large all of it is */
+        for (const std::optional<int> size : {std::optional<int>(), {qRound(20 * scale() * scale())}}) {
+            const auto top = [&](const PointList &points, const CoordRect &tile) {
+                return build({.type = type_poly_building, .points = points, .cut = tile, .ground_size = size}).top;
+            };
+            const double height = top(west, {cut.x - far, cut.y - far, cut.x, cut.y + far});
+            QCOMPARE(height, top(east, {cut.x, cut.y - far, cut.x + far, cut.y + far}));
+            QVERIFY(isClose(height, size ? 3 : 8));
+        }
         /* its size would be the one of a shed */
         QVERIFY(build({.type = type_poly_building, .points = west}).top < 5);
     }

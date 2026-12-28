@@ -49,7 +49,7 @@ constexpr std::size_t max_area_steps = 20'000'000, max_tile_steps = 100'000'000;
 struct BuildItem {
     bool is_below = false; /**< It belongs to a map that is drawn below the packages, see MapGround */
     int flags = 0;
-    BuildingShape::Source building; /**< Without its ground plan */
+    BuildingShape::Source building; /**< Its ground plan is only known here if the map has it in several parts */
     QString label;
     QString name;    /**< Of a point the whole #label, of a line what is written along it */
     QString numbers; /**< Of a road, see StreetLine */
@@ -581,7 +581,6 @@ class TileMesher {
             if (plan.indices.empty()) continue;
 
             BuildingShape::Source source = item.building;
-            /* nobody knows how large it is if the next tile of the map has the rest of it */
             if (!item.border) source.ground = ring_size(item.points) / (scale * scale);
             const BuildingShape shape = BuildingShape::from(source);
             const float bottom = shape.bottom * scale, top = shape.top * scale;
@@ -693,11 +692,14 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
             if (!type.isPoint() && !type.isArea()) readNames(*item, build_item);
             build_item.label = shorten(build_item.label);
             if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
-            if (type == type_poly_building)
+            if (type == type_poly_building) {
                 build_item.building = {
                     .height = item->number(attr_height),
                     .min_height = item->number(attr_min_height),
                     .kind = item->text(attr_building)};
+                if (const std::optional<int> size = item->number(attr_ground_size))
+                    build_item.building.ground = *size / std::pow(mercator_scale(key.center().y()), 2);
+            }
             for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
             if (const std::optional<CutBorder> border = item->cutBorder()) {
                 build_item.border.emplace();

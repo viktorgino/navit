@@ -45,6 +45,8 @@ class VectorTile {
         std::int16_t extent = 0; /**< How many units the width of the tile has */
         /** The sides of the tile at which the area continues in the next one, a combination of Side */
         std::uint8_t cut = 0;
+        /** In square units, of a building that is cut: the size of its whole border. 0 if it isn't known. */
+        std::uint32_t whole_size = 0;
     };
     /** @brief An attribute with a number or a text */
     struct Property {

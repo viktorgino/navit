@@ -242,6 +242,15 @@ bool PmtilesReader::attribute(enum attr_type type, std::size_t &position, Attrib
         result = toAttribute(properties[position++]);
         return true;
     }
+    const VectorTile::Item &item = m_tile->item(m_index);
+    if (type == attr_ground_size && is_first && item.whole_size) {
+        const Grid grid(m_address.zoom, item.extent);
+        const double unit =
+            static_cast<double>(grid.toMapX(m_address.x, item.extent) - grid.toMapX(m_address.x, 0)) / item.extent;
+        result = {type, static_cast<int>(std::lround(item.whole_size * unit * unit))};
+        position = no_more;
+        return true;
+    }
     if (type == attr_any || type == attr_poly_hole) {
         const std::size_t hole = position - properties.size() + 1;
         if (hole < m_tile->parts(m_index)) {
