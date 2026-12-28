@@ -13,6 +13,7 @@
 #include "core/router.h"
 #include "core/tour_file.h"
 #include "graphics/gui/navigationstate.h"
+#include "graphics/gui/routecontroller.h"
 #include "graphics/gui/tourcontroller.h"
 #include "gui_fixture.h"
 
@@ -75,6 +76,13 @@ class TestTourGui : public QObject {
         bool ret = false;
         CoreThread::run([&] { ret = m_navit->isTripStarted(); }, true);
         return ret;
+    }
+    /** The overview of a track opens before the screen knows the destination, nobody touches the button so early */
+    void startTrip() const {
+        const auto *controller = m_layout->findChild<RouteController *>();
+        QVERIFY(controller);
+        QTRY_VERIFY(!controller->destinations().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
     }
     /** What the map shows of the file */
     int shownLines() const {
@@ -173,7 +181,8 @@ class TestTourGui : public QObject {
         m_tours = m_layout->findChild<TourController *>();
         QVERIFY(m_sheet && m_tours);
         QVERIFY(m_gui.setVehicle("Village"));
-        QTRY_VERIFY(m_navit->getVehicleState().valid);
+        /* it starts in another place, the lengths below are from where it is then */
+        QTRY_VERIFY(m_navit->getVehicleState().valid && m_navit->getVehicleState().position.lng > 1.989);
         writeFile("forest.gpx", track());
         writeFile("damaged.gpx", track().chopped(40));
         writeFile("notes.gpx", "Nothing at all");
@@ -244,7 +253,8 @@ class TestTourGui : public QObject {
         QCOMPARE(stops[0].description, "Forest Tour");
         QCOMPARE_LT(std::abs(route().route->totalDistance - (stops[0].way->length() + 280)), 60);
         QCOMPARE_GT(route().route->totalDistance, 8200);
-        QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
+        startTrip();
+        if (QTest::currentTestFailed()) return;
         QTRY_VERIFY(isStarted());
         /* it is there again after the next start */
         const auto saved = m_navit->getBookmarks().destination();
@@ -266,7 +276,8 @@ class TestTourGui : public QObject {
         clickButton("Follow as it is");
         QTRY_COMPARE(route().status, RouteStatus::Done);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
+        startTrip();
+        if (QTest::currentTestFailed()) return;
         QTRY_VERIFY(findText("There is no road here. Follow the line."));
         for (const QSize size : {QSize(480, 800), QSize(1280, 720), QSize(800, 480)}) {
             m_gui.window->resize(size);
@@ -287,7 +298,8 @@ class TestTourGui : public QObject {
         clickButton("Follow as it is");
         QTRY_COMPARE(route().status, RouteStatus::Done);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
-        QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
+        startTrip();
+        if (QTest::currentTestFailed()) return;
         const auto *hint = m_layout->findChild<QQuickItem *>("noRoute");
         QVERIFY(hint);
         QTRY_VERIFY(hint->property("line").toString().startsWith("The way leaves the road in "));
@@ -393,7 +405,8 @@ class TestTourGui : public QObject {
         QTRY_COMPARE(route().status, RouteStatus::Done);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
         const std::shared_ptr<const RouteResult> before = route().route;
-        QVERIFY(QMetaObject::invokeMethod(m_gui.findItem("RoutePreview"), "started"));
+        startTrip();
+        if (QTest::currentTestFailed()) return;
         QTRY_COMPARE(m_layout->state(), "");
 
         m_layout->setState("menuDrawerOpen");
