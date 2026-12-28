@@ -212,6 +212,30 @@ class TestStreetLabels : public QObject {
         return m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
     }
 
+    /** Choose from some roads in pixels, and get where a text is then */
+    static std::vector<QPointF> places_of(const QString &text, std::vector<StreetLine> streets) {
+        const MapCamera camera = make_camera();
+        for (StreetLine &street : streets) {
+            street.textSize = 14;
+            street.color = Qt::black;
+            street.halo = Qt::white;
+            for (QPointF &p : street.points) p = *camera.screenToGround(p);
+        }
+        LabelRequest request{.camera = camera};
+        request.network = StreetNetwork::create(std::move(streets), camera.resolution(), all_shields());
+        LabelShapes shapes;
+        const LabelChoice choice = select_labels(request, {}, &shapes);
+        std::vector<QPointF> ret;
+        for (const LabelChoice::Street &street : choice.streets) {
+            if (street.line->text() == text)
+                ret.push_back(*GroundProjection(camera).toScreen(street.line->line.at(street.position)));
+        }
+        return ret;
+    }
+    static StreetLine numbered(const QString &numbers, LinePoints points) {
+        return {.numbers = numbers, .road = RoadClass::Primary, .priority = 200, .points = std::move(points)};
+    }
+
    private slots:
     void initTestCase() {
         const QString error = m_navit.start(town_map());
@@ -895,6 +919,45 @@ class TestStreetLabels : public QObject {
             QVERIFY(choice.streets.empty());
             QVERIFY(choice.isWaiting); /* as soon as the map stands still */
         }
+    }
+
+    /** It would look like the number of the other one */
+    void numberIsNotBesideAnotherRoad() {
+        /* the middle, where the number would be, is right beside the other road */
+        const StreetLine bent = numbered("A15", {{100, 100}, {390, 290}, {410, 290}, {700, 100}});
+        std::vector<QPointF> places = places_of("A15", {bent});
+        QCOMPARE(places.size(), size_t(1));
+        QVERIFY(std::abs(places[0].x() - 400) < 5);
+        /* its own number is further to the left */
+        const StreetLine other = numbered("A46", {{20, 300}, {480, 300}});
+        places = places_of("A15", {bent, other});
+        QVERIFY(!places.empty());
+        for (const QPointF &p : places) QVERIFY2(p.y() < 285, qPrintable(QString::number(p.y())));
+        /* a part of the same road with one more number isn't another one */
+        const StreetLine same = numbered("A15;A46", {{20, 300}, {480, 300}});
+        places = places_of("A15", {bent, same});
+        QVERIFY(!places.empty() && std::abs(places[0].x() - 400) < 5);
+        /* there is no other place */
+        const StreetLine beside = numbered("A15", {{350, 290}, {450, 290}});
+        QVERIFY(!places_of("A15", {beside}).empty());
+        QVERIFY(places_of("A15", {beside, other}).empty());
+    }
+
+    void riverHasNoNameOnBridges() {
+        const LinePoints points{{100, 200}, {700, 200}};
+        const StreetLine river{.name = "River Till", .priority = 340, .points = points};
+        const StreetLine bridge = numbered("A46", {{400, 20}, {400, 580}});
+        std::vector<QPointF> places = places_of("River Till", {river});
+        QCOMPARE(places.size(), size_t(1));
+        QVERIFY(std::abs(places[0].x() - 400) < 5);
+        places = places_of("River Till", {river, bridge});
+        QVERIFY(!places.empty());
+        for (const QPointF &p : places) QVERIFY2(std::abs(p.x() - 400) > 30, qPrintable(QString::number(p.x())));
+        /* the name of a street goes on behind a junction */
+        const StreetLine street{.name = "Mill Lane", .road = RoadClass::Other, .priority = 310, .points = points};
+        places = places_of("Mill Lane", {street, bridge});
+        QCOMPARE(places.size(), size_t(1));
+        QVERIFY(std::abs(places[0].x() - 400) < 5);
     }
 
     /** Each name is once in a while along its street, and the numbers of the main roads are there */

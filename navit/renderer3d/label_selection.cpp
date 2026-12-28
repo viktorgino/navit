@@ -30,6 +30,9 @@ static constexpr std::size_t max_early_pins = 20;
 /** The space on the screen for each name or number in square pixels. More of them would only be confusing. */
 static constexpr double name_area = 17000, number_area = 40000;
 
+/** Half of the width of a road in pixels, with a gap to the number of another one */
+static constexpr double road_margin = 7;
+
 static double distance_of(QPointF a, QPointF b) { return std::hypot(a.x() - b.x(), a.y() - b.y()); }
 
 template <class Function>
@@ -294,6 +297,7 @@ class VisibleLine {
         return ret;
     }
 
+    const std::vector<Point> &points() const { return m_points; }
     double pixels() const { return m_points.back().pixels; }
     /** Get the point with a distance from the start on the screen */
     Point at(double pixels) const {
@@ -475,6 +479,14 @@ class Selector {
     QMultiHash<QString, const LabelRequest::Shown *> m_shown; /**< By their texts */
     std::vector<const LabelRequest::Shown *> m_lost_labels;   /**< They disappear now */
     std::vector<const LabelRequest::ShownStreet *> m_lost;    /**< The same for the streets */
+    struct RoadPart {
+        TurnedBox box;
+        QRectF bounds;
+        const NamedLine *line;
+    };
+    /** The roads on the screen, by their cells. The names of streets are only in it if something needs them. */
+    std::unordered_map<int, std::vector<RoadPart>> m_numbered_roads, m_all_roads;
+    bool m_has_roads = false;
     int m_rank = 0;
     LabelChoice m_choice;
 
@@ -586,6 +598,60 @@ class Selector {
             const auto it = m_names.constFind(key);
             return it != m_names.constEnd() &&
                    std::ranges::any_of(*it, [&](QPointF other) { return distance_of(other, position) < distance; });
+        });
+    }
+
+    /** Find out where the roads are that something new could be taken for a part of */
+    void findRoads() {
+        if (std::exchange(m_has_roads, true)) return;
+        for (const NamedLine &line : m_request.network->lines) {
+            if (line.street.road == RoadClass::Unknown) continue;
+            for (const VisibleLine &part :
+                 VisibleLine::of(m_projection, m_screen, max_street_depth(m_request.camera), line.line)) {
+                const std::vector<VisibleLine::Point> &points = part.points();
+                for (std::size_t i = 0; i + 1 < points.size(); i++) {
+                    const QPointF way = points[i + 1].screen - points[i].screen;
+                    const double length = std::hypot(way.x(), way.y());
+                    if (length <= 0) continue;
+                    const TurnedBox box{
+                        .middle = points[i].screen + way / 2,
+                        .direction = way / length,
+                        .halfWidth = length / 2,
+                        .halfHeight = road_margin};
+                    const RoadPart road{.box = box, .bounds = box.bounds(), .line = &line};
+                    for_cells(road.bounds, [&](int cell) {
+                        m_all_roads[cell].push_back(road);
+                        if (line.isRoadNumber()) m_numbered_roads[cell].push_back(road);
+                        return true;
+                    });
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether something new would be read as a part of another road: a number that is as close to another road with a
+     * number as to its own one, or the name of a river where a bridge goes over it.
+     */
+    bool isOnOtherRoad(const NamedLine &line, std::span<const TurnedBox> boxes) {
+        if (!line.isRoadNumber() && line.street.road != RoadClass::Unknown) return false;
+        findRoads();
+        /* a part of the same road can have one more number */
+        const auto is_other = [&](const NamedLine &road) {
+            return std::ranges::none_of(line.shields, [&](const RoadShield &shield) {
+                return std::ranges::any_of(
+                    road.shields, [&](const RoadShield &other) { return other.text == shield.text; });
+            });
+        };
+        const auto &roads = line.isRoadNumber() ? m_numbered_roads : m_all_roads;
+        return std::ranges::any_of(boxes, [&](const TurnedBox &box) {
+            const QRectF bounds = box.bounds();
+            return !for_cells(bounds, [&](int cell) {
+                const auto it = roads.find(cell);
+                return it == roads.end() || std::ranges::none_of(it->second, [&](const RoadPart &road) {
+                           return road.bounds.intersects(bounds) && road.box.intersects(box) && is_other(*road.line);
+                       });
+            });
         });
     }
 
@@ -767,7 +833,9 @@ class Selector {
         for (const Candidate &candidate : candidates) {
             if (limits.of(line) <= 0) return;
             const double distance = line.isRoadNumber() ? number_distance : name_distance;
-            if (isRepeated(line, candidate.placed.middle, distance) || !fits(candidate.placed.boxes, 5)) continue;
+            if (isRepeated(line, candidate.placed.middle, distance) || !fits(candidate.placed.boxes, 5) ||
+                isOnOtherRoad(line, candidate.placed.boxes))
+                continue;
             limits.of(line)--;
             take(line, candidate.placed, 0, candidate.position, candidate.backwards, text, shields);
         }
