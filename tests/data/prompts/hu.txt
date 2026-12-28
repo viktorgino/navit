@@ -5,7 +5,7 @@ A ROUTE
            1,0 km múlva forduljon balra, erre: Szent István krt.
            2,1 km múlva a körforgalomban a második kijáraton hajtson ki, erre: 81
            3,3 km múlva forduljon jobbra, Budapest, Tatabánya felé
-           4,5 km múlva soroljon be balra, erre: M1
+           4,5 km múlva soroljon be jobbra, erre: M1
            8,9 km múlva hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
            9,3 km múlva forduljon jobbra, erre: Kossuth Lajos utca
            9,4 km múlva forduljon balra, erre: Szent István krt.
@@ -23,9 +23,9 @@ A ROUTE
    2278 m  Egy kilométer múlva forduljon jobbra, Budapest felé
    2881 m  400 méter múlva forduljon jobbra, Budapest felé
    3192 m  Forduljon jobbra, Budapest felé
-   3982 m  500 méter múlva soroljon be balra, erre: M1-es
-   4287 m  200 méter múlva soroljon be balra, erre: M1-es
-   4412 m  Soroljon be balra, erre: M1-es
+   3982 m  500 méter múlva soroljon be jobbra, erre: M1-es
+   4287 m  200 méter múlva soroljon be jobbra, erre: M1-es
+   4412 m  Soroljon be jobbra, erre: M1-es
    6929 m  2 kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    7929 m  Egy kilométer múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    8629 m  Hajtson ki a jobb oldali kijáraton, Budapest felé
@@ -44,7 +44,7 @@ THE SAME ROUTE WITH MILES
            0,6 mi múlva forduljon balra, erre: Szent István krt.
            1,3 mi múlva a körforgalomban a második kijáraton hajtson ki, erre: 81
            2,0 mi múlva forduljon jobbra, Budapest, Tatabánya felé
-           2,8 mi múlva soroljon be balra, erre: M1
+           2,8 mi múlva soroljon be jobbra, erre: M1
            5,5 mi múlva hajtson ki a jobb oldali kijáraton, Budapest, Tatabánya felé
            5,8 mi múlva forduljon jobbra, erre: Kossuth Lajos utca
            5,8 mi múlva forduljon balra, erre: Szent István krt.
@@ -62,9 +62,9 @@ THE SAME ROUTE WITH MILES
    2278 m  Kétharmad mérföld múlva forduljon jobbra, Budapest felé
    2881 m  Negyed mérföld múlva forduljon jobbra, Budapest felé
    3192 m  Forduljon jobbra, Budapest felé
-   3982 m  Harmad mérföld múlva soroljon be balra, erre: M1-es
-   4287 m  600 láb múlva soroljon be balra, erre: M1-es
-   4412 m  Soroljon be balra, erre: M1-es
+   3982 m  Harmad mérföld múlva soroljon be jobbra, erre: M1-es
+   4287 m  600 láb múlva soroljon be jobbra, erre: M1-es
+   4412 m  Soroljon be jobbra, erre: M1-es
    6929 m  Egy és negyed mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    7929 m  Kétharmad mérföld múlva hajtson ki a jobb oldali kijáraton, Budapest felé
    8629 m  Hajtson ki a jobb oldali kijáraton, Budapest felé

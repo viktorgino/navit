@@ -5,7 +5,7 @@ A ROUTE
            In 1,0 km links auf Bahnhofstr. abbiegen
            In 2,1 km im Kreisverkehr die zweite Ausfahrt auf B 13 nehmen
            In 3,3 km rechts Richtung Nürnberg, Berlin abbiegen
-           In 4,5 km links auf A 9 einfädeln
+           In 4,5 km rechts auf A 9 einfädeln
            In 8,9 km die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
            In 9,3 km rechts auf Hauptstraße abbiegen
            In 9,4 km links auf Bahnhofstr. abbiegen
@@ -23,9 +23,9 @@ A ROUTE
    2278 m  In einem Kilometer rechts Richtung Nürnberg abbiegen
    2881 m  In 400 Metern rechts Richtung Nürnberg abbiegen
    3192 m  Rechts Richtung Nürnberg abbiegen
-   3982 m  In 500 Metern links auf A9 einfädeln
-   4287 m  In 200 Metern links auf A9 einfädeln
-   4426 m  Links auf A9 einfädeln
+   3982 m  In 500 Metern rechts auf A9 einfädeln
+   4287 m  In 200 Metern rechts auf A9 einfädeln
+   4426 m  Rechts auf A9 einfädeln
    6929 m  In 2 Kilometern die Ausfahrt rechts Richtung Nürnberg nehmen
    7929 m  In einem Kilometer die Ausfahrt rechts Richtung Nürnberg nehmen
    8629 m  Die Ausfahrt rechts Richtung Nürnberg nehmen
@@ -44,7 +44,7 @@ THE SAME ROUTE WITH MILES
            In 0,6 mi links auf Bahnhofstr. abbiegen
            In 1,3 mi im Kreisverkehr die zweite Ausfahrt auf B 13 nehmen
            In 2,0 mi rechts Richtung Nürnberg, Berlin abbiegen
-           In 2,8 mi links auf A 9 einfädeln
+           In 2,8 mi rechts auf A 9 einfädeln
            In 5,5 mi die Ausfahrt rechts Richtung Nürnberg, Berlin nehmen
            In 5,8 mi rechts auf Hauptstraße abbiegen
            In 5,8 mi links auf Bahnhofstr. abbiegen
@@ -62,9 +62,9 @@ THE SAME ROUTE WITH MILES
    2278 m  In einer Zweidrittelmeile rechts Richtung Nürnberg abbiegen
    2881 m  In einer Viertelmeile rechts Richtung Nürnberg abbiegen
    3192 m  Rechts Richtung Nürnberg abbiegen
-   3982 m  In einer Drittelmeile links auf A9 einfädeln
-   4287 m  In 600 Fuß links auf A9 einfädeln
-   4426 m  Links auf A9 einfädeln
+   3982 m  In einer Drittelmeile rechts auf A9 einfädeln
+   4287 m  In 600 Fuß rechts auf A9 einfädeln
+   4426 m  Rechts auf A9 einfädeln
    6929 m  In eineinviertel Meilen die Ausfahrt rechts Richtung Nürnberg nehmen
    7929 m  In einer Zweidrittelmeile die Ausfahrt rechts Richtung Nürnberg nehmen
    8629 m  Die Ausfahrt rechts Richtung Nürnberg nehmen

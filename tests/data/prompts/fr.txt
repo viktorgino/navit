@@ -5,7 +5,7 @@ A ROUTE
            Dans 1,0 km, tournez à gauche sur Av. Jean Jaurès
            Dans 2,1 km, au rond-point, prenez la deuxième sortie sur D 906
            Dans 3,3 km, tournez à droite, direction Lyon, Mâcon
-           Dans 4,5 km, insérez-vous à gauche sur A 6
+           Dans 4,5 km, insérez-vous à droite sur A 6
            Dans 8,9 km, prenez la sortie à droite, direction Lyon, Mâcon
            Dans 9,3 km, tournez à droite sur Rue de la Paix
            Dans 9,4 km, tournez à gauche sur Av. Jean Jaurès
@@ -23,9 +23,9 @@ A ROUTE
    2278 m  Dans un kilomètre, tournez à droite, direction Lyon
    2881 m  Dans 400 mètres, tournez à droite, direction Lyon
    3192 m  Tournez à droite, direction Lyon
-   3982 m  Dans 500 mètres, insérez-vous à gauche sur A6
-   4287 m  Dans 200 mètres, insérez-vous à gauche sur A6
-   4426 m  Insérez-vous à gauche sur A6
+   3982 m  Dans 500 mètres, insérez-vous à droite sur A6
+   4287 m  Dans 200 mètres, insérez-vous à droite sur A6
+   4426 m  Insérez-vous à droite sur A6
    6929 m  Dans 2 kilomètres, prenez la sortie à droite, direction Lyon
    7929 m  Dans un kilomètre, prenez la sortie à droite, direction Lyon
    8629 m  Prenez la sortie à droite, direction Lyon
@@ -44,7 +44,7 @@ THE SAME ROUTE WITH MILES
            Dans 0,6 mi, tournez à gauche sur Av. Jean Jaurès
            Dans 1,3 mi, au rond-point, prenez la deuxième sortie sur D 906
            Dans 2,0 mi, tournez à droite, direction Lyon, Mâcon
-           Dans 2,8 mi, insérez-vous à gauche sur A 6
+           Dans 2,8 mi, insérez-vous à droite sur A 6
            Dans 5,5 mi, prenez la sortie à droite, direction Lyon, Mâcon
            Dans 5,8 mi, tournez à droite sur Rue de la Paix
            Dans 5,8 mi, tournez à gauche sur Av. Jean Jaurès
@@ -62,9 +62,9 @@ THE SAME ROUTE WITH MILES
    2278 m  Dans deux tiers de mile, tournez à droite, direction Lyon
    2881 m  Dans un quart de mile, tournez à droite, direction Lyon
    3192 m  Tournez à droite, direction Lyon
-   3982 m  Dans un tiers de mile, insérez-vous à gauche sur A6
-   4287 m  Dans 600 pieds, insérez-vous à gauche sur A6
-   4426 m  Insérez-vous à gauche sur A6
+   3982 m  Dans un tiers de mile, insérez-vous à droite sur A6
+   4287 m  Dans 600 pieds, insérez-vous à droite sur A6
+   4426 m  Insérez-vous à droite sur A6
    6929 m  Dans un mile et quart, prenez la sortie à droite, direction Lyon
    7929 m  Dans deux tiers de mile, prenez la sortie à droite, direction Lyon
    8629 m  Prenez la sortie à droite, direction Lyon
