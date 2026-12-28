@@ -4,6 +4,7 @@
  */
 
 #include <QBuffer>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QTest>
@@ -12,6 +13,7 @@
 #include <thread>
 
 #include "core/tour_file.h"
+#include "core/tour_folders.h"
 #include "sanitizers.h"
 #include "zip_writer.h"
 
@@ -407,6 +409,64 @@ class TestTourFile : public QObject {
         QVERIFY(read(write_gpx({})).isEmpty());
         /* and once more nothing changes */
         QCOMPARE(write_gpx(copy), data);
+    }
+
+    void findsFiles() {
+        const QTemporaryDir stick, empty;
+        const auto write = [&](const QString &name, int age) {
+            QFile file(stick.filePath(name));
+            QVERIFY(QDir().mkpath(QFileInfo(file).path()));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("x") == 1);
+            QVERIFY(
+                file.setFileTime(QDateTime::fromSecsSinceEpoch(1718966400 - age), QFileDevice::FileModificationTime));
+        };
+        for (const auto &[name, age] :
+             {std::pair{"b.GPX", 2},
+              {"c.kmz", 1},
+              {"trips/a.kml", 3},
+              {"trips/old/d.gpx", 0},
+              {"notes.txt", 0},
+              {"gpx", 0}}) {
+            write(name, age);
+            if (QTest::currentTestFailed()) return;
+        }
+        std::vector<TourFolder> folders = {
+            {.path = stick.path(), .name = "STICK"}, {.path = empty.path(), .name = "E"}};
+        QStringList found;
+        for (const TourFileEntry &file : find_tour_files(folders)) {
+            QVERIFY(QFileInfo::exists(file.path));
+            found << file.folder + ": " + file.name;
+        }
+        QCOMPARE(found, (QStringList{"STICK: c.kmz", "STICK: b.GPX", "STICK / trips: a.kml"}));
+        /* the same folder twice, and one that is gone */
+        folders.push_back({.path = stick.filePath("trips"), .name = "Downloads"});
+        folders.push_back({.path = stick.filePath("missing"), .name = "Missing"});
+        QCOMPARE(find_tour_files(folders).size(), 4); /* now it is deep enough for d.gpx */
+        const std::atomic<bool> canceled = true;
+        QVERIFY(find_tour_files(folders, &canceled).empty());
+
+        qputenv("NAVIT_DRIVES", stick.path().toLocal8Bit());
+        const std::vector<TourFolder> drives = find_tour_folders();
+        qunsetenv("NAVIT_DRIVES");
+        QCOMPARE(drives.size(), 1); /* and not the folders of the user */
+        QCOMPARE(QDir(drives[0].path), QDir(stick.path()));
+    }
+
+    /** The files of the user are never changed */
+    void doesNotReplaceFiles() {
+        const QTemporaryDir stick;
+        const auto name_of = [&](const QString &name) {
+            return QFileInfo(write_tour_file(stick.path(), name, "data")).fileName();
+        };
+        QCOMPARE(name_of("Tour"), "Tour.gpx");
+        QCOMPARE(name_of("Tour"), "Tour (2).gpx");
+        QCOMPARE(name_of("Tour"), "Tour (3).gpx");
+        QCOMPARE(name_of("../../Up: <a>|\"?*\\ ."), "Up a.gpx");
+        QCOMPARE(name_of(" \n/"), "Navit.gpx");
+        QCOMPARE(name_of(QString(5000, 'x')), QString(60, 'x') + ".gpx");
+        QCOMPARE(name_of(QString::fromUtf8("Tŷ Gwyn")), QString::fromUtf8("Tŷ Gwyn.gpx"));
+        QCOMPARE(QDir(stick.path()).entryList(QDir::Files).size(), 7);
+        QCOMPARE(write_tour_file(stick.filePath("missing"), "Tour", "data"), "");
     }
 
     void time() {

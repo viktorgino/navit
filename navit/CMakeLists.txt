@@ -201,6 +201,10 @@ add_library(
     core/text_normaliser.cpp
     core/tour_file.h
     core/tour_file.cpp
+    core/tour_folders.h
+    core/tour_folders.cpp
+    core/storage_drives.h
+    core/storage_drives.cpp
     core/zip_reader.h
     core/zip_reader.cpp
     core/track_file.h
@@ -287,8 +291,6 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/signature.cpp
                 core/small_download.h
                 core/small_download.cpp
-                core/storage_drives.h
-                core/storage_drives.cpp
                 core/unpacker.h
                 core/unpacker.cpp)
     target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)

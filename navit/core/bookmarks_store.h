@@ -17,14 +17,24 @@
 struct SavedPlace {
     QString label;
     GeoCoord geo;
+    /** The name of the list that it came with, only for favourites. Empty for the ones that the user has added. */
+    QString folder = {};
 
     /** Places that are less than about a meter apart are the same */
     bool isAt(const GeoCoord &other) const;
 };
 
+/** @brief The way to a waypoint that the user follows as it is, see GivenWay */
+struct SavedWay {
+    int waypoint = 0; /**< Index into SavedDestination::waypoints */
+    QList<GeoCoord> line;
+    double done = 0; /**< In meters, about where the vehicle was */
+};
+
 /** @brief Where the user is navigating to */
 struct SavedDestination {
     QList<SavedPlace> waypoints; /**< The last one is the destination */
+    QList<SavedWay> ways = {};
 };
 
 /**
@@ -51,9 +61,18 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     /** Whether there was a file with places. If not, the ones of an older version can be imported. */
     bool isNew() const { return m_new; }
 
+    /** First the ones without a SavedPlace::folder, then one folder after the other */
     QList<SavedPlace> favourites() const;
     /** @return false if there already is a favourite with this name at the same place */
     bool addFavourite(const SavedPlace &place);
+    /**
+     * @brief Add many of them at once, for example the ones of a file. Only writes the file once.
+     * @param folder Replaces the one of the places
+     * @return How many there are more now. The others were there already, in any folder.
+     */
+    int addFavourites(const QList<SavedPlace> &places, const QString &folder);
+    /** @return How many places were in it */
+    int removeFolder(const QString &folder);
     bool renameFavourite(int index, const QString &label);
     bool removeFavourite(int index);
     bool moveFavourite(int from, int to);
@@ -129,6 +148,7 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     bool m_voice_muted = false;
     bool m_show_buildings = true;
 
+    qsizetype endOfFolder(const QString &folder) const;
     void load();
     QJsonObject toJson() const;
     /** @return Whether everything is on the disk */

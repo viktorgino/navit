@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "core/chosen_way.h"
@@ -33,6 +34,11 @@ NAVIT_CORE_EXPORT bool has_given_way(const std::vector<RouteWaypoint> &waypoints
 NAVIT_CORE_EXPORT RoutingBackend::Answer calculate_with_given_ways(
     const std::shared_ptr<RoutingBackend> &backend, const RoutingBackend::Task &task,
     const std::atomic<bool> *canceled);
+
+/** @brief Get who can calculate a route between some places, `nullptr` if there is no map for it. Opens the data of the
+ * maps, so it is for a thread that may wait. */
+NAVIT_CORE_EXPORT std::shared_ptr<RoutingBackend> find_backend(
+    const MapCollection &maps, const VehicleProfile &profile, std::span<const GeoCoord> places);
 
 /**
  * @brief Find the few places that a route has to lead through so that it stays on a given way

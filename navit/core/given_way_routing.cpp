@@ -10,6 +10,8 @@
 #include <utility>
 
 #include "core/geometry.h"
+#include "core/graph_routing.h"
+#include "core/package_routing.h"
 
 namespace {
 
@@ -183,24 +185,24 @@ void tell_turn(RouteResult &route, std::size_t street, std::size_t line) {
             at >= kDirection ? bearing(point_at(route.pro, coords, at - kDirection).first, coords[i]) : ahead;
         if (next == coords[i] || std::abs(normalize_angle(bearing(coords[i], next) - before)) < kTurnOff) continue;
         /* The others within these meters are left out, only the direction counts there */
-        PointList far{coords[i], next};
-        far.insert(far.end(), coords.begin() + static_cast<std::ptrdiff_t>(rest), coords.end());
-        far.erase(std::unique(far.begin(), far.end()), far.end());
-        if (far.size() < 2) return;
-        PointList near(coords.begin(), coords.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+        PointList after_bend{coords[i], next};
+        after_bend.insert(after_bend.end(), coords.begin() + static_cast<std::ptrdiff_t>(rest), coords.end());
+        after_bend.erase(std::unique(after_bend.begin(), after_bend.end()), after_bend.end());
+        if (after_bend.size() < 2) return;
+        PointList before_bend(coords.begin(), coords.begin() + static_cast<std::ptrdiff_t>(i) + 1);
         const float end = route.segments[line].givenTo;
         const float begin = line > 0 ? route.segments[line - 1].givenTo : end - static_cast<float>(length);
         const auto part = static_cast<float>(length > 0 ? at / length : 0);
         const std::vector<RouteBranch> branch{{.type = type, .bearing = before}};
-        if (!isLeaving) std::ranges::reverse(far), std::ranges::reverse(near);
-        if (near.size() < 2) {
-            set_line(route.segments[line], route.pro, std::move(far));
+        if (!isLeaving) std::ranges::reverse(after_bend), std::ranges::reverse(before_bend);
+        if (before_bend.size() < 2) {
+            set_line(route.segments[line], route.pro, std::move(after_bend));
             route.segments[std::min(line, street)].branches = branch;
             return;
         }
         RouteSegment added = route.segments[line];
-        set_line(added, route.pro, isLeaving ? std::move(near) : std::move(far));
-        set_line(route.segments[line], route.pro, isLeaving ? std::move(far) : std::move(near));
+        set_line(added, route.pro, isLeaving ? std::move(before_bend) : std::move(after_bend));
+        set_line(route.segments[line], route.pro, isLeaving ? std::move(after_bend) : std::move(before_bend));
         added.branches = branch;
         added.givenTo = begin + (isLeaving ? part : 1 - part) * (end - begin);
         route.segments.insert(route.segments.begin() + static_cast<std::ptrdiff_t>(line), std::move(added));
@@ -731,4 +733,13 @@ PointList find_stops_on_way(
     PointList ret;
     for (std::size_t i = 1; i <= most; i++) ret.push_back(all[i * all.size() / most - 1]);
     return ret;
+}
+
+std::shared_ptr<RoutingBackend> find_backend(
+    const MapCollection &maps, const VehicleProfile &profile, std::span<const GeoCoord> places) {
+    for (std::shared_ptr<RoutingBackend> &backend : PackageRouting::of(maps)) {
+        if (backend->hasProfile(profile) && backend->covers(places)) return std::move(backend);
+    }
+    std::vector<Map> streets = maps.maps(MapUse::Route);
+    return streets.empty() ? nullptr : std::make_shared<GraphRouting>(std::move(streets));
 }
