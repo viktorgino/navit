@@ -449,6 +449,19 @@ if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))
     endif()
 endif()
 
+# Counts how often a vehicle is on the right street, see docs/development/building.rst. The test only checks that it
+# works.
+add_executable(navit_matching_quality benchmark/matching_quality.cpp road_drive.h road_quality.h road_situations.h)
+target_link_libraries(navit_matching_quality PRIVATE navit_plugins navit_core Qt6::Gui)
+target_include_directories(navit_matching_quality PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/navit
+                                                          ${CMAKE_SOURCE_DIR}/navit/includes)
+target_compile_definitions(navit_matching_quality PRIVATE NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config")
+add_test(NAME matching_quality COMMAND navit_matching_quality --seeds 1 --only roundabout)
+if(WIN32)
+    set_tests_properties(matching_quality PROPERTIES ENVIRONMENT_MODIFICATION
+                                                     "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
+endif()
+
 if(TARGET graphics_qt)
     # Measures how long something takes, see docs/development/building.rst. The test only checks that it works.
     add_executable(navit_benchmark benchmark/main.cpp benchmark/allocations.cpp benchmark/gps_fix.cpp
