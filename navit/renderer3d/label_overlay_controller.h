@@ -79,8 +79,8 @@ class LabelOverlayController : public QAbstractListModel {
     const StreetLabels &streets() const { return m_streets; }
 
     Q_INVOKABLE void tick();
-    /** With `true`, what is chosen is only shown in tick(), and the rows appear by their #OpacityRole. Otherwise that
-     * can need more pictures than there may be. */
+    /** With `true`, what is chosen is only shown in tick(), and new rows appear by their #OpacityRole. Otherwise that
+     * can need more pictures than there may be. Nothing changes for the rows that are there already. */
     Q_PROPERTY(bool paced READ isPaced NOTIFY pacedChanged)
     bool isPaced() const { return m_paced; }
     void setPaced(bool paced);
@@ -160,6 +160,8 @@ class LabelOverlayController : public QAbstractListModel {
         /* nobody has seen it yet, or its name */
         bool is_new = false, name_is_new = false;
         double since = 0; /**< The time when it became a row */
+        /** Its #OpacityRole lets it appear since then, the user interface does it otherwise. See setPaced(). */
+        bool paced = false;
     };
     /** What only the other thread uses */
     struct Worker {
@@ -203,6 +205,7 @@ class LabelOverlayController : public QAbstractListModel {
     LabelRequest request() const;
     void startJob();
     void apply(const LabelChoice &choice);
+    void show(std::shared_ptr<const LabelChoice> choice);
     void showReady();
     double appeared(const Row &row) const;
     void updateAppearing();

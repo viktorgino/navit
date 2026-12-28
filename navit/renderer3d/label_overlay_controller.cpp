@@ -97,7 +97,7 @@ void LabelOverlayController::updateSelection() {
     if (!m_camera || !m_tiles || !m_watched) return;
     if (m_along_streets) return startJob();
     const LabelRequest wanted = request();
-    apply(select_labels(wanted, sort_labels(wanted)));
+    show(std::make_shared<LabelChoice>(select_labels(wanted, sort_labels(wanted))));
 }
 
 /** Where the camera will be soon, if it moves */
@@ -127,13 +127,7 @@ void LabelOverlayController::startJob() {
             this,
             [this, number, choice] {
                 m_job_running = false;
-                if (number == m_job_count && m_camera && m_tiles && m_watched) {
-                    m_ready = choice;
-                    if (m_paced)
-                        emit changingChanged();
-                    else
-                        showReady();
-                }
+                if (number == m_job_count && m_camera && m_tiles && m_watched) show(choice);
                 if (m_job_wanted || choice->isWaiting) scheduleSelection();
             },
             Qt::QueuedConnection);
@@ -151,6 +145,15 @@ LabelChoice LabelOverlayController::Worker::choose(LabelRequest request) {
     return select_labels(request, sort_labels(request), &shapes);
 }
 
+/** At once, or with the next picture */
+void LabelOverlayController::show(std::shared_ptr<const LabelChoice> choice) {
+    m_ready = std::move(choice);
+    if (m_paced)
+        emit changingChanged();
+    else
+        showReady();
+}
+
 void LabelOverlayController::showReady() {
     if (const auto choice = std::exchange(m_ready, nullptr)) {
         apply(*choice);
@@ -163,7 +166,6 @@ void LabelOverlayController::setPaced(bool paced) {
     if (std::exchange(m_paced, paced) == paced) return;
     emit pacedChanged();
     if (!paced) showReady();
-    updateAppearing();
 }
 
 void LabelOverlayController::setWatched(bool watched) {
@@ -179,9 +181,9 @@ void LabelOverlayController::setWatched(bool watched) {
     updateSelection();
 }
 
-/** How much of a row can be seen, the user interface does this itself if there is no limit for the pictures */
+/** How much of a row can be seen, the user interface does this itself if there was no limit for the pictures */
 double LabelOverlayController::appeared(const Row &row) const {
-    return m_paced ? std::clamp((now() - row.since) / StreetLabels::appearing, 0.0, 1.0) : 1;
+    return row.paced ? std::clamp((now() - row.since) / StreetLabels::appearing, 0.0, 1.0) : 1;
 }
 
 /** Let the new rows appear, has to be called once more when all of them are there */
@@ -302,7 +304,8 @@ void LabelOverlayController::apply(const LabelChoice &choice) {
                  .only_icon = chosen.onlyIcon,
                  .rank = chosen.rank,
                  .is_new = true,
-                 .since = now()});
+                 .since = now(),
+                 .paced = m_paced});
         }
         endInsertRows();
     }
