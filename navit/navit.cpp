@@ -1394,7 +1394,6 @@ void Navit::estimatePosition() {
     }
     else if (wasEstimating) {
         qCInfo(lcCore) << "The position in the tunnel isn't known any more";
-        m_tunnel.reset();
         const VehicleFix lost{.valid = false, .fixType = 0};
         tracking->update(lost);
         useVehiclePosition(vehicle, lost, time);

@@ -31,7 +31,9 @@ struct EstimatedPosition {
  * lost anywhere else is just lost.
  *
  * Close to a tunnel and in it, not every position is right: some receivers repeat the last one, others see the signals
- * that are reflected at the entrance. canUse() leaves those out.
+ * that are reflected at the entrance. canUse() leaves those out. It works for receivers with one position per second
+ * and for the ones with ten, and as slowly as in a city. A single position doesn't tell much there, so it is compared
+ * with the ones of the last few meters.
  *
  * A plain class without a clock. It has to be told about each position, and asked for the estimated ones.
  */
@@ -82,7 +84,8 @@ class NAVIT_CORE_EXPORT TunnelDrive {
     /** There is another route, so the vehicle may take another way from the position that was estimated last */
     void changeWay(Time now, const FindWay &findWay);
 
-    /** Whether the last positions were estimated. This also ends when nothing is estimated any more. */
+    /** Whether the last positions were estimated. This also ends when nothing is estimated any more. The position is
+     * unknown then, but the one from before the tunnel still can't be used if the receiver goes on to repeat it. */
     bool isEstimating() const { return m_estimating; }
     /** See OnlyWay::route, 0 if nobody has asked for the way yet */
     uint64_t route() const { return m_way ? m_way->way.route : 0; }
@@ -104,6 +107,7 @@ class NAVIT_CORE_EXPORT TunnelDrive {
     struct Place {
         double distance; /**< From the start of the way in meters */
         double offset;   /**< From the way */
+        int direction;   /**< Of the way there */
     };
     struct Driven {
         double distance; /**< From the start of the way in meters */
@@ -115,7 +119,22 @@ class NAVIT_CORE_EXPORT TunnelDrive {
         bool followsRoute = false;
     };
 
-    std::optional<Known> m_last; /**< The last position that was used */
+    /** The vehicle can have been anywhere between these times */
+    struct Span {
+        double least = 0, most = 0; /**< In seconds */
+    };
+    struct Move {
+        double distance = 0; /**< In meters */
+        double forward = 0;  /**< The same, but 0 if it goes against the direction of the vehicle */
+        double expected = 0; /**< With the speeds that the receiver tells, at least */
+        Span time{};
+
+        /** The receiver says that the vehicle drives, but it stays where it is */
+        bool isTooShort() const { return forward < 0.4 * expected; }
+    };
+
+    std::optional<Known> m_last; /**< The last position that was used, or the last one that was right */
+    std::vector<Known> m_trail;  /**< The ones that were used on the last few meters, together with #m_last */
     std::optional<Way> m_way;    /**< From there, or from where the way has changed. Only if somebody has asked. */
     bool m_estimating = false;
     Time m_way_time{};      /**< When the vehicle was at the start of the way */
@@ -126,8 +145,7 @@ class NAVIT_CORE_EXPORT TunnelDrive {
         VehicleFix fix;
         Time time{};
     };
-    std::optional<Doubtful> m_doubtful; /**< The last one */
-    int m_moving = 0;                   /**< So many of them in a row are like the ones of a vehicle that drives */
+    std::vector<Doubtful> m_driving;    /**< About one per second, they are like the ones of a vehicle that drives */
     std::optional<Doubtful> m_standing; /**< The first one of a vehicle that stands */
     bool m_isStandingAlive = false;     /**< They aren't only one position that is repeated */
 
@@ -135,7 +153,16 @@ class NAVIT_CORE_EXPORT TunnelDrive {
     Driven drivenUntil(Time now) const;
     static Way withTunnel(OnlyWay way);
     static std::optional<Place> placeOn(const OnlyWay &way, Point2i position);
+    static Span spanBetween(const VehicleFix &from, const VehicleFix &to, Time passed);
+    static Move moveBetween(const VehicleFix &from, const VehicleFix &to, Time passed);
+    static double leastDistance(double speed, double seconds);
+    bool isTooFar(const VehicleFix &fix, Time now) const;
     bool isPossible(const VehicleFix &fix, Time now) const;
+    bool stopsTooSuddenly(const VehicleFix &fix, Time now) const;
+    const Known *findStall(const VehicleFix &fix, Time now) const;
+    void goBackTo(const Known &right, const FindWay &findWay);
+    bool isBeforeTheTunnel(const VehicleFix &fix) const;
+    bool isRepeated(const VehicleFix &fix) const;
     bool isOnWay(const VehicleFix &fix, Time now) const;
     bool fitsToTheLast(const VehicleFix &fix, Time now);
     void setWay(OnlyWay way, Time now, double speed);

@@ -4,8 +4,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <memory>
+#include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "config_loader.h"
@@ -267,46 +270,81 @@ class TestTunnelDrive : public QObject {
     }
 
     /** The driver takes the other half of the fork in the tunnel */
+    void noticesAnotherWayOut_data() {
+        QTest::addColumn<int>("period"); /* milliseconds */
+        QTest::addColumn<double>("speed");
+        for (const int period : {1000, 200, 100}) {
+            for (const double speed : {15., 30., 50., 80., 110.})
+                QTest::addRow("each %d ms, %.0f km/h", period, speed) << period << speed;
+        }
+    }
     void noticesAnotherWayOut() {
+        QFETCH(int, period);
+        QFETCH(double, speed);
         const auto c = carOnRoute();
         TunnelTrip &trip = c->trip;
+        trip.period = period;
+        /* it isn't estimated any more after three minutes */
+        trip.speed = [&](double driven, double) { return isInside(driven) ? std::max(speed, 40.) : speed; };
         const PointList way = line({{0, 0}, {2000, 0}, {2300, -300}, {2300, -4000}});
         const double exit = 2000 + 300 * std::numbers::sqrt2 + 500;
         trip.receiver = [&](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
             return driven >= entrance && driven < exit + 20 ? unknown : real;
+        };
+        /* a bit wrong, like the ones of a real receiver */
+        trip.receiver = [&, receive = trip.receiver](const VehicleFix &real, double driven, double time) {
+            std::optional<VehicleFix> ret = receive(real, driven, time);
+            if (ret->valid && driven > exit) ret = moved(*ret, 1.5 * std::sin(time * 7), 1.5 * std::cos(time * 5));
+            return ret;
         };
         trip.run(way, exit + 700);
         const auto *seen = trip.find([&](const TunnelTrip::Second &s) { return s.driven > exit + 20 && !s.estimated; });
         QVERIFY(seen);
         QVERIFY2(seen->driven < exit + 120, qPrintable(QString::number(seen->driven - exit)));
         QVERIFY(trip.newRoutes >= 1);
-        VERIFY_BETWEEN(trip.last().shown - trip.last().driven, -3., 3.);
+        VERIFY_BETWEEN(trip.last().shown - trip.last().driven, -5., 5.);
     }
 
     /** Whatever the receiver makes of the lost signals, it is the same as without them */
     void ignoresNonsense_data() {
         QTest::addColumn<int>("kind");
-        QTest::newRow("nothing") << 0;
-        QTest::newRow("the last position again and again") << 1;
-        QTest::newRow("the same, and the vehicle seems to stand") << 2;
-        QTest::newRow("reflections beside the entrance") << 3;
-        QTest::newRow("jumps") << 4;
-        QTest::newRow("a position without a fix") << 5;
-        QTest::newRow("slowly back to the entrance") << 6;
+        QTest::addColumn<int>("period"); /* milliseconds */
+        QTest::addColumn<double>("speed");
+        const char *kinds[] = {
+            "nothing",
+            "the last position again and again",
+            "the same, and the vehicle seems to stand",
+            "reflections beside the entrance",
+            "jumps",
+            "a position without a fix",
+            "slowly back to the entrance",
+            "the last position with a new time",
+            "close to the last position"};
+        for (int kind = 0; kind < int(std::size(kinds)); kind++) {
+            for (const int period : {1000, 200, 100}) {
+                for (const double speed : {15., 30., 40., 48., 80., 110.})
+                    QTest::addRow("%s, each %d ms, %.0f km/h", kinds[kind], period, speed) << kind << period << speed;
+            }
+        }
     }
     void ignoresNonsense() {
         QFETCH(int, kind);
+        QFETCH(int, period);
+        QFETCH(double, speed);
         const auto c = carOnRoute();
         TunnelTrip &trip = c->trip;
+        trip.period = period;
+        trip.speed = [&](double, double) { return speed; };
         std::optional<VehicleFix> last;
-        int count = 0;
-        trip.receiver = [&](const VehicleFix &real, double driven, double) -> std::optional<VehicleFix> {
+        double lost = 0;
+        trip.receiver = [&](const VehicleFix &real, double driven, double time) -> std::optional<VehicleFix> {
             if (!isInside(driven)) {
                 last = real;
+                lost = time;
                 return real;
             }
+            const int count = static_cast<int>(std::ceil(time - lost)); /* seconds */
             VehicleFix fix = *last;
-            count++;
             switch (kind) {
                 case 1:
                     return fix;
@@ -332,15 +370,25 @@ class TestTunnelDrive : public QObject {
                     fix.speed = 11;
                     fix.timestampSecs = real.timestampSecs;
                     return count < 15 ? fix : unknown;
+                case 7:
+                    fix.timestampSecs = real.timestampSecs;
+                    return fix;
+                case 8:
+                    fix = moved(fix, 4 * std::sin(time * 5), 4 * std::cos(time * 3));
+                    fix.timestampSecs = real.timestampSecs;
+                    return fix;
                 default:
                     return std::nullopt;
             }
         };
-        trip.run(trip.line(), 3700);
+        /* it isn't estimated any more after three minutes */
+        trip.run(trip.line(), std::min(3700., entrance + speed / 3.6 * 170));
+        /* a fast one has to begin earlier to get slower at the end */
+        const double largest = speed > 100 ? 110 : 60;
         for (const TunnelTrip::Second &now : trip.seconds) {
             if (now.time < 1) continue;
             const QByteArray where = QByteArray::number(now.driven, 'f', 0) + " but " + QByteArray::number(now.shown);
-            QVERIFY2(now.valid && std::abs(now.shown - now.driven) < 60, where);
+            QVERIFY2(now.valid && std::abs(now.shown - now.driven) < largest, where);
         }
         const TunnelTrip::Second *inside = trip.find([](const TunnelTrip::Second &s) { return s.driven > 1100; });
         QVERIFY(inside && inside->estimated);
@@ -348,16 +396,134 @@ class TestTunnelDrive : public QObject {
         QVERIFY(trip.largestStepBack < 0.7);
     }
 
-    /** There are tunnels with transmitters, and vehicles whose receiver knows the speed of the wheels */
-    void believesAReceiverThatWorks() {
+    /** In a cutting before the tunnel. Nobody stands there only because the receiver says so. */
+    void repeatsItBeforeTheTunnel_data() {
+        QTest::addColumn<int>("period"); /* milliseconds */
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<bool>("stands");
+        for (const int period : {1000, 200, 100}) {
+            for (const double speed : {15., 40., 80.}) {
+                for (const bool stands : {false, true})
+                    QTest::addRow("each %d ms, %.0f km/h%s", period, speed, stands ? ", seems to stand" : "")
+                        << period << speed << stands;
+            }
+        }
+    }
+    void repeatsItBeforeTheTunnel() {
+        QFETCH(int, period);
+        QFETCH(double, speed);
+        QFETCH(bool, stands);
         const auto c = carOnRoute();
         TunnelTrip &trip = c->trip;
-        trip.receiver = [](const VehicleFix &real, double driven, double) {
-            return moved(real, 0, isInside(driven) ? 12 : 0);
+        trip.period = period;
+        trip.speed = [&](double, double) { return speed; };
+        std::optional<VehicleFix> last;
+        trip.receiver = [&](const VehicleFix &real, double driven, double) {
+            if (driven < entrance - 100) last = real;
+            VehicleFix fix = *last;
+            fix.timestampSecs = real.timestampSecs;
+            if (stands && driven >= entrance - 100) fix.speed = 0;
+            return fix;
         };
-        trip.speed = [](double driven, double) { return isInside(driven) ? 40. : 80.; };
+        trip.run(trip.line(), 1300);
+        for (const TunnelTrip::Second &now : trip.seconds) {
+            const QByteArray where = QByteArray::number(now.driven, 'f', 0) + " but " + QByteArray::number(now.shown);
+            QVERIFY2(now.time < 1 || (now.valid && std::abs(now.shown - now.driven) < 45), where);
+        }
+        QVERIFY(trip.last().estimated);
+    }
+
+    /** After three minutes nobody knows where the vehicle is. The place where it was before the tunnel is wrong. */
+    void neverGoesBackToTheEntrance() {
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.speed = [](double driven, double) { return isInside(driven) ? 20. : 50.; };
+        std::optional<VehicleFix> last;
+        trip.receiver = [&](const VehicleFix &real, double driven, double) {
+            if (!isInside(driven)) last = real;
+            VehicleFix fix = *last;
+            fix.timestampSecs = real.timestampSecs;
+            return fix;
+        };
+        trip.run(trip.line(), 3200);
+        QVERIFY(trip.find([](const TunnelTrip::Second &s) { return s.driven > entrance && !s.valid; }));
+        for (const TunnelTrip::Second &now : trip.seconds) {
+            const QByteArray where = QByteArray::number(now.driven, 'f', 0) + " but " + QByteArray::number(now.shown);
+            if (now.driven > entrance + 30) QVERIFY2(!now.valid || now.shown > entrance + 30, where);
+        }
+        QVERIFY(trip.last().valid && !trip.last().estimated);
+        VERIFY_BETWEEN(trip.last().shown - trip.last().driven, -3., 3.);
+        QCOMPARE(trip.newRoutes, 0);
+    }
+
+    /** There are tunnels with transmitters, and vehicles whose receiver knows the speed of the wheels */
+    void believesAReceiverThatWorks_data() {
+        QTest::addColumn<int>("period"); /* milliseconds */
+        QTest::addColumn<double>("before");
+        QTest::addColumn<double>("inside");
+        for (const int period : {1000, 200, 100}) {
+            QTest::addRow("each %d ms, slower", period) << period << 80. << 40.;
+            QTest::addRow("each %d ms, slowly", period) << period << 30. << 12.;
+            QTest::addRow("each %d ms, faster", period) << period << 30. << 80.;
+        }
+    }
+    void believesAReceiverThatWorks() {
+        QFETCH(int, period);
+        QFETCH(double, before);
+        QFETCH(double, inside);
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.period = period;
+        trip.receiver = [](const VehicleFix &real, double driven, double time) {
+            return moved(real, 1.5 * std::sin(time), (isInside(driven) ? 12 : 0) + 1.5 * std::cos(time * 0.7));
+        };
+        trip.speed = [&](double driven, double) {
+            if (!isInside(driven)) return before;
+            /* with 5 m/s² */
+            const double change = 2 * 5 * (driven - entrance - 10 + 0.1) * 3.6 * 3.6;
+            return inside < before ? std::max(inside, std::sqrt(std::max(before * before - change, 0.)))
+                                   : std::min(inside, std::sqrt(before * before + change));
+        };
         trip.run(trip.line(), 3700);
         QVERIFY(!trip.find([](const TunnelTrip::Second &s) { return s.estimated; }));
+        QCOMPARE(trip.newRoutes, 0);
+    }
+
+    /** There is a red light before the tunnel, and the receiver works. Nothing may go on alone there. */
+    void standsBeforeTheTunnel_data() {
+        QTest::addColumn<int>("period"); /* milliseconds */
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<double>("braking"); /* m/s² */
+        for (const int period : {1000, 200, 100}) {
+            for (const double speed : {15., 30., 50., 80.}) {
+                for (const double braking : {2.5, 5., 9.})
+                    QTest::addRow("each %d ms, %.0f km/h, %.1f m/s2", period, speed, braking)
+                        << period << speed << braking;
+            }
+        }
+    }
+    void standsBeforeTheTunnel() {
+        QFETCH(int, period);
+        QFETCH(double, speed);
+        QFETCH(double, braking);
+        const auto c = carOnRoute();
+        TunnelTrip &trip = c->trip;
+        trip.period = period;
+        std::optional<double> stood;
+        trip.speed = [&](double driven, double time) {
+            const double left = 2 * braking * (980 - driven);
+            const double fast = std::min(speed, std::sqrt(std::max(left, 0.)) * 3.6);
+            if (fast < 1 && !stood) stood = time;
+            return !stood ? fast : time < *stood + 60 ? 0. : std::min(speed, (time - *stood - 60) * 7);
+        };
+        trip.receiver = [](const VehicleFix &real, double, double time) {
+            return moved(real, 0.5 * std::sin(time * 0.7), 0.5 * std::cos(time * 0.5));
+        };
+        trip.run(trip.line(), 1500);
+        for (const TunnelTrip::Second &now : trip.seconds) {
+            const QByteArray where = QByteArray::number(now.driven, 'f', 0) + " but " + QByteArray::number(now.shown);
+            QVERIFY2(!now.estimated, where);
+        }
         QCOMPARE(trip.newRoutes, 0);
     }
 

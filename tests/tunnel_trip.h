@@ -21,8 +21,7 @@
 /**
  * @brief A vehicle that follows the route of a router, with a receiver that doesn't work in a tunnel
  *
- * The positions go the same way as in Navit::updateVehiclePosition(), but the time is invented. The receiver has one
- * position per second.
+ * The positions go the same way as in Navit::updateVehiclePosition(), but the time is invented.
  */
 class TunnelTrip : public QObject {
    public:
@@ -49,6 +48,9 @@ class TunnelTrip : public QObject {
     std::function<std::optional<VehicleFix>(const VehicleFix &real, double driven, double time)> receiver =
         [](const VehicleFix &real, double, double) { return real; };
 
+    /** The time between two positions of the receiver in milliseconds, a multiple of 50 */
+    qint64 period = 1000;
+
     std::vector<Second> seconds;
     std::vector<Prompt> prompts;
     int newRoutes = 0;          /**< Since the start */
@@ -69,7 +71,7 @@ class TunnelTrip : public QObject {
         m_driven = start;
         for (; m_driven < end && m_ms < 3600 * 1000; m_ms += step) {
             const double fast = speed(m_driven, now());
-            if (m_ms % 1000 == 0) {
+            if (m_ms % period == 0) {
                 const auto [place, direction] = at(m_driven);
                 const VehicleFix real{
                     .coord = to_geo(projection_mg, place),
@@ -177,7 +179,6 @@ class TunnelTrip : public QObject {
             show(true, estimate->ahead);
         }
         else if (wasEstimating) {
-            m_tunnel.reset();
             m_tracking.update({.valid = false, .fixType = 0});
             show(false);
         }
