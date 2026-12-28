@@ -88,6 +88,7 @@ LabelRequest LabelOverlayController::request() const {
     LabelRequest ret{.camera = m_camera->camera(), .source = m_tiles->labelSource(), .maxLabels = m_max_labels};
     for (const Row &row : m_rows)
         ret.labels.push_back({row.label.text, row.label.coordinate, row.only_icon, is_area_name(row.label)});
+    ret.labels.insert(ret.labels.end(), m_outside.begin(), m_outside.end());
     return ret;
 }
 
@@ -190,11 +191,20 @@ void LabelOverlayController::apply(const LabelChoice &choice) {
     };
 
     bool is_complete = true;
+    const QRectF screen(QPointF(0, 0), camera.viewport);
+    m_outside.clear();
     std::vector<LabelChoice::Label> added;
     for (std::size_t i = 0; i < choice.labels.size(); i++) {
         LabelChoice::Label chosen = choice.labels[i];
         const TileLabel &label = *chosen.label;
         const int row = found[i];
+        if (row < 0 && m_along_streets && !fading) {
+            const QPointF position = camera.groundToScreen(label.coordinate).value_or(QPointF(-10000, 0));
+            if (!label_box(label, chosen.onlyIcon).translated(position).intersects(screen)) {
+                m_outside.push_back({label.text, label.coordinate, chosen.onlyIcon, is_area_name(label)});
+                continue;
+            }
+        }
         if (row < 0 && is_hidden(label, false)) {
             is_complete = false;
             continue;
@@ -320,6 +330,7 @@ void LabelOverlayController::setAlongStreets(bool along) {
     m_along_streets = along;
     m_job_count++;
     m_streets.clear();
+    m_outside.clear();
     m_changing = false;
     scheduleSelection();
     emit alongStreetsChanged();

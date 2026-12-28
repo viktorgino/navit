@@ -164,6 +164,9 @@ class LabelOverlayController : public QAbstractListModel {
     int m_max_labels = 150;
     double m_reach = 0;
     std::vector<Row> m_rows;
+    /** What was chosen just outside of the screen, see select_labels(). It becomes a row when it comes into view, so
+     * that the user interface has nothing to do for it before. */
+    std::vector<LabelRequest::Shown> m_outside;
     QTimer m_select_timer;
     bool m_along_streets = false;
     bool m_changing = false;

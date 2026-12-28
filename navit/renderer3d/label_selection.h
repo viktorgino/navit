@@ -101,7 +101,7 @@ struct LabelSource {
 
 /** Finds out what to show, see selectLabels() */
 struct LabelRequest {
-    /** A label with an icon or of a town that is shown now */
+    /** A label with an icon or of a town that is shown now, or that waits outside of the screen */
     struct Shown {
         QString text;
         QPointF coordinate;
