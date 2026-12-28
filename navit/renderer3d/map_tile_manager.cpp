@@ -318,7 +318,11 @@ void MapTileManager::upload() {
         for (const TileKey &key : keys) {
             const auto it = picture->jobs.find(key);
             if (it == picture->jobs.end() || !it->second.result) continue;
-            if (count++ == m_uploads_per_frame) return;
+            if (count++ == m_uploads_per_frame) {
+                /* there can be more of them with each picture, for example on a motorway */
+                evict();
+                return;
+            }
             std::unique_ptr<TileMeshData> data = std::move(it->second.result);
             picture->jobs.erase(it);
             addTile(*picture, std::move(data));

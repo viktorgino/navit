@@ -2517,6 +2517,31 @@ class TestRenderer3d : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(manager.visibleLabels().empty(), timeout);
     }
 
+    /** On a fast drive there is always another tile that waits for the next picture */
+    void managerForgetsTilesWhileOthersAreWaiting() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        manager.setProperty("maxTiles", 20);
+        manager.setProperty("uploadsPerFrame", 1);
+        manager.setPaced(true);
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isUploading(), timeout);
+        for (int i = 0; i < 60; i++) {
+            /* all tiles are other ones, and most of them are ready after this time */
+            controller.setCenter({.lat = map_center.lat, .lng = map_center.lng + i * 0.05});
+            QCoreApplication::processEvents();
+            QTRY_VERIFY_WITH_TIMEOUT(manager.isUploading(), timeout);
+            QTest::qWait(30);
+            manager.uploadNext();
+            const int limit = std::max(20, 2 * static_cast<int>(select_tiles(controller.camera()).size()));
+            QVERIFY2(manager.rowCount() <= limit, qPrintable(QString::number(manager.rowCount())));
+        }
+    }
+
     /** Nothing changes until the new tiles are there, and then all of it does */
     void managerFadesToAnotherStyle() {
         MapCameraController controller;
