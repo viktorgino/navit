@@ -10,10 +10,32 @@ bool GlyphAtlas::add(const std::shared_ptr<const GlyphField> &field) {
         m_rows[it->second.row].last_picture = m_picture;
         return true;
     }
-    if (field->width > m_size.width() || field->height > m_size.height()) return false;
+    if (field->width > m_max_size.width() || field->height > m_max_size.height()) return false;
     if (insert(field)) return true;
-    pack();
-    return insert(field);
+    if (m_picture >= m_next_pack) {
+        /* not again for the next letter, all of them would be sent to the hardware each time */
+        m_next_pack = m_picture + 1;
+        pack();
+        if (insert(field)) return true;
+    }
+    while (grow()) {
+        if (insert(field)) return true;
+    }
+    /* the next pictures need the same letters, there wouldn't be more space for them */
+    m_next_pack = m_picture + 60;
+    return false;
+}
+
+/** The letters stay where they are, but they have to be copied to the new texture */
+bool GlyphAtlas::grow() {
+    if (m_size.height() < m_max_size.height())
+        m_size.setHeight(std::min(m_size.height() * 2, m_max_size.height()));
+    else if (m_size.width() < m_max_size.width())
+        m_size.setWidth(std::min(m_size.width() * 2, m_max_size.width()));
+    else
+        return false;
+    m_content.reset();
+    return true;
 }
 
 QRect GlyphAtlas::place(const GlyphField &field) const {

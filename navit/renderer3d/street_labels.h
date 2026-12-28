@@ -50,6 +50,9 @@ class StreetLabels {
         int rank = 0; /**< See LabelChoice::Label */
     };
 
+    /** @param atlas The size of the texture for the letters at the beginning */
+    explicit StreetLabels(QSize atlas = GlyphAtlas::default_size) : m_atlas(atlas) {}
+
     /** What is shown now, for the next request */
     void addTo(LabelRequest &request) const;
     /** @brief Show what was chosen. The camera can have moved meanwhile.

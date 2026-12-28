@@ -240,7 +240,7 @@ class TestStreetLabels : public QObject {
     }
 
     void atlasForgetsWhatNobodyNeeds() {
-        GlyphAtlas atlas(QSize(256, 256));
+        GlyphAtlas atlas(QSize(256, 256), QSize(256, 256));
         std::vector<std::shared_ptr<const GlyphField>> fields;
         for (int i = 0; i < 400; i++) fields.push_back(GlyphField::create(square(10 + i % 23)));
         QCOMPARE(atlas.content()->entries.size(), size_t(0));
@@ -279,6 +279,41 @@ class TestStreetLabels : public QObject {
         QVERIFY(!atlas.add(GlyphField::create(square(300))));
         atlas.beginPicture();
         QVERIFY(atlas.add(fields.back()));
+    }
+
+    /** A large screen can need more letters than usual. None of them is left out, and nothing is sent again. */
+    void atlasGrowsForOnePicture() {
+        GlyphAtlas atlas(QSize(64, 64), QSize(256, 256));
+        std::vector<std::shared_ptr<const GlyphField>> fields;
+        for (int i = 0; i < 40; i++) fields.push_back(GlyphField::create(square(10)));
+        atlas.beginPicture();
+        QVERIFY(atlas.add(fields[0]));
+        QCOMPARE(atlas.size(), QSize(64, 64));
+        atlas.beginPicture();
+        for (const auto &field : fields) QVERIFY(atlas.add(field));
+        QCOMPARE(atlas.content()->size, atlas.size());
+        QVERIFY(atlas.size().height() > 64 && atlas.count() == fields.size());
+        for (const auto &field : fields) QVERIFY(QRect(QPoint(), atlas.size()).contains(atlas.place(*field)));
+
+        /* The next pictures have the same letters. Even if there are too many the same ones stay in the texture. */
+        for (int i = 0; i < 400; i++) fields.push_back(GlyphField::create(square(10)));
+        const auto add_all = [&] {
+            atlas.beginPicture();
+            std::size_t count = 0;
+            for (const auto &field : fields) count += atlas.add(field);
+            return count;
+        };
+        const std::size_t count = add_all();
+        QCOMPARE(atlas.size(), QSize(256, 256));
+        QVERIFY(count >= 40 && count < fields.size());
+        add_all();
+        const std::shared_ptr<const GlyphAtlas::Content> content = atlas.content();
+        for (int i = 0; i < 20; i++) QCOMPARE(add_all(), count);
+        QCOMPARE(atlas.content(), content);
+        /* and there is space for others as soon as they are gone */
+        fields.erase(fields.begin(), fields.begin() + 400);
+        for (int i = 0; i < 10; i++) fields.push_back(GlyphField::create(square(11)));
+        QCOMPARE(add_all(), fields.size());
     }
 
     void lettersAreMadeOnce() {

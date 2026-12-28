@@ -300,6 +300,12 @@ bool MapRenderer::updateFade(const QRhiTexture *picture, QRhiRenderTarget *targe
 
 /** Make everything for the labels that doesn't depend on them */
 bool MapRenderer::createLabels(QRhiRenderTarget *target) {
+    /* more letters than before, see GlyphAtlas */
+    if (m_labels.texture && m_labels.texture->pixelSize() != m_frame.labels.glyphs->size) {
+        m_labels.texture.reset();
+        m_labels.pipeline.reset();
+        m_labels.is_failed = false;
+    }
     if (m_labels.pipeline || m_labels.is_failed) return m_labels.pipeline != nullptr;
     m_labels.is_failed = true;
     if (!m_labels.texture) {

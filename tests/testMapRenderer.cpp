@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <set>
 
 #include "gpu_fixture.h"
 #include "label_picture.h"
@@ -859,8 +860,9 @@ class TestMapRenderer : public QObject {
 
         MapRenderer renderer;
         LabelShapes shapes;
-        StreetLabels labels;
+        StreetLabels labels(QSize(256, 32)); /* it has to get larger later */
         quint64 last_serial = 0;
+        std::set<int> heights;
         for (std::size_t count = 1; count <= streets.size(); count++) {
             LabelRequest request{.camera = camera};
             request.network = StreetNetwork::create(
@@ -873,6 +875,7 @@ class TestMapRenderer : public QObject {
             const LabelMesh mesh = labels.mesh(1, 0);
             QVERIFY(mesh.glyphs->entries.back().serial > last_serial);
             last_serial = mesh.glyphs->entries.back().serial;
+            heights.insert(mesh.glyphs->size.height());
 
             renderer.setFrame({.camera = camera, .background = Qt::white, .labels = mesh});
             const QImage image = gpu->draw(renderer).convertToFormat(QImage::Format_RGB32);
@@ -899,6 +902,7 @@ class TestMapRenderer : public QObject {
                 different <= drawn / 200,
                 qPrintable(QString("%1 of %2 pixels are different").arg(different).arg(drawn)));
         }
+        QVERIFY(heights.size() > 1);
         /* another card doesn't know any letter */
         const QImage before = gpu->draw(renderer);
         const std::unique_ptr<Canvas> other = Canvas::create(api);
