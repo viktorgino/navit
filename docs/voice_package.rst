@@ -1,0 +1,146 @@
+Natural voices
+==============
+A natural voice sounds like a person. It is a file of 20 to 120 MB that a program of its own turns into speech, see
+:doc:`development/speech_engine`. Navit comes with neither of them. This page is about the voices: their packages, and the list
+that Navit can download them from.
+
+**A voice is data.** Navit never starts anything from a package or a list, and never downloads a program.
+
+The package of a voice
+----------------------
+A folder with these files, and no other ones:
+
+============================== ===================================================================
+File                           Content
+============================== ===================================================================
+``manifest.json``              What the voice is, and which files belong to it
+``voice.onnx``                 The model, as for `Piper <https://github.com/OHF-Voice/piper1-gpl>`_
+``voice.onnx.json``            Its settings
+``LICENSE``                    Under which licence it is, with its text or its address
+``MODEL_CARD``                 What the maker of the model says about it. A list only has voices with both of these.
+``sample.wav``                 A short sentence to choose the voice, can be left out
+============================== ===================================================================
+
+.. code-block:: json
+
+  {
+      "format": "navit-voice",
+      "version": "1.0",
+      "voice": "en_GB-anna-high",
+      "build": 1,
+      "name": "Anna",
+      "language": "en_GB",
+      "quality": "high",
+      "author": "Example Voices",
+      "source": "https://voices.example.org/anna",
+      "licence": {"name": "Public domain"},
+      "files": [
+          {"name": "voice.onnx", "size": 114199011, "sha256": "64 digits"},
+          {"name": "voice.onnx.json", "size": 4964, "sha256": "64 digits"},
+          {"name": "LICENSE", "size": 178, "sha256": "64 digits"},
+          {"name": "MODEL_CARD", "size": 575, "sha256": "64 digits"},
+          {"name": "sample.wav", "size": 170028, "sha256": "64 digits"}
+      ]
+  }
+
+============================== ===================================================================
+Field                          Meaning
+============================== ===================================================================
+``format``, ``version``        Another major version isn't read, a minor one only adds something
+``voice``                      The id. It begins with the language, then there are one to three words with a ``-`` before each.
+                               They only have small letters, digits and ``_``. 60 letters at most.
+``build``                      A whole number. A higher one is an update of the same voice.
+``name``                       For the driver, at most 60 letters
+``language``                   Like ``en_GB``. Only the part before the ``_`` decides whether the voice can say the prompts.
+``quality``                    ``x_low``, ``low``, ``medium`` or ``high``. Can be left out.
+``author``, ``source``         Who has made it, and the address of a page about it
+``licence``                    ``name``, and the address of its text in ``url`` if there is one
+``speaker``                    One of the names in ``speaker_id_map`` of the settings, for a model with several ones
+``min_navit``                  Voices for later versions can't be installed. Can be left out.
+``files``                      Size in bytes and SHA-256 of all other files
+============================== ===================================================================
+
+Everything is checked before the voice is used, because it can be from anybody: the names, sizes and hashes of the files, that
+the numbers in the settings are possible ones, that the voice speaks the language that it says, and that no text is a path
+or an option for a program. A package that doesn't say its author, source or licence can still be used from a stick or folder,
+Navit says so then. The model itself is read by the program that speaks, which should check it as well.
+
+Where the voices are
+--------------------
+Navit keeps them in ``voices`` beside the folder of the maps, or where the variable ``NAVIT_VOICES_DIR`` says. Each build has a
+folder ``<voice>/<build>``. While it is loaded this is ``<build>.part``, and it gets its name when all files are there and right.
+So a voice is always complete, also after a power loss. If there are several builds, the highest one is used and the others are
+deleted as soon as nobody speaks with them. You can also copy a package there yourself.
+
+Navit only deletes files with the names from above, and never something behind a link.
+
+Which voice speaks is in ``voice_settings.json``, beside the saved places. There is one choice for each language.
+
+How to make packages
+--------------------
+``contrib/speech/voice_package.py`` makes packages out of the voices for Piper, and the list of them. It only needs Python 3.9:
+
+.. code-block:: sh
+
+  python voice_package.py package --author "Example Voices" --sample hello.wav en_GB-anna-high.onnx public
+  python voice_package.py list --maker "Example Voices" public
+  openssl genpkey -algorithm ed25519 -out key.pem
+  python voice_package.py sign --key key.pem public/voices.json
+
+* **The licence is the one in the file MODEL_CARD, and it is never guessed.** The tool takes public domain, CC0, CC BY, CC BY-SA,
+  MIT, Apache 2.0 and BSD. It refuses a voice if the card says nothing, only "See URL" or something else that isn't clear, and
+  also if the voice isn't for everybody and every purpose, like the ones for non-commercial use only. The author is often not in
+  the card, so you have to say who that is.
+* The sample should be this sentence, so that voices can be compared: "In 300 meters, turn left onto Station Road". In German
+  it is "In 300 Metern links auf Bahnhofstraße abbiegen", in French "Dans 300 mètres, tournez à gauche sur Rue de la Gare", and in
+  Hungarian "300 méter múlva forduljon balra, erre: Állomás utca".
+* Put the folder ``public`` on a server that has ``https``. Keep the key secret and don't lose it: with another one Navit asks
+  your users again whether they trust you.
+
+The list of voices
+------------------
+No list comes with Navit. The page for voices can only offer to import one until ``speech.voices.catalog`` in ``navit.json`` has the
+address of a list:
+
+.. code-block:: json
+
+  "speech": {"enabled": true, "type": "qt", "voices": {"catalog": "https://voices.example.org/voices.json"}}
+
+The list is a JSON file in UTF-8 with at most 1 MB and 2000 voices:
+
+.. code-block:: json
+
+  {
+      "format": "navit-voices",
+      "version": "1.0",
+      "number": 3,
+      "created": "2026-12-01T10:00:00Z",
+      "maker": "Example Voices",
+      "voices": [
+          {
+              "voice": "en_GB-anna-high",
+              "build": 1,
+              "name": "Anna",
+              "language": "en_GB",
+              "quality": "high",
+              "author": "Example Voices",
+              "source": "https://voices.example.org/anna",
+              "licence": {"name": "Public domain"},
+              "download": 114374756,
+              "manifest": {"url": "en_GB-anna-high-1/manifest.json", "size": 1204, "sha256": "64 digits"},
+              "sample": {"url": "en_GB-anna-high-1/sample.wav", "size": 170028, "sha256": "64 digits"}
+          }
+      ]
+  }
+
+* A voice has the same fields as in its manifest, and the two have to agree. ``author``, ``source`` and ``licence`` can't be left
+  out here. ``download`` is the size of all files together, the driver sees it before he downloads the voice.
+* An address can be relative to the one of the list. The other files are beside the manifest.
+* ``number`` is higher in each new list, one with a lower number than the last one is refused.
+* **The list has a signature**, ``voices.json.sig``, and ``voices.json.pub`` with the key. The rules are the ones of
+  :doc:`the list of maps <maps>`: one without a signature is refused, and if the key isn't one that Navit knows, it asks once
+  whether the user trusts the maker. Navit doesn't know any key yet. The hashes in the list and in the manifests cover
+  everything else.
+* A voice with a mistake is left out, the others can still be installed.
+
+The code is in ``navit/core/voice_package.h``, ``navit/core/voice_catalog.h`` and ``navit/core/voice_manager.h``.

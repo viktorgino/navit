@@ -140,6 +140,15 @@ if(NAVIT_USE_MAP_MANAGER)
     navit_add_test_executable(test_map_move testMapMove.cpp map_program.h published_package.h
                               ../navit/map/pmtiles/tile_address.cpp)
     navit_add_test_parts(test_map_move 3)
+    navit_add_test(test_voice_package testVoicePackage.cpp tiny_voice.h)
+    # The tool that makes the packages, for whoever has Python
+    find_package(Python3 3.9 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME test_voice_tool COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/testVoiceTool.py)
+        target_compile_definitions(
+            test_voice_package PRIVATE NAVIT_TEST_PYTHON="${Python3_EXECUTABLE}"
+                                       NAVIT_TEST_VOICE_TOOL="${CMAKE_SOURCE_DIR}/contrib/speech/voice_package.py")
+    endif()
     if(NAVIT_STATIC_PLUGINS)
         # Most of their packages have no real index and no real routes, the plugins for them would refuse the packages
         foreach(TEST_NAME test_map_manager test_map_file test_map_updates test_map_move)

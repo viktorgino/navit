@@ -270,7 +270,13 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/storage_drives.h
                 core/storage_drives.cpp
                 core/unpacker.h
-                core/unpacker.cpp)
+                core/unpacker.cpp
+                core/voice_catalog.h
+                core/voice_catalog.cpp
+                core/voice_engine.h
+                core/voice_engine.cpp
+                core/voice_package.h
+                core/voice_package.cpp)
     target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)
     target_include_directories(navit_core SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
     target_link_libraries(navit_core PUBLIC navit_monocypher ${NAVIT_ZSTD_LIBRARY})
