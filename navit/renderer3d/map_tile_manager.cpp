@@ -15,14 +15,20 @@ static constexpr int max_fading = 5000;
 static constexpr double max_fade_step = 0.05;
 
 MapTileManager::MapTileManager(QObject *parent) : QAbstractListModel(parent) {
-    /* leave some processing power to the user interface and the navigation */
-    m_pool.setMaxThreadCount(std::clamp(QThread::idealThreadCount() - 2, 1, 4));
+    setThreads(0);
     m_pool.setThreadPriority(QThread::LowPriority);
     m_upload_timer.setInterval(16);
     connect(&m_upload_timer, &QTimer::timeout, this, &MapTileManager::upload);
     m_wait_timer.setSingleShot(true);
     connect(&m_wait_timer, &QTimer::timeout, this, [this] { m_fade ? finishFade() : showNext(false); });
     connect(this, &MapTileManager::styleChanged, this, &MapTileManager::fadeChanged);
+}
+
+void MapTileManager::setThreads(int threads) {
+    m_threads = threads;
+    /* leave some processing power to the user interface and the navigation */
+    m_pool.setMaxThreadCount(threads > 0 ? threads : std::clamp(QThread::idealThreadCount() - 2, 1, 4));
+    emit limitsChanged();
 }
 
 MapTileManager::~MapTileManager() {
@@ -139,7 +145,9 @@ void MapTileManager::setCamera(MapCameraController *camera) {
     if (m_camera) disconnect(m_camera, nullptr, this, nullptr);
     m_camera = camera;
     if (camera) {
-        connect(camera, &MapCameraController::cameraChanged, this, &MapTileManager::scheduleUpdate);
+        connect(camera, &MapCameraController::cameraChanged, this, [this] {
+            if (m_watched) scheduleUpdate();
+        });
         connect(camera, &MapCameraController::originChanged, this, [this] {
             if (!m_tiles.empty()) emit dataChanged(index(0), index(rowCount() - 1), {PositionRole});
         });
@@ -270,9 +278,35 @@ void MapTileManager::finishJob(
         const auto it = picture->jobs.find(key);
         if (it == picture->jobs.end() || it->second.canceled.get() != canceled) continue;
         it->second.result = std::move(data);
-        if (!m_upload_timer.isActive()) m_upload_timer.start();
+        setUploading(true);
         return;
     }
+}
+
+void MapTileManager::setUploading(bool uploading) {
+    /* there are no pictures to wait for if nobody sees the map */
+    if (!uploading || (m_paced && m_watched))
+        m_upload_timer.stop();
+    else if (!m_upload_timer.isActive())
+        m_upload_timer.start();
+    if (std::exchange(m_uploading, uploading) != uploading) emit uploadingChanged();
+}
+
+void MapTileManager::setPaced(bool paced) {
+    if (std::exchange(m_paced, paced) != paced) setUploading(m_uploading);
+}
+
+void MapTileManager::setWatched(bool watched) {
+    if (std::exchange(m_watched, watched) == watched) return;
+    setUploading(m_uploading);
+    if (watched) {
+        /* not with the next event, there could be a picture before that */
+        updateTiles();
+        return;
+    }
+    if (m_fade) finishFade();
+    /* what is needed for another layout goes on, see isWaiting() */
+    if (!isWaiting()) cancelJobs();
 }
 
 /** Uploading many tiles at once would delay a frame */
@@ -290,7 +324,7 @@ void MapTileManager::upload() {
             addTile(*picture, std::move(data));
         }
     }
-    m_upload_timer.stop();
+    setUploading(false);
     if (count) {
         evict();
         updateVisibility();
@@ -313,6 +347,7 @@ void MapTileManager::updateNext() {
 }
 
 void MapTileManager::startFade() {
+    if (!m_watched) return showNext(true);
     m_wait_timer.start(max_fading);
     cancelJobs(m_shown);
     m_fade = 0;

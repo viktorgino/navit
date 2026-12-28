@@ -9,7 +9,7 @@ MapViewBase {
 
     readonly property alias view: scene
 
-    fadeTime: 400
+    fadeTime: performance.fadeTime
     labelController.alongStreets: true
 
     MapRhiItem {
@@ -26,7 +26,12 @@ MapViewBase {
         otherRouteBorderColor: root.otherRouteBorderColor
         horizonColor: root.horizonColor
         showBuildings: root.enable3DBuildings
-        sampleCount: root.smoothEdges ? 4 : 1
+        sampleCount: root.samples
+        watched: root.watched
+        visible: !root.covered
+        onGraphicsFound: (name, software) => {
+            root.performance.setGraphics(name, software);
+        }
     }
 
 }

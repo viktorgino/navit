@@ -37,6 +37,7 @@ MapViewBase {
         id: view3D
 
         anchors.fill: parent
+        visible: !root.covered
 
         Repeater3D {
             model: root.tileManager
@@ -140,8 +141,8 @@ MapViewBase {
             clearColor: root.toBackground(Qt.tint(root.tileManager.background, Qt.rgba(root.horizonColor.r, root.horizonColor.g, root.horizonColor.b, root.fogStrength)))
             // the colours of the layout are used as they are
             tonemapMode: SceneEnvironment.TonemapModeNone
-            antialiasingMode: root.smoothEdges ? SceneEnvironment.MSAA : SceneEnvironment.NoAA
-            antialiasingQuality: SceneEnvironment.High
+            antialiasingMode: root.samples > 1 ? SceneEnvironment.MSAA : SceneEnvironment.NoAA
+            antialiasingQuality: root.samples > 2 ? SceneEnvironment.High : SceneEnvironment.Medium
         }
 
         // The middle of the view can be beside the one of the item, a PerspectiveCamera can't do that

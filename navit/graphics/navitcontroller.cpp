@@ -37,7 +37,11 @@ static bool has_graphics_hardware() {
 
 QString NavitController::renderer() const {
     const QString renderer = m_navit.getRenderer();
-    if (renderer == "cpu" || !has_graphics_hardware()) return "cpu";
+    if (renderer == "cpu") return "cpu";
+    if (!has_graphics_hardware()) {
+        m_navit.getPerformance().setGraphics(QStringLiteral("none"), true);
+        return "cpu";
+    }
     /* the ones for the graphics hardware show the same map, so the other one is used if Navit was built without it */
 #ifdef HAVE_QUICK3D
     if (renderer == "quick3d") return renderer;

@@ -59,6 +59,8 @@ navit_add_plugin(
     gui/navitsearchmodel.cpp
     gui/onscreenkeyboard.h
     gui/onscreenkeyboard.cpp
+    gui/performancestate.h
+    gui/performancestate.cpp
     gui/pinimages.h
     gui/pinimages.cpp
     gui/placecategories.h
@@ -138,12 +140,15 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp
                 ../renderer3d/map_camera_controller.h
+                ../renderer3d/map_clock.cpp
+                ../renderer3d/map_clock.h
                 ../renderer3d/map_route.cpp
                 ../renderer3d/map_route.h
                 ../renderer3d/map_style.cpp
                 ../renderer3d/map_tile_manager.cpp
                 ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
+                ../renderer3d/picture_pacer.cpp
                 ../renderer3d/road_shield.cpp
                 ../renderer3d/route_ribbon.cpp
                 ../renderer3d/street_labels.cpp

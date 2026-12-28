@@ -364,6 +364,27 @@ class TestGui : public QObject {
     void setsTheSizeOfTheCache() { QCOMPARE(FileCache::instance()->capacity(), std::size_t(12) << 20); }
 
 #ifdef HAVE_GPU_RENDERER
+    /** The map stands still behind it, and goes on as soon as a part of it can be seen */
+    void searchCoversTheMap() {
+        showView("MapViewGpu");
+        const auto covered = [this] { return findItem("MapViewGpu")->property("covered").toBool(); };
+        QVERIFY(!covered());
+        m_layout->setState("searchDrawerOpen");
+        QTRY_COMPARE(findItem("SearchDrawer")->x(), 0.);
+        QVERIFY(!covered());
+        m_layout->setState("searchDrawerSearchActive");
+        QTRY_VERIFY(covered());
+        QVERIFY(!findItem("MapViewGpu")->property("watched").toBool());
+        m_layout->setState("searchDrawerOpen");
+        /* not only when the drawer has moved */
+        QVERIFY(!covered());
+        QVERIFY(findItem("MapViewGpu")->property("watched").toBool());
+        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+        QTRY_VERIFY(!m_gui.isSettling());
+    }
+
     /** There is an entry in the menu if the map can show them */
     void buildingsCanBeSwitchedOff() {
         const auto shown = [this] { return findItem("MapViewGpu")->property("enable3DBuildings").toBool(); };

@@ -5,6 +5,8 @@ Item {
     id: root
 
     property alias model: repeater.model
+    //* The model lets the labels appear, so that there aren't more pictures than wanted
+    property bool paced: false
     readonly property real pixelRatio: Screen.devicePixelRatio
 
     //* The nearest pixel of the screen. An image that begins in the middle of one is blurred.
@@ -34,7 +36,7 @@ Item {
 
             x: root.onPixel(labelX)
             y: root.onPixel(labelY)
-            opacity: appeared * labelOpacity
+            opacity: (root.paced ? 1 : appeared) * labelOpacity
 
             Image {
                 visible: label.iconSize > 0
@@ -70,6 +72,7 @@ Item {
             }
 
             NumberAnimation on appeared {
+                running: !root.paced
                 from: 0
                 to: 1
                 duration: 150

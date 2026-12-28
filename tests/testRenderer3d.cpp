@@ -3410,7 +3410,7 @@ class TestRenderer3d : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(shows_route(), timeout);
         if (file == "MapViewGpu.qml") QCOMPARE(view->property("sampleCount").toInt(), 4);
-        item->setProperty("smoothEdges", false);
+        item->setProperty("samples", 1);
         QTRY_VERIFY_WITH_TIMEOUT(shows_route(), timeout);
         if (file == "MapViewGpu.qml") {
             QCOMPARE(view->property("sampleCount").toInt(), 1);

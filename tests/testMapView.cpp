@@ -12,6 +12,8 @@
 #include "offscreen_view.h"
 #include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera_controller.h"
+#include "renderer3d/map_clock.h"
+#include "renderer3d/map_rhi_item.h"
 #include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
 #include "signal_counter.h"
@@ -58,9 +60,7 @@ class MapView {
    public:
     explicit MapView(QObject *item) : m_item(item) {
         /* the labels are the same ones for all renderers, and they fade in */
-        for (QQuickItem *child : qobject_cast<QQuickItem *>(item)->childItems()) {
-            if (QByteArray(child->metaObject()->className()).startsWith("LabelOverlay")) child->setVisible(false);
-        }
+        hideLabels();
         property<LabelOverlayController>("labelController")->setAlongStreets(false);
         /* the change to another layout has to fade, also if other programs keep the processor busy */
         tiles()->setProperty("maxWait", timeout);
@@ -79,6 +79,13 @@ class MapView {
 
     MapCameraController *camera() const { return property<MapCameraController>("controller"); }
     MapTileManager *tiles() const { return property<MapTileManager>("tileManager"); }
+
+    /** Has to be called again if the map was covered */
+    void hideLabels() const {
+        for (QQuickItem *child : qobject_cast<QQuickItem *>(m_item)->childItems()) {
+            if (QByteArray(child->metaObject()->className()).startsWith("LabelOverlay")) child->setVisible(false);
+        }
+    }
 
     void moveTo(const Place &place) const {
         camera()->setCenter(TownMap::place(place.position));
@@ -198,7 +205,7 @@ class TestMapView : public QObject {
     std::unique_ptr<OffscreenView> createView(
         const Gpu &gpu, QSize size, const QString &file = "MapViewGpu.qml", bool smooth = true) const {
         return OffscreenView::create(
-            gpu, m_navit.engine(), "qrc:/NavitGUI/" + file, size, properties({{"smoothEdges", smooth}}));
+            gpu, m_navit.engine(), "qrc:/NavitGUI/" + file, size, properties({{"samples", smooth ? 4 : 1}}));
     }
 
     /** The ones that Qt Quick can use for a window. See createWindow() for "persistent". */
@@ -561,19 +568,109 @@ class TestMapView : public QObject {
         QVERIFY(gpu->device()->isRemoved());
         QVERIFY(view.show({"other", {300, 300}, 15.2, 0, 0}));
         offscreen->render();
-        offscreen->item()->setProperty("smoothEdges", false);
+        offscreen->item()->setProperty("samples", 1);
         offscreen->render();
         offscreen->releaseHardware();
 
         gpu.reset();
         gpu = Gpu::createForQuick("removable");
         QVERIFY(gpu && offscreen->useHardware(*gpu) && offscreen->resize(view_size));
-        offscreen->item()->setProperty("smoothEdges", true);
+        offscreen->item()->setProperty("samples", 4);
         QVERIFY(view.show(center_place));
         QCOMPARE(difference_of_views(offscreen->grab(), expected), QString());
         offscreen->releaseHardware();
     }
 #endif
+
+    void standsStillWhileCovered_data() { Gpu::addApis(); }
+    /** Nothing is built or drawn, and the first picture afterwards is the right one, with the right colours */
+    void standsStillWhileCovered() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const std::unique_ptr<OffscreenView> offscreen = createView(*gpu, view_size);
+        QVERIFY(offscreen);
+        const MapView view(offscreen->item());
+        const auto *scene = offscreen->item()->property("view").value<MapRhiItem *>();
+        QVERIFY(scene);
+        const Place other{"other", {300, 300}, 15.2, 0, 0};
+        QVERIFY(view.show(other));
+        const QImage expected_other = offscreen->grab();
+        QVERIFY(view.show(center_place));
+        QImage expected = offscreen->grab();
+        QVERIFY(view.isRouteIn(expected));
+        QVERIFY(difference_of_views(expected, expected_other) != "");
+
+        offscreen->item()->setProperty("covered", true);
+        offscreen->grab();
+        const quint64 pictures = scene->pictureCount();
+        view.moveTo(other);
+        view.moveTo({"nowhere near", {3000, 3000}, 16.4, 0, 0});
+        view.moveTo(other);
+        for (int i = 0; i < 5; i++) {
+            QCoreApplication::processEvents();
+            QCOMPARE(view.tiles()->pendingTiles(), 0);
+            offscreen->render();
+        }
+        QCOMPARE(scene->pictureCount(), pictures);
+
+        /* the tiles of this place are still in the memory */
+        offscreen->item()->setProperty("covered", false);
+        view.hideLabels();
+        QCOMPARE(difference_of_views(offscreen->grabFrame(), expected_other), QString());
+        QVERIFY(scene->pictureCount() > pictures);
+
+        /* it gets dark in the meantime */
+        QVERIFY(view.show(center_place));
+        offscreen->item()->setProperty("covered", true);
+        setLayout("Car-dark");
+        QTRY_VERIFY_WITH_TIMEOUT(view.tiles()->night() == 1 && view.tiles()->pendingTiles() == 0, timeout);
+        QVERIFY(!view.tiles()->isFading());
+        offscreen->item()->setProperty("covered", false);
+        view.hideLabels();
+        const QImage dark = offscreen->grabFrame();
+        QVERIFY(!view.tiles()->isFading() && !view.tiles()->nextStyle());
+        QCOMPARE(difference_of_views(offscreen->grab(), dark), QString());
+        setLayout("Car-Modern");
+        QTRY_VERIFY_WITH_TIMEOUT(view.tiles()->night() == 0 && view.tiles()->pendingTiles() == 0, timeout);
+        QCOMPARE(difference_of_views(offscreen->grab(), expected), QString());
+    }
+
+    void presetsChangeThePicture_data() { Gpu::addApis(); }
+    /** All at once, without another start. "high" looks like it always did. */
+    void presetsChangeThePicture() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Gpu> gpu = Gpu::createForQuick(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const std::unique_ptr<OffscreenView> offscreen =
+            OffscreenView::create(*gpu, m_navit.engine(), "qrc:/NavitGUI/MapViewGpu.qml", view_size, properties());
+        QVERIFY(offscreen);
+        const MapView view(offscreen->item());
+        const auto *scene = offscreen->item()->property("view").value<MapRhiItem *>();
+        const std::unique_ptr<OffscreenView> usual = createView(*gpu, view_size);
+        const MapView usual_view(usual->item());
+        QVERIFY(view.show(center_place) && usual_view.show(center_place));
+        const QImage expected = usual->grab();
+        QCOMPARE(difference_of_views(offscreen->grab(), expected), QString());
+
+        Performance &performance = m_navit.navit().getPerformance();
+        performance.setDetails(Performance::Details::Less);
+        QCOMPARE(scene->sampleCount(), 1);
+        QCOMPARE(view.tiles()->property("maxTiles").toInt(), performance_values(PerformancePreset::Low).tiles);
+        QCOMPARE(view.tiles()->threads(), 1);
+        QVERIFY(offscreen->item()->property("clock").value<MapClock *>()->limit() > 0);
+        QVERIFY(!m_navit.navit().isShowingBuildings());
+        QVERIFY(view.show(center_place));
+        QVERIFY(difference_of_views(offscreen->grab(), expected) != "");
+
+        performance.setDetails(Performance::Details::More);
+        QCOMPARE(scene->sampleCount(), 4);
+        QVERIFY(view.show(center_place));
+        QCOMPARE(difference_of_views(offscreen->grab(), expected), QString());
+        performance.setDetails(Performance::Details::Automatic);
+        /* it is known now what draws the pictures */
+        QTRY_VERIFY_WITH_TIMEOUT(!performance.device().graphics.isEmpty(), timeout);
+    }
 
     void interfaceFadesWithTheMap_data() { addWindowApis(false); }
     /** It keeps its colours while the new tiles are built */

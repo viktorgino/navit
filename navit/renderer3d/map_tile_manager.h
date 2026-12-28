@@ -47,6 +47,8 @@ class MapTileManager : public QAbstractListModel {
     /** The longest time in milliseconds to keep the colours of the last layout until the fading begins. The new tiles
      * may never be complete while the map is moved, and a slow computer shouldn't dazzle the driver for longer. */
     Q_PROPERTY(int maxWait MEMBER m_max_wait NOTIFY limitsChanged)
+    /** How many tiles are built at the same time, 0 if it depends on the number of cores */
+    Q_PROPERTY(int threads READ threads WRITE setThreads NOTIFY limitsChanged)
     /** Whether tick() has to be called */
     Q_PROPERTY(bool fading READ isFading NOTIFY fadeChanged)
 
@@ -85,6 +87,26 @@ class MapTileManager : public QAbstractListModel {
     QColor wallColor() const { return buildingColors().wall; }
     int uploadsPerFrame() const { return m_uploads_per_frame; }
     double night() const;
+    int threads() const { return m_threads; }
+    void setThreads(int threads);
+
+    /** With `true`, new tiles only appear in uploadNext(). It has to be called for each picture while isUploading() is
+     * set. Otherwise they appear by themselves, which can need more pictures than there may be. */
+    void setPaced(bool paced);
+    /** Whether tiles are ready and wait for uploadNext() */
+    bool isUploading() const { return m_uploading; }
+    /** Show a few new tiles, see #uploadsPerFrame. Does nothing if this isn't set with setPaced(). */
+    void uploadNext() {
+        if (m_paced && m_uploading) upload();
+    }
+    /**
+     * @brief Whether anybody can see the map
+     *
+     * As long as this is `false`, no tiles are built for where the camera moves to. The ones that are there are still
+     * replaced if the layout or the maps change, so that the first picture afterwards isn't an old one. It has the
+     * right colours at once, nothing fades.
+     */
+    void setWatched(bool watched);
 
     bool isFading() const { return m_fade.has_value(); }
     /** How much of the next picture can be seen, from 0 to 1. There is no value if it isn't fading. */
@@ -143,6 +165,7 @@ class MapTileManager : public QAbstractListModel {
     /** The next picture is there and begins to replace the current one, the first tick() follows */
     void fadeStarted();
     void fadeChanged();
+    void uploadingChanged();
 
    private:
     struct Tile {
@@ -176,6 +199,10 @@ class MapTileManager : public QAbstractListModel {
     int m_uploads_per_frame = 3;
     int m_fade_time = 0;
     int m_max_wait = 3000;
+    int m_threads = 0;
+    bool m_paced = false;
+    bool m_uploading = false;
+    bool m_watched = true;
 
     std::vector<Tile> m_tiles; /**< The rows of the model */
     Picture m_shown;
@@ -211,6 +238,7 @@ class MapTileManager : public QAbstractListModel {
     void finishJob(const TileKey &key, const std::atomic<bool> *job, std::unique_ptr<TileMeshData> data);
     static void cancelJobs(Picture &picture);
     void cancelJobs();
+    void setUploading(bool uploading);
     void upload();
     void updateNext();
     void startFade();
