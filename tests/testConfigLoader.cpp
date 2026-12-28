@@ -50,6 +50,9 @@ class TestConfigLoader : public QObject {
         /* Navit doesn't connect to the internet without being asked */
         QVERIFY(!cfg.map_manager.check_updates);
         QVERIFY(cfg.map_manager.wifi_only);
+        QCOMPARE(cfg.speech.voices.catalog, QString());
+        QCOMPARE(cfg.speech.voices.folder, "$NAVIT_VOICES_DIR");
+        QCOMPARE(cfg.speech.voices.engine.program, QString());
         // "center": "4808 N 1134 E" -> ~48.1333 N, 11.5667 E
         QVERIFY(qAbs(cfg.center.lat - 48.1333) < 0.05);
         QVERIFY(qAbs(cfg.center.lng - 11.5667) < 0.05);

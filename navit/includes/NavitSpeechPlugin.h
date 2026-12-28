@@ -51,6 +51,9 @@ class NAVIT_CORE_EXPORT NavitSpeechBackend : public QObject {
     virtual void setVolume(double) {}
     /** Optional preferred voice name */
     virtual void setVoice(const QString &) {}
+    /** Nobody uses it any more. ended() has to follow as soon as it can be destroyed without waiting for anything.
+     * Nothing else is called after that. It can also be destroyed before, or without this. */
+    virtual void end() { QMetaObject::invokeMethod(this, &NavitSpeechBackend::ended, Qt::QueuedConnection); }
 
    signals:
     /** The text can be heard now. A backend that doesn't know it leaves this out. */
@@ -61,6 +64,10 @@ class NAVIT_CORE_EXPORT NavitSpeechBackend : public QObject {
     void failed(int number, const QString &reason);
     /** See isAvailable() */
     void availabilityChanged();
+    /** It can't speak at all. It may still be available() later. */
+    void broken(const QString &reason);
+    /** See end() */
+    void ended();
 };
 
 /** Optional Qt plugin factory for external speech backends, see PluginRegistry */

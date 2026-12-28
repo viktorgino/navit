@@ -7,14 +7,10 @@
 #include <utility>
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include "core/disk_files.h"
 #include "core/logging.h"
-#include "core/signature.h"
 
 using namespace std::chrono_literals;
 
@@ -1468,19 +1464,10 @@ void MapManager::checkNext() {
 #pragma endregion
 #pragma region Catalog
 
-MapManager::CheckedCatalog MapManager::checkCatalog(
-    const QByteArray &json, const QByteArray &signature, const QByteArray &key) const {
-    CheckedCatalog ret{.json = json, .signature = signature};
-    const auto fits = [&](const QByteArray &known) { return Signature::fits(json, signature, known); };
-    const bool is_known =
-        std::ranges::any_of(Signature::knownKeys(), fits) || std::ranges::any_of(m_options.store.keys, fits);
-    if (!is_known && !fits(key)) {
-        ret.problem = MapFailure::WrongSignature;
-        return ret;
-    }
-    if (!is_known) ret.key = key.toHex();
+MapManager::CheckedCatalog MapManager::checkCatalog(const SignedList &list) const {
+    CheckedCatalog ret{.list = list};
     QString error;
-    std::optional<MapCatalog> catalog = MapCatalog::read(json, m_options.catalog, error);
+    std::optional<MapCatalog> catalog = MapCatalog::read(list.json, m_options.catalog, error);
     if (catalog)
         ret.catalog = std::make_shared<const MapCatalog>(std::move(*catalog));
     else
@@ -1492,21 +1479,14 @@ void MapManager::readLastCatalog() {
     if (m_options.catalog.isEmpty() || m_options.catalog_file.isEmpty()) return;
     work(
         [this] {
-            QFile file(m_options.catalog_file);
-            CheckedCatalog ret;
-            if (!file.open(QIODevice::ReadOnly) || file.size() > 2 * MapCatalog::max_size) return ret;
-            const QJsonObject last = QJsonDocument::fromJson(file.readAll()).object();
-            const auto bytes = [&](const char *name) {
-                return QByteArray::fromBase64(last[QLatin1String(name)].toString().toLatin1());
-            };
-            if (last["url"].toString() != m_options.catalog.toString(QUrl::FullyEncoded)) return ret;
-            ret = checkCatalog(bytes("catalog"), bytes("signature"), bytes("key"));
-            return ret;
+            const std::optional<SignedList> last = SignedList::readFile(
+                m_options.catalog_file, m_options.catalog, MapCatalog::max_size, m_options.store.keys);
+            return last ? checkCatalog(*last) : CheckedCatalog();
         },
         [this](const CheckedCatalog &checked) {
             if (!checked.catalog || m_catalog) return;
             m_catalog = checked.catalog;
-            m_catalog_key = checked.key;
+            m_catalog_key = checked.list.key;
             emit regionsChanged();
             emit catalogChanged();
         });
@@ -1525,73 +1505,29 @@ void MapManager::loadCatalog(bool accepts_older) {
 void MapManager::startCatalog(bool accepts_older, bool is_automatic) {
     if (m_options.catalog.isEmpty() || m_catalog_load) return;
     m_since_try.start();
-    m_catalog_load = CatalogLoad();
-    m_catalog_load->accepts_older = accepts_older;
-    m_catalog_load->is_automatic = is_automatic;
+    m_catalog_load = CatalogLoad{.accepts_older = accepts_older, .is_automatic = is_automatic};
     m_catalog_problem = {};
     m_asked_catalog.reset();
-    loadCatalogFile(CatalogLoad::File::Catalog);
+    if (!m_list_loader) {
+        m_list_loader = std::make_unique<SignedListLoader>(m_options.downloads, m_options.store.keys);
+        connect(m_list_loader.get(), &SignedListLoader::finished, this, &MapManager::catalogLoaded);
+    }
+    m_list_loader->start(m_options.catalog, MapCatalog::max_size);
     emit catalogChanged();
 }
 
-void MapManager::loadCatalogFile(CatalogLoad::File file) {
-    if (!m_small_download) {
-        m_small_download = std::make_unique<SmallDownload>(m_options.downloads);
-        connect(m_small_download.get(), &SmallDownload::finished, this, &MapManager::catalogLoaded);
-    }
-    m_catalog_load->file = file;
-    QUrl url = m_options.catalog;
-    if (file != CatalogLoad::File::Catalog)
-        url.setPath(url.path() + QLatin1String(file == CatalogLoad::File::Signature ? ".sig" : ".pub"));
-    m_small_download->start(url, file == CatalogLoad::File::Catalog ? MapCatalog::max_size : 1000);
-}
-
-void MapManager::catalogLoaded(DownloadFailure failure, const QByteArray &data) {
+void MapManager::catalogLoaded(const MapProblem &problem, const SignedList &list) {
     if (!m_catalog_load) return;
-    const CatalogLoad::File file = m_catalog_load->file;
-    if (failure != DownloadFailure::None) {
-        MapProblem problem = MapFailure::Download;
-        problem.download = failure;
-        if (failure == DownloadFailure::NotFound && file == CatalogLoad::File::Signature)
-            problem = MapFailure::Unsigned;
-        if (failure == DownloadFailure::NotFound && file == CatalogLoad::File::Key)
-            problem = MapFailure::WrongSignature;
-        return endCatalog(problem);
-    }
-    switch (file) {
-        case CatalogLoad::File::Catalog:
-            m_catalog_load->json = data;
-            return loadCatalogFile(CatalogLoad::File::Signature);
-        case CatalogLoad::File::Signature:
-            m_catalog_load->signature = data;
-            break;
-        case CatalogLoad::File::Key:
-            m_catalog_load->key = data;
-            break;
-    }
-    checkLoadedCatalog();
-}
-
-void MapManager::checkLoadedCatalog() {
+    if (problem) return endCatalog(problem);
     work(
-        [this, load = *m_catalog_load] { return checkCatalog(load.json, load.signature, load.key); },
+        [this, list] { return checkCatalog(list); },
         [this](CheckedCatalog checked) {
             if (!m_catalog_load) return;
-            if (checked.problem.failure == MapFailure::WrongSignature) {
-                /* The one of Navit has no key there. A new list could also have been published just now, between the
-                 * files. */
-                if (m_catalog_load->file == CatalogLoad::File::Signature)
-                    return loadCatalogFile(CatalogLoad::File::Key);
-                if (!std::exchange(m_catalog_load->is_second, true)) {
-                    m_catalog_load->key.clear();
-                    return loadCatalogFile(CatalogLoad::File::Catalog);
-                }
-            }
             if (checked.problem) return endCatalog(checked.problem);
-            const bool is_same_maker = m_catalog && checked.key == m_catalog_key;
+            const bool is_same_maker = m_catalog && checked.list.key == m_catalog_key;
             if (is_same_maker && checked.catalog->number < m_catalog->number && !m_catalog_load->accepts_older)
                 return endCatalog(MapFailure::Older);
-            if (!checked.key.isEmpty() && !is_same_maker) {
+            if (!checked.list.key.isEmpty() && !is_same_maker) {
                 m_asked_catalog = std::move(checked);
                 return endCatalog({});
             }
@@ -1617,19 +1553,11 @@ void MapManager::endCatalog(const MapProblem &problem) {
 
 void MapManager::useCatalog(const CheckedCatalog &checked) {
     m_catalog = checked.catalog;
-    m_catalog_key = checked.key;
+    m_catalog_key = checked.list.key;
     emit regionsChanged();
     if (m_options.catalog_file.isEmpty()) return;
-    const QJsonObject json{
-        {"version", 1},
-        {"url", m_options.catalog.toString(QUrl::FullyEncoded)},
-        {"catalog", QString::fromLatin1(checked.json.toBase64())},
-        {"signature", QString::fromLatin1(checked.signature.toBase64())},
-        {"key", QString::fromLatin1(QByteArray::fromHex(checked.key).toBase64())}};
-    m_saver.start([file = m_options.catalog_file, data = QJsonDocument(json).toJson(QJsonDocument::Compact)] {
-        const QString next = file + QStringLiteral(".new");
-        if (!QDir().mkpath(QFileInfo(file).path()) || !DiskFiles::write(next, data) || !DiskFiles::rename(next, file))
-            qCWarning(lcCore) << "Can't save the list of maps" << file;
+    m_saver.start([list = checked.list, file = m_options.catalog_file, url = m_options.catalog] {
+        if (!list.writeFile(file, url)) qCWarning(lcCore) << "Can't save the list of maps" << file;
     });
 }
 
@@ -1637,7 +1565,7 @@ std::optional<MakerQuestion> MapManager::catalogQuestion() const {
     if (!m_asked_catalog) return std::nullopt;
     return MakerQuestion{
         .maker = m_asked_catalog->catalog->maker,
-        .key = m_asked_catalog->key,
+        .key = m_asked_catalog->list.key,
         .was_other = m_catalog != nullptr,
         .is_catalog = true};
 }

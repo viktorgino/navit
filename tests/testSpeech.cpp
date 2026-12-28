@@ -1,6 +1,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -42,6 +43,7 @@ class RecordingVoice : public NavitSpeechBackend {
     QStringList expected; /**< See prepare() */
     int number = 0;
     bool isThere = true;
+    double rate = 0;
 
     QString name() const override { return QStringLiteral("recording"); }
     bool isAvailable() const override { return isThere; }
@@ -51,7 +53,13 @@ class RecordingVoice : public NavitSpeechBackend {
     }
     void stop() override { log << QStringLiteral("stop"); }
     void prepare(const QStringList &texts) override { expected = texts; }
+    void setRate(double value) override { rate = value; }
 
+    void becomeReady() {
+        isThere = true;
+        emit availabilityChanged();
+        QCoreApplication::processEvents();
+    }
     void begin() {
         emit begun(number);
         QCoreApplication::processEvents();
@@ -438,6 +446,7 @@ class TestSpeech : public QObject {
         QVERIFY(!m_speech->hasVoice());
         m_speech->setEnabled(true);
         QVERIFY(m_speech->hasVoice());
+        QVERIFY(m_speech->hasOtherVoice());
         m_speech->setBackend(nullptr);
         QVERIFY(!m_speech->hasVoice());
         QCOMPARE(changed.size(), 3);
@@ -751,9 +760,10 @@ class TestSpeech : public QObject {
         program.firstPause = 10ms;
         if (options.contains("silent")) program.loading = 200ms;
         ProcessSpeechBackend voice(program, std::make_unique<MemoryPlayer>(sound));
-        QSignalSpy failed(&voice, &NavitSpeechBackend::failed);
+        QSignalSpy failed(&voice, &NavitSpeechBackend::failed), broken(&voice, &NavitSpeechBackend::broken);
         voice.say(1, "text");
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, timeout);
+        QTRY_VERIFY_WITH_TIMEOUT(broken.size() >= 2, timeout);
         if (!options.isEmpty()) QTRY_VERIFY_WITH_TIMEOUT(linesOf(file).size() >= 3, timeout);
         QVERIFY(!voice.isAvailable());
     }
@@ -763,7 +773,9 @@ class TestSpeech : public QObject {
         const QString file = m_dir.filePath("language.txt");
         MemoryPlayer::State sound;
         ProcessSpeechBackend voice(engine(file), std::make_unique<MemoryPlayer>(sound));
+        QSignalSpy broken(&voice, &NavitSpeechBackend::broken);
         voice.setLanguage("de");
+        QTRY_COMPARE_WITH_TIMEOUT(broken.size(), 1, timeout);
         QTRY_COMPARE_WITH_TIMEOUT(linesOf(file).size(), 1, timeout);
         const qint64 process = linesOf(file).first().section(' ', 1).toLongLong();
         QTRY_VERIFY_WITH_TIMEOUT(!isRunning(process), timeout);
@@ -995,6 +1007,214 @@ class TestSpeech : public QObject {
             QCoreApplication::processEvents();
         }
         QCOMPARE(first->log.filter("3").size(), 1);
+    }
+
+    /** It speaks instead of the others, and they are its reserve */
+    void naturalVoice() {
+        QSignalSpy changed(m_speech.get(), &SpeechService::voicesChanged);
+        auto owner = std::make_unique<RecordingVoice>();
+        QPointer<RecordingVoice> natural = owner.get();
+        natural->isThere = false; /* it is still being loaded */
+        m_speech->prepare({"b"});
+        m_speech->setNaturalVoice(std::move(owner));
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(natural->expected, QStringList{"b"});
+        m_speech->speak("a");
+        m_voice->finish();
+        QCOMPARE(takeLog(), QStringList{"a"});
+        natural->becomeReady();
+        m_speech->speak("b");
+        QCOMPARE(natural->log, QStringList{"b"});
+        emit natural->failed(natural->number, "test");
+        QCoreApplication::processEvents();
+        QCOMPARE(takeLog(), QStringList{"b"});
+        m_voice->finish();
+
+        m_speech->setSpeed(0.25);
+        QCOMPARE(natural->rate, 0.25);
+        QCOMPARE(m_voice->rate, 0.25);
+
+        m_speech->setNaturalVoice(nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!natural, timeout);
+        m_speech->speak("c");
+        QCOMPARE(takeLog(), QStringList{"c"});
+        /* there is none any more */
+        changed.clear();
+        m_speech->setNaturalVoice(nullptr);
+        QCOMPARE(changed.size(), 0);
+    }
+
+    /** The driver hears the end of the sentence, and no third voice in between */
+    void anotherNaturalVoice_data() {
+        QTest::addColumn<bool>("isBroken");
+        QTest::newRow("it is ready") << false;
+        QTest::newRow("it doesn't work") << true;
+    }
+    void anotherNaturalVoice() {
+        QFETCH(const bool, isBroken);
+        const auto add = [&] {
+            auto voice = std::make_unique<RecordingVoice>();
+            QPointer<RecordingVoice> ret = voice.get();
+            ret->isThere = false;
+            m_speech->setNaturalVoice(std::move(voice));
+            return ret;
+        };
+        const auto first = add();
+        first->becomeReady();
+        m_speech->speak("a");
+        first->begin();
+        const auto second = add(), third = add();
+        QTRY_VERIFY_WITH_TIMEOUT(!second, timeout); /* the user has changed his mind */
+        m_speech->speak("b");
+        QCOMPARE(first->log, QStringList{"a"});
+        first->finish();
+        QCOMPARE(first->log, (QStringList{"a", "b"})); /* the other one isn't ready */
+        m_speech->speak("c");
+        if (isBroken) {
+            /* it was ready for a moment */
+            third->becomeReady();
+            third->isThere = false;
+            emit third->broken("test");
+            QCoreApplication::processEvents();
+        }
+        else
+            third->becomeReady();
+        QCOMPARE(first->log, (QStringList{"a", "b"}));
+        first->finish();
+        QCOMPARE(takeLog(), QStringList());
+        if (isBroken) {
+            /* the one before it still works */
+            QCOMPARE(first->log, (QStringList{"a", "b", "c"}));
+            QCOMPARE(third->log, QStringList());
+            QCOMPARE(m_speech->naturalVoice(), first.data());
+            QVERIFY(!m_speech->needsNaturalReserve());
+            first->finish();
+            third->becomeReady(); /* it was started again */
+        }
+        else
+            QCOMPARE(third->log, QStringList{"c"});
+        QTRY_VERIFY_WITH_TIMEOUT(!first, timeout);
+        QVERIFY(third);
+        QCOMPARE(m_speech->naturalVoice(), third.data());
+
+        /* whoever mutes it also ends the sentence */
+        if (isBroken) m_speech->speak("d");
+        const auto fourth = add();
+        fourth->becomeReady();
+        QVERIFY(third); /* it has said nothing to its end yet */
+        m_speech->setMuted(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!third, timeout);
+        QVERIFY(fourth);
+        /* and Navit can end while another one is loaded */
+        const auto fifth = add();
+        m_speech.reset();
+        QVERIFY(!fourth && !fifth);
+    }
+
+    /** After a start only the new one is there, so whoever has the old one brings it back */
+    void naturalReserve() {
+        const auto make = [] {
+            auto voice = std::make_unique<RecordingVoice>();
+            voice->isThere = false;
+            return voice;
+        };
+        QVERIFY(!m_speech->needsNaturalReserve());
+        auto owner = make();
+        const QPointer<RecordingVoice> chosen = owner.get();
+        m_speech->setNaturalVoice(std::move(owner));
+        QVERIFY(m_speech->needsNaturalReserve());
+        m_speech->prepare({"b"});
+        m_speech->speak("a");
+        owner = make();
+        const QPointer<RecordingVoice> reserve = owner.get();
+        m_speech->setNaturalReserve(std::move(owner));
+        QVERIFY(!m_speech->needsNaturalReserve());
+        QCOMPARE(reserve->expected, QStringList{"b"});
+        QCOMPARE(m_speech->naturalVoice(), nullptr);
+        m_voice->finish(); /* the voice of the system has said it */
+        QCOMPARE(takeLog(), QStringList{"a"});
+        reserve->becomeReady();
+        m_speech->speak("b");
+        QCOMPARE(reserve->log, QStringList{"b"});
+
+        /* there is one already */
+        owner = make();
+        const QPointer<RecordingVoice> third = owner.get();
+        m_speech->setNaturalReserve(std::move(owner));
+        QVERIFY(!third);
+
+        /* the user deletes it: it ends its sentence, although the other one isn't ready */
+        m_speech->dropNaturalVoice(chosen);
+        m_speech->dropNaturalVoice(reserve);
+        QVERIFY(reserve);
+        m_speech->speak("c");
+        reserve->finish();
+        QCOMPARE(reserve ? reserve->log : QStringList{"b"}, QStringList{"b"});
+        QCOMPARE(takeLog(), QStringList{"c"});
+        QTRY_VERIFY_WITH_TIMEOUT(!reserve, timeout);
+        m_voice->finish();
+        chosen->becomeReady();
+        m_speech->speak("d");
+        QCOMPARE(chosen->log, QStringList{"d"});
+    }
+
+    /** Somebody listens to a sample and has heard enough. The prompts stay. */
+    void withdraws() {
+        m_speech->speak("sample");
+        m_speech->speak("Turn left", {.place = 1});
+        m_speech->withdraw("Turn left");
+        m_speech->withdraw("sample");
+        QCOMPARE(takeLog(), (QStringList{"sample", "stop", "Turn left"}));
+        m_speech->withdraw("Turn left");
+        QCOMPARE(takeLog(), QStringList());
+        m_speech->speak("sample");
+        m_speech->withdraw("sample");
+        m_voice->finish();
+        QCOMPARE(takeLog(), QStringList());
+        QVERIFY(m_speech->isSpeaking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_speech->isSpeaking(), timeout);
+    }
+
+    /** Without a voice of the system there is nobody who could say it instead */
+    void naturalVoiceIsTheOnlyOne() {
+        m_speech->setBackend(nullptr);
+        QVERIFY(!m_speech->hasVoice());
+        auto owner = std::make_unique<RecordingVoice>();
+        auto *const natural = owner.get();
+        m_speech->setNaturalVoice(std::move(owner));
+        QVERIFY(m_speech->hasVoice());
+        m_speech->setMaxDelay(0ms);
+        for (int i = 0; i < 4; i++) {
+            m_speech->speak(QString::number(i));
+            QCOMPARE(natural->log.last(), QString::number(i));
+            QTest::qWait(5);
+            QCOMPARE(natural->log.last(), QString::number(i));
+            emit natural->failed(natural->number, "test");
+            QCoreApplication::processEvents();
+            m_speech->stop();
+        }
+        m_speech->setNaturalVoice(nullptr);
+        QVERIFY(!m_speech->hasVoice());
+    }
+
+    /** Nobody waits for the end of a program, also if it doesn't want to end */
+    void naturalVoiceEnds() {
+        const QString file = m_dir.filePath("natural.txt");
+        auto voice = SpeechBackends::createProcess(
+            NAVIT_TEST_SPEECH_ENGINE, {"speak", file, "stubborn"}, m_dir.filePath("natural.wav"));
+        QPointer<NavitSpeechBackend> natural = voice.get();
+        QSignalSpy available(voice.get(), &NavitSpeechBackend::availabilityChanged);
+        m_speech->setNaturalVoice(std::move(voice));
+        QTRY_VERIFY_WITH_TIMEOUT(natural->isAvailable(), timeout);
+        m_speech->speak("slow");
+        QTRY_COMPARE_WITH_TIMEOUT(saidOf(file), QStringList{"slow"}, timeout);
+        const qint64 process = linesOf(file).first().section(' ', 1).toLongLong();
+        m_speech->setNaturalVoice(nullptr);
+        QVERIFY(natural);
+        QVERIFY(isRunning(process));
+        m_speech->stop();
+        QTRY_VERIFY_WITH_TIMEOUT(!natural, timeout);
+        QVERIFY(!isRunning(process));
     }
 
     /** From the configuration to the file */

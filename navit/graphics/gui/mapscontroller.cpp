@@ -38,6 +38,12 @@ QString MapsController::sizeText(qint64 bytes) {
     return QString(ret).replace(u' ', QChar::Nbsp); /* no line ends in it */
 }
 
+QString MapsController::fingerprint(const QByteArray &hexadecimal) {
+    QStringList groups;
+    for (qsizetype i = 0; i < hexadecimal.size(); i += 4) groups << QString::fromLatin1(hexadecimal.mid(i, 4));
+    return groups.join(u' ');
+}
+
 void MapsController::seen() {
     m_ready.clear();
     m_move_has_failed = false;
@@ -328,13 +334,6 @@ void MapsController::run(const QString &action, const QString &region) {
     }
 }
 
-/** Groups of four digits can be compared with what the maker has published */
-static QString fingerprint(const QByteArray &hexadecimal) {
-    QStringList groups;
-    for (qsizetype i = 0; i < hexadecimal.size(); i += 4) groups << QString::fromLatin1(hexadecimal.mid(i, 4));
-    return groups.join(u' ');
-}
-
 QVariantMap MapsController::findQuestion() const {
     if (!m_manager) return {};
     std::optional<MakerQuestion> question = m_manager->catalogQuestion();
@@ -483,8 +482,9 @@ static QVariantMap confirm_move(const MapManager &manager, const QString &folder
                                         : MapsController::tr("The maker uses the name \"%1\". Nobody has checked that.")
                                               .arg(map.maker));
             lines
-                << (map.key.isEmpty() ? MapsController::tr("Checksum: %1").arg(fingerprint(map.manifest))
-                                      : MapsController::tr("Key of the maker: %1").arg(fingerprint(map.key)));
+                << (map.key.isEmpty()
+                        ? MapsController::tr("Checksum: %1").arg(MapsController::fingerprint(map.manifest))
+                        : MapsController::tr("Key of the maker: %1").arg(MapsController::fingerprint(map.key)));
             details << lines.join(u'\n');
         }
     }

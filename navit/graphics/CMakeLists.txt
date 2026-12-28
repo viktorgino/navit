@@ -17,6 +17,8 @@ navit_add_plugin(
     graphics_qt.cpp
     navitcontroller.h
     navitcontroller.cpp
+    gui/entriesmodel.h
+    gui/entriesmodel.cpp
     gui/externalprograms.h
     gui/externalprograms.cpp
     gui/buildingstate.h
@@ -49,6 +51,8 @@ navit_add_plugin(
     gui/navitrecentsmodel.h
     gui/navitregionsmodel.h
     gui/navitregionsmodel.cpp
+    gui/navitvoicesmodel.h
+    gui/navitvoicesmodel.cpp
     gui/navitresultsmodel.h
     gui/navitresultsmodel.cpp
     gui/navitsearchmodel.h
@@ -236,6 +240,7 @@ set(NAVIT_GUI_QML_FILES
     AlertsPage.qml
     DebugTexts.qml
     DrivingNotice.qml
+    EntryList.qml
     GlanceList.qml
     Instructions.qml
     JunctionInfo.qml
@@ -280,6 +285,7 @@ set(NAVIT_GUI_QML_FILES
     SwitchRow.qml
     Theme.qml
     ThemeButton.qml
+    Voices.qml
     ${NAVIT_RENDERER3D_QML_FILES})
 
 set(NAVIT_GUI_QML_PATHS "")

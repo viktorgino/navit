@@ -234,6 +234,34 @@ struct NavitSpeechProcessConfig {
     }
 };
 
+/** The program for the natural voices, see VoiceEngine. Navit looks for one itself if this is empty. */
+struct NavitVoiceEngineConfig {
+    QString program;
+    QStringList arguments; /**< Before the ones for the voice */
+
+    static constexpr const char *configName = "NavitVoiceEngineConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.required("program", program);
+        f.optional("arguments", arguments);
+    }
+};
+
+/** Natural voices that the user can install and choose, see VoiceManager */
+struct NavitVoicesConfig {
+    QString catalog;                      /**< The address of a list of voices. Without one nothing is ever loaded. */
+    QString folder = "$NAVIT_VOICES_DIR"; /**< Can have variables. If it is empty, there are none. */
+    NavitVoiceEngineConfig engine;
+
+    static constexpr const char *configName = "NavitVoicesConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("catalog", catalog);
+        f.optional("folder", folder);
+        f.optional("engine", engine);
+    }
+};
+
 struct NavitSpeechConfig {
     bool enabled = true;
     /** "qt", "process", "cmdline", or "null". The others are the reserve if there are several ones: "process,qt" */
@@ -243,6 +271,7 @@ struct NavitSpeechConfig {
     QString voice;
     double rate = 0.0;
     double volume = 1.0;
+    NavitVoicesConfig voices;
 
     static constexpr const char *configName = "NavitSpeechConfig";
     template <class Fields>
@@ -254,6 +283,7 @@ struct NavitSpeechConfig {
         f.optional("voice", voice);
         f.optional("rate", rate);
         f.optional("volume", volume);
+        f.optional("voices", voices);
     }
 };
 

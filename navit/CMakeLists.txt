@@ -271,12 +271,26 @@ if(NAVIT_USE_MAP_MANAGER)
                 core/network_watcher.cpp
                 core/signature.h
                 core/signature.cpp
+                core/signed_list.h
+                core/signed_list.cpp
                 core/small_download.h
                 core/small_download.cpp
                 core/storage_drives.h
                 core/storage_drives.cpp
                 core/unpacker.h
-                core/unpacker.cpp)
+                core/unpacker.cpp
+                core/voice_catalog.h
+                core/voice_catalog.cpp
+                core/voice_engine.h
+                core/voice_engine.cpp
+                core/voice_manager.h
+                core/voice_manager.cpp
+                core/voice_package.h
+                core/voice_package.cpp
+                core/voice_settings.h
+                core/voice_settings.cpp
+                core/voice_store.h
+                core/voice_store.cpp)
     target_compile_definitions(navit_core PUBLIC NAVIT_USE_MAP_MANAGER=1)
     target_include_directories(navit_core SYSTEM PRIVATE ${NAVIT_ZSTD_INCLUDE_DIR})
     target_link_libraries(navit_core PUBLIC navit_monocypher ${NAVIT_ZSTD_LIBRARY})

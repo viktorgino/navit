@@ -105,6 +105,38 @@ class CommandSpeechBackend : public NavitSpeechBackend {
     void forget() { std::exchange(m_process, nullptr)->deleteLater(); }
 };
 
+/** See SpeechBackends::createSound() */
+class SoundBackend : public NavitSpeechBackend {
+   public:
+    SoundBackend(const SoundFormat &format, QByteArray samples, std::unique_ptr<SpeechPlayer> player)
+        : m_format(format), m_samples(std::move(samples)), m_player(std::move(player)) {
+        m_player->setParent(this); /* so that it changes the thread together with this */
+        connect(m_player.get(), &SpeechPlayer::finished, this, [this] { emit finished(m_number); });
+        connect(m_player.get(), &SpeechPlayer::failed, this, [this](const QString &reason) {
+            emit failed(m_number, reason);
+        });
+    }
+    ~SoundBackend() override { m_player->setParent(nullptr); }
+
+    QString name() const override { return QStringLiteral("sound"); }
+    bool isAvailable() const override { return true; }
+    void say(int number, const QString &) override {
+        m_number = number;
+        m_player->start(m_format);
+        m_player->add(m_samples);
+        m_player->complete();
+        emit begun(number);
+    }
+    void stop() override { m_player->stop(); }
+    void setVolume(double volume) override { m_player->setVolume(volume); }
+
+   private:
+    const SoundFormat m_format;
+    const QByteArray m_samples;
+    const std::unique_ptr<SpeechPlayer> m_player;
+    int m_number = 0;
+};
+
 /** See SpeechBackends::onOwnThread() */
 class ThreadSpeechBackend : public NavitSpeechBackend {
    public:
@@ -115,11 +147,13 @@ class ThreadSpeechBackend : public NavitSpeechBackend {
         connect(m_backend, &NavitSpeechBackend::begun, this, &NavitSpeechBackend::begun);
         connect(m_backend, &NavitSpeechBackend::finished, this, &NavitSpeechBackend::finished);
         connect(m_backend, &NavitSpeechBackend::failed, this, &NavitSpeechBackend::failed);
+        connect(m_backend, &NavitSpeechBackend::broken, this, &NavitSpeechBackend::broken);
         connect(m_backend, &NavitSpeechBackend::availabilityChanged, m_backend, [this] {
             m_isAvailable = m_backend->isAvailable();
         });
         connect(m_backend, &NavitSpeechBackend::availabilityChanged, this, &NavitSpeechBackend::availabilityChanged);
         connect(&m_thread, &QThread::finished, m_backend, &QObject::deleteLater);
+        connect(&m_thread, &QThread::finished, this, &NavitSpeechBackend::ended);
         m_thread.setObjectName("speech");
         m_thread.start();
     }
@@ -150,6 +184,11 @@ class ThreadSpeechBackend : public NavitSpeechBackend {
     }
     void setVoice(const QString &voice) override {
         call([=](NavitSpeechBackend &backend) { backend.setVoice(voice); });
+    }
+    void end() override {
+        /* the thread waits until the program has ended, and not whoever has called this */
+        connect(m_backend, &QObject::destroyed, &m_thread, &QThread::quit, Qt::DirectConnection);
+        m_backend->deleteLater();
     }
 
    private:
@@ -341,6 +380,13 @@ std::unique_ptr<NavitSpeechBackend> createProcess(
     }
     return onOwnThread(std::make_unique<ProcessSpeechBackend>(
         SpeechProgram{.program = program, .arguments = arguments}, std::move(player)));
+}
+
+std::unique_ptr<NavitSpeechBackend> createSound(
+    const SoundFormat &format, const QByteArray &samples, const QString &output) {
+    std::unique_ptr<SpeechPlayer> player = SpeechPlayer::create(output);
+    if (!player) return nullptr;
+    return onOwnThread(std::make_unique<SoundBackend>(format, samples, std::move(player)));
 }
 
 std::unique_ptr<NavitSpeechBackend> onOwnThread(std::unique_ptr<NavitSpeechBackend> backend) {

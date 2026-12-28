@@ -36,6 +36,24 @@ These are the settings in ``process``:
 
 It needs a Navit that was built with Qt Multimedia. The next voice of the list is used while the program loads its voice, if it can't be started or crashes, and always if its voice is for another language than the announcements. The voice of the operating system is only used as the next one if there is one for the language, and a type that says nothing isn't used at all beside another one. A program that has failed is tried again after a pause, the ones after that get longer and longer.
 
+It is easier to choose a voice on the page **Voice** in the settings, which can also download and import them, see :doc:`../voice_package`. A voice that is chosen there speaks instead of the ones of **type**, and they are its reserve. These are the settings for it:
+
+.. code-block:: json
+
+  "speech": {
+    "voices": {
+      "catalog": "https://voices.example.org/voices.json",
+      "folder": "$NAVIT_VOICES_DIR",
+      "engine": {"program": "~/piper/bin/python", "arguments": ["-I", "~/piper/piper_engine.py"]}
+    }
+  }
+
+* **catalog**: the address of a list of voices, it has to begin with ``https``. It is empty by default, then nothing is ever downloaded.
+* **folder**: where the voices are. If it is empty, there is no page for them.
+* **engine**: the program that speaks with them, and its arguments before the ones for the voice. Navit looks for one itself if this is missing.
+
+**enabled**, **rate**, **volume** and ``output`` of ``process`` are also valid for these voices. What the user chooses for the speed is added to **rate**. The sentence of **Listen** gets a file of its own if ``output`` is set, with ``-sample`` at the end of its name.
+
 The button with the loudspeaker mutes the voice while you drive, at once and until you switch it on again. It is on the map as long as there is a route, and **Voice** in the menu does the same. Navit remembers it after a restart. There is no button if ``enabled`` is ``false``, or if there is no voice.
 
 The language is the one of the user interface, so the voice has to be for the same one. English, German, French and Hungarian have complete sentences. 45 other languages use the sentences of older versions of Navit until somebody translates the new ones in ``po/``, and the rest is in English. If one of the 45 has no texts for miles, distances are spoken in meters with imperial units, too, and only the screen shows miles. Units are spoken as words, and abbreviations in the names of streets are written out ("Station Rd" is "Station Road").

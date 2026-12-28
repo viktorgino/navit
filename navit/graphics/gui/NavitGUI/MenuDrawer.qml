@@ -48,6 +48,7 @@ Item {
         case "settings":
         case "layers":
         case "regions":
+        case "voices":
             return !driving.reduced;
         case "deleteHome":
             return places.home.isSet && !places.home.saving;
@@ -72,6 +73,19 @@ Item {
             menuDisplaySettingsModel.remove(last);
     }
 
+    //* A device without a voice can get one while Navit runs
+    function updateVoice() {
+        const isThere = menuModel.get(3).action === "voice";
+        if (voice.available && !isThere)
+            menuModel.insert(3, {
+            "name": qsTr("Voice"),
+            "action": "voice",
+            "imageUrl": "qrc:/NavitGUI/assets/ionicons/md-volume-high.svg"
+        });
+        else if (!voice.available && isThere)
+            menuModel.remove(3);
+    }
+
     //* What is below the name of an entry
     function statusOf(action) {
         switch (action) {
@@ -80,6 +94,8 @@ Item {
             return maps.status;
         case "voice":
             return voice.muted ? qsTr("Muted") : qsTr("On");
+        case "voices":
+            return voice.name;
         case "buildings":
             return buildings.shown ? qsTr("On") : qsTr("Off");
         default:
@@ -111,6 +127,9 @@ Item {
             break;
         case "voice":
             __root.voice.muted = !__root.voice.muted;
+            break;
+        case "voices":
+            menuStack.push(voicesView);
             break;
         case "buildings":
             __root.buildings.shown = !__root.buildings.shown;
@@ -208,12 +227,23 @@ Item {
     }
     Component.onCompleted: {
         for (let i = menuModel.count - 1; i >= 0; i--) {
-            const action = menuModel.get(i).action;
-            if ((action === "regions" && !maps.available) || (action === "voice" && !voice.available))
+            if (menuModel.get(i).action === "regions" && !maps.available)
                 menuModel.remove(i);
 
         }
+        updateVoice();
+        if (!voice.choosable)
+            menuSettingsModel.remove(menuSettingsModel.count - 1);
+
         updateBuildings();
+    }
+
+    Connections {
+        function onChanged() {
+            __root.updateVoice();
+        }
+
+        target: __root.voice
     }
 
     Component {
@@ -277,7 +307,7 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: (parent.height - height) / 2
                             anchors.verticalCenter: parent.verticalCenter
-                            source: action === "voice" && __root.voice.muted ? "assets/ionicons/md-volume-off.svg" : imageUrl
+                            source: action === "voice" && __root.voice.muted ? "assets/ionicons/md-volume-off.svg" : imageUrl || ""
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                         }
 
@@ -453,6 +483,18 @@ Item {
 
     }
 
+    Component {
+        id: voicesView
+
+        Voices {
+            driving: __root.driving
+            onBackRequested: menuStack.pop()
+            onCloseRequested: __root.closeMenu()
+            onEntriesMoved: __root.entriesMoved()
+        }
+
+    }
+
     ListModel {
         //        ListElement {
         //            name: "Height Profile"
@@ -460,7 +502,7 @@ Item {
         //            imageUrl: ""
         //        }
 
-        // What can be used while driving is at the top, so that nothing has to move then
+        // What can be used while driving is at the top, so that nothing has to move then. See also updateVoice().
         id: menuModel
 
         ListElement {
@@ -567,6 +609,7 @@ Item {
     }
 
     ListModel {
+        // the voice stays the last one, it is removed if none can be chosen
         id: menuSettingsModel
 
         ListElement {
@@ -597,6 +640,12 @@ Item {
             name: qsTr("Home and Work")
             action: "ownPlaces"
             imageUrl: "qrc:/NavitGUI/assets/ionicons/md-home.svg"
+        }
+
+        ListElement {
+            name: qsTr("Voice")
+            action: "voices"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-volume-high.svg"
         }
 
     }

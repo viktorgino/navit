@@ -406,7 +406,7 @@ class TestPrompts : public QObject {
         static const QSet<QString> borrowed = {"fr destination", "fr continue", "fr_CH destination", "fr_CH continue",
                                                "fr miles",       "fr_CH miles", "pt continue",       "sv destination",
                                                "ta turn",        "tr feet",     "da destination",    "it waypoint"};
-        const Language names{"", "Xaver", "", "Q 4711", "", "Zagreb"};
+        const Language names{"", "Xaver", "", "Q 47", "", "Zagreb"};
         std::vector<std::vector<Prompt>> english;
         const std::vector<RouteManeuver> maneuvers = allManeuvers(names);
         const QList<int> distances{0, 30, 500, 1000, 1500, 3000, 5000, 20000};
@@ -449,7 +449,7 @@ class TestPrompts : public QObject {
                     }
                     /* the numbers are right */
                     if (imperial || isAway || maneuver.action == RoundaboutExit || !distance) continue;
-                    for (const QRegularExpressionMatch &match : number.globalMatch(QString(voice).remove("Q4711"))) {
+                    for (const QRegularExpressionMatch &match : number.globalMatch(QString(voice).remove("Q47"))) {
                         const int value = match.captured().toInt();
                         QVERIFY2(value == distance || value * 1000 == distance, qPrintable(voice));
                     }
@@ -818,9 +818,16 @@ class TestPrompts : public QObject {
         row("en", name("Abbey Cl"), "Abbey Close");
         row("en", name("Cl Taf"), "Cl Taf"); /* it isn't an English name */
         row("de", number("A 7"), "A7");
-        row("de", number("L 1234"), "L1234");
+        row("de", number("B 96"), "B96");
+        row("de", number("A 100"), "A100");
+        /* a voice makes a long number of it otherwise */
+        row("de", number("L 1234"), "L1 2 3 4");
+        row("de", number("A4232"), "A4 2 3 2");
+        row("de", number("L 3004a"), "L3004a");
+        /* these are said as numbers there, also the long ones: "mille quatre-vingt-trois" */
         row("fr", number("A 7"), "A7");
         row("fr", number("D 906"), "D906");
+        row("fr", number("D 1083"), "D1083");
         row("en", name("St John's Rd"), "Saint John's Road");
         row("en", name("Baker St."), "Baker Street");
         row("en", name("Dr. Martin Luther King Jr Dr"), "Doctor Martin Luther King Jr Drive");

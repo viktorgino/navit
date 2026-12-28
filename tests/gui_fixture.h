@@ -291,7 +291,8 @@ class GuiFixture {
         qputenv("NAVIT_USER_DATADIR", dir.path().toLocal8Bit());
         qputenv("NAVIT_SHAREDIR", dir.path().toLocal8Bit());
         qputenv("NAVIT_MAPS_DIR", dir.filePath("maps").toLocal8Bit()); /* not the ones of the developer */
-        qputenv("NAVIT_DRIVES", "none");                               /* the same for his drives */
+        qputenv("NAVIT_VOICES_DIR", dir.filePath("voices").toLocal8Bit());
+        qputenv("NAVIT_DRIVES", "none"); /* the same for his drives */
         QVERIFY(QDir().mkdir(dir.filePath("icons")));
         const QStringList icons = {"nav_*.svg", "unknown.svg"};
         for (const QFileInfo &icon : QDir(NAVIT_TEST_ICONS_DIR).entryInfoList(icons))

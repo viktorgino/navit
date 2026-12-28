@@ -1332,6 +1332,29 @@ class TestGui : public QObject {
         waitForTheDrawers();
     }
 
+#ifdef NAVIT_USE_MAP_MANAGER
+    /** The way of the driver to the voices. The settings of the test have no program and no list for them. */
+    void pageForVoices() {
+        const auto find = [this](const char *text) -> QQuickItem * {
+            for (QQuickItem *item : GuiFixture::findItems(findItem("MenuDrawer"), "QQuickText")) {
+                if (item->isVisible() && item->property("text").toString().startsWith(QLatin1String(text))) return item;
+            }
+            return nullptr;
+        };
+        waitForTheDrawers();
+        m_layout->setState("menuDrawerOpen");
+        m_gui.clickSettled([&] { return find("Settings"); }, "Settings");
+        QTRY_VERIFY(find("Voice of the system")); /* below the name of the entry */
+        m_gui.clickSettled([&] { return find("Voice of the system"); }, "Voice");
+        QTRY_VERIFY(findItem("Voices"));
+        QTRY_VERIFY(find("On this device"));
+        QTRY_VERIFY(find("No list of voices is set"));
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+    }
+#endif
+
     /** The timer that hides the buttons on the map has nothing to do with the route, also if the map is moved */
     void keepsTheRouteOverview() {
         QObject *timer = nullptr;

@@ -102,6 +102,7 @@ void ProcessSpeechBackend::crash(const QString &reason) {
     m_restart.start(m_pause);
     m_pause = std::min(2 * m_pause, m_settings.longestPause);
     if (isLost) fail(reason);
+    emit broken(reason);
 }
 
 void ProcessSpeechBackend::fail(const QString &reason) {
@@ -172,6 +173,7 @@ bool ProcessSpeechBackend::greet(const QJsonObject &message) {
         qCWarning(lcNavigation) << "The voice" << m_settings.program << "speaks" << language << "but the prompts are in"
                                 << m_language;
         shutDown();
+        emit broken(QStringLiteral("it speaks another language (%1)").arg(language));
         return true;
     }
     if (format != m_format) clearCache();

@@ -279,9 +279,10 @@ class TestUtilities : public QObject {
 
     /** The values are the ones that main_init() of the C code has set */
     void setsDefaultsOfEnvironment() {
-        static const char *const names[] = {
-            "NAVIT_PREFIX",    "NAVIT_LIBDIR",   "NAVIT_SHAREDIR", "NAVIT_LOCALEDIR", "NAVIT_USER_DATADIR",
-            "NAVIT_LIBPREFIX", "NAVIT_MAPS_DIR", "HOME",           "LC_NUMERIC"};
+        static const char *const names[] = {"NAVIT_PREFIX",    "NAVIT_LIBDIR",       "NAVIT_SHAREDIR",
+                                            "NAVIT_LOCALEDIR", "NAVIT_USER_DATADIR", "NAVIT_LIBPREFIX",
+                                            "NAVIT_MAPS_DIR",  "NAVIT_VOICES_DIR",   "HOME",
+                                            "LC_NUMERIC"};
         QHash<QByteArray, QByteArray> previous;
         for (const char *name : names)
             if (qEnvironmentVariableIsSet(name)) previous[name] = qgetenv(name);
@@ -311,6 +312,7 @@ class TestUtilities : public QObject {
         QCOMPARE(value("NAVIT_USER_DATADIR"), "/home/test/.navit");
         QVERIFY(!qEnvironmentVariableIsSet("NAVIT_LIBPREFIX"));
         QCOMPARE(value("NAVIT_MAPS_DIR"), "/home/test/.navit/maps");
+        QCOMPARE(value("NAVIT_VOICES_DIR"), "/home/test/.navit/voices");
         QCOMPARE(value("LC_NUMERIC"), "C");
         QCOMPARE(std::setlocale(LC_NUMERIC, nullptr), "C");
 
