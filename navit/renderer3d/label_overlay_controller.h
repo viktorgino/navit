@@ -1,15 +1,20 @@
 #pragma once
 
 #include <QtQml/qqmlregistration.h>
+#include <functional>
+#include <memory>
 #include <vector>
 
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QRectF>
+#include <QThreadPool>
 #include <QTimer>
 
+#include "label_selection.h"
 #include "map_camera_controller.h"
 #include "map_tile_manager.h"
+#include "street_labels.h"
 
 /**
  * @brief Chooses the texts and icons to show on top of the map
@@ -20,6 +25,10 @@
  * The labels change together with the map if it fades to another layout, see MapTileManager::fade(). The ones that are
  * in both pictures get the size of the next one when it begins, and its colours step by step. The other ones appear or
  * disappear during that time.
+ *
+ * With #alongStreets the names of streets follow them, and the numbers of roads are on shields. They aren't in this
+ * model, but in streetMesh() for a renderer that can draw them. All labels are chosen by another thread then, nothing
+ * overlaps in any picture, and what disappears stays away for a moment.
  */
 class LabelOverlayController : public QAbstractListModel {
     Q_OBJECT
@@ -30,6 +39,12 @@ class LabelOverlayController : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     /** How far a finger can be from the middle of a symbol to select it, in pixels */
     Q_PROPERTY(double reach MEMBER m_reach NOTIFY reachChanged)
+    /** Only if the renderer draws streetMesh(), there wouldn't be any names of streets otherwise */
+    Q_PROPERTY(bool alongStreets READ alongStreets WRITE setAlongStreets NOTIFY alongStreetsChanged)
+    /** The number of names and shields along the streets */
+    Q_PROPERTY(int streetCount READ streetCount NOTIFY streetsChanged)
+    /** Whether tick() has to be called for each frame, something appears or disappears */
+    Q_PROPERTY(bool changing READ isChanging NOTIFY changingChanged)
 
    public:
     enum Role {
@@ -47,11 +62,28 @@ class LabelOverlayController : public QAbstractListModel {
     };
 
     explicit LabelOverlayController(QObject *parent = nullptr);
+    ~LabelOverlayController() override;
 
     MapCameraController *camera() const { return m_camera; }
     void setCamera(MapCameraController *camera);
     MapTileManager *tiles() const { return m_tiles; }
     void setTiles(MapTileManager *tiles);
+
+    bool alongStreets() const { return m_along_streets; }
+    void setAlongStreets(bool along);
+    int streetCount() const { return m_streets.count(); }
+    bool isChanging() const { return m_changing; }
+    /** What is along the streets, for the next picture. The camera has to be the one of the controller. */
+    LabelMesh streetMesh();
+    const StreetLabels &streets() const { return m_streets; }
+
+    Q_INVOKABLE void tick();
+    /** Choose the labels now. It happens a few times per second anyway if something has changed. */
+    void updateSelection();
+    /** Whether the other thread is busy with it, the result is shown by the event loop */
+    bool isChoosing() const { return m_job_running; }
+    /** Use another clock than the one of the computer, in seconds */
+    void setClock(std::function<double()> clock) { m_clock = std::move(clock); }
 
     int count() const { return static_cast<int>(m_rows.size()); }
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -70,10 +102,11 @@ class LabelOverlayController : public QAbstractListModel {
      */
     Q_INVOKABLE QVariantMap poiAt(double x, double y) const;
 
+    /** The place that a row takes on the screen */
+    QRectF boxOf(int row) const { return m_rows[row].box.translated(m_rows[row].position); }
+
     /** The size of a text on the screen */
-    static QSizeF textSize(const QString &text, int pixels);
-    /** The place a label takes on the screen, relative to its position */
-    static QRectF labelBox(const TileLabel &label, bool only_icon = false);
+    static QSizeF textSize(const QString &text, int pixels) { return label_text_size(text, pixels); }
 
     struct Selected {
         int label;      /**< Its index */
@@ -84,9 +117,7 @@ class LabelOverlayController : public QAbstractListModel {
     /**
      * @brief Choose the labels that can be shown without overlapping each other
      *
-     * A pin still says what is there if its name doesn't fit. Two important places show both of their pins instead of
-     * one of them with its name. Only places of a minor rank aren't there at all without their names. The names of
-     * towns come first, then a limited number of important pins, then the names of streets and the rest.
+     * See select_labels(), this is without the streets along their lines.
      *
      * @param labels The labels sorted by importance, the most important one first
      * @param camera The view they are shown in
@@ -101,6 +132,10 @@ class LabelOverlayController : public QAbstractListModel {
     void maxLabelsChanged();
     void countChanged();
     void reachChanged();
+    void alongStreetsChanged();
+    /** There is something new in streetMesh() */
+    void streetsChanged();
+    void changingChanged();
 
    private:
     struct Row {
@@ -112,6 +147,15 @@ class LabelOverlayController : public QAbstractListModel {
         double opacity = 1;
         bool only_icon = false; /**< See Selected */
         bool leaving = false;   /**< Isn't in the next picture. Removed as soon as the map has changed. */
+        int rank = 0;           /**< See LabelChoice::Label */
+    };
+    /** What only the other thread uses */
+    struct Worker {
+        LabelShapes shapes;
+        std::shared_ptr<const StreetNetwork> network;
+        std::vector<std::shared_ptr<const TileMeshData>> tiles; /**< What it was made of */
+
+        LabelChoice choose(LabelRequest request);
     };
 
     QPointer<MapCameraController> m_camera;
@@ -120,11 +164,27 @@ class LabelOverlayController : public QAbstractListModel {
     double m_reach = 0;
     std::vector<Row> m_rows;
     QTimer m_select_timer;
+    bool m_along_streets = false;
+    bool m_changing = false;
+    bool m_job_running = false;
+    bool m_job_wanted = false; /**< Something has changed while the last one was running */
+    int m_job_count = 0;       /**< A result is only used if it is from the last one */
+    StreetLabels m_streets;
+    std::function<double()> m_clock;
+    std::shared_ptr<Worker> m_worker = std::make_shared<Worker>();
+    QThreadPool m_pool; /**< With one thread */
 
+    double now() const { return m_clock(); }
+    LabelRequest request() const;
+    void startJob();
+    void apply(const LabelChoice &choice);
+    void updateStreets();
+    std::vector<StreetLabels::Other> others() const;
+    std::vector<QRectF> obstacles() const;
+    void removeRow(int row);
     double mix(double from, double to) const;
     QColor mixColor(const QColor &from, const QColor &to) const;
     void beginFade();
     void updatePositions();
-    void updateSelection();
     void scheduleSelection();
 };

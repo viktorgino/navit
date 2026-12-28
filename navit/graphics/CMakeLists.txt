@@ -124,6 +124,8 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/glyph_text.cpp
                 ../renderer3d/label_overlay_controller.cpp
                 ../renderer3d/label_overlay_controller.h
+                ../renderer3d/label_selection.cpp
+                ../renderer3d/line_label.cpp
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp
                 ../renderer3d/map_camera_controller.h
@@ -135,6 +137,7 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/mesh_buffer.cpp
                 ../renderer3d/road_shield.cpp
                 ../renderer3d/route_ribbon.cpp
+                ../renderer3d/street_labels.cpp
                 ../renderer3d/tile_builder.cpp
                 ../renderer3d/tile_builder.h
                 ../renderer3d/tile_selection.cpp

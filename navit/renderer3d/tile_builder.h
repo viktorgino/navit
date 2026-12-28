@@ -14,6 +14,7 @@
 
 #include "core/map_ground.h"
 #include "core/map_set.h"
+#include "line_label.h"
 #include "map_style.h"
 #include "place_pins.h"
 #include "tile_key.h"
@@ -35,7 +36,9 @@ struct TileLabel {
     QColor halo;
     int priority = 0;  /**< Labels with a lower number are preferred */
     bool line = false; /**< This is the name of a street or similar. There may be more labels with the same text. */
-    bool poi = false;  /**< Can be selected, then it also has the next ones */
+    /** A renderer can draw this along the street instead, see TileMeshData::streets. There is no other label then. */
+    bool along = false;
+    bool poi = false; /**< Can be selected, then it also has the next ones */
     ItemType type;
     PlaceRank rank = PlaceRank::Usual;
     QString name; /**< All of it, the #text can be shortened or not be there at all */
@@ -72,6 +75,9 @@ struct TileMeshData {
     MeshData ground;
     MeshData buildings;
     std::vector<TileLabel> labels;
+    /** The same names, and the numbers of roads, with the lines they belong to. A street ends at the border of the
+     * tile, exactly where it goes on in the next one. */
+    std::vector<StreetLine> streets;
     int items = 0; /**< Number of map items in the tile */
 
     qsizetype bytes() const { return ground.bytes() + buildings.bytes(); }

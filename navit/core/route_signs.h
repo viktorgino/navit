@@ -8,11 +8,12 @@
 
 #include "core/item_type.h"
 #include "core/signpost.h"
+#include "navit_core_export.h"
 
 struct RouteResult;
 
 /** @return Unknown for a ramp, and for what isn't a road for cars */
-RoadClass road_class(ItemType type);
+NAVIT_CORE_EXPORT RoadClass road_class(ItemType type);
 
 /**
  * @brief Finds the sign that the driver looks for at a maneuver

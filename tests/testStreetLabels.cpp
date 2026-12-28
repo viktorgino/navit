@@ -1,19 +1,44 @@
+#include <QElapsedTimer>
 #include <QFile>
+#include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QGuiApplication>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QImage>
+#include <QPainter>
 #include <QPainterPath>
 #include <QTest>
 #include <algorithm>
 #include <cmath>
 #include <memory>
 #include <numbers>
-#include <span>
+#include <set>
 
+#include "label_picture.h"
+#include "label_watcher.h"
+#include "navit_fixture.h"
 #include "renderer3d/glyph_atlas.h"
-#include "renderer3d/glyph_field.h"
 #include "renderer3d/glyph_text.h"
+#include "renderer3d/label_selection.h"
+#include "renderer3d/line_label.h"
+#include "renderer3d/map_camera_controller.h"
+#include "renderer3d/map_tile_manager.h"
 #include "renderer3d/road_shield.h"
+#include "renderer3d/street_labels.h"
+#include "sanitizers.h"
+
+/** Other programs may keep the processor busy, and the threads that build the tiles have a low priority */
+static constexpr int timeout = 60000 * slower;
+
+static const GeoCoord town_center{.lat = 53.23, .lng = -0.54};
+
+static MapCamera make_camera(double pitch = 0, double yaw = 0, double zoom = 16) {
+    return {
+        .center = mercator_from_geo(town_center),
+        .zoom = zoom,
+        .yaw = yaw,
+        .pitch = pitch,
+        .viewport = QSizeF(800, 600)};
+}
 
 /** A square with its corner at (0, 0) */
 static QPainterPath square(double size) {
@@ -30,16 +55,159 @@ static int value_at(const GlyphField &field, QPointF position) {
     return uchar(field.pixels[p.y() * field.width + p.x()]);
 }
 
-/** The names and numbers along the streets, from their letters to a whole town */
+/** A line on the screen, in pixels from the middle of a view */
+static MeasuredLine line_on_screen(const MapCamera &camera, const std::vector<QPointF> &points) {
+    LinePoints line;
+    for (const QPointF &p : points)
+        line.push_back(*camera.screenToGround(p + QPointF(camera.viewport.width(), camera.viewport.height()) / 2));
+    return MeasuredLine(std::move(line));
+}
+
+/** A part of a circle around the middle of the view */
+static std::vector<QPointF> arc(double radius, double from, double to) {
+    std::vector<QPointF> ret;
+    for (int i = 0; i <= 90; i++) {
+        const double angle = std::lerp(from, to, i / 90.) * std::numbers::pi / 180;
+        ret.emplace_back(radius * std::cos(angle), radius * std::sin(angle));
+    }
+    return ret;
+}
+
+/** A town with everything that wants to be on the map: names in curves, numbers, places, houses and two rivers */
+static QByteArray town_map() {
+    QByteArray ret;
+    const auto add = [&](const QByteArray &type, const std::vector<QPointF> &meters) {
+        ret += "type=" + type + '\n';
+        for (const QPointF &p : meters) {
+            constexpr double degree = 111195;
+            const double lat = town_center.lat + p.y() / degree;
+            const double lng = town_center.lng + p.x() / (degree * std::cos(town_center.lat * std::numbers::pi / 180));
+            ret += QByteArray::number(lng, 'f', 7) + ' ' + QByteArray::number(lat, 'f', 7) + '\n';
+        }
+    };
+    const auto road = [](const QByteArray &type, const QByteArray &name, const QByteArray &number,
+                         const QByteArray &network) {
+        QByteArray item = type + " label=\"" + (name.isEmpty() ? number : name) + '"';
+        if (!name.isEmpty()) item += " street_name=\"" + name + '"';
+        if (!number.isEmpty()) item += " street_name_systematic=\"" + number + '"';
+        if (!network.isEmpty()) item += " street_network=\"" + network + '"';
+        return item;
+    };
+    /* a map only finds what has a point in the area */
+    const auto dense = [](const std::vector<QPointF> &line) {
+        std::vector<QPointF> ret{line.front()};
+        for (std::size_t i = 1; i < line.size(); i++) {
+            for (int j = 1; j <= 20; j++) ret.push_back(line[i - 1] + (line[i] - line[i - 1]) * (j / 20.));
+        }
+        return ret;
+    };
+    for (int i = -8; i <= 8; i++) {
+        std::vector<QPointF> north, east;
+        for (int j = -24; j <= 24; j++) {
+            const double along = j * 40;
+            north.emplace_back(i * 90 + 35 * std::sin(j * 0.33 + i), along);
+            east.emplace_back(along, i * 90 + 35 * std::sin(j * 0.29 - i));
+        }
+        const QByteArray number = QByteArray::number(i + 9);
+        const QByteArray type = i % 4 ? "street_1_city" : "street_2_city";
+        /* each street consists of several parts, like in a real map */
+        for (std::size_t j = 0; j + 12 < north.size(); j += 12) {
+            const auto part = [&](const std::vector<QPointF> &line) {
+                return std::vector<QPointF>(line.begin() + j, line.begin() + j + 13);
+            };
+            add(road(type, "Station Avenue " + number, "", ""), part(north));
+            add(road(type, "Mill Road " + number, "", ""), part(east));
+        }
+    }
+    add(road("street_4_city", "Castle Street", "A15", "gb:primary-route"),
+        dense({{-1000, -320}, {-200, 60}, {1000, 420}}));
+    add(road("street_3_city", "Harbour Street", "A57;B1190", "gb:a-road;gb:b-road"),
+        dense({{-1000, 600}, {-100, 200}, {200, -200}, {900, -700}}));
+    add(road("highway_city", "", "M180;E22", "gb:motorway;e-road"), dense({{-1000, 500}, {0, 260}, {1000, 450}}));
+    std::vector<QPointF> river;
+    for (int j = -40; j <= 40; j++) river.emplace_back(j * 25, -150 + 90 * std::sin(j * 0.12));
+    add("water_river label=\"River Till\"", river);
+    add("town_label_1e4 label=\"Testtown\"", {{40, 40}});
+    add("district_label_5e3 label=\"Newport\"", {{-520, 430}});
+    const std::vector<QByteArray> kinds = {
+        "poi_fuel", "poi_restaurant", "poi_car_parking", "poi_pharmacy", "poi_hotel"};
+    for (int i = 0; i < 90; i++) {
+        const double x = 170 * std::sin(i * 2.4) * std::sqrt(i), y = 105 * std::cos(i * 2.4) * std::sqrt(i);
+        add(kinds[i % kinds.size()] + " label=\"Place " + QByteArray::number(i) + '"', {{x, y}});
+        add("house_number label=\"" + QByteArray::number(i) + "\" house_number=\"" + QByteArray::number(i) + '"',
+            {{y, x}});
+    }
+    return ret;
+}
+
+/**
+ * The names and numbers along the streets, from their letters to a whole town. There can only be one event thread per
+ * process, so that all tests share an instance of Navit.
+ */
 class TestStreetLabels : public QObject {
     Q_OBJECT
+
+    NavitFixture m_navit;
 
     static const RoadShields &all_shields() {
         static const std::shared_ptr<const RoadShields> shields = RoadShields::instance();
         return *shields;
     }
 
+    /** The view of a town, with a clock of its own */
+    struct View {
+        MapCameraController camera;
+        MapTileManager tiles;
+        LabelOverlayController labels; /**< Has to be deleted first */
+        double now = 0;
+
+        explicit View(QObject *controller, double zoom) {
+            camera.setViewport(QSizeF(800, 480));
+            tiles.setNavit(qobject_cast<NavitController *>(controller));
+            tiles.setCamera(&camera);
+            labels.setClock([this] { return now; });
+            labels.setAlongStreets(true);
+            labels.setCamera(&camera);
+            labels.setTiles(&tiles);
+            camera.setCenter(town_center);
+            camera.setZoomLevel(zoom);
+        }
+        /** Everything that can be shown for this camera is there */
+        bool wait() {
+            QCoreApplication::processEvents();
+            if (!QTest::qWaitFor([&] { return tiles.visibleTiles() > 0 && !tiles.pendingTiles(); }, timeout))
+                return false;
+            for (int i = 0; i < 4; i++) {
+                if (!choose()) return false;
+                now += 2;
+                labels.tick();
+            }
+            return true;
+        }
+        bool choose() {
+            if (!QTest::qWaitFor([&] { return !labels.isChoosing(); }, timeout)) return false;
+            labels.updateSelection();
+            return QTest::qWaitFor([&] { return !labels.isChoosing(); }, timeout);
+        }
+        std::set<QString> texts() const {
+            std::set<QString> ret;
+            for (const StreetLabels::Shown &shown : labels.streets().shown()) ret.insert(shown.line->text());
+            return ret;
+        }
+    };
+
+    QObject *controller() const {
+        return m_navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
+    }
+
    private slots:
+    void initTestCase() {
+        const QString error = m_navit.start(town_map());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(controller());
+    }
+    void cleanupTestCase() { m_navit.stop(); }
+
     void fieldKnowsTheDistances() {
         const std::shared_ptr<const GlyphField> field = GlyphField::create(square(30));
         QVERIFY(field && !field->isEmpty());
@@ -129,6 +297,249 @@ class TestStreetLabels : public QObject {
         QVERIFY(shaper.madeCount() > count);
     }
 
+    void textsLookLikeTheOnesOfQt_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QFontDatabase::WritingSystem>("system");
+        QTest::addColumn<bool>("joined");
+        QTest::newRow("Latin") << "Station Road" << QFontDatabase::Latin << false;
+        QTest::newRow("accents") << QString::fromUtf8("Cafe\u0301 Ty\u0302 Gwyn, \u0150r utca") << QFontDatabase::Latin
+                                 << false;
+        QTest::newRow("Arabic") << QString::fromUtf8("\u0634\u0627\u0631\u0639 \u0627\u0644\u0645\u062d\u0637\u0629")
+                                << QFontDatabase::Arabic << true;
+        QTest::newRow("Devanagari")
+            << QString::fromUtf8("\u0938\u094d\u091f\u0947\u0936\u0928 \u0930\u094b\u0921 \u0915\u094d\u0937\u093f")
+            << QFontDatabase::Devanagari << true;
+        QTest::newRow("Chinese") << QString::fromUtf8("\u4eba\u6c11\u5357\u8def") << QFontDatabase::SimplifiedChinese
+                                 << false;
+        QTest::newRow("two directions") << QString::fromUtf8("A4 \u0634\u0627\u0631\u0639 12") << QFontDatabase::Arabic
+                                        << true;
+    }
+    /** A name in a straight street is the same picture that Qt makes of it, with all of its accents and ligatures */
+    void textsLookLikeTheOnesOfQt() {
+        QFETCH(QString, text);
+        QFETCH(QFontDatabase::WritingSystem, system);
+        QFETCH(bool, joined);
+        const QStringList families = QFontDatabase::families(system);
+        if (families.isEmpty()) QSKIP("There is no font for it");
+        /* the usual one if it has these letters */
+        const QString usual = QGuiApplication::font().family();
+        const QString family = families.contains(usual) ? usual : families.first();
+        QFont font = QGuiApplication::font();
+        font.setFamily(family);
+        font.setPixelSize(GlyphField::em);
+        font.setHintingPreference(QFont::PreferNoHinting);
+        if (!QFontInfo(font).exactMatch() && QFontInfo(font).family() != family) QSKIP("The font can't be used");
+
+        GlyphShaper shaper(family);
+        const std::shared_ptr<const GlyphText> shaped = shaper.shape(text);
+        QVERIFY(!shaped->glyphs.empty());
+        QCOMPARE(shaped->is_joined, joined);
+
+        const QSize size(qCeil(shaped->width) + 40, 100);
+        QImage expected(size, QImage::Format_RGB32), actual(size, QImage::Format_RGB32);
+        expected.fill(Qt::white);
+        actual.fill(Qt::white);
+        {
+            QPainterPath path;
+            path.setFillRule(Qt::WindingFill);
+            path.addText(20, 65, font, text);
+            QPainter painter(&expected);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.fillPath(path, Qt::black);
+        }
+        GlyphAtlas atlas;
+        LabelMesh mesh;
+        for (const GlyphText::Glyph &glyph : shaped->glyphs) QVERIFY(atlas.add(glyph.field));
+        for (const GlyphText::Glyph &glyph : shaped->glyphs) {
+            const QRectF place = atlas.place(*glyph.field);
+            const QPointF corner = QPointF(20 + glyph.x, 65 + glyph.y) + glyph.field->corner;
+            for (const QPointF &p :
+                 {place.topLeft(), QPointF(place.right(), place.top()), QPointF(place.left(), place.bottom()),
+                  place.bottomRight()}) {
+                const QPointF position = corner + p - place.topLeft();
+                const LabelMesh::Vertex vertex{
+                    .x = float(position.x()),
+                    .y = float(position.y()),
+                    .u = float(p.x() / atlas.size().width()),
+                    .v = float(p.y() / atlas.size().height()),
+                    .color = {0, 0, 0, 255},
+                    .scale = GlyphField::reach,
+                    .edge = 0};
+                mesh.vertices.append(reinterpret_cast<const char *>(&vertex), sizeof(vertex));
+            }
+            mesh.rectangles++;
+        }
+        mesh.glyphs = atlas.content();
+        paint_labels(actual, mesh);
+
+        int ink = 0, different = 0;
+        for (int y = 0; y < size.height(); y++) {
+            for (int x = 0; x < size.width(); x++) {
+                const int a = qGray(expected.pixel(x, y)), b = qGray(actual.pixel(x, y));
+                ink += a < 128;
+                different += std::abs(a - b) > 90;
+            }
+        }
+        const QString message = QString("%1: %2 of %3 pixels are different").arg(family).arg(different).arg(ink);
+        qInfo().noquote() << message;
+        QVERIFY(ink > 300);
+        if (different > ink / 50) {
+            expected.save(QDir::temp().filePath("navit_text_qt.png"));
+            actual.save(QDir::temp().filePath("navit_text.png"));
+        }
+        QVERIFY2(different <= ink / 50, qPrintable(message));
+    }
+
+    void linesAreJoined() {
+        /* one of them has the other direction, and there is a crossing where one goes straight on */
+        const std::vector<LinePoints> joined =
+            join_lines({{{0, 0}, {10, 0}}, {{20, 0}, {10.1, 0}}, {{20, 0}, {30, 1}}, {{20, 0.1}, {20, 30}}}, 0.5);
+        QCOMPARE(joined.size(), size_t(2));
+        const auto longest = std::ranges::max_element(joined, {}, &LinePoints::size);
+        QCOMPARE(longest->size(), size_t(4));
+        QCOMPARE(std::abs(longest->back().x() - longest->front().x()), 30.);
+        /* the same place, but another street */
+        StreetLine a{.name = "Mill Road", .points = {{0, 0}, {10, 0}}},
+            b{.name = "Mill Lane", .points = {{10, 0}, {20, 0}}};
+        QCOMPARE(join_streets({a, b}, 1).size(), size_t(2));
+        b.name = a.name;
+        QCOMPARE(join_streets({a, b}, 1).size(), size_t(1));
+        /* a ring stays a ring */
+        const std::vector<QPointF> upper = arc(50, 180, 360), lower = arc(50, 0, 180);
+        QCOMPARE(join_lines({upper, lower}, 1).size(), size_t(1));
+    }
+
+    void linesAreCutAtTheBorder() {
+        const std::vector<LinePoints> parts =
+            cut_line({{-5, 5}, {5, 5}, {5, 15}, {8, 15}, {8, 5}, {20, 5}}, QRectF(0, 0, 10, 10));
+        QCOMPARE(parts.size(), size_t(2));
+        QCOMPARE(parts[0], (LinePoints{{0, 5}, {5, 5}, {5, 10}}));
+        QCOMPARE(parts[1], (LinePoints{{8, 10}, {8, 5}, {10, 5}}));
+        QVERIFY(cut_line({{-5, 5}, {-1, 20}}, QRectF(0, 0, 10, 10)).empty());
+        QVERIFY(cut_line({}, QRectF(0, 0, 10, 10)).empty());
+    }
+
+    void cornersAreRound() {
+        const LinePoints line = smooth_line({{0, 0}, {50, 0.2}, {100, 0}, {100, 100}}, 1);
+        QCOMPARE(line.front(), QPointF(0, 0));
+        QCOMPARE(line.back(), QPointF(100, 100));
+        double sharpest = 0;
+        for (std::size_t i = 1; i + 1 < line.size(); i++) {
+            const QPointF a = line[i] - line[i - 1], b = line[i + 1] - line[i];
+            sharpest =
+                std::max(sharpest, std::abs(std::atan2(a.x() * b.y() - a.y() * b.x(), QPointF::dotProduct(a, b))));
+        }
+        QVERIFY(sharpest < 40 * std::numbers::pi / 180);
+        /* the tiny step in the middle isn't there any more */
+        QVERIFY(std::ranges::none_of(line, [](QPointF p) { return p.x() == 50; }));
+    }
+
+    void boxesAtAnyAngle() {
+        const double half = std::numbers::sqrt2 / 2;
+        const TurnedBox flat{{0, 0}, {1, 0}, 10, 2}, turned{{9, 9}, {half, -half}, 10, 2};
+        QVERIFY(flat.bounds().intersects(turned.bounds()));
+        QVERIFY(!flat.intersects(turned) && !turned.intersects(flat));
+        QVERIFY(flat.grown(5).intersects(turned));
+        QVERIFY(flat.intersects({{2, 0}, {0, 1}, 5, 1}));
+        QVERIFY(!flat.intersects(TurnedBox::from(QRectF(10, -2, 5, 4)))); /* side by side */
+        LabelSpace space;
+        space.take(turned);
+        QVERIFY(space.isFree(flat) && !space.isFree(turned) && !space.isFree(QRectF(8, 8, 1, 1)));
+    }
+
+    void nameFollowsTheBend() {
+        GlyphShaper shaper;
+        const std::shared_ptr<const GlyphText> text = shaper.shape("Castle Street");
+        const MapCamera camera = make_camera();
+        const GroundProjection projection(camera);
+        /* the upper half of a circle from the left to the right, 0 degrees is on the right and y points down */
+        const MeasuredLine line = line_on_screen(camera, arc(80, 180, 360));
+        const auto placed = place_text(projection, line, line.length() / 2, *text, 16, false, 30);
+        QVERIFY(placed);
+        QCOMPARE(placed->clusters.size(), text->clusters.size());
+        for (const PlacedText::Cluster &cluster : placed->clusters) {
+            const QPointF way = cluster.middle - QPointF(400, 300);
+            QVERIFY(std::abs(std::hypot(way.x(), way.y()) - 80) < 0.5);
+            /* on the circle, and the letters point away from its middle */
+            const QPointF up(cluster.direction.y(), -cluster.direction.x());
+            QVERIFY(QPointF::dotProduct(up, way) / 80 > 0.99);
+        }
+        QVERIFY(std::abs(placed->direction().x() - 1) < 0.01);
+        QVERIFY2(placed->bend > 45 && placed->sharpest < 30, qPrintable(QString::number(placed->bend)));
+        /* the boxes are around all letters */
+        for (const PlacedText::Cluster &cluster : placed->clusters)
+            QVERIFY(std::ranges::any_of(placed->boxes, [&](const TurnedBox &box) {
+                return box.intersects({cluster.middle, {1, 0}, 0.1, 0.1});
+            }));
+        QVERIFY(placed->boxes.size() > 1);
+
+        /* backwards it would be read from the right to the left */
+        const auto backwards = place_text(projection, line, line.length() / 2, *text, 16, true, 30);
+        QVERIFY(backwards && backwards->direction().x() < -0.99);
+
+        /* there isn't enough space at the end, and it can't be written around a sharp corner */
+        QVERIFY(!place_text(projection, line, 0, *text, 16, false, 30));
+        const MeasuredLine corner = line_on_screen(camera, {{-200, 0}, {0, 0}, {0, 200}});
+        QVERIFY(!place_text(projection, corner, corner.length() / 2, *text, 16, false, 30));
+        QVERIFY(place_text(projection, corner, corner.length() / 4, *text, 16, false, 30));
+        const MeasuredLine tight = line_on_screen(camera, arc(15, 90, 450));
+        QVERIFY(!place_text(projection, tight, tight.length() / 2, *text, 16, false, 30));
+    }
+
+    /** Connected letters would come apart */
+    void connectedLettersNeedAStraighterStreet() {
+        const MapCamera camera = make_camera();
+        const MeasuredLine line = line_on_screen(camera, arc(27, 180, 360));
+        GlyphShaper shaper;
+        GlyphText text = *shaper.shape("Mill Road");
+        QVERIFY(place_text(GroundProjection(camera), line, line.length() / 2, text, 16, false, 30));
+        text.is_joined = true;
+        QVERIFY(!place_text(GroundProjection(camera), line, line.length() / 2, text, 16, false, 30));
+    }
+
+    /** What is further away isn't smaller */
+    void nameHasTheSameSizeEverywhere() {
+        GlyphShaper shaper;
+        const std::shared_ptr<const GlyphText> text = shaper.shape("Castle Street");
+        for (const double pitch : {0., 30., 60.}) {
+            for (const double yaw : {0., 70., 200.}) {
+                const MapCamera camera = make_camera(pitch, yaw);
+                for (const QPointF &middle : {QPointF(0, 0), {-150, 200}, {100, -120}}) {
+                    const MeasuredLine line = line_on_screen(
+                        camera, {middle - QPointF(170, 40), middle - QPointF(20, 0), middle + QPointF(180, 30)});
+                    const auto placed =
+                        place_text(GroundProjection(camera), line, line.length() / 2, *text, 16, false, 30);
+                    QVERIFY(placed);
+                    double length = 0;
+                    for (std::size_t i = 0; i + 1 < placed->clusters.size(); i++)
+                        length += QLineF(placed->clusters[i].middle, placed->clusters[i + 1].middle).length();
+                    const double first = text->clusters.front().width / 2, last = text->clusters.back().width / 2;
+                    const double expected = (text->width - first - last) * GlyphText::scale(16);
+                    QVERIFY2(
+                        std::abs(length - expected) < 1.5,
+                        qPrintable(QString("%1 instead of %2").arg(length).arg(expected)));
+                }
+            }
+        }
+    }
+
+    void projectionIsTheOneOfTheCamera() {
+        for (const double pitch : {0., 25., 60.}) {
+            const MapCamera camera = make_camera(pitch, 33, 14.7);
+            const GroundProjection projection(camera);
+            for (int i = 0; i < 100; i++) {
+                const QPointF place = camera.center + QPointF(3000 * std::sin(i * 1.7), 3000 * std::cos(i * 2.9));
+                const std::optional<QPointF> expected = camera.groundToScreen(place),
+                                             actual = projection.toScreen(place);
+                QCOMPARE(actual.has_value(), expected.has_value());
+                if (expected)
+                    QVERIFY(
+                        QLineF(*expected, *actual).length() < 1e-3 * (1 + std::hypot(expected->x(), expected->y())));
+                QVERIFY(std::abs(projection.depth(place) - camera.depth(place)) < 1e-3);
+            }
+        }
+    }
+
     void shieldsOfCountries_data() {
         QTest::addColumn<QString>("numbers");
         QTest::addColumn<QString>("networks");
@@ -181,7 +592,6 @@ class TestStreetLabels : public QObject {
         row("E on a small road", "E40", "", Other, saxony, {"E40"}, {neutral});
         row("two without networks", "A1(M)/A1", "", Motorway, {-1.5, 54.5}, {"A1(M)", "A1"}, {blue, neutral});
     }
-
     /** What is wrong would be worse than what belongs to no country */
     void shieldsOfCountries() {
         QFETCH(QString, numbers);
@@ -233,7 +643,6 @@ class TestStreetLabels : public QObject {
             "rule 2");
         row("area", styles + "{'number': 'A#', 'areas': [[3, 1, 2]], 'style': 'a'}]}", "rule 1");
     }
-
     void damagedShields() {
         QFETCH(QByteArray, json);
         QFETCH(QString, message);
@@ -256,6 +665,196 @@ class TestStreetLabels : public QObject {
                 QVERIFY2(path.contains(letters), qPrintable(QString("shape %1, %2").arg(int(shape)).arg(width)));
             }
         }
+    }
+
+    /** Each name is once in a while along its street, and the numbers of the main roads are there */
+    void townHasItsNames() {
+        View view(controller(), 13);
+        QVERIFY(view.wait());
+        const std::set<QString> texts = view.texts();
+        const QString found = QStringList(texts.begin(), texts.end()).join(", ");
+        QVERIFY2(texts.size() >= 8, qPrintable(found));
+        for (const char *text : {"Castle Street", "A15"}) QVERIFY2(texts.contains(text), qPrintable(found));
+        std::set<int> sizes;
+        bool has_green = false;
+        for (const StreetLabels::Shown &shown : view.labels.streets().shown()) {
+            const std::vector<RoadShield> &shields = shown.line->shields;
+            if (shown.line->street.numbers == "A15")
+                has_green = shields.size() == 1 && shields[0].style.background == QColor("#006837");
+            if (shown.line->street.numbers == "A57;B1190") QCOMPARE(shown.shields->shields.size(), size_t(2));
+            sizes.insert(shown.line->street.textSize);
+        }
+        QVERIFY(has_green);
+        QVERIFY(*sizes.begin() >= 11);
+        /* the names of streets aren't there a second time */
+        for (int row = 0; row < view.labels.count(); row++) {
+            const QString text = view.labels.data(view.labels.index(row), LabelOverlayController::TextRole).toString();
+            QVERIFY2(!text.contains("Mill Road") && !text.contains("Street"), qPrintable(text));
+        }
+        const LabelMesh mesh = view.labels.streetMesh();
+        QVERIFY(mesh.rectangles > 50);
+        QCOMPARE(mesh.vertices.size(), qsizetype(mesh.rectangles * 4 * sizeof(LabelMesh::Vertex)));
+        LabelWatcher watcher;
+        watcher.look(view.labels, view.now);
+        QCOMPARE(watcher.errors, QStringList());
+
+        /* a renderer that can't draw them gets everything in the model */
+        view.labels.setAlongStreets(false);
+        QCOMPARE(view.labels.streetCount(), 0);
+        QCOMPARE(view.labels.streetMesh().rectangles, 0);
+        view.labels.updateSelection();
+        QStringList all;
+        for (int row = 0; row < view.labels.count(); row++)
+            all << view.labels.data(view.labels.index(row), LabelOverlayController::TextRole).toString();
+        QVERIFY2(all.contains("Castle Street"), qPrintable(all.join(", ")));
+    }
+
+    /** A name stays at its place on the map, and nothing is new while the map only moves a bit */
+    void namesStayWhereTheyAre() {
+        View view(controller(), 13);
+        QVERIFY(view.wait());
+        std::map<int, QPointF> before;
+        const auto places = [&] {
+            std::map<int, QPointF> ret;
+            for (const StreetLabels::Shown &shown : view.labels.streets().shown()) ret[shown.id] = shown.coordinate;
+            return ret;
+        };
+        before = places();
+        const QPointF start = mercator_from_geo(town_center);
+        for (int i = 1; i <= 20; i++) {
+            view.camera.setCenter(geo_from_mercator(start + QPointF(i * 2, i)));
+            view.camera.setYaw(i * 0.5);
+            view.now += 0.02;
+            QVERIFY(view.choose());
+        }
+        int kept = 0;
+        for (const auto &[id, place] : places()) {
+            const auto it = before.find(id);
+            if (it == before.end()) continue;
+            kept++;
+            QVERIFY(QLineF(it->second, place).length() < 1.5 * view.camera.resolution());
+        }
+        QVERIFY2(kept >= int(before.size()) * 3 / 4, qPrintable(QString("%1 of %2").arg(kept).arg(before.size())));
+    }
+
+    /** The map turns once around itself. A name only turns when it would be upside down, and not back and forth. */
+    void namesTurnWithAReserve() {
+        View view(controller(), 13);
+        QVERIFY(view.wait());
+        LabelWatcher watcher;
+        struct Last {
+            QPointF direction;
+            double turned; /**< When it has turned */
+        };
+        std::map<int, Last> last;
+        int turns = 0;
+        for (int i = 0; i <= 1440; i++) {
+            const double yaw = 0.25 * i + 6 * std::sin(i * 0.6);
+            view.camera.setYaw(yaw);
+            view.now += 1 / 60.;
+            if (i % 8 == 0) QVERIFY(view.choose());
+            watcher.look(view.labels, view.now);
+            for (const StreetLabels::Shown &shown : view.labels.streets().shown()) {
+                if (!shown.text) continue;
+                const QPointF direction = shown.placed.text.direction();
+                Last &before = last.try_emplace(shown.id, Last{direction, -1000}).first->second;
+                if (QPointF::dotProduct(before.direction, direction) < 0) {
+                    QVERIFY2(yaw - before.turned > 90, qPrintable(shown.line->text()));
+                    before.turned = yaw;
+                    turns++;
+                }
+                before.direction = direction;
+            }
+        }
+        QCOMPARE(watcher.errors.mid(0, 10).join('\n'), QString());
+        QVERIFY(turns > 0);
+    }
+
+    void vehicleIsNeverCovered() {
+        View view(controller(), 13.5);
+        QVERIFY(view.wait());
+        /* on the middle of a name */
+        const auto &shown = view.labels.streets().shown();
+        const auto name = std::ranges::find_if(shown, [&](const StreetLabels::Shown &s) {
+            return s.text && QRectF(100, 100, 600, 280).contains(s.placed.middle);
+        });
+        QVERIFY(name != shown.end());
+        const int id = name->id;
+        view.camera.updateVehicle(geo_from_mercator(name->coordinate), 0, 0);
+        view.now += 0.02;
+        view.labels.tick();
+        for (int i = 0; i < 20; i++) {
+            const QPointF vehicle = *view.camera.camera().groundToScreen(view.camera.vehicleCoordinate());
+            const TurnedBox box = TurnedBox::from(QRectF(vehicle - QPointF(18, 18), QSizeF(36, 36)));
+            for (const StreetLabels::Shown &s : view.labels.streets().shown()) {
+                QVERIFY(s.id != id);
+                for (const TurnedBox &other : s.placed.boxes) QVERIFY(!box.intersects(other));
+            }
+            view.now += 0.1;
+            QVERIFY(view.choose());
+        }
+    }
+
+    void flight_data() {
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<double>("pitch");
+        QTest::newRow("flat") << 13. << 0.;
+        QTest::newRow("tilted") << 13.2 << 50.;
+        QTest::newRow("both") << 13. << 27.;
+    }
+    /** Nothing overlaps in any picture, and nothing disappears and comes back within a second */
+    void flight() {
+        QFETCH(double, zoom);
+        QFETCH(double, pitch);
+        View view(controller(), zoom);
+        QVERIFY(view.wait());
+        view.now = 0;
+        view.labels.tick();
+        LabelWatcher watcher;
+        const QPointF start = mercator_from_geo(town_center);
+        constexpr int pictures = 60 * 25;
+        for (int i = 0; i < pictures; i++) {
+            const double t = view.now = i / 60.;
+            view.camera.setCenter(
+                geo_from_mercator(start + QPointF(700 * std::sin(t * 0.19), 600 * std::sin(t * 0.27))));
+            view.camera.setYaw(70 * std::sin(t * 0.4));
+            view.camera.setZoomLevel(zoom + 1.5 * std::sin(t * 0.5));
+            const double wanted = pitch + (pitch == 27 ? 27 * std::sin(t * 0.3) : 0);
+            view.camera.changePitch(wanted - view.camera.currentPitch());
+            view.labels.tick();
+            /* the camera has moved on when the labels are there */
+            if (i % 7 == 0) {
+                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
+                view.labels.updateSelection();
+            }
+            else if (i % 7 == 4) {
+                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
+            }
+            QCoreApplication::processEvents();
+            watcher.look(view.labels, t);
+        }
+        qInfo(
+            "%.1f names and numbers in a picture, at most %d labels", double(watcher.street_count) / pictures,
+            watcher.most);
+        QCOMPARE(watcher.errors.mid(0, 10).join('\n'), QString());
+        QVERIFY(watcher.street_count > 5 * pictures);
+    }
+
+    /** There are thousands of names in a large town. It must not hold up the pictures. */
+    void updateIsFast() {
+        View view(controller(), 12);
+        QVERIFY(view.wait());
+        QElapsedTimer timer;
+        timer.start();
+        constexpr int count = 300;
+        for (int i = 0; i < count; i++) {
+            view.now += 1 / 60.;
+            view.camera.setYaw(i * 0.1);
+            view.labels.streetMesh();
+        }
+        const double ms = timer.nsecsElapsed() / 1e6 / count;
+        qInfo("%.3f ms for %d names and numbers", ms, view.labels.streetCount());
+        QVERIFY(ms < 8 * slower);
     }
 };
 

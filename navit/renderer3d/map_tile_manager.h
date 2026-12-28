@@ -13,6 +13,7 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#include "label_selection.h"
 #include "map_camera_controller.h"
 #include "tile_builder.h"
 #include "tile_key.h"
@@ -85,8 +86,10 @@ class MapTileManager : public QAbstractListModel {
     /** The style of the next picture, `nullptr` if there is none */
     const MapStyle *nextStyle() const { return m_next.style.get(); }
 
-    /** The labels of all visible tiles, the ones of the next picture as soon as it is fading */
-    std::vector<const TileLabel *> visibleLabels() const;
+    /** The tiles whose labels are visible, the ones of the next picture as soon as it is fading */
+    LabelSource labelSource() const;
+    /** Their labels. They exist until the tiles change. */
+    std::vector<const TileLabel *> visibleLabels() const { return labelSource().labels(); }
     /** The tiles that are shown, they can overlap while some are loaded, see replace_missing_tiles() */
     std::vector<TileKey> visibleKeys() const;
     /** The geometry of all tiles in memory, without the ones of the next picture */
@@ -137,8 +140,8 @@ class MapTileManager : public QAbstractListModel {
 
    private:
     struct Tile {
-        std::unique_ptr<TileMeshData> data;
-        quint64 id = 0; /**< See TileMeshes::id */
+        std::shared_ptr<const TileMeshData> data; /**< The labels are chosen by another thread */
+        quint64 id = 0;                           /**< See TileMeshes::id */
         qsizetype bytes = 0;
         bool next = false;    /**< Belongs to m_next, and to m_shown otherwise */
         bool visible = false; /**< In its picture, see isShown() */
