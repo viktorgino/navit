@@ -235,6 +235,9 @@ Item {
         limit: performance.pictureLimit
         touchLimit: performance.touchPictureLimit
         touched: moveHandler.active || tiltHandler.active || pinch.active || root.twoFingers || movement.running
+        onGraphicsFound: (name, software) => {
+            performance.setGraphics(name, software);
+        }
     }
 
     FrameAnimation {

@@ -647,6 +647,31 @@ class TestMapView : public QObject {
         QCOMPARE(difference_of_views(offscreen->grab(), expected), QString());
     }
 
+    /** Whatever draws the map, "auto" has to know that */
+    void graphicsAreFound_data() {
+        QTest::addColumn<QString>("file");
+        QTest::newRow("GPU") << "MapViewGpu.qml";
+#ifdef HAVE_QUICK3D
+        QTest::newRow("Quick 3D") << "MapView3D.qml";
+#endif
+    }
+    void graphicsAreFound() {
+        QFETCH(QString, file);
+#ifdef Q_OS_WIN
+        const std::unique_ptr<Gpu> gpu = Gpu::createForQuick("d3d11");
+#else
+        const std::unique_ptr<Gpu> gpu = Gpu::createForQuick("opengl");
+#endif
+        if (!gpu) QSKIP("There is no graphics hardware");
+        Performance &performance = m_navit.navit().getPerformance();
+        performance.setGraphics("nobody knows", false);
+        const std::unique_ptr<OffscreenView> offscreen = createView(*gpu, view_size, file);
+        QVERIFY(offscreen);
+        offscreen->render();
+        QTRY_COMPARE_WITH_TIMEOUT(
+            performance.device().graphics, QString::fromUtf8(gpu->rhi()->driverInfo().deviceName), timeout);
+    }
+
     void presetsChangeThePicture_data() { Gpu::addApis(); }
     /** All at once, without another start. "high" looks like it always did. */
     void presetsChangeThePicture() {

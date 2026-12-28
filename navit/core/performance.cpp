@@ -230,9 +230,9 @@ PerformancePreset Performance::preset() const {
     return m_preset;
 }
 
-PerformancePreset Performance::automatic() const {
+PresetChoice Performance::automaticChoice() const {
     std::lock_guard lock(m_mutex);
-    return chooseAutomatic().preset;
+    return chooseAutomatic();
 }
 
 DeviceInfo Performance::device() const {

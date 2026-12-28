@@ -19,7 +19,7 @@ Q_DECLARE_LOGGING_CATEGORY(lcNavigation)
 Q_DECLARE_LOGGING_CATEGORY(lcSearch)
 Q_DECLARE_LOGGING_CATEGORY(lcTraffic)
 Q_DECLARE_LOGGING_CATEGORY(lcConfig)
-Q_DECLARE_LOGGING_CATEGORY(lcPerformance) /**< What was chosen for the device, this is always told */
+Q_DECLARE_LOGGING_CATEGORY(lcPerformance) /**< What was chosen for the device, see setLevels() */
 Q_DECLARE_LOGGING_CATEGORY(lcProfile)     /**< Results of ScopedTimer */
 
 /** What is logged, everything before a level is included */
@@ -53,7 +53,8 @@ void init();
  * @brief Set what is logged
  *
  * Later entries have priority, but patterns never have priority over single categories. The environment variable
- * QT_LOGGING_RULES has priority over everything that is set here.
+ * QT_LOGGING_RULES has priority over everything that is set here. What was chosen for the device is always logged,
+ * unless there is an entry for "navit.performance" itself.
  */
 void setLevels(const QList<Level> &levels);
 

@@ -97,6 +97,9 @@ class MapClock : public QObject {
     void everyPictureChanged();
     /** Everything has moved */
     void ticked();
+    /** @brief What draws the window, this is known with its first picture
+     * @param software Whether that is the processor */
+    void graphicsFound(const QString &name, bool software);
 
    protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -127,6 +130,7 @@ class MapClock : public QObject {
     double m_use = 1;       /**< Which part of the last ticks did that */
 
     void setWindow(QQuickWindow *window);
+    void findGraphics();
     void readScreen();
     void updateWatched();
     void update();

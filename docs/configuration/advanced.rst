@@ -147,7 +147,7 @@ Navit fits itself to the device. A small one draws fewer pictures per second and
 
   "performance": {"preset": "auto"}
 
-* **preset**: ``low``, ``medium``, ``high`` or ``auto``, which is the default. ``high`` is everything that Navit can do. With ``auto`` Navit takes ``low`` if the processor has to draw everything, because there is no graphics hardware or no driver for it, and for devices with less than 2.5 GB of memory. It takes ``medium`` for the graphics of small boards like the Raspberry Pi, for less than 5.5 GB of memory and for less than four cores, and ``high`` for all others. The log tells what was chosen and why.
+* **preset**: ``low``, ``medium``, ``high`` or ``auto``, which is the default. ``high`` is everything that Navit can do. With ``auto`` Navit takes ``low`` if the processor has to draw everything, because there is no graphics hardware or no driver for it, and for devices with less than 2.5 GB of memory. It takes ``medium`` for the graphics of small boards like the Raspberry Pi, for less than 5.5 GB of memory and for less than four cores, and ``high`` for all others. The log always tells what was chosen and why, unless ``debug`` has its own entry for ``navit.performance``.
 
 These are the values of the presets. Each of them can be set on its own as well, for example ``{"preset": "low", "samples": 2}``, and then it is used with every preset:
 

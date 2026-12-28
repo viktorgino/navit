@@ -226,8 +226,10 @@ target_link_libraries(graphics_qt PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg
 if(NAVIT_USE_QUICK3D)
     target_link_libraries(graphics_qt PRIVATE Qt6::Quick3D)
 endif()
-if(NAVIT_USE_GPU_RENDERER)
+# The renderer needs it, and MapClock asks it for the name of the graphics hardware
+if(TARGET Qt6::GuiPrivate)
     target_link_libraries(graphics_qt PRIVATE Qt6::GuiPrivate)
+    target_compile_definitions(graphics_qt PRIVATE NAVIT_HAVE_QRHI=1)
 endif()
 
 target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)

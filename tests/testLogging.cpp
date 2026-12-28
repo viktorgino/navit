@@ -11,6 +11,7 @@
 
 #include "config_loader.h"
 #include "core/logging.h"
+#include "core/performance.h"
 #include "plugin_loader.h"
 
 /* A sanitizer would end the program before the crash */
@@ -86,6 +87,23 @@ class TestLogging : public QObject {
 
         NavitLogging::setLevels({{"navit", lvl_error}});
         QVERIFY(!lcMap().isWarningEnabled());
+    }
+
+    /** Nobody would know otherwise why the map has fewer details, also with the configuration of Navit */
+    void alwaysTellsWhatFitsToTheDevice() {
+        QVERIFY(lcPerformance().isInfoEnabled() && !lcPerformance().isDebugEnabled());
+        NavitConfig config;
+        QString error;
+        QVERIFY2(ConfigLoader::loadNavit(NAVIT_TEST_CONFIG_DIR "/navit.json", config, &error), qPrintable(error));
+        const QList<NavitLogging::Level> levels = PluginLoader::debugLevels(config.debug);
+        QVERIFY(!levels.isEmpty());
+        NavitLogging::setLevels(levels);
+        const QStringList messages = logged([] { Performance({}, {.memory_mb = 32000, .cores = 8}); });
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(messages[0].contains("\"high\" because"));
+        /* unless somebody doesn't want it */
+        NavitLogging::setLevels({{"navit", lvl_debug}, {"performance", lvl_warning}});
+        QVERIFY(!lcPerformance().isInfoEnabled());
     }
 
     void doesNotChangeOtherCategories() {

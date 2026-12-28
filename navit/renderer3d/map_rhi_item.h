@@ -77,9 +77,6 @@ class MapRhiItem : public QQuickRhiItem {
     void labelsChanged();
     void colorsChanged();
     void watchedChanged();
-    /** @brief What draws the map, this is known with the first picture
-     * @param software Whether that is the processor */
-    void graphicsFound(const QString &name, bool software);
     void showBuildingsChanged();
     void fadeBuildingsChanged();
 

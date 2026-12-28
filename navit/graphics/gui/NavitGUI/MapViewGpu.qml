@@ -29,9 +29,6 @@ MapViewBase {
         sampleCount: root.samples
         watched: root.watched
         visible: !root.covered
-        onGraphicsFound: (name, software) => {
-            root.performance.setGraphics(name, software);
-        }
     }
 
 }

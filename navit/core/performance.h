@@ -133,7 +133,8 @@ class NAVIT_CORE_EXPORT Performance : public QObject {
     PerformanceValues values() const;
     PerformancePreset preset() const;
     /** What it would be without a choice of the user */
-    PerformancePreset automatic() const;
+    PerformancePreset automatic() const { return automaticChoice().preset; }
+    PresetChoice automaticChoice() const;
     DeviceInfo device() const;
 
     Details details() const;

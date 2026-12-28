@@ -8,6 +8,10 @@
 #include <QGuiApplication>
 #include <QScreen>
 
+#ifdef NAVIT_HAVE_QRHI
+#include <rhi/qrhi.h>
+#endif
+
 /** How much one tick counts for MapClock::m_use */
 static constexpr double use_weight = 0.1;
 /** Below the first one the timer is used, and above the second one there is a tick for each refresh again */
@@ -44,9 +48,32 @@ void MapClock::setWindow(QQuickWindow *window) {
     if (window) {
         window->installEventFilter(this);
         connect(window, &QWindow::screenChanged, this, &MapClock::readScreen);
+        findGraphics();
     }
     readScreen();
     updateWatched();
+}
+
+/** Only the thread that renders can ask for it, before one of the next pictures */
+void MapClock::findGraphics() {
+#ifdef NAVIT_HAVE_QRHI
+    connect(
+        m_window, &QQuickWindow::beforeSynchronizing, this,
+        [this, window = m_window.data()] {
+            /* the thread of the user interface waits meanwhile, so that both still exist */
+            const QRhi *rhi = window->rhi();
+            if (!rhi) return;
+            const QRhiDriverInfo info = rhi->driverInfo();
+            const bool is_software = info.deviceType == QRhiDriverInfo::CpuDevice;
+            QMetaObject::invokeMethod(
+                this,
+                [this, name = QString::fromUtf8(info.deviceName), is_software] {
+                    emit graphicsFound(name, is_software);
+                },
+                Qt::QueuedConnection);
+        },
+        static_cast<Qt::ConnectionType>(Qt::DirectConnection | Qt::SingleShotConnection));
+#endif
 }
 
 bool MapClock::eventFilter(QObject *object, QEvent *event) {

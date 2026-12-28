@@ -16,7 +16,6 @@ class MapRhiItemRenderer : public QQuickRhiItemRenderer {
 
     /** The thread of the user interface waits for this */
     void synchronize(QQuickRhiItem *item) override {
-        if (std::exchange(m_is_new, false)) tellGraphics(static_cast<MapRhiItem *>(item));
         m_renderer.setFrame(static_cast<MapRhiItem *>(item)->nextFrame());
     }
 
@@ -28,19 +27,7 @@ class MapRhiItemRenderer : public QQuickRhiItemRenderer {
 
    private:
     MapRenderer m_renderer;
-    bool m_is_new = true;
     std::shared_ptr<std::atomic<quint64>> m_picture_count;
-
-    void tellGraphics(MapRhiItem *item) const {
-        const QRhiDriverInfo info = rhi()->driverInfo();
-        const bool is_software = info.deviceType == QRhiDriverInfo::CpuDevice;
-        QMetaObject::invokeMethod(
-            item,
-            [item, name = QString::fromUtf8(info.deviceName), is_software] {
-                emit item->graphicsFound(name, is_software);
-            },
-            Qt::QueuedConnection);
-    }
 };
 
 }  // namespace
