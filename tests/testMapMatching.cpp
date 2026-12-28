@@ -42,6 +42,9 @@ class TestMapMatching : public QObject {
         MapMatcher matcher;
         std::vector<int> route; /**< The streets that are a part of it, in their own direction */
 
+        std::optional<double> seconds = 1; /**< Between two positions */
+        double speed = 36;
+
         std::optional<MapMatcher::Match> to(double east, double north, std::optional<double> heading = 0) {
             const Point2i origin = at(0, 0);
             const MapMatcher::Position position{
@@ -49,8 +52,8 @@ class TestMapMatching : public QObject {
                 .metersPerUnit = map_distance(projection_mg, origin, {origin.x + 10000, origin.y}) / 10000,
                 .heading = heading,
                 .accuracy = 6,
-                .speed = 36,
-                .seconds = 1};
+                .speed = speed,
+                .seconds = seconds};
             return matcher.update(position, streets, [this](const ItemRef &street, int direction) {
                 return direction > 0 && std::ranges::find(route, static_cast<int>(street.id_lo)) != route.end();
             });
@@ -85,22 +88,24 @@ class TestMapMatching : public QObject {
             /* The streets of the town are 45 m from each other, and a slip road is less than 5 m beside the motorway
              * for the first 60 m. Nobody can tell that from the positions of a bad receiver. */
             const bool isExit = name == "missed exit" || name == "wrong exit";
-            const double right = name == "narrow streets of a town" ? 93
-                                 : name == "wrong exit"             ? 92
-                                 : isExit                           ? 95
-                                                                    : 97.5;
-            QTest::addRow("%zu %s", i, all[i].name) << static_cast<int>(i) << right << (isExit ? 20. : 10.);
+            const double right = name == "narrow streets of a town" ? 95
+                                 : name == "wrong exit"             ? 95.5
+                                 : isExit || name == "car park"     ? 97
+                                                                    : 98;
+            QTest::addRow("%zu %s", i, all[i].name) << static_cast<int>(i) << right << (isExit ? 12. : 8.);
         }
     }
 
-    /** With all receivers, not worse than with only the last position, and without a new route on the right way */
+    /** With all receivers and without a new route on the right way. It may be worse than with only the last position by
+     * half a point: the wrong one of both carriageways isn't left as fast, and with one drive for each receiver there
+     * is also luck. */
     void findsTheStreet() {
         QFETCH(int, index);
         QFETCH(double, right);
         QFETCH(double, noticed);
         const RoadSituation situation = RoadSituation::all()[index];
         const MapCollection maps = situation.maps();
-        Quality now, before;
+        Quality now, compared, before;
         const std::span<const Receiver> receivers = Receiver::all();
         /* the sanitizers only have to see each line of the code once */
         for (std::size_t i = 0; i < receivers.size(); i += slower > 1 ? 5 : 1) {
@@ -110,18 +115,85 @@ class TestMapMatching : public QObject {
                     const SituationDrive drive(
                         situation, maps, *m_car, {.useHistory = useHistory}, hasRoute, receivers[i],
                         (index + 1) * 1000 + 1);
-                    (useHistory ? now : before).add(drive.quality);
+                    if (useHistory) now.add(drive.quality);
+                    /* the last position alone is of no use without a direction, so it is easy to be better */
+                    if (receivers[i].knowsDirection) (useHistory ? compared : before).add(drive.quality);
                 }
             }
         }
-        const double part = 100 * now.right / now.seconds, last = 100 * before.right / before.seconds;
+        const auto percent = [](const Quality &quality) { return 100 * quality.right / quality.seconds; };
+        const double part = percent(now), last = percent(before);
         const double slowest = now.noticedDistance.empty() ? 0 : std::ranges::max(now.noticedDistance);
         qInfo("%.2f %% right, before %.2f %%, new route after %.1f s at most", part, last, slowest);
         QCOMPARE(now.newRoutes, 0);
         if (slower > 1) return;
         QCOMPARE_GE(part, right);
-        QCOMPARE_GE(part, last - 1);
+        QCOMPARE_GE(percent(compared), last - 0.5);
         QCOMPARE_LE(slowest, noticed);
+    }
+
+    /** The first position is often from a vehicle that has just begun to drive. The route goes on in its direction,
+     * whatever the one of the line in the map is. */
+    void startsSlowly() {
+        for (const bool useHistory : {false, true}) {
+            for (const int direction : {1, -1}) {
+                RoadSituation situation{.name = "start"};
+                situation.add(type_street_3_city, {{0, -600}, {0, 600}});
+                situation.add(type_street_3_city, {{0, 600}, {600, 600}, {600, -600}, {0, -600}});
+                Car car(situation.maps(), *m_car, {.useHistory = useHistory});
+                const auto drive = [&](double driven, double speed, int second) {
+                    car.tracking.update(
+                        {.coord = to_geo(projection_mg, at(1, direction * driven)),
+                         .speed = speed,
+                         .direction = direction > 0 ? 0. : 180.,
+                         .valid = true,
+                         .timestampSecs = 1'700'000'000 + second,
+                         .accuracy = 5});
+                    car.router.setPositionFromTracking(car.tracking.current(), false);
+                };
+                drive(0, 9, 0);
+                QCOMPARE(car.tracking.current().streetDirection, direction);
+                QVERIFY(car.tracking.current().confidence < RouteFollower::min_confidence);
+                car.router.setDestination({at(0, direction * 500.), projection_mg, {}}, false);
+                const std::shared_ptr<const RouteResult> route = car.router.result();
+                QVERIFY(!route->startReverse);
+                QCOMPARE(route->segments.front().direction, direction);
+                for (int i = 1; i < 40; i++) {
+                    drive(i * 2.5, 9, i);
+                    QCOMPARE(car.tracking.current().streetDirection, direction);
+                }
+                QCOMPARE(car.router.result(), route);
+            }
+        }
+    }
+
+    /** There is no direction at all, so it comes from the way up to now */
+    void findsTheDirection() {
+        const RoadSituation situation = RoadSituation::crossing("a turn", 90, true);
+        Tracking tracking({.useHistory = true});
+        tracking.setMaps(situation.maps());
+        tracking.setProfile(m_car);
+        for (int i = 0; i * 10. < situation.way.length() - 20; i++) {
+            const DrivenWay::Position place = situation.way.at(i * 10.);
+            tracking.update(
+                {.coord = geo_from_mercator(place.place),
+                 .speed = 36,
+                 .valid = true,
+                 .timestampSecs = 1'700'000'000 + i,
+                 .accuracy = 5,
+                 .hasDirection = false});
+            if (i > 2 && std::abs(i - 60) > 3)
+                QCOMPARE_LE(std::abs(std::remainder(tracking.current().direction - place.heading, 360)), 1);
+        }
+    }
+
+    /** A fast vehicle hasn't just turned around, although nothing else tells its direction */
+    void isSureOfTheDirection() {
+        const RoadSituation situation = RoadSituation::uTurn();
+        const Receiver &receiver = *std::ranges::find(Receiver::all(), false, &Receiver::knowsDirection);
+        const SituationDrive drive(situation, situation.maps(), *m_car, {.useHistory = true}, true, receiver, 1);
+        QCOMPARE(drive.quality.noticed.size(), 1);
+        QCOMPARE_LE(drive.quality.noticed.front(), 10);
     }
 
     /** The streets are there already, but the other way doesn't need to know how they are connected */
@@ -249,9 +321,10 @@ class TestMapMatching : public QObject {
         for (int i = 1; i < 120; i++) {
             /* it leaves the route at the junction */
             const bool isLeaving = i > 50;
+            const bool isTurning = i > 50 && i < 53; /* the receiver doesn't know the direction then */
             const double step = isLeaving ? (i - 50) * 10 * std::sqrt(0.5) : 0;
-            const std::optional<MapMatcher::Match> match =
-                drive.to(step, isLeaving ? 500 + step : i * 10, isLeaving ? 45 : 0);
+            const std::optional<MapMatcher::Match> match = drive.to(
+                step, isLeaving ? 500 + step : i * 10, isTurning ? std::nullopt : std::optional(isLeaving ? 45. : 0.));
             QVERIFY(match && drive.matcher.routeProbability());
             if (i < 48) QCOMPARE_GT(*drive.matcher.routeProbability(), 0.98);
             if (i > 56) QCOMPARE_LT(*drive.matcher.routeProbability(), 0.02);
@@ -297,13 +370,107 @@ class TestMapMatching : public QObject {
     /** The place where the vehicle should leave a tunnel helps, but only as long as the positions fit to it */
     void startsWhereItIsExpected() {
         for (const bool isRight : {true, false}) {
-            Drive drive;
-            add(drive.streets, 1, {{0, 0}, {0, 1000}});
-            add(drive.streets, 2, {{16, 0}, {16, 1000}});
-            drive.streets.connect(projection_mg, m_car);
-            drive.matcher.startAt(ref(1), 1, at(0, 100));
-            QCOMPARE(drive.streetAt(isRight ? 8 : 16, 150), isRight ? 1 : 2);
+            /* Whatever the first point of the line is, and how far it is from there. Roads behind tunnels are often
+             * straight for a long time. */
+            for (const bool isAgainst : {false, true}) {
+                for (const double expected : {100., 1500., 2800.}) {
+                    Drive drive;
+                    drive.speed = 100;
+                    add(drive.streets, 1,
+                        isAgainst ? std::vector<Place>{{0, 3000}, {0, 0}} : std::vector<Place>{{0, 0}, {0, 3000}});
+                    add(drive.streets, 2, {{16, 0}, {16, 3000}});
+                    drive.streets.connect(projection_mg, m_car);
+                    drive.matcher.startAt(ref(1), isAgainst ? -1 : 1, at(0, expected));
+                    QCOMPARE(drive.streetAt(isRight ? 9 : 16, expected + 30), isRight ? (isAgainst ? -1 : 1) : 2);
+                }
+            }
         }
+    }
+
+    /** A reflection can shift all positions for some seconds. The vehicle doesn't leave its street then. */
+    void staysOnItsStreetWithReflections_data() {
+        QTest::addColumn<double>("side");
+        QTest::addColumn<int>("count");
+        QTest::addColumn<bool>("hasOther"); /**< There is another street where the positions are */
+        for (const double side : {-25., 25., 40.}) {
+            for (const int count : {1, 3, 4, 7}) {
+                for (const bool hasOther : {false, true})
+                    QTest::addRow("%d positions %g m beside it%s", count, side, hasOther ? ", another street" : "")
+                        << side << count << hasOther;
+            }
+        }
+    }
+    void staysOnItsStreetWithReflections() {
+        QFETCH(double, side);
+        QFETCH(int, count);
+        QFETCH(bool, hasOther);
+        Drive drive;
+        drive.speed = 50;
+        add(drive.streets, 1, {{0, 0}, {0, 400}});
+        add(drive.streets, 2, {{0, 400}, {0, 2000}});
+        if (hasOther) {
+            add(drive.streets, 3, {{0, 400}, {side, 400}});
+            add(drive.streets, 4, {{side, 400}, {side, 2000}});
+        }
+        drive.route = {1, 2};
+        drive.streets.connect(projection_mg, m_car);
+        for (int i = 0; i < 100; i++) {
+            const bool isWrong = i >= 40 && i < 40 + count;
+            const double north = i * 50 / 3.6;
+            QCOMPARE(drive.streetAt(isWrong ? side : 0, north), north < 400 ? 1 : 2);
+            if (i > 0) QCOMPARE_GT(*drive.matcher.routeProbability(), 0.05);
+        }
+    }
+
+    /** The noise is as large as the way between the positions */
+    void isSlow() {
+        for (const bool isAgainst : {false, true}) {
+            Drive drive;
+            drive.speed = 7;
+            add(drive.streets, 1, {{0, 0}, {0, 300}});
+            add(drive.streets, 2, {{0, 300}, {0, 600}});
+            add(drive.streets, 3, {{0, 300}, {14, 306}});
+            add(drive.streets, 4, {{14, 306}, {14, 600}});
+            drive.streets.connect(projection_mg, m_car);
+            const double errors[] = {0, 7, -5, 2, -8, 4, 6, -7, 1, -3, 8};
+            for (int i = 0; i < 300; i++) {
+                const double driven = i * drive.speed / 3.6, north = isAgainst ? 600 - driven : driven;
+                const int street = drive.streetAt(errors[i % 11], north + errors[i * 7 % 11], isAgainst ? 180 : 0);
+                if (i > 3 && std::abs(north - 300) > 15)
+                    QCOMPARE(street, north < 300 ? (isAgainst ? -1 : 1) : isAgainst ? -2 : 2);
+            }
+        }
+    }
+
+    /** Such a receiver doesn't tell the date, and it is slow */
+    void doesNotNeedTheTime() {
+        for (const int step : {1, 3, 5}) {
+            Drive drive;
+            drive.speed = 108;
+            drive.seconds.reset();
+            add(drive.streets, 1, {{0, 0}, {0, 10000}});
+            drive.streets.connect(projection_mg, m_car);
+            for (int i = 0; i < 30; i++) {
+                const std::optional<MapMatcher::Match> match = drive.to(1, i * step * 30);
+                QVERIFY(match);
+                QCOMPARE_LT(map_distance(projection_mg, match->point, at(0, i * step * 30)), 3);
+            }
+        }
+    }
+
+    /** Nobody knows it at the first position if there is no direction, so it isn't certain then */
+    void isNotSureOfAnUnknownDirection() {
+        Drive drive;
+        add(drive.streets, 1, {{0, 0}, {0, 1000}});
+        drive.streets.connect(projection_mg, m_car);
+        const std::optional<MapMatcher::Match> first = drive.to(0, 500, std::nullopt);
+        QVERIFY(first);
+        QCOMPARE_LT(first->confidence, 0.6);
+        int street = 0;
+        for (int north = 490; north > 440; north -= 10) street = drive.streetAt(0, north, std::nullopt);
+        QCOMPARE(street, -1);
+        /* it could turn around at any time */
+        QCOMPARE_GT(drive.to(0, 430, std::nullopt)->confidence, 0.8);
     }
 
     void isBesideTheStreets() {

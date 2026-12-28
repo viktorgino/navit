@@ -122,8 +122,8 @@ driver sees on the way, otherwise the tiles around the place from near to far:
 
 The program ``navit_matching_quality`` tells how often the vehicle is on the right street. It drives through invented
 streets where that is hard to know: beside a service road, at the exit of a motorway, below a bridge, on a car park, and
-more. It does that with twelve receivers that are wrong in different ways, for example between high houses, and always with
-the same random numbers. It also drives on random ways through a real map if there is one. Run it after each change of
+more. It does that with many receivers that are wrong in different ways, for example between high houses, with reflections
+that last for several seconds, or without a direction, and always with the same random numbers. It also drives on random ways through a real map if there is one. Run it after each change of
 ``MapMatcher``, ``Tracking`` or ``RouteFollower``, and with ``--single-positions`` to compare it with the way without a
 history:
 

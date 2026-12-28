@@ -228,7 +228,8 @@ class TestRouteFollowing : public QObject {
                 QCOMPARE(car.router.result(), route);
             QCOMPARE_LT(car.progress().remainingDistance, 60);
         }
-        /* a receiver that is wrong by half a block for several seconds can't be told from a wrong turn */
+        /* A receiver that is wrong by half a block for several seconds can't be told from a wrong turn. Of 400 drives
+         * it is one with each way to find the street, but not the same one: with the history it is among these. */
         QCOMPARE_LE(again, tracking_way().useHistory ? 1 : 0);
         /* otherwise this proves nothing */
         QCOMPARE_GT(fixes, 1000);
@@ -319,9 +320,9 @@ class TestRouteFollowing : public QObject {
             const bool isBeside = north > 100 && north < 900 && (north % 70 == 0 || (north > 300 && north < 600));
             car.drive({isBeside ? 20.0 : 0.0, double(north)}, 0);
             if (!tracking_way().useHistory) QCOMPARE(car.progress().onRoute, !isBeside);
-            /* Nothing connects the streets there. But after 200 m it is more likely that the vehicle has taken the
-             * other one at the last junction. */
-            else if (north < 500 || north > 620)
+            /* Nothing connects the streets there. But after 250 m it is more likely that the vehicle has taken the
+             * other one at the last junction, and each time when it is there again. */
+            else if (north < 550 || !isBeside)
                 QVERIFY2(car.progress().onRoute, qPrintable(QString::number(north)));
             QCOMPARE_LE(std::abs(length - car.progress().remainingDistance - north), 5);
         }

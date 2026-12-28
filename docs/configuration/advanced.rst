@@ -73,7 +73,7 @@ A receiver is wrong by some meters, often by more than the distance between two 
 
   "tracking": {"history": true}
 
-* **history**: ``true`` to look at the way up to now. The default is ``false``, because it isn't better everywhere yet: at a fork the vehicle can be on the wrong street for a moment longer. A wrong exit of a motorway is noticed earlier with it, but often later than after 5 s.
+* **history**: ``true`` to look at the way up to now. The vehicle is on the right street more often then, there are fewer new routes that nobody needs, and it also works with a receiver that doesn't tell a direction. The default is ``false``, because it isn't better everywhere yet. A wrong exit of a motorway is noticed earlier with it, but often later than after 5 s. If houses or rock reflect the signal and the position is 15 m or more beside the street for several seconds, there can still be a new route sometimes, but less often than without the history.
 
 Tunnels
 -------

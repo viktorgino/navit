@@ -93,6 +93,7 @@ struct RoadSituation {
         ret.push_back(deadEnd());
         ret.push_back(edgeOfTheMap());
         ret.push_back(ferry());
+        ret.push_back(trafficJam());
         return ret;
     }
 
@@ -114,6 +115,20 @@ struct RoadSituation {
         else {
             ret.drive({{main[0]}, {across[0]}, {service[0]}, {service[1]}, {service[2]}, {across[3], -1}, {main[4]}});
         }
+        return ret;
+    }
+
+    /** Most of the time slower than a receiver needs for the direction */
+    static RoadSituation trafficJam() {
+        RoadSituation ret = besideAServiceRoad(true);
+        ret.name = "traffic jam beside a service road";
+        DrivenWay slow;
+        for (DrivenWay::Street street : ret.way.streets()) {
+            street.speed = 8;
+            slow.add(std::move(street));
+        }
+        ret.way = std::move(slow);
+        for (int i = 0; i < 12; i++) ret.stops.push_back({150. + 170 * i, 10. + 5 * (i % 3)});
         return ret;
     }
 

@@ -15,30 +15,40 @@ namespace {
 
 /** In seconds, how long the shift of a receiver stays similar */
 constexpr double kShiftTime = 40;
-/** In meters, how far a vehicle is from the line of its street: there are several lanes, and maps aren't exact */
-constexpr double kStreetError = 2;
 /** In meters, the usual shift. The one that the receiver reports is only believed between the limits. */
 constexpr double kShift = 5, kMinShift = 3.5, kMaxShift = 10;
 /** Large errors are more frequent than a normal distribution says, so their cost grows slower beyond this one */
 constexpr double kUsualCost = 4;
 /** Of a position that doesn't fit to a street at all, a receiver can be wrong for a moment */
-constexpr double kMaxPositionCost = 7;
-/** The reflections can also change suddenly. Up to so many times the usual shift this is the new one then. */
-constexpr double kSudden = 5;
+constexpr double kMaxPositionCost = 10;
+/** Reflections can also begin suddenly, and stay for some seconds. The shift is up to so many meters then, more isn't
+ * likely. */
+constexpr double kReflection = 20;
+/** For the begin of a reflection, and for its end */
+constexpr double kReflectionCost = 4, kNoReflectionCost = 1;
+/** In seconds. A vehicle doesn't stay beside the same house for long, so each time this long costs 1. */
+constexpr double kReflectionTime = 20;
+/** How much of the next difference goes into what is known about the noise, and the most in square meters */
+constexpr double kNoisePart = 0.1, kMaxNoise = 36;
 
 /** In degrees. Receivers know the direction of a fast vehicle well, but tell it late. */
-constexpr double kHeadingError = 12;
-constexpr double kMaxHeadingCost = 4;
+constexpr double kHeadingError = 9;
+constexpr double kMaxHeadingCost = 5.5;
+/** The one of a slow vehicle can be from before it has turned. It decides if nothing else does: at the start, or if the
+ * vehicle stands at a junction. But alone it isn't enough for RouteFollower::min_confidence. */
+constexpr double kMaxOldHeadingCost = 1.3;
 /** How much of a turn a receiver may not know yet, and at most in degrees */
-constexpr double kLate = 0.7, kMaxLate = 40;
+constexpr double kLate = 0.4, kMaxLate = 40;
 
 /** For the vehicle to be somewhere where it can't have driven */
 constexpr double kJumpCost = 12;
 /** The same if it was only expected at the last place, see startAt() */
 constexpr double kUnexpectedCost = 2;
-constexpr double kTurnAroundCost = 2;
+constexpr double kTurnAroundCost = 2.5;
+/** In km/h, nobody turns around faster. So much more costs 1. */
+constexpr double kTurnAroundSpeed = 20, kTurnAroundScale = 10;
 constexpr double kForbiddenTurnCost = 4;
-constexpr double kLeaveRouteCost = 1.5;
+constexpr double kLeaveRouteCost = 0.75;
 /** For each position beside all streets, and once for leaving or joining them there */
 constexpr double kNoStreetCost = 4;
 constexpr double kLeaveStreetsCost = 4;
@@ -51,6 +61,12 @@ constexpr double kDoubtfulCost = 7;
 /** In meters, how much farther than its speed allows a vehicle can seem to be */
 constexpr double kTooFar = 30;
 constexpr int kMaxDoubtful = 3;
+/** How much farther than its speed says the vehicle can have driven, and in meters. So many more meters cost 1. */
+constexpr double kFaster = 1.3, kFarther = 5, kFartherScale = 5;
+/** The same beside the streets: the part of the way, and the most that a position to the side costs there */
+constexpr double kBeside = 0.4, kMaxBesideCost = 6;
+/** A street on which the vehicle can go on is a candidate as if the position was only so unlikely there */
+constexpr double kFollowingCost = 2;
 /** In meters, how far a position can be behind the last one because of noise */
 constexpr double kBackwards = 20;
 
@@ -67,6 +83,9 @@ void MapMatcher::reset() {
     m_routeProbability.reset();
     m_heading.reset();
     m_seconds = 0;
+    m_noise = usual_noise;
+    m_driven.reset();
+    m_knowsSpeed = false;
 }
 
 void MapMatcher::startAt(const ItemRef &street, int direction, Point2i place) {
@@ -148,6 +167,13 @@ void MapMatcher::findCandidates(const Position &position, const NearbyStreets &s
     /* it is still the one from before the bend then */
     const double turned = std::min(m_turned * kLate, kMaxLate);
     const double headingVariance = kHeadingError * kHeadingError + turned * turned;
+    const double maxHeadingCost = position.isHeadingOld ? kMaxOldHeadingCost : kMaxHeadingCost;
+    /* a reflection can shift the position farther away from it than from many others */
+    const auto isFollowing = [&](const NearbyStreets::Way &way) {
+        return std::ranges::any_of(m_last.all(), [&](const Candidate &last) {
+            return last.way && (*last.way == way || streets.isConnected(*last.way, way));
+        });
+    };
 
     for (std::uint32_t i = 0; i < streets.size(); ++i) {
         const NearbyStreets::Street &street = streets[i];
@@ -173,7 +199,7 @@ void MapMatcher::findCandidates(const Position &position, const NearbyStreets &s
                 double headingCost = 0;
                 if (position.heading) {
                     const double angle = std::remainder(*position.heading - angles[p] - (direction > 0 ? 0 : 180), 360);
-                    headingCost = std::min(angle * angle / (2 * headingVariance), kMaxHeadingCost);
+                    headingCost = std::min(angle * angle / (2 * headingVariance), maxHeadingCost);
                 }
                 Candidate &candidate = best[direction > 0 ? 0 : 1];
                 if (positionCost + headingCost >= candidate.cost) continue;
@@ -205,6 +231,8 @@ void MapMatcher::findCandidates(const Position &position, const NearbyStreets &s
             if (!candidate.way) continue;
             candidate.ref = street.ref;
             candidate.along = streets.distances(street)[candidate.segment] + candidate.behind;
+            if (isFollowing(*candidate.way))
+                candidate.cost = std::min(candidate.cost, candidate.fixedCost + kFollowingCost);
             if (((street.flags & AF_UNDERGROUND) != 0) == position.hasSignal) {
                 candidate.fixedCost += kTunnelCost;
                 candidate.cost += kTunnelCost;
@@ -228,9 +256,11 @@ void MapMatcher::connect(const Position &position, NearbyStreets &streets) {
     const double seconds = std::clamp(driven / std::max(position.speed / 3.6, 1.), 0.1, 60.);
     const double keep = std::exp(-seconds / kShiftTime), change = sigma * sigma * (1 - keep * keep);
     const Shift unknown{.xx = sigma * sigma, .yy = sigma * sigma};
+    const Shift reflected{.xx = kReflection * kReflection, .yy = kReflection * kReflection};
 
     for (int i = 0; i < m_next.count; ++i) m_next.candidates[i].cost = kNever;
 
+    const auto isReflected = [&](const Shift &shift) { return std::hypot(shift.x, shift.y) > 2 * sigma; };
     /* Set what is known about a candidate if the vehicle has come from another one, if that is the best way */
     const auto use = [&](Candidate &next, const Shift &shift, double cost) {
         cost += next.fixedCost;
@@ -240,10 +270,15 @@ void MapMatcher::connect(const Position &position, NearbyStreets &streets) {
             next.shift = shift;
             return;
         }
+        struct Observed {
+            double cost;
+            std::optional<double> surprise; /**< See Candidate::surprise */
+            Shift after;
+        };
         const auto observe = [&](const Shift &before) {
             const double expected = before.x * next.nx + before.y * next.ny;
             const double kx = before.xx * next.nx + before.xy * next.ny, ky = before.xy * next.nx + before.yy * next.ny;
-            const double variance = kx * next.nx + ky * next.ny + kStreetError * kStreetError;
+            const double known = kx * next.nx + ky * next.ny, variance = known + m_noise;
             const double difference = next.x * next.nx + next.y * next.ny - expected;
             const double normalCost = difference * difference / (2 * variance);
             const Shift after{
@@ -252,19 +287,39 @@ void MapMatcher::connect(const Position &position, NearbyStreets &streets) {
                 .xx = before.xx - kx * kx / variance,
                 .xy = before.xy - kx * ky / variance,
                 .yy = before.yy - ky * ky / variance};
-            return std::pair(
-                kUsualCost * std::log1p(normalCost / kUsualCost) +
-                    0.5 * std::log(variance / (kStreetError * kStreetError)),
-                after);
+            return Observed{
+                .cost = kUsualCost * std::log1p(normalCost / kUsualCost) + 0.5 * std::log(variance / m_noise),
+                .surprise = difference * difference - known,
+                .after = after};
         };
-        const auto [positionCost, after] = observe(shift);
-        cost += std::min(positionCost, kMaxPositionCost);
+        Observed best = observe(shift);
+        /* reflections come and go suddenly */
+        const bool wasReflected = isReflected(shift);
+        for (const bool isBack : {true, false}) {
+            Observed other = observe(isBack ? unknown : reflected);
+            other.cost += isBack && wasReflected ? kNoReflectionCost : kReflectionCost;
+            other.surprise.reset();
+            if (other.cost < best.cost) best = other;
+        }
+        if (best.cost > kMaxPositionCost) best = {.cost = kMaxPositionCost, .surprise = {}, .after = shift};
+        cost += best.cost;
         if (cost >= next.cost) return;
         next.cost = cost;
-        next.shift = positionCost < kMaxPositionCost ? after : shift;
-        if (positionCost >= kMaxPositionCost && std::hypot(next.x, next.y) < kSudden * sigma)
-            next.shift = observe(unknown).second;
+        next.shift = best.after;
+        next.surprise = best.surprise;
     };
+
+    /* Beside the streets nothing tells where the vehicle can be. But if it was a reflection on a street, it is one here
+     * too: the vehicle hasn't jumped to the side. */
+    double besideCost = 0;
+    if (m_driven) {
+        const double heading = position.heading.value_or(0) * std::numbers::pi / 180;
+        const double wrong = position.heading && !position.isHeadingOld
+                                 ? std::hypot(dx - *m_driven * std::sin(heading), dy - *m_driven * std::cos(heading))
+                                 : std::max(driven - *m_driven, 0.);
+        const double variance = 4 * m_noise + change + kBeside * kBeside * *m_driven * *m_driven;
+        besideCost = std::min(kUsualCost * std::log1p(wrong * wrong / (2 * variance) / kUsualCost), kMaxBesideCost);
+    }
 
     if (m_last.count == 0) {
         /* a vehicle that has just been switched on is usually on or beside a street */
@@ -273,6 +328,8 @@ void MapMatcher::connect(const Position &position, NearbyStreets &streets) {
         return;
     }
     const double jump = m_isExpected ? kUnexpectedCost : kJumpCost;
+    /* otherwise it can always just have turned, if the receiver doesn't tell a direction */
+    const double turnAroundCost = kTurnAroundCost + std::max(position.speed - kTurnAroundSpeed, 0.) / kTurnAroundScale;
     const Shift known = m_last.candidates[0].shift; /* see findCandidates() */
     double lowest = kNever;
     for (const Candidate &last : m_last.all()) lowest = std::min(lowest, last.cost);
@@ -289,11 +346,13 @@ void MapMatcher::connect(const Position &position, NearbyStreets &streets) {
         if (!last.way) {
             for (int i = 0; i < m_next.count; ++i) {
                 Candidate &next = m_next.candidates[i];
-                use(next, shift, last.cost + (next.way ? kJoinStreetsCost : 0));
+                use(next, shift, last.cost + (next.way ? kJoinStreetsCost : besideCost));
             }
             continue;
         }
 
+        /* nobody drives beside a reflecting house for a long time */
+        const double reflectedCost = isReflected(last.shift) ? seconds / kReflectionTime : 0;
         const NearbyStreets::Way way = *last.way;
         const double length = streets[way.street].length;
         const double begin = way.direction > 0 ? last.along : length - last.along;
@@ -306,14 +365,18 @@ void MapMatcher::connect(const Position &position, NearbyStreets &streets) {
                          y = (next.point.y - static_cast<double>(last.point.y)) * position.metersPerUnit +
                              (next.isBehindEnd ? next.y - known.y : 0);
             const double straight = std::hypot(x, y);
-            cost += std::abs(distance - straight) / scale;
+            cost += std::abs(distance - straight) / scale + reflectedCost;
+            if (m_driven) {
+                const double most = kFaster * *m_driven + position.speed / 3.6 + kFarther;
+                cost += std::max(distance - most, 0.) / kFartherScale;
+            }
             if (last.onRoute && !next.onRoute) cost += kLeaveRouteCost;
             if (cost < jump) use(next, shift, last.cost + cost);
         };
         for (int i = 0; i < m_next.count; ++i) {
             Candidate &next = m_next.candidates[i];
             if (!next.way) {
-                use(next, shift, last.cost + kLeaveStreetsCost);
+                use(next, shift, last.cost + reflectedCost + kLeaveStreetsCost + besideCost);
                 continue;
             }
             const double nextLength = streets[next.way->street].length;
@@ -322,7 +385,7 @@ void MapMatcher::connect(const Position &position, NearbyStreets &streets) {
                 if (end - begin > -kBackwards) go(next, end - begin, 0);
             }
             else if (next.way->street == way.street) {
-                go(next, std::abs(next.along - last.along), kTurnAroundCost);
+                go(next, std::abs(next.along - last.along), turnAroundCost);
             }
             else if (begin + nextLength - end < kBackwards && streets.isConnected(*next.way, way)) {
                 go(next, end - nextLength - begin, 0);
@@ -349,6 +412,8 @@ double MapMatcher::confidenceOf(const Candidate &best, const NearbyStreets &stre
         const double probability = std::exp(best.cost - candidate.cost);
         all += probability;
         if (!candidate.way) continue;
+        /* the same street is another way in the other direction, although one begins where the other one ends */
+        if (candidate.way->street == best.way->street && candidate.way->direction != best.way->direction) continue;
         if (hasRoute ? candidate.onRoute == best.onRoute
                      : *candidate.way == *best.way || streets.isConnected(*candidate.way, *best.way) ||
                            streets.isConnected(*best.way, *candidate.way))
@@ -376,10 +441,21 @@ std::optional<MapMatcher::Match> MapMatcher::update(
         if (m_last.count) {
             Candidate &expected = m_last.candidates[0];
             const NearbyStreets::Street &street = streets[expected.way->street];
-            if (const auto closest = closest_point(streets.points(street), expected.point))
-                expected.along = streets.distances(street)[closest->segment];
+            if (const auto closest = closest_point(streets.points(street), expected.point)) {
+                const Point2i begin = streets.points(street)[closest->segment];
+                const double x = closest->point.x - static_cast<double>(begin.x),
+                             y = closest->point.y - static_cast<double>(begin.y);
+                expected.along =
+                    streets.distances(street)[closest->segment] + std::hypot(x, y) * position.metersPerUnit;
+            }
         }
     }
+    m_knowsSpeed = m_knowsSpeed || position.speed > 0;
+    if (m_driven && m_knowsSpeed && position.seconds)
+        *m_driven += (position.speed + m_lastSpeed) / 2 / 3.6 * *position.seconds;
+    else
+        m_driven.reset();
+    m_lastSpeed = position.speed;
     m_turned = m_heading && position.heading ? std::abs(std::remainder(*position.heading - *m_heading, 360)) : 0;
     m_heading = position.heading;
     findCandidates(position, streets);
@@ -403,10 +479,12 @@ std::optional<MapMatcher::Match> MapMatcher::update(
         const bool isLikeTheLast = m_doubtful > 0 && distanceFrom(m_doubt) < 2 * m_step + kBackwards;
         /* on a straight street a wrong position can also be far ahead or behind */
         const double usual = m_speed > 0 ? m_step * std::max(position.speed / m_speed, 1.) : 0;
-        m_seconds += position.seconds;
+        m_seconds += position.seconds.value_or(0);
         const double possible = std::max(2 * usual, 1.5 * position.speed / 3.6 * std::max(m_seconds, 1.));
-        /* a speed of 0 can also mean that the receiver doesn't know it */
-        const bool isTooFar = position.speed > 0 && distanceFrom(m_position) > possible * (m_doubtful + 1) + kTooFar;
+        /* a speed of 0 can also mean that the receiver doesn't know it, and without the time the first step isn't known
+         */
+        const bool isKnown = position.speed > 0 && (m_seconds > 0 || m_step > 0);
+        const bool isTooFar = isKnown && distanceFrom(m_position) > possible * (m_doubtful + 1) + kTooFar;
         if ((best.cost - lowest > kDoubtfulCost || isTooFar) && !isLikeTheLast && m_doubtful < kMaxDoubtful) {
             ++m_doubtful;
             m_doubt = position.point;
@@ -438,10 +516,17 @@ std::optional<MapMatcher::Match> MapMatcher::update(
             .point = best.point,
             .confidence = confidenceOf(best, streets)};
     }
-    if (isStart || distanceFrom(m_last.point) >= layer_distance) {
+    /* a slow vehicle hasn't moved only because the next position is another one */
+    const bool hasMoved = !m_driven || *m_driven >= 2 * std::sqrt(m_noise);
+    if (isStart || (distanceFrom(m_last.point) >= layer_distance && hasMoved)) {
         for (int i = 0; i < m_next.count; ++i) m_next.candidates[i].cost -= best.cost;
+        if (!isStart && best.surprise) {
+            const double noise = std::clamp(*best.surprise, 0., 4 * m_noise);
+            m_noise = std::clamp(m_noise + kNoisePart * (noise - m_noise), usual_noise, kMaxNoise);
+        }
         std::swap(m_last, m_next);
         m_isExpected = false;
+        m_driven = 0;
     }
     return ret;
 }

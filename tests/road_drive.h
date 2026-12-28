@@ -182,17 +182,20 @@ struct Receiver {
     };
 
     const char *name = "";
-    int rate = 1;           /**< Positions per second, a divisor of 20 */
-    double error = 3;       /**< Standard deviation to the north and to the east in meters */
-    double drift = 40;      /**< How long the error stays similar in seconds */
-    double noise = 0.3;     /**< What is different for each position in meters */
-    double shift = 0;       /**< In meters, always into the same direction */
-    double lane = 2;        /**< In meters to the right of the line of the street, to the left if it is negative */
-    double jumps = 0;       /**< Share of the positions that are 40 to 100 m away from the others */
+    int rate = 1;       /**< Positions per second, a divisor of 20 */
+    double error = 3;   /**< Standard deviation to the north and to the east in meters */
+    double drift = 40;  /**< How long the error stays similar in seconds */
+    double noise = 0.3; /**< What is different for each position in meters */
+    double shift = 0;   /**< In meters, always into the same direction */
+    double lane = 2;    /**< In meters to the right of the line of the street, to the left if it is negative */
+    double jumps = 0;   /**< Share of the positions that are 40 to 100 m away from the others */
+    /** How often reflections shift all positions for 2 to 7 s, per second, and the least and the most in meters */
+    double reflections = 0, minReflection = 15, maxReflection = 40;
     double delay = 0.3;     /**< The direction is so old in seconds */
     double noDirection = 5; /**< In km/h. If the vehicle is slower the last direction is repeated. */
     double gaps = 0;        /**< Share of the time without a position, there is none for 3 to 8 s then */
     Accuracy accuracy = Accuracy::Right;
+    bool knowsDirection = true; /**< Otherwise it never tells one */
 
     /** @brief The ones that each way is driven with */
     static std::span<const Receiver> all() {
@@ -209,6 +212,12 @@ struct Receiver {
             {.name = "accuracy too small", .error = 4, .accuracy = Accuracy::TooSmall},
             {.name = "accuracy too large", .error = 3, .accuracy = Accuracy::TooLarge},
             {.name = "gaps", .error = 3, .gaps = 0.1},
+            {.name = "rare reflections", .error = 2.5, .reflections = 0.005},
+            {.name = "reflections", .error = 2.5, .reflections = 0.02},
+            {.name = "10 per second, reflections", .rate = 10, .error = 2.5, .reflections = 0.02},
+            {.name = "noise", .error = 2, .noise = 3},
+            {.name = "strong noise", .error = 2, .noise = 5},
+            {.name = "no direction", .error = 3, .knowsDirection = false},
         };
         return receivers;
     }
@@ -263,7 +272,8 @@ class RoadDrive : public QObject {
 
         const int every = static_cast<int>(std::lround(1 / tick / receiver.rate));
         std::deque<double> headings;
-        double driven = 0, speed = limits.front(), direction = way.at(0).heading, gap = 0;
+        double driven = 0, speed = limits.front(), direction = way.at(0).heading, gap = 0, reflected = 0;
+        QPointF reflection;
         std::vector<Stop> left = stops;
         std::optional<double> newRoute;
         const double last = std::min(end, way.length() - 1);
@@ -275,20 +285,29 @@ class RoadDrive : public QObject {
             if (headings.size() > receiver.delay / tick + 1) headings.pop_front();
             if (speed * 3.6 >= receiver.noDirection) direction = headings.front();
             gap -= tick;
+            reflected -= tick;
+            if (receiver.reflections > 0 && reflected <= 0 && uniform() < receiver.reflections * tick) {
+                reflected = 2 + 5 * uniform();
+                const double from = 2 * std::numbers::pi * uniform();
+                reflection = std::lerp(receiver.minReflection, receiver.maxReflection, uniform()) *
+                             QPointF(std::cos(from), std::sin(from));
+            }
             if (i % every == 0) {
                 const double jump = uniform(), side = 2 * std::numbers::pi * uniform(), length = 40 + 60 * uniform();
                 if (gap < -10 && uniform() < receiver.gaps / 5 / receiver.rate) gap = 3 + 5 * uniform();
                 QPointF wrong = error + shift + QPointF(receiver.noise * normal(), receiver.noise * normal());
                 if (jump < receiver.jumps) wrong += QPointF(length * std::cos(side), length * std::sin(side));
+                if (reflected > 0) wrong += reflection;
                 const double right = (real.heading + 90) * std::numbers::pi / 180;
                 wrong += receiver.lane * QPointF(std::sin(right), std::cos(right));
                 const VehicleFix fix{
                     .coord = geo_from_mercator(real.place + wrong * mercator_scale(real.place.y())),
                     .speed = std::max(speed * 3.6 + 0.5 * normal(), 0.),
-                    .direction = std::fmod(direction + 2 * normal() + 360, 360),
+                    .direction = receiver.knowsDirection ? std::fmod(direction + 2 * normal() + 360, 360) : 0,
                     .valid = true,
                     .timestampSecs = 1'700'000'000 + static_cast<qint64>(time),
-                    .accuracy = accuracyOf(receiver)};
+                    .accuracy = accuracyOf(receiver),
+                    .hasDirection = receiver.knowsDirection};
                 if (gap <= 0) use(fix, way, driven, time);
                 /* the trip is over */
                 if (m_router && m_router->destinationReached() == 2) return;
@@ -323,7 +342,8 @@ class RoadDrive : public QObject {
             case Receiver::Accuracy::TooLarge:
                 return 40;
             default:
-                return 1.5 * std::hypot(receiver.error, receiver.shift);
+                /* it doesn't know about reflections */
+                return 1.5 * std::hypot(receiver.error, receiver.shift, receiver.noise);
         }
     }
 

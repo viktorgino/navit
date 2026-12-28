@@ -24,7 +24,7 @@ namespace {
 /** Limits for a sure match, see TrackingUpdate::confidence */
 constexpr double kSureDistance = 10.0; /**< Meters between the fix and the street */
 constexpr int kSureAngle = 30;         /**< Degrees between the direction of the vehicle and the street */
-constexpr double kSureSpeed = 10.0;    /**< In km/h, a receiver doesn't know the direction of a slow vehicle */
+constexpr double kSureSpeed = VehicleFix::min_direction_speed;
 
 /** How far behind its border a package is still used, in meters. A receiver isn't more precise than that, so otherwise
  * the street would change all the time along the border. */
@@ -437,6 +437,9 @@ void Tracking::update(const VehicleFix &fix) {
         m_current.confidence = match->confidence;
         m_current.routeProbability = routeProbability();
         m_current.inTunnel = (st.flags & AF_UNDERGROUND) != 0;
+        /* the way up to now tells where the vehicle drives to, also if the receiver doesn't */
+        if (!fix.hasDirection && m_config.useHistory)
+            m_current.direction = std::fmod(m_current.matchedDirection + (match->direction < 0 ? 180 : 0), 360);
 
         refreshStreetMetadata(st.ref);
     }
@@ -478,9 +481,12 @@ std::optional<MapMatcher::Match> Tracking::matchHistory(const VehicleFix &fix) {
         .accuracy = fix.accuracy,
         .speed = m_current.speed,
         .hasSignal = !m_noGps};
-    if (m_current.speed >= kSureSpeed) position.heading = m_current.direction;
+    if (fix.hasDirection) {
+        position.heading = m_current.direction;
+        position.isHeadingOld = m_current.speed < kSureSpeed;
+    }
     const qint64 last = std::exchange(m_matchedTimeSecs, fix.timestampSecs);
-    if (last && fix.timestampSecs > last) position.seconds = std::min<double>(fix.timestampSecs - last, 60);
+    if (last && fix.timestampSecs >= last) position.seconds = std::min<double>(fix.timestampSecs - last, 60);
     return m_matcher.update(position, m_streets, [this](const ItemRef &street, int direction) {
 #ifdef USE_ROUTING
         return m_router && m_router->leadsAlong(street, direction);

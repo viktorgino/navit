@@ -20,12 +20,16 @@
  *  - How far the position is from the street. The error of a receiver isn't another one each second: reflections and
  *    the satellites shift all positions of some minutes into about the same direction. So each candidate has the shift
  *    that the receiver would have if the vehicle was there, and only a change of it is unlikely. That tells where a
- *    slip road leaves a motorway, although all positions are wrong by more than the distance between both.
+ *    slip road leaves a motorway, although all positions are wrong by more than the distance between both. A reflection
+ *    at a house can also begin and end suddenly, which is unlikely only once and not for each position.
  *  - The direction of the vehicle, if the receiver knows it.
  *  - The way through the streets from the last candidate, which has to be as long as the one between the positions. A
  *    street that isn't connected there is nearly impossible: a road on a bridge, or the other carriageway.
  *
  * There can also be no street, for example on a car park.
+ *
+ * The speed is from another measurement than the position, and the reflections don't change it. So a vehicle can't be
+ * farther than it has driven, and one that hardly moves isn't on another street because its position does.
  *
  * The errors of ten positions in one second are the same, so they don't tell more than one of them. They are all
  * compared with the last one that was at least #layer_distance away, and only that has a share in the cost.
@@ -49,9 +53,10 @@ class NAVIT_CORE_EXPORT MapMatcher {
         Point2i point{};
         double metersPerUnit = 1;           /**< Of the map at this place */
         std::optional<double> heading = {}; /**< In degrees, nothing if it isn't known */
+        bool isHeadingOld = false;          /**< The vehicle is so slow that it can be from some time ago */
         double accuracy = 0;                /**< In meters, 0 if it isn't known */
         double speed = 0;                   /**< In km/h */
-        double seconds = 0;                 /**< Since the last position, 0 if it isn't known */
+        std::optional<double> seconds = {}; /**< Since the last position, nothing if it isn't known */
         bool hasSignal = true;              /**< There is none in a tunnel */
     };
 
@@ -109,6 +114,9 @@ class NAVIT_CORE_EXPORT MapMatcher {
         double x = 0, y = 0;      /**< From here to the position in meters */
         double nx = 0, ny = 0;    /**< Into this direction the shift is known, its length is 1 */
         double fixedCost = 0;     /**< What doesn't depend on where the vehicle has come from */
+        /** How far the position was from where it was expected, as a variance that isn't from the shift, see #m_noise.
+         * Nothing if a reflection has begun or ended. */
+        std::optional<double> surprise;
         double cost = 0;
         Shift shift;
     };
@@ -128,10 +136,21 @@ class NAVIT_CORE_EXPORT MapMatcher {
     std::optional<double> m_routeProbability;
     std::optional<double> m_heading; /**< The one of the last position */
     double m_turned = 0;             /**< How much it has changed until this one, in degrees */
-    double m_seconds = 0;            /**< Since the last position that was used, as far as it is known */
-    int m_doubtful = 0;              /**< How many positions weren't used since then */
-    Point2i m_doubt{};               /**< The last one of these */
-    bool m_isExpected = false;       /**< #m_last is only where the vehicle should be, see startAt() */
+    /** The variance of what is different for each position, in square meters. Some receivers have much more of it than
+     * others, and don't tell it. */
+    double m_noise = usual_noise;
+    double m_seconds = 0; /**< Since the last position that was used, as far as it is known */
+    /** How far the vehicle has driven since #m_last in meters. This is from the speed, which reflections don't change.
+     * Nothing if a speed or a time isn't known. */
+    std::optional<double> m_driven;
+    double m_lastSpeed = 0;    /**< In km/h, also of a position that wasn't used */
+    bool m_knowsSpeed = false; /**< 0 can also mean that the receiver doesn't tell it */
+    int m_doubtful = 0;        /**< How many positions weren't used since then */
+    Point2i m_doubt{};         /**< The last one of these */
+    bool m_isExpected = false; /**< #m_last is only where the vehicle should be, see startAt() */
+
+    /** In square meters. Vehicles aren't on the line of their street: there are lanes, and maps aren't exact. */
+    static constexpr double usual_noise = 4;
 
     static bool updateStreet(Candidate &candidate, const NearbyStreets &streets);
     void findCandidates(const Position &position, const NearbyStreets &streets);

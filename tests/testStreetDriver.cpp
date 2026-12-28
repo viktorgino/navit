@@ -95,10 +95,10 @@ class TestStreetDriver : public QObject {
             tracking.setProfile(&profile);
             tracking.setMaps(maps);
         }
-        const TrackingUpdate &drive(double lat, double lng, double direction = 90) {
+        const TrackingUpdate &drive(double lat, double lng, double direction = 90, double speed = 50) {
             seconds += 10; /* enough time to get there */
             tracking.update(
-                {.coord = {lat, lng}, .speed = 50, .direction = direction, .valid = true, .timestampSecs = seconds});
+                {.coord = {lat, lng}, .speed = speed, .direction = direction, .valid = true, .timestampSecs = seconds});
             return tracking.current();
         }
         QString name() const {
@@ -447,14 +447,14 @@ class TestStreetDriver : public QObject {
         drive(-30.0301, -30.0201);
     }
 
-    /** The noise of the receiver is on both sides of it */
+    /** The vehicle is slow there, but the noise of the receiver is on both sides of it */
     void doesNotJumpAtTheBorder() {
         for (const bool from_package : {true, false}) {
             Car car(m_profile, MapCollection({sea().all()[0], otherMap()}));
             car.drive(45.15, from_package ? -30.0240 : -30.0260, 90);
             QStringList names = {car.name()};
             for (int i = 0; i < 100; i++) {
-                car.drive(45.15, -30.025 + 0.0002 * std::sin(i * 1.7), 90);
+                car.drive(45.15, -30.025 + 0.0002 * std::sin(i * 1.7), 90, 5);
                 if (names.last() != car.name()) names << car.name();
             }
             QCOMPARE(
