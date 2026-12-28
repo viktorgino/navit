@@ -1,6 +1,7 @@
 #include "core/prompt_builder.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -725,8 +726,7 @@ Prompt PromptBuilder::spokenLanes(const Lanes &lanes, int distance, bool imperia
 
 Prompt PromptBuilder::spokenAlert(const DriverAlert &alert, bool imperial) const {
     const auto has = [this](const char *text) { return hasText(text); };
-    if (!std::ranges::all_of(std::initializer_list{kLevelCrossing, kSpeedCamera, kSharpBendLeft, kSharpBendRight}, has))
-        return {};
+    if (!std::ranges::all_of(std::array{kLevelCrossing, kSpeedCamera, kSharpBendLeft, kSharpBendRight}, has)) return {};
     Prompt ret;
     switch (alert.kind) {
         case AlertKind::LevelCrossing:
