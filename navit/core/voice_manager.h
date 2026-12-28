@@ -275,7 +275,8 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
         QString problem;
     };
     struct Open {
-        QString id, folder;
+        VoiceSettings::Build voice;
+        QString folder;
     };
     struct Sample {
         QString id;
@@ -347,7 +348,8 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
 
     std::unique_ptr<NavitSpeechBackend> create(const VoicePackage &voice, const QString &output);
     void useChosen();
-    void usedChanged(const NavitSpeechBackend *backend, const QString &problem = {});
+    void voiceReady(const NavitSpeechBackend *backend);
+    void voiceBroken(const NavitSpeechBackend *backend, const QString &problem);
     void useReserve(const VoiceSettings::Build &last);
     const VoicePackage *build(const VoiceSettings::Build &wanted) const;
     void useContent(VoiceStore::Content content);

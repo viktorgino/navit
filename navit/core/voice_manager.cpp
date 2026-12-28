@@ -321,7 +321,7 @@ bool VoiceManager::hasSystemVoice() const { return m_speech.hasOtherVoice(); }
 
 QString VoiceManager::speaker() const {
     const auto found = m_open.find(m_speech.naturalVoice());
-    return found == m_open.end() ? QString() : found->second.id;
+    return found == m_open.end() ? QString() : found->second.voice.id;
 }
 
 QString VoiceManager::choiceWithout(const QString &id) const {
@@ -348,7 +348,7 @@ std::unique_ptr<NavitSpeechBackend> VoiceManager::create(const VoicePackage &voi
     const auto &function = m_options.create ? m_options.create : SpeechBackends::createProcess;
     std::unique_ptr<NavitSpeechBackend> ret = function(m_engine.program, m_engine.argumentsFor(voice), output);
     if (!ret) return ret;
-    m_open[ret.get()] = {.id = voice.id, .folder = voice.folder};
+    m_open[ret.get()] = {.voice = {.id = voice.id, .build = voice.build}, .folder = voice.folder};
     connect(ret.get(), &QObject::destroyed, this, [this](QObject *backend) {
         m_open.erase(backend);
         clean();
@@ -375,36 +375,38 @@ void VoiceManager::useChosen() {
     if (NavitSpeechBackend *const voice = backend.get()) {
         m_used.backend = voice;
         connect(voice, &NavitSpeechBackend::broken, this, [this, voice](const QString &reason) {
-            usedChanged(voice, reason);
+            voiceBroken(voice, reason);
         });
-        connect(voice, &NavitSpeechBackend::availabilityChanged, this, [this, voice] { usedChanged(voice); });
+        connect(voice, &NavitSpeechBackend::availabilityChanged, this, [this, voice] { voiceReady(voice); });
     }
     m_speech.setNaturalVoice(std::move(backend));
-    usedChanged(m_used.backend);
+    if (m_used.backend) voiceReady(m_used.backend);
+    emit useChanged();
 }
 
-/**
- * @brief The program with the chosen voice is ready, or it has failed
- *
- * @param problem Empty if it isn't a new one
- */
-void VoiceManager::usedChanged(const NavitSpeechBackend *backend, const QString &problem) {
-    if (backend && backend == m_used.backend) {
+/** @brief The program with a natural voice is ready, or not any more */
+void VoiceManager::voiceReady(const NavitSpeechBackend *backend) {
+    const bool is_chosen = backend == m_used.backend;
+    if (is_chosen && backend->isAvailable()) m_used.problem.clear();
+    const auto last = m_settings.last_ready.find(m_language);
+    const bool was_ready = last != m_settings.last_ready.end() && last->second == m_used.voice;
+    /* the user can have chosen another one before the last one was ready, that one is still better than none */
+    const bool counts = is_chosen ? backend->isAvailable() : m_used.backend && backend == m_speech.naturalVoice();
+    if (const auto open = m_open.find(backend); counts && !was_ready && open != m_open.end()) {
+        if (std::exchange(m_settings.last_ready[m_language], open->second.voice) != open->second.voice) {
+            save();
+            clean(); /* nobody needs the build before it any more */
+        }
+    }
+    emit useChanged();
+}
+
+void VoiceManager::voiceBroken(const NavitSpeechBackend *backend, const QString &problem) {
+    if (backend == m_used.backend && !backend->isAvailable()) {
+        m_used.problem = problem;
+        /* The last one isn't loaded right at the start: there may only be enough memory for one of them. */
         const auto last = m_settings.last_ready.find(m_language);
-        const bool is_last = last != m_settings.last_ready.end() && last->second == m_used.voice;
-        if (backend->isAvailable()) {
-            m_used.problem.clear();
-            if (!is_last) {
-                m_settings.last_ready[m_language] = m_used.voice;
-                save();
-                clean(); /* nobody needs the build before it any more */
-            }
-        }
-        else if (!problem.isEmpty()) {
-            m_used.problem = problem;
-            /* The last one isn't loaded right at the start: there may only be enough memory for one of them. */
-            if (last != m_settings.last_ready.end() && !is_last) useReserve(last->second);
-        }
+        if (last != m_settings.last_ready.end() && last->second != m_used.voice) useReserve(last->second);
     }
     emit useChanged();
 }
@@ -537,7 +539,7 @@ void VoiceManager::remove(const QString &id) {
                 /* it may only speak until the chosen one is ready */
                 std::vector<const QObject *> speakers;
                 for (const auto &[backend, voice] : m_open)
-                    if (voice.id == id) speakers.push_back(backend);
+                    if (voice.voice.id == id) speakers.push_back(backend);
                 for (const QObject *backend : speakers) m_speech.dropNaturalVoice(backend);
             }
             clean();

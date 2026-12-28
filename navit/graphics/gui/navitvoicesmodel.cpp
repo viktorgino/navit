@@ -291,6 +291,8 @@ void NavitVoicesModel::addState(std::vector<Row> &rows) const {
             row.problem = tr("The voice that you have chosen can't be used any more.");
             break;
         case VoiceUse::Broken:
+            if (const std::optional<NaturalVoice> chosen = m_manager->voice(m_manager->chosen()))
+                row.name = chosen->name;
             row.problem = tr("The voice that you have chosen doesn't work now.");
             row.more = m_manager->useProblem();
             row.is_open = isOpen(row.key);

@@ -670,6 +670,25 @@ class TestVoiceManager : public QObject {
         QCOMPARE(m_voices->choiceWithout(other), QString());
     }
 
+    /** The user is faster than the programs. The first voice is ready when he has chosen the second one already. */
+    void changeFailsEarly() {
+        const QString other = "en_GB-other-low";
+        QVERIFY(Package().write(folder() + "/en_GB-tiny-low/1"));
+        QVERIFY(Package(other).write(folder() + "/en_GB-other-low/1"));
+        start();
+        QVERIFY(m_voices->choose(tiny));
+        const QPointer<SilentVoice> first = lastVoice();
+        QVERIFY(m_voices->choose(other));
+        fails(lastVoice());
+        QCOMPARE(m_voices->speaker(), QString());
+        first->becomeReady();
+        QCOMPARE(m_voices->speaker(), tiny);
+        QCOMPARE(m_voices->choiceWithout(other), tiny);
+        start();
+        fails(lastVoice());
+        QVERIFY(lastVoice()->arguments.last().contains(tiny));
+    }
+
     /** The files of the last build stay until the new one was ready once */
     void updateFails() {
         startWithVoice();
