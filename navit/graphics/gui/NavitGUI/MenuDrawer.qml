@@ -15,6 +15,8 @@ Item {
     required property PerformanceState performance
     //* Whether the map can show buildings with their height
     required property bool hasBuildings
+    //* Whether there is something to choose with "Map Details"
+    required property bool hasDetails
     required property AlertState alerts
 
     signal closeMenu()
@@ -60,18 +62,27 @@ Item {
         }
     }
 
-    //* The entry is only there if it changes something
-    function updateBuildings() {
-        const last = menuDisplaySettingsModel.count - 1;
-        const isThere = menuDisplaySettingsModel.get(last).action === "buildings";
-        if (hasBuildings && !isThere)
-            menuDisplaySettingsModel.append({
-            "name": qsTr("3D Buildings"),
-            "action": "buildings",
-            "imageUrl": "qrc:/NavitGUI/assets/ionicons/md-business.svg"
+    //* An entry of the display settings is only there if it changes something. The map of the processor has none of them.
+    function showEntry(row, name, action, icon, wanted) {
+        let there = -1;
+        for (let i = 0; i < menuDisplaySettingsModel.count; i++) {
+            if (menuDisplaySettingsModel.get(i).action === action)
+                there = i;
+
+        }
+        if (wanted && there < 0)
+            menuDisplaySettingsModel.insert(row, {
+            "name": name,
+            "action": action,
+            "imageUrl": "qrc:/NavitGUI/assets/ionicons/" + icon
         });
-        else if (!hasBuildings && isThere)
-            menuDisplaySettingsModel.remove(last);
+        else if (!wanted && there >= 0)
+            menuDisplaySettingsModel.remove(there);
+    }
+
+    function updateDisplaySettings() {
+        showEntry(1, qsTr("Map Details"), "mapDetails", "md-map.svg", hasDetails);
+        showEntry(menuDisplaySettingsModel.count, qsTr("3D Buildings"), "buildings", "md-business.svg", hasBuildings);
     }
 
     //* A device without a voice can get one while Navit runs
@@ -269,7 +280,8 @@ Item {
     }
 
     clip: true
-    onHasBuildingsChanged: updateBuildings()
+    onHasBuildingsChanged: updateDisplaySettings()
+    onHasDetailsChanged: updateDisplaySettings()
     onCloseMenu: {
         close();
     }
@@ -283,7 +295,7 @@ Item {
         if (!voice.choosable)
             menuSettingsModel.remove(menuSettingsModel.count - 1);
 
-        updateBuildings();
+        updateDisplaySettings();
     }
 
     Connections {
@@ -751,19 +763,13 @@ Item {
     }
 
     ListModel {
-        // and "buildings", see updateBuildings()
+        // and what this map can do, see updateDisplaySettings()
         id: menuDisplaySettingsModel
 
         ListElement {
             name: qsTr("Layout")
             action: "layouts"
             imageUrl: ""
-        }
-
-        ListElement {
-            name: qsTr("Map Details")
-            action: "mapDetails"
-            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-map.svg"
         }
 
         ListElement {

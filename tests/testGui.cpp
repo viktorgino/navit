@@ -450,6 +450,7 @@ class TestGui : public QObject {
         QVERIFY(shown());
         open();
         QTRY_COMPARE(text("3D Buildings"), "On");
+        QCOMPARE(text("Map Details"), "Automatic");
         QVERIFY(QMetaObject::invokeMethod(
             findItem("MenuDrawer"), "menuItemClicked", QVariant("3D Buildings"), QVariant("buildings"), QVariant(),
             QVariant(0)));
@@ -460,10 +461,12 @@ class TestGui : public QObject {
         /* another map, and one that never has them */
         showView("MapView2D");
         QTRY_COMPARE(text("3D Buildings"), "nothing");
+        QCOMPARE(text("Map Details"), "nothing");
         QCOMPARE(text("Layout"), "");
         showView("MapViewGpu");
         QVERIFY(!shown());
         QTRY_COMPARE(text("3D Buildings"), "Off");
+        QCOMPARE(text("Map Details"), "Automatic");
         /* by the program */
         m_navit->setShowBuildings(true);
         QTRY_VERIFY(shown());

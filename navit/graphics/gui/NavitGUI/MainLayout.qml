@@ -1469,6 +1469,7 @@ Item {
             buildings: buildingState
             performance: performanceState
             hasBuildings: __root.navit1 !== null && __root.navit1.enable3DBuildings !== undefined
+            hasDetails: __root.navit1 !== null && __root.navit1.performance !== undefined
             alerts: alertState
             onChoiceRequested: (kind) => {
                 close();
