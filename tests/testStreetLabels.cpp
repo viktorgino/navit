@@ -9,6 +9,7 @@
 #include <QTest>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <numbers>
 #include <set>
@@ -154,6 +155,24 @@ static QByteArray town_map() {
     return ret;
 }
 
+/** Calls a function after each change of the labels */
+class EachChange : public QObject {
+    Q_OBJECT
+
+   public:
+    explicit EachChange(std::function<void()> look) : m_look(std::move(look)) {}
+    void watch(const LabelOverlayController &labels) {
+        /* by name, a pointer to the signal of another library isn't found on Windows */
+        QVERIFY(connect(&labels, SIGNAL(streetsChanged()), this, SLOT(look())));
+    }
+
+   public Q_SLOTS:
+    void look() { m_look(); }
+
+   private:
+    std::function<void()> m_look;
+};
+
 /**
  * The names and numbers along the streets, from their letters to a whole town. There can only be one event thread per
  * process, so that all tests share an instance of Navit.
@@ -202,6 +221,23 @@ class TestStreetLabels : public QObject {
             if (!QTest::qWaitFor([&] { return !labels.isChoosing(); }, timeout)) return false;
             labels.updateSelection();
             return QTest::qWaitFor([&] { return !labels.isChoosing(); }, timeout);
+        }
+        /**
+         * Look at a picture, new labels are chosen for each seventh one and appear four pictures later
+         *
+         * On a busy computer the labels can be chosen twice while this waits. There is always a picture between that in
+         * the program, so each change is looked at.
+         */
+        bool watch(LabelWatcher &watcher, int picture) {
+            EachChange changes([&] { watcher.look(labels, now); });
+            changes.watch(labels);
+            if (picture % 7 == 0 || picture % 7 == 4) {
+                if (!QTest::qWaitFor([&] { return !labels.isChoosing(); }, timeout)) return false;
+            }
+            if (picture % 7 == 0) labels.updateSelection();
+            QCoreApplication::processEvents();
+            watcher.look(labels, now);
+            return true;
         }
         std::set<QString> texts() const {
             std::set<QString> ret;
@@ -1097,6 +1133,51 @@ class TestStreetLabels : public QObject {
         }
     }
 
+    /** The camera moves on while the labels are chosen, and the name that has to go isn't replaced by one near by */
+    void nameDoesNotJump() {
+        View view(controller(), 14.5);
+        /* the upper one of two places with the same name is outside of the screen, but its tile is there */
+        const double metre = 1 / std::cos(town_center.lat * std::numbers::pi / 180);
+        const QPointF lower = mercator_from_geo(town_center) + QPointF(-550, -40) * metre;
+        const QPointF upper = lower + QPointF(45, 30) * metre;
+        const double pixel = view.camera.camera().resolution();
+        const QString name = "Market Hall 1";
+        const auto places = [&] {
+            std::vector<QPointF> ret;
+            for (int row = 0; row < view.labels.count(); row++) {
+                const auto value = [&](int role) { return view.labels.data(view.labels.index(row), role); };
+                const QPointF position(
+                    value(LabelOverlayController::XRole).toDouble(), value(LabelOverlayController::YRole).toDouble());
+                if (value(LabelOverlayController::TextRole) == name)
+                    ret.push_back(*view.camera.camera().screenToGround(position));
+            }
+            return ret;
+        };
+        const auto is_at = [&](QPointF place) {
+            return std::ranges::any_of(
+                places(), [&](QPointF p) { return std::hypot(p.x() - place.x(), p.y() - place.y()) < 5 * pixel; });
+        };
+        view.camera.setCenter(geo_from_mercator(lower - QPointF(235, 225) * pixel));
+        QVERIFY(view.wait());
+        QVERIFY(is_at(lower));
+        QVERIFY(!is_at(upper));
+        /* now both are in view, but the vehicle is on the lower one when they have been chosen */
+        view.now += 1 / 60.;
+        view.camera.setCenter(geo_from_mercator(lower - QPointF(235 * pixel, 0)));
+        QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
+        view.labels.updateSelection();
+        view.camera.updateVehicle(geo_from_mercator(lower), 0, 0);
+        QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
+        QVERIFY(!is_at(lower));
+        QVERIFY(!is_at(upper));
+        /* it is there after a while */
+        for (int i = 0; i < 4; i++) {
+            view.now += 1;
+            QVERIFY(view.choose());
+        }
+        QVERIFY(is_at(upper));
+    }
+
     void jump_data() {
         QTest::addColumn<double>("pitch");
         QTest::newRow("flat") << 0.;
@@ -1164,15 +1245,7 @@ class TestStreetLabels : public QObject {
             view.camera.setYaw(heading);
             view.camera.updateVehicle(position, heading, 15);
             view.labels.tick();
-            if (i % 7 == 0) {
-                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
-                view.labels.updateSelection();
-            }
-            else if (i % 7 == 4) {
-                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
-            }
-            QCoreApplication::processEvents();
-            watcher.look(view.labels, t);
+            QVERIFY(view.watch(watcher, i));
         }
         qInfo("%d of %d names and numbers were there for less than a second", watcher.brief, watcher.ended);
         QCOMPARE(watcher.errors.mid(0, 10).join('\n'), QString());
@@ -1209,21 +1282,13 @@ class TestStreetLabels : public QObject {
             view.camera.changePitch(wanted - view.camera.currentPitch());
             view.labels.tick();
             /* the camera has moved on when the labels are there */
-            if (i % 7 == 0) {
-                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
-                view.labels.updateSelection();
-            }
-            else if (i % 7 == 4) {
-                QVERIFY(QTest::qWaitFor([&] { return !view.labels.isChoosing(); }, timeout));
-            }
-            QCoreApplication::processEvents();
-            watcher.look(view.labels, t);
+            QVERIFY(view.watch(watcher, i));
         }
         qInfo(
-            "%.1f names and numbers in a picture, at most %d labels", double(watcher.street_count) / pictures,
+            "%.1f names and numbers in a picture, at most %d labels", double(watcher.street_count) / watcher.pictures,
             watcher.most);
         QCOMPARE(watcher.errors.mid(0, 10).join('\n'), QString());
-        QVERIFY(watcher.street_count > 5 * pictures);
+        QVERIFY(watcher.street_count > 5 * watcher.pictures);
     }
 
     /** There are thousands of names in a large town. It must not hold up the pictures. */

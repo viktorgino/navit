@@ -225,6 +225,7 @@ void LabelOverlayController::apply(const LabelChoice &choice) {
         shown.position = camera.groundToScreen(label.coordinate).value_or(QPointF(-10000, 0));
         shown.label = label;
         shown.box = label_box(shown.label, chosen.onlyIcon);
+        shown.name_is_new = shown.only_icon && !chosen.onlyIcon;
         shown.only_icon = chosen.onlyIcon;
         shown.leaving = false;
         emit dataChanged(index(row), index(row));
@@ -250,7 +251,8 @@ void LabelOverlayController::apply(const LabelChoice &choice) {
                  .halo = label.halo,
                  .opacity = 0,
                  .only_icon = chosen.onlyIcon,
-                 .rank = chosen.rank});
+                 .rank = chosen.rank,
+                 .is_new = true});
         }
         endInsertRows();
     }
@@ -299,6 +301,28 @@ std::vector<QRectF> LabelOverlayController::obstacles() const {
     return {QRectF(vehicle->x() - size / 2, vehicle->y() - size / 2, size, size)};
 }
 
+/**
+ * The camera moves on while the labels are chosen. If a name has no space any more when they are there, another one
+ * with the same name near by can't appear in the same picture, it would look like a jump.
+ */
+void LabelOverlayController::removeJumps() {
+    const auto is_hidden = [&](const Row &row, bool only_text) {
+        return is_hidden_label(m_streets.hidden(), row.label, only_text, m_camera->camera().resolution(), now());
+    };
+    for (int i = count() - 1; i >= 0; i--) {
+        Row &row = m_rows[i];
+        if (row.is_new && is_hidden(row, false)) {
+            removeRow(i);
+        }
+        else if (
+            (row.is_new || row.name_is_new) && !row.only_icon && !row.label.icon.isEmpty() && is_hidden(row, true)) {
+            row.only_icon = true;
+            row.box = label_box(row.label, true);
+            emit dataChanged(index(i), index(i));
+        }
+    }
+}
+
 /** Move the names to their places on the screen, and remove everything that would overlap now */
 void LabelOverlayController::updateStreets() {
     const std::vector<std::size_t> hidden = m_streets.update(m_camera->camera(), others(), obstacles(), now());
@@ -309,9 +333,11 @@ void LabelOverlayController::updateStreets() {
             m_streets.hide(m_rows[row].label, false, now());
             removeRow(row);
         }
+        if (!m_tiles->isFading()) removeJumps();
         emit countChanged();
         scheduleSelection();
     }
+    for (Row &row : m_rows) row.is_new = row.name_is_new = false;
     if (std::exchange(m_changing, m_streets.isChanging()) != m_changing) emit changingChanged();
     emit streetsChanged();
 }

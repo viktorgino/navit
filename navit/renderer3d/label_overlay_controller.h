@@ -149,6 +149,8 @@ class LabelOverlayController : public QAbstractListModel {
         bool only_icon = false; /**< See Selected */
         bool leaving = false;   /**< Isn't in the next picture. Removed as soon as the map has changed. */
         int rank = 0;           /**< See LabelChoice::Label */
+        /* nobody has seen it yet, or its name */
+        bool is_new = false, name_is_new = false;
     };
     /** What only the other thread uses */
     struct Worker {
@@ -192,6 +194,7 @@ class LabelOverlayController : public QAbstractListModel {
     std::vector<StreetLabels::Other> others() const;
     std::vector<QRectF> obstacles() const;
     void removeRow(int row);
+    void removeJumps();
     std::optional<MapCamera> cameraAhead();
     double mix(double from, double to) const;
     QColor mixColor(const QColor &from, const QColor &to) const;
