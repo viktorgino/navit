@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60">
+  <!-- A train comes towards the driver -->
+  <path d="M32 5L60 54H4Z" fill="#ffffff" stroke="#c62828" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M26 23h12a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4H26a4 4 0 0 1-4-4V27a4 4 0 0 1 4-4zM25.5 27v6.500h13V27zM27 36.500a2 2 0 1 0 0.01 0zM37 36.500a2 2 0 1 0 0.01 0z" fill="#000000" fill-rule="evenodd"/>
+  <path d="M26.5 45L22 50.500M37.5 45L42 50.500M25 47.800H39" fill="none" stroke="#000000" stroke-width="2.2"/>
+</svg>

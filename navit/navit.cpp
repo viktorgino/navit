@@ -113,6 +113,8 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
 
     useRouteOptions(m_bookmarks.routeOptions().value_or(m_config.route.getOptions()));
 
+    useAlertSettings(m_bookmarks.alertSettings().value_or(m_config.alerts.settings));
+
     if (SpeechService *speech = m_plugins.getSpeech()) {
         speech->setMuted(m_bookmarks.isVoiceMuted());
         /* The user interface doesn't wait for the disk. There is one thread, so the last change is the last one that is
@@ -875,6 +877,8 @@ void Navit::useMaps() {
         if (m_plugins.getRoute()) tracking->setRouter(m_plugins.getRoute());
     }
 
+    m_alerts.setMaps(maps);
+
 #ifdef NAVIT_ENABLE_TRAFFIC
     if (TrafficService *traffic = m_plugins.getTraffic()) traffic->setMaps(maps);
 #endif
@@ -1435,9 +1439,16 @@ void Navit::useVehiclePosition(
         /* It doesn't move, or it isn't known where it is any more. A vehicle that doesn't move is still close to the
          * last position of the tracking, also if the position was lost since then. */
         const bool valid = tracking && tracking->current().validity == TrackingValidity::Static;
+        /* who stops in front of a place has seen it */
+        NavitVehicleState standing;
+        if (valid) findAlert(standing, time);
         std::unique_lock lock(m_vehicle_state_mutex);
-        const bool changed = m_vehicle_state.speed != 0 || m_vehicle_state.valid != valid;
+        const bool changed = m_vehicle_state.speed != 0 || m_vehicle_state.valid != valid ||
+                             m_vehicle_state.alert.has_value() ||
+                             (valid && m_vehicle_state.country != standing.country);
+        if (valid) m_vehicle_state.country = standing.country;
         m_vehicle_state.speed = 0;
+        m_vehicle_state.alert.reset();
         m_vehicle_state.valid = valid;
         m_vehicle_state.time = time;
         lock.unlock();
@@ -1478,6 +1489,7 @@ void Navit::useVehiclePosition(
             .time = time};
         findWayAhead(state);
         if (estimate && !state.progress) state.ahead = estimate->ahead;
+        findAlert(state, time);
         std::lock_guard lock(m_vehicle_state_mutex);
         m_vehicle_state = std::move(state);
     }
@@ -1520,6 +1532,53 @@ void Navit::findWayAhead(NavitVehicleState &state) {
     const Navigation *navigation = m_plugins.getNavigation();
     state.maneuvers = way.progress && navigation ? navigation->placesAhead(*route->route, *way.progress)
                                                  : std::vector<ManeuverPlace>();
+}
+
+/**
+ * Look what the driver should know, and tell him
+ *
+ * Has to be called from the core thread, after findWayAhead(). It only looks at what another thread has found before.
+ */
+void Navit::findAlert(NavitVehicleState &state, std::chrono::steady_clock::time_point time) {
+    Vehicle *vehicle = m_plugins.getVehicle();
+    const Tracking *tracking = vehicle ? getActiveTracking(vehicle) : nullptr;
+    if (!tracking) return;
+    state.country = tracking->current().countryId;
+    const Router *router = m_plugins.getRoute();
+    const std::optional<RouteState> route =
+        is_on_route(router, *tracking) ? std::optional(router->state()) : std::nullopt;
+    state.alert = m_alerts.update(
+        tracking->current(), route ? route->route : nullptr, route ? route->progress : RouteProgress(),
+        tracking->currentStreetCoords(), m_vehicleprofile,
+        std::chrono::duration_cast<DriverAlerts::Time>(time.time_since_epoch()));
+    if (!state.alert || m_alerts.isSaid(state.alert->number)) return;
+    Navigation *navigation = m_plugins.getNavigation();
+    if (navigation && getAlertSettings().voice && !navigation->announceAlert(*state.alert)) return;
+    m_alerts.setSaid(state.alert->number);
+}
+
+AlertSettings Navit::getAlertSettings() const {
+    std::lock_guard lock(m_alert_settings_mutex);
+    return m_alert_settings;
+}
+
+/** Has to be called from the core thread, or before it has started */
+void Navit::useAlertSettings(const AlertSettings &settings) {
+    {
+        std::lock_guard lock(m_alert_settings_mutex);
+        if (m_alert_settings == settings) return;
+        m_alert_settings = settings;
+    }
+    m_alerts.setSettings(settings);
+    emit m_signals.alertSettingsChanged();
+}
+
+void Navit::setAlertSettings(const AlertSettings &settings) {
+    CoreThread::run([this, settings] {
+        useAlertSettings(settings);
+        /* nobody waits for the disk */
+        m_opening.start([this, settings] { m_bookmarks.setAlertSettings(settings); });
+    });
 }
 
 /** The vehicle takes another way if there is another route. Its next position would be too late for that. */
@@ -1862,6 +1921,7 @@ void Navit::shutdown() {
         [this] {
             m_is_shut_down = true;
             stopOpeningMaps();
+            m_alerts.stop();
             /* closes its connections and the recorded track, which belong to the core thread */
             m_plugins.destroyVehicle();
         },

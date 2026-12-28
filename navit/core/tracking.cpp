@@ -371,8 +371,12 @@ void Tracking::update(const VehicleFix &fix) {
     m_currIn = *projected;
 
     // Static vehicle check (mirrors track.c)
-    if (m_hasLast && !m_current.estimated && speed < m_profile->static_speed &&
-        map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance) {
+    const bool isStanding = m_hasLast && !m_current.estimated && speed < m_profile->static_speed &&
+                            map_distance(m_pro, m_lastIn, m_currIn) < m_profile->static_distance;
+    /* it stands on a street that wasn't known before there was a map */
+    const bool isStreetNew = !m_linesLoaded && !m_current.matchedItem;
+    if (isStanding && isStreetNew) direction = m_current.direction;
+    if (isStanding && !isStreetNew) {
         m_current.validity = TrackingValidity::Static;
         m_current.speed = 0.0;
         emit updated(m_current);
@@ -586,27 +590,7 @@ OnlyWay Tracking::onlyWay(double reach, double rest) const {
 
 /** @return The street that goes on at the end of another one, nothing if there are several ones to choose from */
 std::optional<OnlyWay::Street> Tracking::nextStreet(const Map &map, const OnlyWay::Street &last) const {
-    const Point2i end = last.line.back();
-    std::optional<OnlyWay::Street> ret;
-    MapCursor cursor({map}, {.area = CoordRect{end.x - 1, end.y - 1, end.x + 1, end.y + 1}});
-    while (MapItem *item = cursor.next()) {
-        const std::optional<int> defaultFlags = item->type().defaultFlags();
-        if (!defaultFlags || item->ref() == last.item || !m_profile->road(item->type())) continue;
-        const std::span<const Point2i> coords = item->coordsInArea();
-        const bool isForward = !coords.empty() && coords.front() == end;
-        if (coords.size() < 2 || (!isForward && coords.back() != end)) continue;
-        const int flags = item->number(attr_flags).value_or(*defaultFlags);
-        if (!m_profile->allows(flags, true) && !m_profile->allows(flags, false)) continue;
-        OnlyWay::Street next{.item = item->ref(), .direction = isForward ? 1 : -1, .flags = flags, .line = {}};
-        /* the coordinates were only valid until the flags were read */
-        std::ranges::copy(item->coords(), std::back_inserter(next.line));
-        if (!isForward) std::ranges::reverse(next.line);
-        /* the other direction of the same street */
-        if (next.line[1] == last.line[last.line.size() - 2]) continue;
-        if (ret && next.line == ret->line) continue;
-        if (ret) return std::nullopt;
-        ret = std::move(next);
-    }
-    if (ret && !m_profile->allows(ret->flags, ret->direction > 0)) return std::nullopt;
-    return ret;
+    std::vector<OnlyWay::Street> next = streets_after(map, *m_profile, last);
+    if (next.size() != 1 || !m_profile->allows(next.front().flags, next.front().direction > 0)) return std::nullopt;
+    return std::move(next.front());
 }

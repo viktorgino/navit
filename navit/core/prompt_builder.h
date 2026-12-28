@@ -12,6 +12,7 @@
 #include "navit_core_export.h"
 
 class PromptParts;
+struct DriverAlert;
 
 /** A piece of a prompt */
 struct PromptPiece {
@@ -51,8 +52,9 @@ struct Prompt {
  * themselves.
  *
  * An exit with a number is told with it, and where it leads to is what is on the sign: "Take the exit on the left,
- * junction 32, towards Cardiff". The lanes are a sentence of their own, too: "Use the two right lanes". A language that
- * has no translation of these sentences does without them.
+ * junction 32, towards Cardiff". The lanes are a sentence of their own, too: "Use the two right lanes". The same goes
+ * for alerts, like "Level crossing in 300 meters". A language that has no translation of these sentences does without
+ * them.
  */
 class NAVIT_CORE_EXPORT PromptBuilder {
    public:
@@ -99,6 +101,8 @@ class NAVIT_CORE_EXPORT PromptBuilder {
     Prompt withLanes(Prompt prompt, const Lanes &lanes) const;
     /** Estimate how long the voice needs for a text. It isn't known, because it depends on the voice. */
     static std::chrono::milliseconds duration(const QString &text);
+    /** @return Nothing if the driver should only see the alert, or if the language has no sentences for them */
+    Prompt spokenAlert(const DriverAlert &alert, bool imperial) const;
     /** What the voice says if the route begins somewhere else */
     Prompt spokenBeginning(int distance, bool imperial) const;
 

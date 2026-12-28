@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "config_loader_navit.h"
+#include "core/driver_alerts.h"
 #include "core/geometry.h"
 #include "core/logging.h"
 #include "core/route_lanes.h"
@@ -866,6 +867,23 @@ void Navigation::announceLanes(const Maneuver &next, const Place &place) {
     m_lanesAt->isTold = true;
     say(text, {.urgency = PromptUrgency::Early, .timeLeft = timeTo(distance)});
     m_lanesAt->toldUntil = m_speakingUntil;
+}
+
+bool Navigation::announceAlert(const DriverAlert &alert) {
+    if (m_speed <= 0) return false;
+    const QString text = m_prompts.spokenAlert(alert, isImperial()).text();
+    /* the driver needs some time after it, otherwise he sees the sign and the place anyway */
+    if (text.isEmpty() || !isInTime(text, alert.distance, m_speed, kPause[1])) return true;
+    if (m_now < m_speakingUntil) return false;
+    if (const std::optional<Maneuver> next = nextManeuver()) {
+        for (const int due :
+             {lastPromptAt(*next, next->announceAt), next->announceAt.level1, next->announceAt.level2}) {
+            if (next->distance > due && !isInTime(text, next->distance - due, m_speed, kPause[1])) return false;
+        }
+    }
+    /* it is on the way of the vehicle, whatever happens to the route */
+    say(text, {.timeLeft = timeTo(alert.distance), .isAboutTrip = true});
+    return true;
 }
 
 /** @brief How fast a vehicle is after it has driven off, in m/s */

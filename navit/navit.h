@@ -33,6 +33,7 @@
 #include "graphics.h"
 #include "config_loader.h"
 #include "plugin_loader.h"
+#include "core/alert_watcher.h"
 #include "core/bookmarks_store.h"
 #include "core/map_transform.h"
 #include "core/paused_trip.h"
@@ -69,6 +70,8 @@ class Navit : public QObject, public NavitInterface {
     void setAvoided(RoadKind kind, bool avoid) override;
     bool isShowingBuildings() const override { return m_show_buildings; }
     void setShowBuildings(bool show) override;
+    AlertSettings getAlertSettings() const override;
+    void setAlertSettings(const AlertSettings &settings) override;
     void chooseRoute(quint64 number) override;
     Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
@@ -243,6 +246,9 @@ class Navit : public QObject, public NavitInterface {
 
     TunnelDrive m_tunnel;
     CoreTimer m_tunnel_timer{[this] { estimatePosition(); }};
+    AlertWatcher m_alerts; /**< Only for the core thread */
+    mutable std::mutex m_alert_settings_mutex;
+    AlertSettings m_alert_settings;
     QString m_layout_before_tunnel; /**< Empty if the layout hasn't been changed because of a tunnel */
 
     void requestDraw();
@@ -261,6 +267,8 @@ class Navit : public QObject, public NavitInterface {
     void estimatePosition();
     void findWayAhead(NavitVehicleState &state);
     void updateWayAhead();
+    void findAlert(NavitVehicleState &state, std::chrono::steady_clock::time_point time);
+    void useAlertSettings(const AlertSettings &settings);
     void load_layouts();
 
     int get_cursor_pnt(struct point *p, int keep_orientation, int *dir);

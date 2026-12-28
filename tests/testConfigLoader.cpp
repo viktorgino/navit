@@ -329,6 +329,32 @@ class TestConfigLoader : public QObject {
         QTEST(config.imperial, "imperial");
     }
 
+    void parsesAlerts() {
+        const auto load = [](const QByteArray &json, NavitConfig &config) {
+            QTemporaryFile file;
+            if (!file.open()) return false;
+            file.write("{\"zoom\":256,\"vehicle_tracking\":1,\"orientation\":-1" + json + "}");
+            file.flush();
+            QString error;
+            return ConfigLoader::loadNavit(file.fileName(), config, &error);
+        };
+        NavitConfig without, some;
+        QVERIFY(load("", without));
+        QVERIFY(without.alerts.settings == AlertSettings());
+        QVERIFY(!without.alerts.settings.speedCameras);
+        QVERIFY(load(R"(,"alerts":{"schools":false,"speed_cameras":true,"voice":false})", some));
+        QVERIFY((some.alerts.settings == AlertSettings{.speedCameras = true, .schools = false, .voice = false}));
+
+        /* the file that everybody gets has the same defaults, and each of them can be seen there */
+        QFile file(NAVIT_TEST_CONFIG_DIR "/navit.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject alerts = QJsonDocument::fromJson(file.readAll()).object()["alerts"].toObject();
+        QCOMPARE(alerts.size(), 5);
+        QCOMPARE(alerts["speed_cameras"], QJsonValue(false));
+        for (const char *name : {"level_crossings", "sharp_bends", "schools", "voice"})
+            QCOMPARE(alerts[name], QJsonValue(true));
+    }
+
     void parsesAnnounceTimes_data() {
         QTest::addColumn<QByteArray>("json");
         QTest::addColumn<QString>("message"); /**< About a value that can't be used */

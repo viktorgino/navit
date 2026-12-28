@@ -3406,6 +3406,18 @@ msgstr "Auf %1 einordnen"
 msgid "In %1, keep in %2"
 msgstr "In %1 auf %2 bleiben"
 
+msgid "Level crossing in %1"
+msgstr "Bahnübergang in %1"
+
+msgid "Speed camera in %1"
+msgstr "Blitzer in %1"
+
+msgid "Sharp bend to the left ahead"
+msgstr "Scharfe Linkskurve voraus"
+
+msgid "Sharp bend to the right ahead"
+msgstr "Scharfe Rechtskurve voraus"
+
 msgid "the left lane"
 msgstr "dem linken Fahrstreifen"
 

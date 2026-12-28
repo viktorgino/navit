@@ -28,6 +28,7 @@
 #include "core/router.h"
 #include "navit_core_export.h"
 
+struct DriverAlert;
 struct NavitNavigationConfig;
 
 /**
@@ -170,6 +171,17 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      * @return Empty if there is nothing to choose now, if the lanes aren't known or if the vehicle isn't on the route
      */
     Lanes lanes() const;
+
+    /**
+     * @brief Say something that has nothing to do with the route, see DriverAlerts
+     *
+     * Call this after the router has the position. The prompts for the route are more important: it waits as long as
+     * one of them is spoken or is due within the next seconds.
+     *
+     * @return Whether it is done, so that this isn't needed for the same alert again. Also if there is nothing to say,
+     * or if it is too late for it. Otherwise it can be tried with the next position.
+     */
+    bool announceAlert(const DriverAlert &alert);
 
     /** Human-readable name for a NavigationStatus */
     static QString statusName(NavigationStatus status);

@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QString>
 
+#include "core/driver_alerts.h"
 #include "core/geo_coord.h"
 #include "core/route_options.h"
 #include "navit_core_export.h"
@@ -28,7 +29,7 @@ struct SavedDestination {
 
 /**
  * @brief The places of the user: favourites, home and work, recent destinations and the current destination. Also what
- * the user wants of a route.
+ * the user wants of a route, and which alerts he wants to have.
  *
  * Every change is written to a file right away, in a way that a power failure can't damage it. Who makes a change waits
  * for the disk, and for the changes that others make at the same time. Reading never waits for that. All functions can
@@ -84,6 +85,10 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<RouteOptions> routeOptions() const;
     void setRouteOptions(const RouteOptions &options);
 
+    /** The same for what the driver is told about on his way */
+    std::optional<AlertSettings> alertSettings() const;
+    void setAlertSettings(const AlertSettings &settings);
+
     /** Whether the driver has muted the voice */
     bool isVoiceMuted() const;
     void setVoiceMuted(bool muted);
@@ -120,6 +125,7 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<SavedDestination> m_destination;
     std::optional<GeoCoord> m_center;
     std::optional<RouteOptions> m_route_options;
+    std::optional<AlertSettings> m_alert_settings;
     bool m_voice_muted = false;
     bool m_show_buildings = true;
 

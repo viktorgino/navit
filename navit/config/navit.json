@@ -207,6 +207,13 @@
         "minimum": 3,
         "sound": false
     },
+    "alerts": {
+        "level_crossings": true,
+        "sharp_bends": true,
+        "schools": true,
+        "speed_cameras": false,
+        "voice": true
+    },
     "driving_restrictions": {
         "enabled": true,
         "speed": 8,

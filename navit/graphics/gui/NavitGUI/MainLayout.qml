@@ -507,6 +507,12 @@ Item {
         navit: NavitController
     }
 
+    AlertState {
+        id: alertState
+
+        navit: NavitController
+    }
+
     DrivingState {
         id: drivingState
 
@@ -729,6 +735,24 @@ Item {
         active: placeSheet.visible
     }
 
+    // The place that the driver is told about, as long as its sign doesn't cover the arrow of the vehicle
+    MapPin {
+        id: alertPin
+
+        readonly property bool covering: {
+            const vehicle = position ? __root.navit1.positionOf(alertState.vehicle) : undefined;
+            return vehicle !== undefined && Math.hypot(vehicle.x - position.x, vehicle.y - position.y) < Theme.touchSize * 0.7;
+        }
+
+        objectName: "alertPin"
+        map: __root.navit1
+        coordinate: alertState.coordinate
+        active: alertSign.visible
+        visible: position !== undefined && !covering
+        opacity: alertSign.brightness
+        source: alertState.active ? "assets/alert-" + alertState.image + ".svg" : ""
+    }
+
     RouteStops {
         anchors.fill: parent
         map: __root.navit1
@@ -902,6 +926,22 @@ Item {
             icon: voiceState.muted ? "assets/ionicons/md-volume-off.svg" : "assets/ionicons/md-volume-high.svg"
             iconColor: voiceState.muted ? Theme.warning : Theme.foreground
             onClicked: voiceState.muted = !voiceState.muted
+        }
+
+        // At the edge, where neither the instructions nor the arrow of the vehicle are
+        AlertSign {
+            id: alertSign
+
+            readonly property real margin: parent.width * 0.025
+            readonly property real freeLeft: __root.drawerOpen && !__root.portrait ? controls.freeArea.x - controls.x : 0
+
+            objectName: "alertSign"
+            x: Math.max(freeLeft + margin, mapControls.x + mapControls.width + Theme.spacing)
+            y: muteButton.y - height - Theme.spacing
+            visible: alertState.active && !placeSheet.visible && !__root.overview && !(__root.drawerOpen && __root.portrait)
+            image: alertState.image
+            distance: alertState.distance
+            limit: alertState.limit
         }
 
         StreetLabel {
@@ -1402,6 +1442,7 @@ Item {
             voice: voiceState
             buildings: buildingState
             hasBuildings: __root.navit1 !== null && __root.navit1.enable3DBuildings !== undefined
+            alerts: alertState
             onChoiceRequested: (kind) => {
                 close();
                 __root.state = "searchDrawerOpen";

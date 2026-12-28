@@ -3461,6 +3461,18 @@ msgstr "Utilisez %1"
 msgid "In %1, keep in %2"
 msgstr "Dans %1, restez sur %2"
 
+msgid "Level crossing in %1"
+msgstr "Passage à niveau dans %1"
+
+msgid "Speed camera in %1"
+msgstr "Radar dans %1"
+
+msgid "Sharp bend to the left ahead"
+msgstr "Virage serré à gauche"
+
+msgid "Sharp bend to the right ahead"
+msgstr "Virage serré à droite"
+
 msgid "the left lane"
 msgstr "la voie de gauche"
 

@@ -64,6 +64,14 @@ Any number of maps can be used at the same time:
 * **data**: the file or the folder. It can have variables like ``$HOME`` and the wildcards ``*`` and ``?``. If several files match, only the first one is used. For packages it is the newest one of each region.
 * **enabled**: ``false`` if the map shouldn't be used. Maps can also be switched off in the menu.
 
+.. _alerts:
+
+Alerts
+''''''
+What the driver should know in time: level crossings, sharp bends, schools and speed cameras.
+
+.. include:: alerts.rst
+
 Search
 ''''''
 Which words the search field for map packages understands.

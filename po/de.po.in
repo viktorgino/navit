@@ -4940,6 +4940,51 @@ msgstr "Auf %1 einordnen"
 msgid "In %1, keep in %2"
 msgstr "In %1 auf %2 bleiben"
 
+msgid "Level crossing in %1"
+msgstr "Bahnübergang in %1"
+
+msgid "Speed camera in %1"
+msgstr "Blitzer in %1"
+
+msgid "Sharp bend to the left ahead"
+msgstr "Scharfe Linkskurve voraus"
+
+msgid "Sharp bend to the right ahead"
+msgstr "Scharfe Rechtskurve voraus"
+
+msgid "Alerts"
+msgstr "Hinweise"
+
+msgid "Level crossings"
+msgstr "Bahnübergänge"
+
+msgid "Sharp bends if you are too fast"
+msgstr "Scharfe Kurven, wenn Sie zu schnell sind"
+
+msgid "Schools on weekdays"
+msgstr "Schulen an Werktagen"
+
+msgid "Speed cameras"
+msgstr "Blitzer"
+
+msgid "Say alerts, too"
+msgstr "Hinweise auch ansagen"
+
+msgid "There are none, because the map doesn't tell in which country you are"
+msgstr "Es gibt keine, weil die Karte nicht sagt, in welchem Land Sie sind"
+
+msgid "There are none as long as it isn't known in which country you are"
+msgstr "Es gibt keine, solange nicht bekannt ist, in welchem Land Sie sind"
+
+msgid "%1: there are none, because they are forbidden for drivers here"
+msgstr "%1: Es gibt keine, weil sie hier für Fahrer verboten sind"
+
+msgid "%1: there are none, because only danger zones may be shown here"
+msgstr "%1: Es gibt keine, weil hier nur Gefahrenbereiche gezeigt werden dürfen"
+
+msgid "%1: there are none, because it isn't known whether they are allowed here"
+msgstr "%1: Es gibt keine, weil nicht bekannt ist, ob sie hier erlaubt sind"
+
 msgid "the left lane"
 msgstr "dem linken Fahrstreifen"
 

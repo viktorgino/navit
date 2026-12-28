@@ -700,6 +700,12 @@
         <file>NavitGUI/assets/ionicons/md-woman.svg</file>
         <file>NavitGUI/assets/2d-view.png</file>
         <file>NavitGUI/assets/3d-view.png</file>
+        <file>NavitGUI/assets/alert-bend-left.svg</file>
+        <file>NavitGUI/assets/alert-bend-right.svg</file>
+        <file>NavitGUI/assets/alert-camera.svg</file>
+        <file>NavitGUI/assets/alert-crossing.svg</file>
+        <file>NavitGUI/assets/alert-crossing-open.svg</file>
+        <file>NavitGUI/assets/alert-school.svg</file>
         <file>NavitGUI/assets/arrow2d.png</file>
         <file>NavitGUI/assets/arrow3d.png</file>
         <file>NavitGUI/assets/compass-face.svg</file>

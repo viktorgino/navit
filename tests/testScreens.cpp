@@ -19,6 +19,7 @@
 #include "core/router.h"
 #include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
+#include "graphics/gui/alertstate.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitpoimodel.h"
@@ -639,6 +640,7 @@ class TestScreens : public QObject {
             {"mapRules", "Map Rules"},      {"display", "Display Settings"}, {"layouts", "Layout"},
             {"layers", "Layers"},           {"settings", "Settings"},        {"maps", "Maps"},
             {"vehicleProfiles", "Vehicle"}, {"vehicles", "Position Source"}, {"ownPlaces", "Home and Work"},
+            {"alerts", "Alerts"},
         };
         for (const auto &[action, title] : pages) {
             QVERIFY(QMetaObject::invokeMethod(
@@ -2177,6 +2179,133 @@ class TestScreens : public QObject {
             QCOMPARE(sign && sign->isVisible(), state.limit > 0);
         }
         replace("SpeedGauge", "speed", 47);
+    }
+
+    /** What the driver should know in time is at the edge, with any screen and beside everything that he needs more */
+    void alerts() {
+        QQuickItem *sign = m_layout->findChild<QQuickItem *>("alertSign");
+        QVERIFY(sign && !sign->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNavigationState"));
+        replace("MapNavigationBar", "timeLeft", "1 h 22 min");
+        replace("MapNavigationBar", "distanceLeft", "105 km");
+        replace("Instructions", "distance", "600 m");
+        replace("Instructions", "street", "Hafenstraße");
+        replace("StreetLabel", "street", "Ringallee (B 1)");
+        const auto set = [&](const char *name, const QVariant &value) {
+            QVERIFY2(QQmlProperty::write(sign, name, value), name);
+        };
+        const auto finished = qScopeGuard([&] {
+            QQmlProperty::write(sign, "visible", false);
+            QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState");
+            setSize(displays[0]);
+        });
+        struct State {
+            const char *image, *distance;
+            int limit;
+        };
+        const State states[] = {
+            {"crossing", "300 m", 0},   {"crossing-open", "1000 ft", 0}, {"bend-left", "150 m", 0},
+            {"bend-right", "150 m", 0}, {"camera", "200 m", 50},         {"school", "", 0},
+        };
+        set("visible", true);
+        for (const State &state : states) {
+            set("image", state.image);
+            set("distance", state.distance);
+            set("limit", state.limit);
+            const auto *image = sign->findChild<QQuickItem *>("alertImage");
+            QVERIFY(QFile::exists(":/NavitGUI/assets/" + image->property("source").toUrl().fileName()));
+            show(qPrintable(QString("alert-") + state.image));
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(sign->findChild<QQuickItem *>("alertLimit")->isVisible(), state.limit > 0);
+            QCOMPARE(sign->findChild<QQuickItem *>("alertDistance")->isVisible(), *state.distance != 0);
+        }
+
+        set("distance", "300 m");
+        const auto rect = [](const QQuickItem *i) { return i->mapRectToScene(i->boundingRect()); };
+        for (const bool controls : {false, true}) {
+            if (controls) {
+                QVERIFY(QMetaObject::invokeMethod(item("MapControls"), "showControls"));
+                m_layout->findChild<QObject *>("mapControlsTimer")->setProperty("running", false);
+            }
+            for (const Display &display : displays) {
+                setSize(display);
+                finishAnimations();
+                arrange(m_layout);
+                const QByteArray size = QByteArray::number(display.size.width());
+                QVERIFY(sign->isVisible() && rect(m_layout).contains(rect(sign)));
+                for (const char *other :
+                     {"Instructions", "SpeedGauge", "MapNavigationBar", "MapControls", "JunctionInfo", "StreetLabel"}) {
+                    if (item(other)->isVisible())
+                        QVERIFY2(!rect(sign).intersects(rect(item(other))), size + ' ' + other);
+                }
+                const auto *mute = m_layout->findChild<QQuickItem *>("muteButton");
+                QVERIFY2(!mute->isVisible() || !rect(sign).intersects(rect(mute)), size);
+                /* the arrow of the vehicle and the street before it are in the middle */
+                const double middle = m_layout->width() / 2, free = m_layout->width() * 0.1;
+                QVERIFY2(!rect(sign).intersects(QRectF(middle - free, 0, 2 * free, m_layout->height())), size);
+            }
+            setSize(displays[0]);
+        }
+        reset();
+        /* what is chosen now is more important */
+        m_layout->setState("menuDrawerOpen");
+        setSize(displays[4]);
+        finishAnimations();
+        reset();
+    }
+
+    void alertsPage_data() { placeDetails_data(); }
+    /** The driver chooses what he wants, and sees why there are no cameras */
+    void alertsPage() {
+        QFETCH(bool, german);
+        German translator({"AlertsPage", "AlertState"});
+        if (german) {
+            QCoreApplication::installTranslator(&translator);
+            m_gui.engine->retranslate();
+        }
+        auto *alerts = m_layout->findChild<AlertState *>();
+        QVERIFY(alerts);
+        const AlertSettings before = m_gui.navit->getAlertSettings();
+        const auto finished = qScopeGuard([&] {
+            m_gui.navit->setAlertSettings(before);
+            if (!german) return;
+            QCoreApplication::removeTranslator(&translator);
+            m_gui.engine->retranslate();
+        });
+        QQuickItem *menu = item("MenuDrawer");
+        m_layout->setState("menuDrawerOpen");
+        QVERIFY(QMetaObject::invokeMethod(
+            menu, "menuItemClicked", QVariant(german ? "Hinweise" : "Alerts"), QVariant("alerts"), QVariant(),
+            QVariant(0)));
+        finishAnimations();
+        const auto row = [&](const char *name) { return menu->findChild<QQuickItem *>(name); };
+        QVERIFY(row("alertsPage"));
+        /* it isn't known where the vehicle is */
+        QVERIFY(row("cameraNotice")->isVisible() && !row("cameraNotice")->property("text").toString().isEmpty());
+        show(german ? "menu-alerts-german" : "menu-alerts", menu);
+        if (QTest::currentTestFailed()) return;
+
+        QVERIFY(!row("speedCameras")->property("active").toBool());
+        const std::pair<const char *, bool AlertSettings::*> switches[] = {
+            {"levelCrossings", &AlertSettings::levelCrossings},
+            {"sharpBends", &AlertSettings::sharpBends},
+            {"schools", &AlertSettings::schools},
+            {"speedCameras", &AlertSettings::speedCameras},
+            {"alertVoice", &AlertSettings::voice},
+        };
+        for (const auto &[name, setting] : switches) {
+            const bool was = before.*setting;
+            QCOMPARE(row(name)->property("active").toBool(), was);
+            QVERIFY(QMetaObject::invokeMethod(row(name), "clicked"));
+            QCOMPARE(row(name)->property("active").toBool(), !was);
+            QTRY_VERIFY(m_gui.navit->getAlertSettings().*setting == !was);
+            /* it is remembered */
+            QTRY_VERIFY(
+                m_gui.navit->getBookmarks().alertSettings() &&
+                (*m_gui.navit->getBookmarks().alertSettings()).*setting == !was);
+        }
+        reset();
+        QVERIFY2(translator.missing().isEmpty(), qPrintable(translator.missing()));
     }
 
     /** The street of the vehicle and the next one of the route */

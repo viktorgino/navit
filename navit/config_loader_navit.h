@@ -10,6 +10,7 @@
 
 #include "config_loader_layout.h"
 #include "core/announce_times.h"
+#include "core/driver_alerts.h"
 #include "core/route_options.h"
 
 /**
@@ -271,6 +272,21 @@ struct NavitSpeedWarningConfig {
     }
 };
 
+/** What the driver is told about on his way until he changes it in the program, see DriverAlerts */
+struct NavitAlertsConfig {
+    AlertSettings settings;
+
+    static constexpr const char *configName = "NavitAlertsConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("level_crossings", settings.levelCrossings);
+        f.optional("sharp_bends", settings.sharpBends);
+        f.optional("schools", settings.schools);
+        f.optional("speed_cameras", settings.speedCameras);
+        f.optional("voice", settings.voice);
+    }
+};
+
 /** What can be used while driving, see DrivingMonitor */
 struct NavitDrivingRestrictionsConfig {
     bool enabled = true;
@@ -376,7 +392,8 @@ struct NavitConfig {
     NavitRouteConfig route;
     NavitNavigationConfig navigation;
     NavitSpeechConfig speech;
-    NavitSpeedWarningConfig speed_warning;               /**< See getSpeedWarning() */
+    NavitSpeedWarningConfig speed_warning; /**< See getSpeedWarning() */
+    NavitAlertsConfig alerts;
     NavitDrivingRestrictionsConfig driving_restrictions; /**< See getDrivingRestrictions() */
     NavitPerformanceConfig performance;                  /**< See getPerformance() */
     std::vector<NavitTrafficConfig> traffic;
@@ -512,6 +529,7 @@ struct NavitConfig {
         f.optional("navigation", navigation);
         f.optional("speech", speech);
         f.optional("speed_warning", speed_warning);
+        f.optional("alerts", alerts);
         f.optional("driving_restrictions", driving_restrictions);
         f.optional("performance", performance);
         f.optional("traffic", traffic);

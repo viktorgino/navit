@@ -37,6 +37,8 @@ class NAVIT_CORE_EXPORT NavitSignals : public QObject {
     void routeOptionsChanged();
     /** See NavitInterface::isShowingBuildings() */
     void showBuildingsChanged();
+    /** See NavitInterface::getAlertSettings() */
+    void alertSettingsChanged();
     /** Another vehicle is used, see NavitInterface::getVehicleName() */
     void vehicleChanged();
     /** The active vehicle has moved, see NavitInterface::getVehicleState() */

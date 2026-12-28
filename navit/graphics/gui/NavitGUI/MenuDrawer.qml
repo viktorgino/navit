@@ -14,6 +14,7 @@ Item {
     required property BuildingState buildings
     //* Whether the map can show buildings with their height
     required property bool hasBuildings
+    required property AlertState alerts
 
     signal closeMenu()
     signal routeOverview()
@@ -133,6 +134,9 @@ Item {
                 "model": menuSettingsModel,
                 "onlyParked": true
             });
+            break;
+        case "alerts":
+            menuStack.push(alertsView);
             break;
         case "ownPlaces":
             menuStack.push(menuListView, {
@@ -424,6 +428,19 @@ Item {
     }
 
     Component {
+        id: alertsView
+
+        AlertsPage {
+            alerts: __root.alerts
+            driving: __root.driving
+            hasVoice: __root.voice.available
+            onBackRequested: menuStack.pop()
+            onCloseRequested: __root.closeMenu()
+        }
+
+    }
+
+    Component {
         id: regionsView
 
         MapRegions {
@@ -568,6 +585,12 @@ Item {
             name: qsTr("Position Source")
             action: "vehicles"
             imageUrl: ""
+        }
+
+        ListElement {
+            name: qsTr("Alerts")
+            action: "alerts"
+            imageUrl: "qrc:/NavitGUI/assets/ionicons/md-warning.svg"
         }
 
         ListElement {

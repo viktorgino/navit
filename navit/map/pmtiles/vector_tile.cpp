@@ -22,7 +22,7 @@ using Point = VectorTile::Point;
 using Item = VectorTile::Item;
 using Property = VectorTile::Property;
 
-/** The attributes that are needed to draw the map */
+/** The attributes that are needed to draw the map, and the ones for DriverAlerts */
 enum class Key {
     Unknown,
     Type,
@@ -37,10 +37,16 @@ enum class Key {
     Oneway,
     Roundabout,
     Tunnel,
-    Network
+    Network,
+    /* only a few items have these */
+    MaxSpeed,
+    Direction,
+    Barrier,
+    Hazard,
+    Hours,
 };
 
-constexpr std::array<std::pair<std::string_view, Key>, 13> keys{{
+constexpr std::array<std::pair<std::string_view, Key>, 18> keys{{
     {"type", Key::Type},
     {"name", Key::Name},
     {"ref", Key::Ref},
@@ -54,11 +60,18 @@ constexpr std::array<std::pair<std::string_view, Key>, 13> keys{{
     {"roundabout", Key::Roundabout},
     {"tunnel", Key::Tunnel},
     {"network", Key::Network},
+    {"maxspeed", Key::MaxSpeed},
+    {"direction", Key::Direction},
+    {"barrier", Key::Barrier},
+    {"hazard", Key::Hazard},
+    {"hours", Key::Hours},
 }};
 
 constexpr double meters_per_level = 3;
 /** Nothing is higher, so it must be a mistake in the map */
 constexpr double max_height = 1000;
+/** In km/h, no limit is higher */
+constexpr double max_limit = 200;
 
 /** Areas go further than the border of their tile by at least this part of its width, see docs/pmtiles.rst */
 constexpr int min_overlap = 64;
@@ -425,6 +438,21 @@ class Decoder {
         if (bottom == top && min_height < height) bottom--;
         if (top) m_properties.push_back({attr_height, top});
         if (bottom > 0) m_properties.push_back({attr_min_height, bottom});
+
+        /* All streets have a limit, but the position gets it from the data for routes. Here it would only need memory.
+         */
+        if (type == type_tec_common) {
+            if (const double limit = number(Key::MaxSpeed).value_or(0); limit > 0 && limit <= max_limit)
+                m_properties.push_back({attr_maxspeed, static_cast<int>(std::lround(limit))});
+            if (const std::optional<double> direction = number(Key::Direction);
+                direction && *direction >= 0 && *direction <= 360)
+                m_properties.push_back({attr_direction, static_cast<int>(std::lround(*direction)) % 360});
+        }
+        if (type == type_poi_level_crossing) text(Key::Barrier, attr_crossing_barrier);
+        if (default_flags && values[static_cast<std::size_t>(Key::Hazard)]) {
+            text(Key::Hazard, attr_street_hazard);
+            text(Key::Hours, attr_open_hours);
+        }
     }
 
     /**
