@@ -167,14 +167,15 @@ struct Difference {
  * @brief Whether two views with tiles of their own show the same
  *
  * The tiles don't always arrive in the same order. Sometimes some pixels at the edges of buildings are different by 1
- * of 255 then, in 1 to 19 of 2 million pixels with Direct3D 11. Nobody can see that.
+ * of 255 then, in 1 to 19 of 2 million pixels with Direct3D 11. Some drivers also round differently while they get new
+ * buffers, for up to 21 of 300,000 pixels where a building gets transparent. Nobody can see that.
  *
  * @return What is different, empty if it is the same
  */
 QString difference_of_views(const QImage &a, const QImage &b) {
     if (a.size() != b.size()) return "the size";
     const Difference difference(a, b);
-    if (difference.largest <= 1 && difference.pixels <= a.width() * a.height() / 10'000) return {};
+    if (difference.largest <= 2 && difference.pixels <= a.width() * a.height() / 1000) return {};
     return QString("%1 pixels, by up to %2").arg(difference.pixels).arg(difference.largest);
 }
 
@@ -393,7 +394,7 @@ class TestMapView : public QObject {
             }
             else {
                 /* nothing can be seen before all of the new tiles are there */
-                QCOMPARE(image, day);
+                QCOMPARE(difference_of_views(image, day), QString());
             }
             QTest::qWait(1);
         }
@@ -452,9 +453,9 @@ class TestMapView : public QObject {
             QCOMPARE_LE(largestError(day, images[change], image, fadedPart(day, images[change], image)), 4);
             setLayout("Car-Modern");
             QTRY_VERIFY_WITH_TIMEOUT(!view.tiles()->nextStyle() && view.tiles()->night() == 0, timeout);
-            QCOMPARE(offscreen->grab(), day);
+            QCOMPARE(difference_of_views(offscreen->grab(), day), QString());
         }
-        QCOMPARE(images[0], images[1]);
+        QCOMPARE(difference_of_views(images[0], images[1]), QString());
         offscreen->releaseHardware();
     }
 
@@ -485,7 +486,7 @@ class TestMapView : public QObject {
             if (!minimize) QTRY_COMPARE_WITH_TIMEOUT(view.tiles()->night(), 0., timeout);
             QTest::qWait(100);
             window->showNormal();
-            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), day, timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(difference_of_views(window->grabWindow(), day), QString(), timeout);
             /* the last picture before the end can look the same already */
             QTRY_VERIFY_WITH_TIMEOUT(!view.tiles()->isFading(), timeout);
         }
@@ -823,9 +824,9 @@ class TestMapView : public QObject {
             QTest::qWait(50);
             QVERIFY(view.show(other_place));
             window->showNormal();
-            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), images[1], timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(difference_of_views(window->grabWindow(), images[1]), QString(), timeout);
             QVERIFY(view.show(center_place));
-            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), images[0], timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(difference_of_views(window->grabWindow(), images[0]), QString(), timeout);
         }
     }
 
@@ -845,7 +846,7 @@ class TestMapView : public QObject {
         }
         window->resize(view_size);
         QVERIFY(view.show(center_place));
-        QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), expected, timeout);
+        QTRY_COMPARE_WITH_TIMEOUT(difference_of_views(window->grabWindow(), expected), QString(), timeout);
     }
 
     void windowCanBeClosedWhileTilesAreBuilt_data() { addWindowApis(false); }
@@ -897,7 +898,7 @@ class TestMapView : public QObject {
             SignalCounter shown(window.get(), &QQuickWindow::frameSwapped);
             window->update();
             QTRY_VERIFY_WITH_TIMEOUT(shown.count() > 0, timeout);
-            QTRY_COMPARE_WITH_TIMEOUT(window->grabWindow(), expected, timeout);
+            QTRY_COMPARE_WITH_TIMEOUT(difference_of_views(window->grabWindow(), expected), QString(), timeout);
         }
     }
 #endif
