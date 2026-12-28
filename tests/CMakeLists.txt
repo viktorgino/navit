@@ -433,6 +433,10 @@ if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))
     navit_add_test(test_camera_director testCameraDirector.cpp)
     target_link_libraries(test_camera_director PRIVATE graphics_qt)
 
+    # The shape of buildings, without graphics hardware
+    navit_add_test(test_buildings testBuildings.cpp)
+    target_link_libraries(test_buildings PRIVATE graphics_qt)
+
     # The names and numbers along the streets, without graphics hardware
     navit_add_test(test_street_labels testStreetLabels.cpp)
     target_link_libraries(test_street_labels PRIVATE graphics_qt Qt6::Quick)

@@ -45,6 +45,8 @@ class MeshBuffer {
     void addTriangles(std::span<const std::array<double, 2>> points, std::span<const uint32_t> indices);
     void addRectangle(double x0, double y0, double x1, double y1);
     void addVertex(const QVector3D &position);
+    /** Add triangles anywhere in the scene, their corners can be shared */
+    void addTriangles(std::span<const QVector3D> positions, std::span<const uint32_t> indices);
 
     bool isEmpty() const { return m_indices.empty(); }
     size_t triangleCount() const { return m_indices.size() / 3; }

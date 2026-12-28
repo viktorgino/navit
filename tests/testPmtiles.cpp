@@ -49,6 +49,8 @@ struct ReadItem {
     std::vector<PointList> holes;
     std::optional<CoordRect> cut;
     QString numbers = {}, networks = {}; /**< Of a road */
+    std::optional<int> min_height = {};
+    QString building = {};
 
     bool operator==(const ReadItem &) const = default;
 };
@@ -69,7 +71,9 @@ std::vector<ReadItem> read(const Map &map, const std::optional<MapSelection> &se
              .holes = item.holes(),
              .cut = reader->cutAt(),
              .numbers = item.text(attr_street_name_systematic),
-             .networks = item.text(attr_street_network)});
+             .networks = item.text(attr_street_network),
+             .min_height = item.number(attr_min_height),
+             .building = item.text(attr_building)});
     }
     return ret;
 }
@@ -227,6 +231,36 @@ class TestPmtiles : public QObject {
         QCOMPARE(items[4].label, QString::fromUtf8("Tref\xc3\xaf"));
         QVERIFY(items[5].coords == PointList({toMap(left, {70, 80})}));
         for (const ReadItem &item : items) QVERIFY(!item.cut);
+    }
+
+    void readsWhatIsKnownOfBuildings() {
+        using Attributes = decltype(Feature::attributes);
+        const auto read_one = [this](const Attributes &attributes) {
+            Attributes all{{"type", "poly_building"}};
+            all.insert(all.end(), attributes.begin(), attributes.end());
+            return read(openTile({{Kind::Areas, all, {{{100, 100}, {200, 100}, {200, 200}}}}})).at(0);
+        };
+        const ReadItem all = read_one(
+            {{"height", 12.4},
+             {"levels", std::int64_t(9)},
+             {"min_height", 3.6},
+             {"min_level", std::int64_t(2)},
+             {"building", "house"},
+             {"layer", std::int64_t(1)}});
+        QCOMPARE(all.height, 12);
+        QCOMPARE(all.min_height, 4);
+        QCOMPARE(all.building, "house");
+        const ReadItem levels = read_one({{"levels", std::int64_t(5)}, {"min_level", std::int64_t(2)}});
+        QCOMPARE(levels.height, 15);
+        QCOMPARE(levels.min_height, 6);
+        QCOMPARE(levels.building, QString());
+        /* older packages have none of it */
+        const ReadItem none = read_one({});
+        QVERIFY(!none.height && !none.min_height && none.building.isEmpty());
+        for (const double wrong : {0., -3., 1001., 1e300, std::numeric_limits<double>::quiet_NaN()}) {
+            const ReadItem item = read_one({{"height", wrong}, {"min_height", wrong}});
+            QVERIFY2(!item.height && !item.min_height, qPrintable(QString::number(wrong)));
+        }
     }
 
     /** The map can be newer than Navit, or not be made for it */

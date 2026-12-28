@@ -10,6 +10,7 @@
 #include <span>
 #include <unordered_map>
 
+#include "building_shape.h"
 #include "map_camera.h"
 #include "mesh_buffer.h"
 
@@ -38,8 +39,6 @@ namespace {
 using Position = std::array<double, 2>; /**< Relative to the south west corner of the tile */
 using Ring = std::vector<Position>;
 
-constexpr double default_building_height = 8; /**< In meters */
-
 /**
  * How often the triangulation may look at a point, for an area and for all areas of a tile. A damaged area with some
  * ten thousands of points could keep us busy for hours otherwise. This takes a few seconds at most. Real areas need
@@ -50,7 +49,7 @@ constexpr std::size_t max_area_steps = 20'000'000, max_tile_steps = 100'000'000;
 struct BuildItem {
     bool is_below = false; /**< It belongs to a map that is drawn below the packages, see MapGround */
     int flags = 0;
-    int height = 0; /**< In meters, 0 if it isn't known */
+    BuildingShape::Source building; /**< Without its ground plan */
     QString label;
     QString name;    /**< Of a point the whole #label, of a line what is written along it */
     QString numbers; /**< Of a road, see StreetLine */
@@ -81,6 +80,16 @@ double ring_extent(const Ring &ring) {
         y0 = std::min(y0, p[1]), y1 = std::max(y1, p[1]);
     }
     return std::max(x1 - x0, y1 - y0);
+}
+
+/** The size of the area in a ring, in square units */
+double ring_size(const Ring &ring) {
+    double ret = 0;
+    for (size_t i = 0; i < ring.size(); i++) {
+        const Position &p = ring[i], &q = ring[(i + 1) % ring.size()];
+        ret += p[0] * q[1] - q[0] * p[1];
+    }
+    return std::abs(ret) / 2;
 }
 
 /** Cut off everything outside of the square from (0, 0) to (size, size), see Sutherland-Hodgman */
@@ -223,6 +232,7 @@ class TileMesher {
     const double m_line_pixel;
     MeshBuffer m_ground;
     MeshBuffer m_buildings;
+    std::vector<QVector3D> m_corners; /**< Reused for all buildings */
 
     std::unordered_map<const BuildItem *, TileLabel> m_point_labels;
     struct LineLabel {
@@ -551,7 +561,11 @@ class TileMesher {
             if (item.points.size() < 3 || !isInside(item.points.front())) continue;
             if (ring_extent(item.points) < 3 * m_pixel) continue;
 
-            const float height = (item.height > 0 ? item.height : default_building_height) * scale;
+            BuildingShape::Source source = item.building;
+            /* nobody knows how large it is if the next tile of the map has the rest of it */
+            if (!item.border) source.ground = ring_size(item.points) / (scale * scale);
+            const BuildingShape shape = BuildingShape::from(source);
+            const float bottom = shape.bottom * scale, top = shape.top * scale;
             std::vector<Ring> rings{item.points};
             for (const Ring &hole : item.holes) {
                 if (hole.size() >= 3) rings.push_back(hole);
@@ -559,29 +573,47 @@ class TileMesher {
             const std::vector<uint32_t> indices = cutIntoTriangles(rings);
             if (indices.empty()) continue;
 
-            Ring points;
-            for (const Ring &ring : rings) points.insert(points.end(), ring.begin(), ring.end());
             m_buildings.setPaint(base);
-            for (uint32_t index : indices)
-                m_buildings.addVertex(QVector3D(points[index][0], height, -points[index][1]));
-
+            addPlate(rings, indices, top);
             for (const Ring &ring : rings) {
-                for (size_t i = 0; i < ring.size(); i++) addWall(ring[i], ring[(i + 1) % ring.size()], height, base);
+                for (size_t i = 0; i < ring.size(); i++)
+                    addWall(ring[i], ring[(i + 1) % ring.size()], bottom, top, base);
+            }
+            /* the camera can be lower than a bridge between two houses */
+            if (bottom > 0) {
+                m_buildings.setPaint(shaded(base, 0));
+                addPlate(rings, indices, bottom);
             }
         }
     }
 
-    void addWall(const Position &p, const Position &q, float height, const QColor &color) {
+    /** Add the roof or the floor of a building */
+    void addPlate(const std::vector<Ring> &rings, std::span<const uint32_t> indices, float height) {
+        m_corners.clear();
+        for (const Ring &ring : rings) {
+            for (const Position &p : ring) m_corners.emplace_back(p[0], height, -p[1]);
+        }
+        m_buildings.addTriangles(m_corners, indices);
+    }
+
+    static QColor shaded(const QColor &color, double light) {
+        return QColor::fromRgbF(
+            color.redF() * (0.72 + 0.18 * light), color.greenF() * (0.72 + 0.18 * light),
+            color.blueF() * (0.74 + 0.18 * light));
+    }
+
+    void addWall(const Position &p, const Position &q, float bottom, float top, const QColor &color) {
         const double dx = q[0] - p[0], dy = q[1] - p[1];
         const double length = std::hypot(dx, dy);
         if (length <= 0) return;
         /* light from the north west, the same for both sides of a wall because rings can have any orientation */
         const double light = std::abs(dx * 0.5 + dy * 0.87) / length;
-        m_buildings.setPaint(QColor::fromRgbF(
-            color.redF() * (0.72 + 0.18 * light), color.greenF() * (0.72 + 0.18 * light),
-            color.blueF() * (0.74 + 0.18 * light)));
-        const QVector3D a(p[0], 0, -p[1]), b(q[0], 0, -q[1]), up(0, height, 0);
-        for (const QVector3D &v : {a, b, b + up, a, b + up, a + up}) m_buildings.addVertex(v);
+        m_buildings.setPaint(shaded(color, light));
+        const QVector3D corners[] = {
+            QVector3D(p[0], bottom, -p[1]), QVector3D(q[0], bottom, -q[1]), QVector3D(q[0], top, -q[1]),
+            QVector3D(p[0], top, -p[1])};
+        static constexpr uint32_t indices[] = {0, 1, 2, 0, 2, 3};
+        m_buildings.addTriangles(corners, indices);
     }
 };
 
@@ -653,7 +685,11 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
             if (!type.isPoint() && !type.isArea()) readNames(*item, build_item);
             build_item.label = shorten(build_item.label);
             if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
-            if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);
+            if (type == type_poly_building)
+                build_item.building = {
+                    .height = item->number(attr_height),
+                    .min_height = item->number(attr_min_height),
+                    .kind = item->text(attr_building)};
             for (const PointList &hole : item->holes()) build_item.holes.push_back(to_local(hole));
             if (const std::optional<CutBorder> border = item->cutBorder()) {
                 build_item.border.emplace();

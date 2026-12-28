@@ -23,15 +23,33 @@ using Item = VectorTile::Item;
 using Property = VectorTile::Property;
 
 /** The attributes that are needed to draw the map */
-enum class Key { Unknown, Type, Name, Ref, HouseNumber, Height, Levels, Oneway, Roundabout, Tunnel, Network };
+enum class Key {
+    Unknown,
+    Type,
+    Name,
+    Ref,
+    HouseNumber,
+    Height,
+    Levels,
+    MinHeight,
+    MinLevel,
+    Building,
+    Oneway,
+    Roundabout,
+    Tunnel,
+    Network
+};
 
-constexpr std::array<std::pair<std::string_view, Key>, 10> keys{{
+constexpr std::array<std::pair<std::string_view, Key>, 13> keys{{
     {"type", Key::Type},
     {"name", Key::Name},
     {"ref", Key::Ref},
     {"housenumber", Key::HouseNumber},
     {"height", Key::Height},
     {"levels", Key::Levels},
+    {"min_height", Key::MinHeight},
+    {"min_level", Key::MinLevel},
+    {"building", Key::Building},
     {"oneway", Key::Oneway},
     {"roundabout", Key::Roundabout},
     {"tunnel", Key::Tunnel},
@@ -389,10 +407,16 @@ class Decoder {
         if (number(Key::Tunnel).value_or(0) != 0) flags |= AF_UNDERGROUND;
         if (flags && default_flags) m_properties.push_back({attr_flags, *default_flags | flags});
 
-        std::optional<double> height = number(Key::Height);
-        if (!height && number(Key::Levels)) height = *number(Key::Levels) * meters_per_level;
-        if (height && *height > 0 && *height <= max_height)
-            m_properties.push_back({attr_height, std::max(static_cast<int>(std::lround(*height)), 1)});
+        /** In whole meters, 0 if it isn't known or can't be right */
+        const auto meters = [&](Key key, Key level_key) {
+            std::optional<double> ret = number(key);
+            if (!ret && number(level_key)) ret = *number(level_key) * meters_per_level;
+            return ret && *ret > 0 && *ret <= max_height ? std::max(static_cast<int>(std::lround(*ret)), 1) : 0;
+        };
+        text(Key::Building, attr_building);
+        const int height = meters(Key::Height, Key::Levels), min_height = meters(Key::MinHeight, Key::MinLevel);
+        if (height) m_properties.push_back({attr_height, height});
+        if (min_height) m_properties.push_back({attr_min_height, min_height});
     }
 
     /**

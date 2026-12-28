@@ -52,8 +52,14 @@ Attribute                      Meaning
 ``housenumber``                The number of a house
 ``oneway``                     1, or -1 against the direction of the line
 ``roundabout``, ``tunnel``     Whether the street is one, or is in one
-``height``                     Of a building, in meters
-``levels``                     The number of floors, for buildings without ``height``
+``height``                     Of a building, in meters. The number is ignored if it isn't above 0, or above 1000.
+``levels``                     The number of floors, for buildings without ``height``. Each one has 3 m.
+``min_height``                 Where a building begins if there is something below it, like a street. In meters above
+                               the ground.
+``min_level``                  The number of floors that are missing below it, for buildings without ``min_height``
+``building``                   ``garage``, ``house``, ``apartments``, ``industrial`` or ``church``. A building without
+                               a height is shown with 3, 7, 15, 8 or 12 m then. One without this gets a height that is
+                               usual for its size, from 3 m for a shed to 10 m for a shopping centre.
 ============================== ===================================================================
 
 Borders of the tiles

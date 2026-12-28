@@ -118,7 +118,8 @@ set(NAVIT_RENDERER3D_SHADERS "")
 if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
     target_sources(
         graphics_qt
-        PRIVATE ../renderer3d/camera_director.cpp
+        PRIVATE ../renderer3d/building_shape.cpp
+                ../renderer3d/camera_director.cpp
                 ../renderer3d/glyph_atlas.cpp
                 ../renderer3d/glyph_field.cpp
                 ../renderer3d/glyph_text.cpp
