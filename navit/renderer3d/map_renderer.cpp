@@ -22,10 +22,10 @@ struct MapRenderer::FrameValues {
     float fogNear;
     float fogFar;
     float fogStrength;
-    float heightScale; /**< From the height of a building to the part of the height of the camera */
+    float heightScale; /**< From the units of the map to meters */
     /* distances of a building from the camera */
     float sinkNear, sinkFar;   /**< It gets lower between them */
-    float closeNear, closeFar; /**< It rises between them */
+    float closeNear, closeFar; /**< It is transparent before them */
     float pixel[2];            /**< Size of one in the picture, which is 1 wide and high */
     float padding[2];
 };
@@ -45,6 +45,7 @@ static constexpr double vehicle_size = 44;
 /* No building hides this around the route and the vehicle. It fades out from 0.4 of it, see free.frag. */
 static constexpr double free_half_width = 10, free_radius = 12;         /**< In meters */
 static constexpr double min_free_half_width = 20, min_free_radius = 55; /**< In pixels */
+static constexpr double free_margin = 8;                                /**< Around both, also in pixels */
 /** The texture with it has one pixel for so many of the picture, in both directions */
 static constexpr int free_scale = 4;
 
@@ -610,12 +611,18 @@ void MapRenderer::addFreeGround(Draws &draws) const {
         if (route.ribbon && route.isFree)
             addRoute(draws.free, route, {}, std::max(free_half_width * meter, min_free_half_width * resolution));
     }
-    if (!m_frame.vehicle) return;
-    const QMatrix4x4 matrix = m_rhi->clipSpaceCorrMatrix() * m_frame.camera.viewProjection(m_frame.vehicle->coordinate);
-    Draw dot{.mesh = &m_free.dot, .indexCount = 6};
-    copy_matrix(matrix, dot.values.matrix);
-    dot.values.halfWidth = static_cast<float>(std::max(free_radius * meter, min_free_radius * resolution));
-    draws.free.push_back(dot);
+    if (m_frame.vehicle) {
+        const QMatrix4x4 matrix =
+            m_rhi->clipSpaceCorrMatrix() * m_frame.camera.viewProjection(m_frame.vehicle->coordinate);
+        Draw dot{.mesh = &m_free.dot, .indexCount = 6};
+        copy_matrix(matrix, dot.values.matrix);
+        dot.values.halfWidth = static_cast<float>(std::max(free_radius * meter, min_free_radius * resolution));
+        draws.free.push_back(dot);
+    }
+    for (Draw &draw : draws.free) {
+        draw.values.margin[0] = static_cast<float>(2 * free_margin / m_frame.camera.viewport.width());
+        draw.values.margin[1] = static_cast<float>(2 * free_margin / m_frame.camera.viewport.height());
+    }
 }
 
 void MapRenderer::addVehicle(Draws &draws) const {
@@ -645,10 +652,10 @@ quint32 MapRenderer::uniformStride() const {
     return m_rhi->ubufAligned(std::max(sizeof(DrawValues), sizeof(FrameValues)));
 }
 
-/** Where the buildings get lower because of their distance from the camera */
+/** Where the buildings get lower or transparent because of their distance from the camera */
 void MapRenderer::addBuildingValues(FrameValues &values) const {
     const MapCamera &camera = m_frame.camera;
-    values.heightScale = buildingRise(camera.pitch) / camera.scenePosition(camera.center).y();
+    values.heightScale = static_cast<float>(buildingRise(camera.pitch) / mercator_scale(camera.center.y()));
     if (!m_frame.fadeBuildings) {
         /* nothing is there, but not so far away that the shaders can't divide by it */
         values.sinkNear = 1e9f;
@@ -659,12 +666,12 @@ void MapRenderer::addBuildingValues(FrameValues &values) const {
     }
     values.sinkFar = static_cast<float>(buildingEnd(camera));
     values.sinkNear = values.sinkFar * 0.7f;
-    /* of the ground at the lower edge of the picture */
+    /* Of the ground at the lower edge of the picture. A building there has to be nearly half as high as the camera. */
     const double half_view = qDegreesToRadians(MapCamera::field_of_view / 2);
     const double edge = camera.scenePosition(camera.center).y() * std::cos(half_view) /
                         std::cos(qDegreesToRadians(std::min(camera.pitch, MapCamera::max_orbit)) - half_view);
-    values.closeNear = static_cast<float>(edge * 0.4);
-    values.closeFar = static_cast<float>(edge * 0.9);
+    values.closeNear = static_cast<float>(edge * 0.3);
+    values.closeFar = static_cast<float>(edge * 0.6);
 }
 
 /** Has to be called once for all pictures, the buffer can't be changed between them */
@@ -720,16 +727,16 @@ void MapRenderer::drawPicture(
                   vehicles = routes + draws.routes.size(), buildings = vehicles + draws.vehicles.size();
     draw(commands, size, m_ground_pipeline.get(), draws.ground, ground);
     draw(commands, size, m_route_pipeline.get(), draws.routes, routes);
-    const bool is_free = !draws.free.empty();
-    if (!is_free) draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles);
+    const bool can_fade = m_frame.fadeBuildings;
+    if (!can_fade) draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles);
     /* The colours are only blended once at a pixel, for what is closest. Without the depths of all buildings, walls
      * behind a transparent one would be seen or not, depending on the order of the triangles. */
-    if (is_free)
+    if (can_fade)
         draw(commands, size, m_building_depth_pipeline.get(), draws.buildings, buildings, m_free.bindings.get());
     draw(commands, size, m_building_pipeline.get(), draws.buildings, buildings, m_free.bindings.get());
-    /* The lowest part of a wall is never transparent, and can be over a road. With its depths in this part of the range
-     * the vehicle is in front of all, except for its own parts. */
-    if (is_free) draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles, nullptr, 0.1f);
+    /* A transparent wall would still make the vehicle paler. With its depths in this part of the range it is in front
+     * of all of them, but not of its own parts. */
+    if (can_fade) draw(commands, size, m_vehicle_pipeline.get(), draws.vehicles, vehicles, nullptr, 0.1f);
 }
 
 /** Draw the copy of the first picture over the next one */

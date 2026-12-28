@@ -11,11 +11,12 @@ layout(std140, binding = 1) uniform Frame
     vec4 fogColor;
     float fogNear;
     float fogFar;
+    float fogStrength;
 };
 
-// How much the ground has to be seen, from 0 to 1. It is less for what is far away.
+// How much the ground has to be seen, from 0 to 1. There is nothing to see in the fog.
 void main()
 {
     float part = 1.0 - smoothstep(0.4, 1.0, length(vSide));
-    fragColor = vec4(part * (1.0 - smoothstep(0.5 * fogNear, fogNear, vDepth)));
+    fragColor = vec4(part * (1.0 - smoothstep(fogNear, fogFar, vDepth) * fogStrength));
 }

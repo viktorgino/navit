@@ -53,8 +53,8 @@ class MapRenderer {
         BuildingColors buildings{};
         bool showBuildings = true; /**< Buildings with their height, if the map is tilted */
         /**
-         * Buildings are transparent where the vehicle or a route is behind them. The ones that are far away get lower,
-         * until only their ground plan is left where the tiles have none, and so do the ones at the camera.
+         * Buildings are transparent where the vehicle or a route is behind them, and right in front of the camera. The
+         * ones that are far away get lower, until only their ground plan is left where the tiles have none.
          */
         bool fadeBuildings = false;
         /** All tiles in memory. The buffers of the ones that are missing are released. */
@@ -130,9 +130,9 @@ class MapRenderer {
         float halfWidth;    /**< Of a route */
         float start[2];     /**< Of a route, a vertex that is behind it is moved to it */
         float direction[2]; /**< Of the route at the start, 0 if nothing has to be moved */
-        float padding[2];
-        float wall[4]; /**< The colour of the walls */
-        float plan[4]; /**< Of a building without its height */
+        float margin[2];    /**< Around FreeGround, for a target with a size of 2 */
+        float wall[4];      /**< The colour of the walls */
+        float plan[4];      /**< Of a building without its height */
     };
     struct Draw {
         const Mesh *mesh = nullptr;

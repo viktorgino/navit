@@ -85,7 +85,7 @@ The map drawn by the graphics hardware shows buildings with their height if it i
 
 The ground plan of a building is an area like any other one, with the elements for ``poly_building``. It is seen from above and from far away: buildings get lower in the distance until only the plan is left. The map fades them from one to the other, so the plan should have a similar colour.
 
-Buildings never hide where you are going. The ones in front of the route or of the vehicle are transparent at this place. **3D Buildings** in the display settings of the menu switches the heights off, and Navit remembers it. The map drawn by the processor (``"renderer": "cpu"``) has no heights, and the one of Qt Quick 3D can't make them transparent.
+Buildings never hide where you are going. The ones in front of the route or of the vehicle are transparent at this place, as far as the route can be seen before it disappears in the fog of the horizon. So is what is right in front of the camera. **3D Buildings** in the display settings of the menu switches the heights off, and Navit remembers it. The map drawn by the processor (``"renderer": "cpu"``) has no heights, and the one of Qt Quick 3D can't make them transparent.
 
 Layouts of older versions
 -------------------------
