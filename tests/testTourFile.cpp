@@ -416,7 +416,8 @@ class TestTourFile : public QObject {
         const auto write = [&](const QString &name, int age) {
             QFile file(stick.filePath(name));
             QVERIFY(QDir().mkpath(QFileInfo(file).path()));
-            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("x") == 1);
+            /* what is written after the time was set would change it again */
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("x") == 1 && file.flush());
             QVERIFY(
                 file.setFileTime(QDateTime::fromSecsSinceEpoch(1718966400 - age), QFileDevice::FileModificationTime));
         };
