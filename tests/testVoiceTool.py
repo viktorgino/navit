@@ -29,7 +29,11 @@ class TestVoicePackage(unittest.TestCase):
         self.voice = self.folder / "in" / "en_GB-tiny_voice-low.onnx"
         self.voice.parent.mkdir()
         self.voice.write_bytes(b"\x08 no real model")
-        self.settings = {"language": {"code": "en_GB"}, "speaker_id_map": {"p1": 0}}
+        self.settings = {
+            "audio": {"sample_rate": 16000, "quality": "low"},
+            "language": {"code": "en_GB"},
+            "speaker_id_map": {"p1": 0},
+        }
         self.write_card(PUBLIC)
 
     def write_card(self, card):
@@ -114,6 +118,60 @@ class TestVoicePackage(unittest.TestCase):
             self.write_card(card)
             self.refuses("licence")
 
+    def test_card_of_another_voice(self):
+        """All cards have the same name, so they are easily mixed up"""
+        heading = "# Model card for {}\n\n* Language: {} (English)\n" + PUBLIC
+        self.write_card(heading.format("tiny_voice (low)", "en_GB"))
+        self.assertTrue(self.package()[0])
+        shutil.rmtree(self.out)
+        for name, language in (("other (low)", "en_GB"), ("tiny_voice (high)", "en_GB"), ("tiny_voice (low)", "en_US")):
+            self.write_card(heading.format(name, language))
+            self.refuses("another voice")
+        self.write_card(PUBLIC)
+        self.voice.with_name("en_GB-other-low.onnx").write_bytes(b"\x08")
+        self.refuses("which of the voices")
+
+    def test_settings(self):
+        """What Navit would only find out after the download"""
+
+        def settings(change):
+            self.settings = {
+                "audio": {"sample_rate": 22050, "quality": "low"},
+                "espeak": {"voice": "en-gb-x-rp"},
+                "language": {"code": "en_GB"},
+                "phoneme_type": "espeak",
+                "inference": {"noise_scale": 0.667, "length_scale": 1, "noise_w": 0.8},
+            }
+            self.settings.update(change)
+            self.write_card(PUBLIC)
+
+        for field, change in (
+            ("audio.sample_rate", {"audio": {}}),
+            ("audio.sample_rate", {"audio": {"sample_rate": 22050.5}}),
+            ("audio.sample_rate", {"audio": {"sample_rate": True}}),
+            ("audio", {"audio": 3}),
+            ("language", {"language": "en_GB"}),
+            ("language.code", {"language": {"code": "../x"}}),
+            ("espeak.voice", {"espeak": {"voice": "../x"}}),
+            ("espeak.voice", {"espeak": {}}),
+            ("phoneme_type", {"phoneme_type": "--x"}),
+            ("inference.length_scale", {"inference": {"length_scale": 0}}),
+            ("inference.noise_w", {"inference": {"noise_w": "1"}}),
+            ("damaged", {"x": [[[[[[[[1]]]]]]]]}),
+            ("damaged", {"x": float("nan")}),
+        ):
+            settings(change)
+            self.refuses(field)
+        # this is only for the user, so an unknown one doesn't matter
+        for quality in ("my-voice2", 7):
+            settings({"audio": {"sample_rate": 22050, "quality": quality}})
+            self.assertTrue(self.package("--build", 1 if quality == 7 else 2)[0])
+        settings({})
+        self.refuses_version()
+
+    def refuses_version(self):
+        self.assertIn("version", self.package("--build", 9, "--min-navit", "new")[1])
+
     def test_text_of_licence(self):
         self.write_card(PUBLIC.replace("public domain", "MIT"))
         self.refuses("--licence-text")
@@ -126,7 +184,7 @@ class TestVoicePackage(unittest.TestCase):
 
     def test_speaker(self):
         self.refuses("no speaker", "--speaker", "p2")
-        self.refuses("id", "--speaker", "../p1")
+        self.refuses("no speaker", "--speaker", "../p1")
         self.assertTrue(self.package("--speaker", "p1")[0])
         manifest = json.loads((self.out / "en_GB-tiny_voice-low-p1-1" / "manifest.json").read_text("utf-8"))
         self.assertEqual(manifest["speaker"], "p1")

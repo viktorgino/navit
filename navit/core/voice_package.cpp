@@ -48,18 +48,32 @@ std::optional<QByteArray> read_small(const QString &path, qint64 max_size) {
     return file.readAll();
 }
 
+constexpr qsizetype longest_address = 500;
+
+/** Whether a text is the complete address of a page that anybody can open */
+bool is_page(const QString &text) {
+    const QUrl url(text, QUrl::StrictMode);
+    const bool has_scheme = url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http");
+    return text.size() <= longest_address && url.isValid() && has_scheme && !url.host().isEmpty() &&
+           url.userInfo().isEmpty();
+}
+
 QString page_address(JsonFields &fields, const char *name) {
-    const QString ret = fields.text(name, 500);
-    const QUrl url(ret, QUrl::StrictMode);
-    const bool is_page = url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http");
-    if (!url.isValid() || !is_page || url.host().isEmpty() || !url.userInfo().isEmpty()) fields.fail(name);
+    const QString ret = fields.text(name, longest_address);
+    if (!is_page(ret)) fields.fail(name);
     return ret;
 }
 
+/** @return The text if it is one of VoiceDescription::quality, otherwise nothing: it is only for the user */
+QString known_quality(const QString &text) {
+    return QStringList{"x_low", "low", "medium", "high"}.contains(text) ? text : QString();
+}
+
 /**
- * @brief Look at the settings of a model, before a program gets them
+ * @brief Look at the settings of a model, before a program gets them. contrib/speech/voice_package.py does the same.
  *
  * @param[out] language Of the voice, empty if they don't tell it
+ * @param[out] quality The same
  * @return The field that is wrong
  */
 QString check_settings(const QByteArray &json, const QString &speaker, QString &language, QString &quality) {
@@ -69,7 +83,7 @@ QString check_settings(const QByteArray &json, const QString &speaker, QString &
     JsonFields fields(document.object());
     JsonFields audio(fields.value("audio"), fields.place("audio"));
     audio.integer("sample_rate", 8000, 48000);
-    if (audio.has("quality")) quality = audio.text("quality", 20, "[a-z_]+");
+    quality = known_quality(audio.value("quality").toString());
     if (!audio.wrong().isEmpty()) return audio.wrong();
     if (fields.has("language")) {
         JsonFields names(fields.value("language"), fields.place("language"));
@@ -234,7 +248,35 @@ static QString line_of(const QString &card, const char *name) {
         QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
     QString ret = pattern.match(card).captured(1);
     ret.removeIf([](QChar c) { return c.category() == QChar::Other_Control; });
-    return ret.trimmed().left(100);
+    return ret.trimmed();
+}
+
+/** @brief The name of a voice as a part of an id */
+static QString id_part(const QString &name) {
+    static const QRegularExpression others(QStringLiteral("[^a-z0-9_]+"));
+    return name.toLower().replace(others, QStringLiteral("_")).left(30);
+}
+
+/**
+ * @brief Whether a MODEL_CARD is about this voice, and not about another one that somebody has loaded into the same
+ * folder
+ *
+ * @param voice With its language and quality
+ * @param name As in the name of its file
+ * @param is_alone There is no other voice in the folder
+ */
+static bool is_card_of(const QString &card, const VoiceDescription &voice, const QString &name, bool is_alone) {
+    static const QRegularExpression heading(
+        QStringLiteral("^#+[ \\t]*Model card for[ \\t]+(.+?)[ \\t]*(?:\\(([a-z_]+)\\))?[ \\t]*\\r?$"),
+        QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression language = JsonFields::wholeText(language_pattern);
+    const QString spoken = line_of(card, "Language").section(u' ', 0, 0);
+    if (language.match(spoken).hasMatch() && spoken != voice.language) return false;
+    const QRegularExpressionMatch title = heading.match(card);
+    if (!title.hasMatch()) return is_alone;
+    const QString quality = title.captured(2).toLower();
+    if (id_part(title.captured(1)) != name) return false;
+    return quality.isEmpty() || voice.quality.isEmpty() ? is_alone : quality == voice.quality;
 }
 
 std::optional<VoicePackage> VoicePackage::describePiper(const QString &model, QString &error) {
@@ -248,17 +290,18 @@ std::optional<VoicePackage> VoicePackage::describePiper(const QString &model, QS
     VoicePackage ret;
     ret.build = 1;
     if (error = check_settings(*settings, {}, ret.language, ret.quality); !error.isEmpty()) return std::nullopt;
-    if (!QStringList{"x_low", "low", "medium", "high"}.contains(ret.quality)) ret.quality.clear();
 
     /* "en_GB-northern_english_male-medium" */
     static const QRegularExpression language = JsonFields::wholeText(language_pattern);
-    static const QRegularExpression others(QStringLiteral("[^a-z0-9_]+"));
     const QStringList parts = info.completeBaseName().split(u'-');
     if (ret.language.isEmpty() && language.match(parts.first()).hasMatch()) ret.language = parts.first();
-    QString name = parts.value(parts.first() == ret.language ? 1 : 0).toLower().replace(others, QStringLiteral("_"));
-    name = name.left(30);
-    /* nobody else can offer an update with this one */
-    ret.id = ret.language + u'-' + name + QStringLiteral("-own");
+    const qsizetype place = parts.first() == ret.language ? 1 : 0;
+    const QString name = id_part(parts.value(place));
+    if (ret.quality.isEmpty()) ret.quality = known_quality(parts.value(place + 1));
+    /* Nobody else can offer an update with this one. The same voice in another quality is another one, one of them can
+     * be too slow for the device. */
+    ret.id =
+        ret.language + u'-' + name + (ret.quality.isEmpty() ? QString() : u'-' + ret.quality) + QStringLiteral("-own");
     if (!isId(ret.id)) {
         error = info.fileName();
         return std::nullopt;
@@ -275,12 +318,24 @@ std::optional<VoicePackage> VoicePackage::describePiper(const QString &model, QS
         return std::nullopt;
     }
     if (const auto card = read_small(info.dir().filePath(QLatin1String(cardFile)), 200'000); card && !card->isEmpty()) {
+        constexpr qsizetype longest = 100;
         const QString text = QString::fromUtf8(*card);
-        ret.licence = line_of(text, "License");
-        const QUrl source(line_of(text, "URL"), QUrl::StrictMode);
-        if (source.isValid() && source.scheme().startsWith(QLatin1String("http")) && !source.host().isEmpty())
-            ret.source = source.toString();
-        ret.files.push_back({.name = QLatin1String(cardFile), .size = card->size()});
+        const bool is_alone = info.dir().entryList({QStringLiteral("*.onnx")}, QDir::Files).size() == 1;
+        if (is_card_of(text, ret, name, is_alone)) {
+            ret.licence = line_of(text, "License");
+            if (ret.licence.size() > longest) ret.licence = ret.licence.left(longest - 1) + QChar(0x2026);
+            /* it can have letters that only a browser changes into an address */
+            const QString source = QUrl(line_of(text, "URL")).toString(QUrl::FullyEncoded);
+            if (is_page(source)) ret.source = source;
+            ret.files.push_back({.name = QLatin1String(cardFile), .size = card->size()});
+        }
+    }
+    /* what the package will say has to be readable again, the user should know it before anything is copied */
+    JsonFields fields(ret.toJson());
+    VoiceDescription::read(fields);
+    if (!fields.wrong().isEmpty()) {
+        error = fields.wrong();
+        return std::nullopt;
     }
     return ret;
 }

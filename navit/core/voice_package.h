@@ -85,7 +85,9 @@ struct NAVIT_CORE_EXPORT VoicePackage : VoiceDescription {
     /**
      * @brief Describe a voice of Piper as it is offered elsewhere: `<name>.onnx`, `<name>.onnx.json` and `MODEL_CARD`
      *
-     * What nobody says about it stays empty, above all the licence. The sizes are set, but no hashes.
+     * What nobody says about it stays empty, above all the licence. The MODEL_CARD is only used if it is clearly about
+     * this voice: all of them have the same name, so it can be from another one in the same folder. The sizes are set,
+     * but no hashes.
      */
     static std::optional<VoicePackage> describePiper(const QString &model, QString &error);
 

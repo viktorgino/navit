@@ -257,7 +257,7 @@ class TestVoicePackage : public QObject {
 
         std::optional<VoicePackage> voice = VoicePackage::describePiper(model, error);
         QVERIFY2(voice, qPrintable(error));
-        QCOMPARE(voice->id, "en_GB-some_name-own");
+        QCOMPARE(voice->id, "en_GB-some_name-low-own");
         QCOMPARE(voice->name, "Some Name");
         QCOMPARE(voice->language, "en_GB");
         QCOMPARE(voice->quality, "low");
@@ -274,6 +274,32 @@ class TestVoicePackage : public QObject {
         QCOMPARE(voice->source, "https://example.org/x");
         QCOMPARE(voice->files.size(), std::size_t(3));
 
+        /* an address as a browser writes it, or one that Navit wouldn't read again */
+        const std::pair<const char *, const char *> addresses[] = {
+            {"https://example.org/my%20voice", "https://example.org/my%20voice"},
+            {"https://example.org/my voice", "https://example.org/my%20voice"},
+            {"https://me@example.org/x", ""},
+            {"file:///x", ""},
+            {"example.org", ""}};
+        for (const auto &[said, understood] : addresses) {
+            write(place + "/MODEL_CARD", QByteArray("* URL: ") + said + "\n");
+            voice = VoicePackage::describePiper(model, error);
+            QVERIFY2(voice, qPrintable(error));
+            QCOMPARE(voice->source, understood);
+        }
+        write(place + "/MODEL_CARD", "* URL: https://example.org/" + QByteArray(150, 'x'));
+        QCOMPARE(VoicePackage::describePiper(model, error)->source.size(), 170);
+        /* nobody should take the beginning of a licence for all of it */
+        write(place + "/MODEL_CARD", "* License: free" + QByteArray(100, ' ') + "but not for you");
+        QVERIFY(VoicePackage::describePiper(model, error)->licence.endsWith(QChar(0x2026)));
+
+        /* the tool that trains voices writes something else there, nobody else needs it */
+        write(model + ".json", R"({"audio": {"sample_rate": 16000, "quality": "my-voice2"}})");
+        voice = VoicePackage::describePiper(model, error);
+        QVERIFY2(voice, qPrintable(error));
+        QCOMPARE(voice->quality, "medium"); /* from the name of the file */
+        QCOMPARE(voice->id, "en_GB-some_name-medium-own");
+
         write(model + ".json", R"({"audio": {"sample_rate": 16000}, "language": {"code": "../x"}})");
         QVERIFY(!VoicePackage::describePiper(model, error));
         QCOMPARE(error, "language.code");
@@ -282,6 +308,49 @@ class TestVoicePackage : public QObject {
         write(place + "/voice.onnx.json", R"({"audio": {"sample_rate": 16000}})");
         QVERIFY(!VoicePackage::describePiper(place + "/voice.onnx", error));
         QCOMPARE(error, "voice.onnx");
+    }
+
+    /** All cards have the same name, and a browser puts all files into the same folder */
+    void cardOfPiper_data() {
+        QTest::addColumn<QByteArray>("card");
+        QTest::addColumn<QStringList>("licensed");
+        const QByteArray licence = "* License: public domain\r\n", heading = "# Model card for cori (high)\r\n\r\n";
+        QTest::newRow("one of them") << heading + licence << QStringList{"en_GB-cori-high"};
+        QTest::newRow("with its language")
+            << heading + "* Language: en_GB (English, Great Britain)\r\n" + licence << QStringList{"en_GB-cori-high"};
+        QTest::newRow("another language") << heading + "* Language: en_US (English)\r\n" + licence << QStringList();
+        QTest::newRow("no quality") << "# Model card for cori\n" + licence << QStringList();
+        QTest::newRow("no name") << "# Model card\n" + licence << QStringList();
+        QTest::newRow("one that isn't there") << "# Model card for alba (high)\n" + licence << QStringList();
+    }
+    void cardOfPiper() {
+        QFETCH(const QByteArray, card);
+        QFETCH(const QStringList, licensed);
+        const QString place = folder();
+        write(place + "/MODEL_CARD", card);
+        QStringList found;
+        for (const char *name : {"en_GB-cori-high", "en_GB-cori-medium", "en_GB-ryan-high"}) {
+            const QString model = place + '/' + name + ".onnx";
+            write(model, "\x08 model");
+            QJsonObject settings = TinyVoice::settings();
+            settings["audio"] = QJsonObject{{"sample_rate", 16000}, {"quality", QString(name).section('-', 2)}};
+            write(model + ".json", QJsonDocument(settings).toJson());
+        }
+        for (const char *name : {"en_GB-cori-high", "en_GB-cori-medium", "en_GB-ryan-high"}) {
+            QString error;
+            const auto voice = VoicePackage::describePiper(place + '/' + name + ".onnx", error);
+            QVERIFY2(voice, qPrintable(error));
+            QCOMPARE(voice->file("MODEL_CARD") != nullptr, !voice->licence.isEmpty());
+            if (!voice->licence.isEmpty()) found << name;
+        }
+        QCOMPARE(found, licensed);
+        /* the others were moved, but the card stayed */
+        for (const char *name : {"en_GB-cori-high", "en_GB-cori-medium"})
+            QVERIFY(QFile::remove(place + '/' + name + ".onnx"));
+        QString error;
+        QCOMPARE(
+            VoicePackage::describePiper(place + "/en_GB-ryan-high.onnx", error)->licence.isEmpty(),
+            card.contains("for"));
     }
 
     void sounds() {

@@ -759,7 +759,7 @@ class TestVoiceManager : public QObject {
         m_voices->cancel("en_GB-changed-low");
         QVERIFY(!m_voices->voice("en_GB-changed-low"));
 
-        const QString own = "en_GB-own-own";
+        const QString own = "en_GB-own-low-own";
         QVERIFY(m_voices->import(path("Downloads/en_GB-own-medium.onnx")));
         QTRY_COMPARE_WITH_TIMEOUT(voice(own).state, NaturalVoiceState::Installed, long_time);
         QCOMPARE(voice(own).licence, QString());
@@ -769,7 +769,7 @@ class TestVoiceManager : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(voice(own).build, 2, long_time);
         start(with_stick);
         QCOMPARE(voice(own).build, 2);
-        QTRY_VERIFY_WITH_TIMEOUT(!files_in(folder()).filter("own-own/1/").size(), long_time);
+        QTRY_VERIFY_WITH_TIMEOUT(!files_in(folder()).filter("own-low-own/1/").size(), long_time);
         QCOMPARE(m_voices->chosen(), "en_GB-wanda-low");
     }
 

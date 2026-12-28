@@ -44,6 +44,10 @@ MAX_SIZES = {MODEL: 500_000_000, SETTINGS: 1_000_000, LICENCE: 200_000, CARD: 20
 MAX_MANIFEST, MAX_LIST = 100_000, 1_000_000
 ID = re.compile(r"[a-z]{2,3}(_([A-Z]{2}|[0-9]{3}))?(-[a-z0-9_]{1,40}){1,3}")
 SPEAKER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,39}")
+LANGUAGE = re.compile(r"[a-z]{2,3}(_([A-Z]{2}|[0-9]{3}))?")
+RELEASE = re.compile(r"[0-9]{1,5}(\.[0-9]{1,5}){0,3}")
+QUALITIES = ("x_low", "low", "medium", "high")
+MAX_DEPTH = 8  # of the settings, of a manifest and of the list
 
 # What a MODEL_CARD can say, in small letters and without the spaces. Everything else isn't clear enough.
 CREATIVE_COMMONS = "https://creativecommons.org/"
@@ -96,8 +100,26 @@ def licence_of(card):
     return names.pop()
 
 
+def check_card(card, model, quality):
+    """Raises Wrong if a MODEL_CARD is about another voice: all of them have the same name"""
+
+    def plain(text):
+        return re.sub(r"[^a-z0-9_]+", "_", text.lower())
+
+    language, name = (model.stem.split("-") + [""])[:2]
+    spoken = next(iter(lines(card, "Language")), "").split(" ")[0]
+    is_other = LANGUAGE.fullmatch(spoken) is not None and spoken != language
+    title = re.search(r"(?im)^#+[ \t]*Model card for[ \t]+(.+?)[ \t]*(?:\(([a-z_]+)\))?[ \t\r]*$", card)
+    if title:
+        is_other = is_other or plain(title[1]) != plain(name) or (title[2] or quality).lower() != quality
+    elif len(list(model.parent.glob("*.onnx"))) > 1:
+        raise Wrong("MODEL_CARD doesn't say which of the voices in this folder it is about")
+    if is_other:
+        raise Wrong(f"MODEL_CARD is about another voice than {model.name}")
+
+
 def one_line(name, text, longest):
-    if not text or len(text) > longest or not text.isprintable():
+    if not text.strip() or len(text) > longest or not text.isprintable():
         raise Wrong(f"the {name} has to be one line with at most {longest} letters")
     return text
 
@@ -116,13 +138,71 @@ def read(path, longest):
 
 
 def read_json(path, longest):
+    """Reads only what Navit reads as well"""
+
+    def refuse(number):
+        raise ValueError(f"{number} isn't a number")
+
+    def depth(value):
+        inner = value.values() if isinstance(value, dict) else value if isinstance(value, list) else None
+        return 0 if inner is None else 1 + max(map(depth, inner), default=0)
+
     try:
-        ret = json.loads(read(path, longest))
-    except ValueError as error:
+        ret = json.loads(read(path, longest).decode("utf-8"), parse_constant=refuse)
+        is_good = isinstance(ret, dict) and depth(ret) <= MAX_DEPTH
+    except (ValueError, RecursionError) as error:
         raise Wrong(f"{path} is damaged: {error}") from error
-    if not isinstance(ret, dict):
+    if not is_good:
         raise Wrong(f"{path} is damaged")
     return ret
+
+
+def check_settings(path, language, speaker):
+    """Looks at the settings of a model like check_settings() in navit/core/voice_package.cpp. Navit would only refuse the
+    voice after the whole download.
+
+    :return: the settings"""
+    settings = read_json(path, MAX_SIZES[SETTINGS])
+
+    def fail(field):
+        raise Wrong(f"{path.name} is wrong, Navit would refuse the voice: {field}")
+
+    def part(name):
+        if not isinstance(settings[name], dict):
+            fail(name)
+        return settings[name]
+
+    def is_text(text, pattern):
+        return isinstance(text, str) and re.fullmatch(pattern, text) is not None
+
+    def is_number(number):
+        return isinstance(number, (int, float)) and not isinstance(number, bool)
+
+    rate = part("audio").get("sample_rate") if "audio" in settings else None
+    if not is_number(rate) or not 8000 <= rate <= 48000 or rate != int(rate):
+        fail("audio.sample_rate")
+    if "language" in settings:
+        said = part("language").get("code")
+        if not is_text(said, LANGUAGE):
+            fail("language.code")
+        if said.split("_")[0] != language.split("_")[0]:
+            raise Wrong(f"the voice is for {language}, but its settings are for {said}")
+    if "espeak" in settings:
+        voice = part("espeak").get("voice")
+        if not is_text(voice, r"[A-Za-z0-9]+([_-][A-Za-z0-9]+)*") or len(voice) > 40:
+            fail("espeak.voice")
+    if "phoneme_type" in settings and not is_text(settings["phoneme_type"], r"[a-z_]{1,20}"):
+        fail("phoneme_type")
+    if "inference" in settings:
+        for name, least in (("noise_scale", 0), ("length_scale", 0.2), ("noise_w", 0)):
+            number = part("inference").get(name, 1)
+            if not is_number(number) or not least <= number <= 5:
+                fail(f"inference.{name}")
+    if speaker:
+        speakers = settings.get("speaker_id_map")
+        if not SPEAKER.fullmatch(speaker) or not isinstance(speakers, dict) or speaker not in speakers:
+            raise Wrong(f"the voice has no speaker {speaker}")
+    return settings
 
 
 def describe(path):
@@ -149,8 +229,14 @@ def check_sample(path):
 def make_package(arguments):
     """Copies the files of a voice into a new folder and describes them there"""
     model = arguments.voice
-    settings = read_json(model.with_name(model.name + ".json"), MAX_SIZES[SETTINGS])
+    settings_file = model.with_name(model.name + ".json")
+    language, name, quality = (model.stem.split("-") + ["", ""])[:3]
+    settings = check_settings(settings_file, language, arguments.speaker)
+    said = settings.get("language", {}).get("code", language)
+    if said != language:
+        raise Wrong(f"{model.name} is for {language}, but its settings are for {said}")
     card = read(model.with_name(CARD), MAX_SIZES[CARD]).decode("utf-8", "replace")
+    check_card(card, model, quality)
     licence = licence_of(card)
     address = LICENCES[licence][0]
 
@@ -159,18 +245,12 @@ def make_package(arguments):
     with model.open("rb") as file:
         if file.read(1) != b"\x08":
             raise Wrong(f"{model} isn't an ONNX model")
-    language, name, quality = (model.stem.split("-") + ["", ""])[:3]
     voice = "-".join(filter(None, [language, name, quality, (arguments.speaker or "").lower()]))
     voice = arguments.id or voice
     if len(voice) > 60 or not ID.fullmatch(voice) or not voice.startswith(language + "-"):
         raise Wrong(f"{voice} can't be the id of a voice, choose another one with --id")
-    said = (settings.get("language") or {}).get("code", language)
-    if said != language:
-        raise Wrong(f"{model.name} is for {language}, but its settings are for {said}")
-    if arguments.speaker and (
-        not SPEAKER.fullmatch(arguments.speaker) or arguments.speaker not in (settings.get("speaker_id_map") or {})
-    ):
-        raise Wrong(f"the voice has no speaker {arguments.speaker}")
+    if arguments.min_navit and not RELEASE.fullmatch(arguments.min_navit):
+        raise Wrong(f"{arguments.min_navit} isn't a version like 0.6.0")
     source = arguments.source or next(iter(lines(card, "URL")), "")
     if not is_page(source):
         raise Wrong("MODEL_CARD has no address of a page about the voice, add it with --source")
@@ -193,7 +273,7 @@ def make_package(arguments):
         "source": source,
         "licence": {"name": licence, **({"url": address} if address else {})},
     }
-    if quality in ("x_low", "low", "medium", "high"):
+    if quality in QUALITIES:
         manifest["quality"] = quality
     if arguments.speaker:
         manifest["speaker"] = arguments.speaker
@@ -204,7 +284,7 @@ def make_package(arguments):
     folder.mkdir(parents=True)  # never over another one, a build is published only once
     try:
         shutil.copyfile(model, folder / MODEL)
-        shutil.copyfile(model.with_name(model.name + ".json"), folder / SETTINGS)
+        shutil.copyfile(settings_file, folder / SETTINGS)
         shutil.copyfile(model.with_name(CARD), folder / CARD)
         notice = f"{title}, a voice for text to speech\nMade by: {author}\nSource: {source}\nLicence: {licence}\n"
         notice += f"{address}\n" if address else ""
@@ -215,6 +295,8 @@ def make_package(arguments):
         manifest["files"] = [
             {"name": file, **describe(folder / file)} for file in MAX_SIZES if (folder / file).exists()
         ]
+        if any(file["size"] > MAX_SIZES[file["name"]] for file in manifest["files"]):
+            raise Wrong("the text of the licence is too long")
         write_json(folder / "manifest.json", manifest)
     except BaseException:
         shutil.rmtree(folder)
@@ -238,12 +320,13 @@ def check_package(folder):
         for file in manifest["files"]:
             if {"name": file["name"], **describe(folder / file["name"])} != file:
                 raise Wrong(f"{folder / file['name']} was changed")
+        check_settings(folder / SETTINGS, manifest["language"], manifest.get("speaker"))
         licence = licence_of((folder / CARD).read_text(encoding="utf-8", errors="replace"))
         if manifest["licence"]["name"] != licence:
             raise Wrong(f"{folder} has another licence than its MODEL_CARD")
         if not manifest["author"] or not is_page(manifest["source"]):
             raise Wrong(f"{folder} doesn't tell who has made it")
-    except (KeyError, TypeError, OSError) as error:
+    except (KeyError, TypeError, AttributeError, OSError) as error:
         raise Wrong(f"{folder} is damaged: {error!r}") from error
     return manifest
 
