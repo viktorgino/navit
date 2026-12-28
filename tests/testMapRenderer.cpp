@@ -14,6 +14,7 @@
 #include "label_picture.h"
 #include "renderer3d/map_renderer.h"
 #include "renderer3d/mesh_buffer.h"
+#include "test_fonts.h"
 
 static constexpr QSize image_size(800, 600);
 static const QPointF map_center(10000, 6000000);
@@ -117,6 +118,8 @@ class TestMapRenderer : public QObject {
     Q_OBJECT
 
    private slots:
+    void initTestCase() { QVERIFY(load_test_fonts()); }
+
     void init() { Gpu::checkReleases(); }
 
     void shadersAreThere() {

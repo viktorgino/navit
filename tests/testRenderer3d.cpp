@@ -32,6 +32,7 @@
 #include "renderer3d/mesh_buffer.h"
 #include "renderer3d/tile_builder.h"
 #include "renderer3d/tile_selection.h"
+#include "test_fonts.h"
 #include "watched_map.h"
 #ifdef HAVE_QUICK3D
 #include "renderer3d/route_geometry.h"
@@ -169,6 +170,7 @@ class TestRenderer3d : public QObject {
     void initTestCase() {
         /* events that come before the next picture would be merged, which depends on how busy the computer is */
         qputenv("QML_NO_TOUCH_COMPRESSION", "1");
+        QVERIFY(load_test_fonts());
         const QString error = m_navit.start(QByteArray(map_data));
         QVERIFY2(error.isEmpty(), qPrintable(error));
         Layout *layout = m_navit.navit().getCurrentLayout();

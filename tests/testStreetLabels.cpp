@@ -1,4 +1,3 @@
-#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
@@ -26,6 +25,7 @@
 #include "renderer3d/road_shield.h"
 #include "renderer3d/street_labels.h"
 #include "sanitizers.h"
+#include "test_fonts.h"
 
 /** Other programs may keep the processor busy, and the threads that build the tiles have a low priority */
 static constexpr int timeout = 60000 * slower;
@@ -241,12 +241,7 @@ class TestStreetLabels : public QObject {
     void initTestCase() {
         /* some systems have no fonts, the names are missing there */
         QVERIFY(GlyphShaper().shape("Mill Lane")->width >= 0);
-#ifndef Q_OS_WIN
-        const QDir fonts(NAVIT_TEST_CONFIG_DIR "/../fonts");
-        for (const char *name : {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"})
-            QVERIFY(QFontDatabase::addApplicationFont(fonts.filePath(name)) >= 0);
-        QGuiApplication::setFont(QFont("Liberation Sans"));
-#endif
+        QVERIFY(load_test_fonts());
         const QString error = m_navit.start(town_map());
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QVERIFY(controller());
@@ -490,6 +485,7 @@ class TestStreetLabels : public QObject {
         QFETCH(QString, text);
         GlyphShaper shaper;
         const std::shared_ptr<const GlyphText> shaped = shaper.shape(text);
+        if (shaped->clusters.empty() && text != "Mill Lane") QSKIP("There is no font for it");
         QVERIFY(!shaped->clusters.empty());
         float end = 0, sum = 0;
         for (const GlyphText::Cluster &cluster : shaped->clusters) {
