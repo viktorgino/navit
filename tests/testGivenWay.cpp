@@ -329,6 +329,21 @@ class TestGivenWay : public QObject {
         QCOMPARE(trip.router.destinationReached(), 2);
     }
 
+    /** Nobody has to turn into a street and out of it again where the way only crosses it */
+    void crossesAStreet() {
+        for (double x = 700; x < 1300; x += 30) {
+            const double slope = x < 1000 ? 0.6 : 1.2;
+            Trip trip(openMap({{"Lane", {{x - 900 / slope, -900}, {x + 900 / slope, 900}}}}), car());
+            const auto way = record({{0, 0}, {2000, 0}}, 2);
+            trip.at(Place{0, 0}, 90);
+            trip.router.setDestination(end_of(way), false);
+            const std::shared_ptr<const RouteResult> route = trip.router.result();
+            QCOMPARE(route->status, RouteStatus::Done);
+            QVERIFY2(std::abs(line_length(*route) - route->totalDistance) < 5, qPrintable(QString::number(x)));
+            QCOMPARE(actions(*route), std::vector{ManeuverAction::Arrive});
+        }
+    }
+
     void goesToTheEndOfARoadAndBack() {
         const Line line{{1000, 1500}, {1500, 1500}, {1500, 2300}, {1500, 1500}, {2500, 1500}};
         const auto way = record(line, 4);

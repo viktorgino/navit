@@ -24,6 +24,8 @@ constexpr double kStep = 10;
 constexpr double kShortest = 25;
 /** How much of a street that leads somewhere else is used at least, in meters */
 constexpr double kShortestPart = 200;
+/** A street is only used between two lines if it is longer */
+constexpr double kShortestStreet = 150;
 /** A piece ends so far before a junction, in meters. The next one could begin with another street there, and nobody
  * would tell the driver what to do. */
 constexpr int kBeforeJunction = 20;
@@ -349,6 +351,11 @@ class Matcher {
                         else if (
                             !shorten(*piece, comparison.pairs().back().route - 2 * kTolerance) ||
                             piece->segments.back().givenTo < at + kShortestPart)
+                            piece.reset();
+                        /* a street that the line only crosses is close to it for some meters, too */
+                        const bool wasLine = !m_route.segments.empty() && is_line(m_route.segments.back());
+                        if (piece && wasLine && target < end &&
+                            (piece->segments.empty() || piece->segments.back().givenTo < at + kShortestStreet))
                             piece.reset();
                         if (piece && !piece->segments.empty() && piece->segments.back().givenTo > at + 1) {
                             isFound = true;
