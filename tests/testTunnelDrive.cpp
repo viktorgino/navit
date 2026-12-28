@@ -16,6 +16,7 @@
 #include "core/street_flags.h"
 #include "core/vehicle_profile.h"
 #include "map_fixture.h"
+#include "sanitizers.h"
 #include "test_parts.h"
 #include "tracking_ways.h"
 #include "tunnel_trip.h"
@@ -324,10 +325,17 @@ class TestTunnelDrive : public QObject {
             "slowly back to the entrance",
             "the last position with a new time",
             "close to the last position"};
+        /* The tools that check the memory need minutes for all of them. A third still has each kind with each period
+           and with each speed. */
+        const int step = slower > 1 ? 3 : 1;
         for (int kind = 0; kind < int(std::size(kinds)); kind++) {
+            int count = kind;
             for (const int period : {1000, 200, 100}) {
-                for (const double speed : {15., 30., 40., 48., 80., 110.})
+                count++; /* other speeds than with the period before */
+                for (const double speed : {15., 30., 40., 48., 80., 110.}) {
+                    if (count++ % step) continue;
                     QTest::addRow("%s, each %d ms, %.0f km/h", kinds[kind], period, speed) << kind << period << speed;
+                }
             }
         }
     }
