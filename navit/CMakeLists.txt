@@ -250,7 +250,7 @@ endif()
 
 if(NAVIT_ENABLE_DOWNLOADS)
     target_sources(navit_core PRIVATE core/download_rules.h core/download_rules.cpp core/downloader.h
-                                      core/downloader.cpp)
+                                      core/downloader.cpp core/link_lookup.h core/link_lookup.cpp)
     target_link_libraries(navit_core PUBLIC Qt6::Network)
 endif()
 

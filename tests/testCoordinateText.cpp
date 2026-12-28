@@ -292,7 +292,7 @@ class TestCoordinateText : public QObject {
         add("https://www.openstreetmap.org/directions?route=52.1%2C-4.1%3B51.4825%2C-3.1810", "", true);
         add("https://www.bing.com/maps?sp=point.51.4825_-3.1810_Cardiff%20Castle_A%20nice%20place", "Cardiff Castle");
         add("https://www.bing.com/maps?rtp=pos.52.1_-4.1~pos.51.4825_-3.1810_Cardiff%20Castle", "Cardiff Castle", true);
-        add("https://share.here.com/l/51.4825,-3.1810,Castle", "");
+        add("https://share.here.com/l/51.4825,-3.1810,Castle", "Castle");
         add("https://wego.here.com/directions/drive/Tenby:51.67250,-4.70370/Cardiff-Castle:51.4825,-3.1810",
             "Cardiff Castle", true);
         add("https://share.here.com/r/51.6725,-4.7037/51.4825,-3.1810?m=d", "", true);

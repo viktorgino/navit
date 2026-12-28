@@ -342,13 +342,17 @@ struct PlaceText {
     QString name = {};
 };
 
-/** What is behind a position: "(Cardiff Castle)", or "_Cardiff Castle_A note" in links of Bing */
+/** What is behind a position: "(Cardiff Castle)", "_Cardiff Castle_A note" in links of Bing, or
+ * ",Cardiff Castle" in the ones of HERE */
 QString nameBehind(QStringView rest) {
     rest = rest.trimmed();
     if (rest.startsWith(u'(')) {
         const qsizetype end = rest.lastIndexOf(u')');
         return (end > 0 ? rest.first(end) : rest).sliced(1).trimmed().toString();
     }
+    /* and not a height or a zoom level */
+    if (rest.startsWith(u',') && !rest.sliced(1).trimmed().isEmpty() && rest.sliced(1).trimmed().front().isLetter())
+        return rest.sliced(1).trimmed().toString();
     return rest.startsWith(u'_') ? rest.sliced(1).toString().section(u'_', 0, 0).trimmed() : QString();
 }
 
@@ -630,7 +634,7 @@ LinkedPlace readSiteLink(const QUrl &url) {
 
         if (action + 1 != end) ret.text = decoded(action[1]);
         if (const std::optional<PlaceText> place = linkedPlace(ret.text))
-            ret.position = place->position;
+            ret.position = place->position, ret.name = place->name;
         else if (!ret.position && *action != QLatin1StringView("l"))
             ret.name = ret.text;
         static const QRegularExpression place(QStringLiteral(R"(!3d(-?\d{1,3}\.\d{1,20})!4d(-?\d{1,3}\.\d{1,20}))"));

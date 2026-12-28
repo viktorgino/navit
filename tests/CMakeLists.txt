@@ -127,6 +127,8 @@ if(NAVIT_ENABLE_DOWNLOADS)
     navit_add_test_executable(test_downloader testDownloader.cpp file_server.h)
     navit_add_test_parts(test_downloader 3)
     target_link_libraries(test_downloader PRIVATE Qt6::Network)
+    navit_add_test(test_link_lookup testLinkLookup.cpp file_server.h)
+    target_link_libraries(test_link_lookup PRIVATE Qt6::Network)
 endif()
 
 if(NAVIT_USE_MAP_MANAGER)
