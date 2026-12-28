@@ -110,7 +110,7 @@ struct Nearby {
     std::vector<Point2i> trafficSignals;
     std::vector<Zone> zones;
     std::vector<PointList> rails;
-    std::vector<PointList> lightRails; /**< Some are like a railway, others are trams */
+    std::vector<PointList> lightRails; /**< Some are like a railway, others are trams that the map doesn't tell */
     std::vector<PointList> streets;    /**< For the vehicle */
     std::vector<PointList> paths;      /**< All the other ones */
 };
@@ -163,11 +163,13 @@ Nearby read(
                     ret.trafficSignals.push_back(*place);
                 else if (type == type_poi_school)
                     ret.schools.push_back(*place);
-                else
+                else if (item->text(attr_camera_enforcement) != QLatin1String("traffic_signals"))
                     ret.cameras.push_back(
                         {*place, item->number(attr_maxspeed).value_or(0), item->number(attr_direction)});
             }
             else if (isRail) {
+                /* nobody waits for a tram at barriers, and trains are rare on the tracks of a yard or factory */
+                if (item->number(attr_rail_tram).value_or(0) || !item->text(attr_rail_service).isEmpty()) continue;
                 (type == type_rail_light ? ret.lightRails : ret.rails).push_back(line());
             }
             else {

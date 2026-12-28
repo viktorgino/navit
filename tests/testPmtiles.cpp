@@ -333,10 +333,14 @@ class TestPmtiles : public QObject {
              {{"type", "street_1_city"}, {"hazard", "school_zone"}, {"hours", "Mo-Fr 08:00-09:00"}, {"maxspeed", 30.}},
              {{{0, 100}, {500, 100}}}},
             {Kind::Lines, {{"type", "street_1_city"}, {"hours", "Mo-Fr 08:00-09:00"}}, {{{0, 200}, {500, 200}}}},
+            {Kind::Points, {{"type", "tec_common"}, {"enforcement", "traffic_signals"}}, {{{60, 10}}}},
+            {Kind::Lines, {{"type", "rail_light"}, {"tram", true}}, {{{0, 300}, {500, 300}}}},
+            {Kind::Lines, {{"type", "rail"}, {"tram", true}, {"service", "yard"}}, {{{0, 400}, {500, 400}}}},
+            {Kind::Lines, {{"type", "street_1_city"}, {"tram", true}, {"service", "alley"}}, {{{0, 500}, {500, 500}}}},
         });
         struct Found {
-            std::optional<int> limit, direction;
-            QString barrier, hazard, hours;
+            std::optional<int> limit, direction, tram;
+            QString barrier, hazard, hours, enforcement, service;
         };
         std::vector<Found> found;
         const std::unique_ptr<ItemReader> reader = map.driver().read(std::nullopt);
@@ -346,11 +350,14 @@ class TestPmtiles : public QObject {
             found.push_back(
                 {.limit = item.number(attr_maxspeed),
                  .direction = item.number(attr_direction),
+                 .tram = item.number(attr_rail_tram),
                  .barrier = item.text(attr_crossing_barrier),
                  .hazard = item.text(attr_street_hazard),
-                 .hours = item.text(attr_open_hours)});
+                 .hours = item.text(attr_open_hours),
+                 .enforcement = item.text(attr_camera_enforcement),
+                 .service = item.text(attr_rail_service)});
         }
-        QCOMPARE(found.size(), 7u);
+        QCOMPARE(found.size(), 11u);
         QCOMPARE(found[0].limit, 80);
         QCOMPARE(found[0].direction, 0);
         for (const int without : {1, 2, 4, 5, 6}) {
@@ -361,6 +368,11 @@ class TestPmtiles : public QObject {
         QCOMPARE(found[5].hazard, "school_zone");
         QCOMPARE(found[5].hours, "Mo-Fr 08:00-09:00");
         QCOMPARE(found[6].hours, QString());
+        QCOMPARE(found[7].enforcement, "traffic_signals");
+        QCOMPARE(found[8].tram, 1);
+        QCOMPARE(found[9].service, "yard");
+        for (const int without : {0, 9, 10}) QVERIFY(!found[without].tram);
+        for (const int without : {0, 8, 10}) QCOMPARE(found[without].service, QString());
     }
 
     /** The map can be newer than Navit, or not be made for it */

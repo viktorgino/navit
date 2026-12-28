@@ -44,9 +44,12 @@ enum class Key {
     Barrier,
     Hazard,
     Hours,
+    Enforcement,
+    Service,
+    Tram,
 };
 
-constexpr std::array<std::pair<std::string_view, Key>, 18> keys{{
+constexpr std::array<std::pair<std::string_view, Key>, 21> keys{{
     {"type", Key::Type},
     {"name", Key::Name},
     {"ref", Key::Ref},
@@ -65,6 +68,9 @@ constexpr std::array<std::pair<std::string_view, Key>, 18> keys{{
     {"barrier", Key::Barrier},
     {"hazard", Key::Hazard},
     {"hours", Key::Hours},
+    {"enforcement", Key::Enforcement},
+    {"service", Key::Service},
+    {"tram", Key::Tram},
 }};
 
 constexpr double meters_per_level = 3;
@@ -447,7 +453,11 @@ class Decoder {
             if (const std::optional<double> direction = number(Key::Direction);
                 direction && *direction >= 0 && *direction <= 360)
                 m_properties.push_back({attr_direction, static_cast<int>(std::lround(*direction)) % 360});
+            text(Key::Enforcement, attr_camera_enforcement);
         }
+        if (type == type_rail_light && number(Key::Tram).value_or(0) != 0) m_properties.push_back({attr_rail_tram, 1});
+        /* the ones that aren't streets are railways */
+        if (!type.isPoint() && !type.isArea() && !default_flags) text(Key::Service, attr_rail_service);
         if (type == type_poi_level_crossing) text(Key::Barrier, attr_crossing_barrier);
         if (default_flags && values[static_cast<std::size_t>(Key::Hazard)]) {
             text(Key::Hazard, attr_street_hazard);

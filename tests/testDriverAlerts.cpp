@@ -759,6 +759,32 @@ class TestDriverAlerts : public QObject {
         QCOMPARE(placesOn(town).size(), std::size_t(expected));
     }
 
+    /** Newer maps say it, then nobody has to find it out */
+    void knowsWhatTheMapSaysAboutRailways_data() {
+        QTest::addColumn<QByteArray>("type");
+        QTest::addColumn<QByteArray>("attributes");
+        QTest::addColumn<bool>("expected");
+        QTest::newRow("tram") << QByteArray("rail_light") << QByteArray("rail_tram=1") << false;
+        QTest::newRow("light rail") << QByteArray("rail_light") << QByteArray() << true;
+        QTest::newRow("yard") << QByteArray("rail") << QByteArray("rail_service=yard") << false;
+        QTest::newRow("siding") << QByteArray("rail") << QByteArray("rail_service=siding") << false;
+        QTest::newRow("main line") << QByteArray("rail") << QByteArray() << true;
+    }
+    void knowsWhatTheMapSaysAboutRailways() {
+        QFETCH(QByteArray, type);
+        QFETCH(QByteArray, attributes);
+        QFETCH(bool, expected);
+        Town town;
+        town.line("street_2_city", {{0, 0}, {500, 0}, {2000, 0}});
+        town.line(type, {{500, -300}, {500, 0}, {500, 300}}, attributes);
+        town.point("poi_level_crossing", {500, 0});
+        QCOMPARE(placesOn(town).size(), std::size_t(expected));
+        /* the main line beside it has a crossing of its own */
+        town.line("rail", {{505, -300}, {505, 0}, {505, 300}});
+        town.point("poi_level_crossing", {505, 0});
+        QCOMPARE(placesOn(town).size(), std::size_t(1));
+    }
+
     void tellsCloseCrossingsOnce() {
         Drive drive(straight(
             3000, {place(AlertKind::LevelCrossing, 1000), place(AlertKind::LevelCrossing, 1120),
@@ -796,6 +822,7 @@ class TestDriverAlerts : public QObject {
         town.point("tec_common", {1100, -4}, "direction=90");
         town.point("tec_common", {1400, -4}, "direction=270");
         town.point("tec_common", {1700, -40});
+        town.point("tec_common", {2000, -4}, "camera_enforcement=traffic_signals");
         const std::vector<AlertPlace> places = placesOn(town);
         QCOMPARE(places.size(), std::size_t(2));
         QVERIFY(std::abs(places[0].distance - 500) < 2 && std::abs(places[1].distance - 1100) < 2);
