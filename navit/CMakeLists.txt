@@ -137,6 +137,8 @@ add_library(
     core/given_way.cpp
     core/given_way_routing.h
     core/given_way_routing.cpp
+    core/performance.h
+    core/performance.cpp
     core/route_corridor.h
     core/route_corridor.cpp
     core/route_follower.h

@@ -1,6 +1,7 @@
 #include <QAbstractItemModelTester>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -2536,6 +2537,169 @@ class TestRenderer3d : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(manager.visibleLabels().empty(), timeout);
     }
 
+    /** On a fast drive there is always another tile that waits for the next picture */
+    void managerForgetsTilesWhileOthersAreWaiting() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        manager.setProperty("maxTiles", 20);
+        manager.setProperty("uploadsPerFrame", 1);
+        manager.setPaced(true);
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.isUploading(), timeout);
+        for (int i = 0; i < 60; i++) {
+            /* all tiles are other ones, and most of them are ready after this time */
+            controller.setCenter({.lat = map_center.lat, .lng = map_center.lng + i * 0.05});
+            QCoreApplication::processEvents();
+            QTRY_VERIFY_WITH_TIMEOUT(manager.isUploading(), timeout);
+            QTest::qWait(30);
+            manager.uploadNext();
+            const int limit = std::max(20, 2 * static_cast<int>(select_tiles(controller.camera()).size()));
+            QVERIFY2(manager.rowCount() <= limit, qPrintable(QString::number(manager.rowCount())));
+        }
+    }
+
+    /** The driver chooses less details while the vehicle is parked, no other tile is needed then */
+    void managerForgetsTilesWithTheLimit() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        manager.setSource(m_builder, m_style);
+        const auto loaded = [&] { return manager.visibleTiles() > 0 && manager.pendingTiles() == 0; };
+        for (int i = 0; i < 5; i++) {
+            controller.setCenter({.lat = map_center.lat, .lng = map_center.lng + i * 0.05});
+            if (i == 0) manager.setCamera(&controller);
+            QCoreApplication::processEvents();
+            QTRY_VERIFY_WITH_TIMEOUT(loaded(), timeout);
+        }
+        const int visible = manager.visibleTiles(),
+                  needed = 2 * static_cast<int>(select_tiles(controller.camera()).size());
+        QVERIFY2(manager.rowCount() > needed, qPrintable(QString("%1 of %2").arg(manager.rowCount()).arg(needed)));
+        QSignalSpy changed(&manager, SIGNAL(tilesChanged()));
+        manager.setProperty("maxTiles", 1);
+        QVERIFY(manager.rowCount() <= needed);
+        QCOMPARE(manager.visibleTiles(), visible);
+        /* there has to be another picture, the graphics hardware has them as well */
+        QCOMPARE(changed.count(), 1);
+        manager.setProperty("maxTiles", 100);
+        QCOMPARE(changed.count(), 1);
+    }
+
+    /** Nobody sees the map, but it has all tiles as soon as somebody does */
+    void managerIsReadyWhileNobodyWatches() {
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        manager.setPaced(true); /* there are no pictures to wait for */
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        manager.setWatched(false);
+        controller.setCenter({.lat = map_center.lat, .lng = map_center.lng + 0.5});
+        QCoreApplication::processEvents();
+        const std::vector<TileKey> wanted = select_tiles(controller.camera());
+        const auto complete = [&] {
+            return std::ranges::all_of(wanted, [&](const TileKey &key) { return manager.tileDetail(key) >= 0; });
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(complete() && !manager.pendingTiles(), timeout);
+        manager.setWatched(true);
+        QCOMPARE(manager.pendingTiles(), 0);
+        QCOMPARE(manager.visibleKeys().size(), wanted.size());
+    }
+
+    void labelsKeepTheirOpacity_data() {
+        QTest::addColumn<bool>("along_streets");
+        QTest::newRow("along the streets") << true;
+        QTest::newRow("all of them above the map") << false;
+    }
+    /** New ones appear, however many pictures there are. The others stay if that changes, for example with a finger on
+     * the map. */
+    void labelsKeepTheirOpacity() {
+        QFETCH(bool, along_streets);
+        MapCameraController controller;
+        controller.setViewport({800, 600});
+        controller.setCenter(map_center);
+        controller.setZoomLevel(16);
+        MapTileManager manager;
+        manager.setSource(m_builder, m_style);
+        manager.setCamera(&controller);
+        QTRY_VERIFY_WITH_TIMEOUT(manager.visibleTiles() > 0 && manager.pendingTiles() == 0, timeout);
+        LabelOverlayController labels;
+        double now = 10;
+        labels.setClock([&] { return now; });
+        labels.setAlongStreets(along_streets);
+        labels.setPaced(true);
+        QQmlComponent component(&m_navit.engine(), QUrl("qrc:/NavitGUI/LabelOverlay.qml"));
+        const std::unique_ptr<QObject> root(component.createWithInitialProperties(
+            {{"paced", true}, {"model", QVariant::fromValue(static_cast<QObject *>(&labels))}}));
+        const auto *overlay = qobject_cast<QQuickItem *>(root.get());
+        QVERIFY2(overlay, qPrintable(component.errorString()));
+        /** Of the label with the lowest one, -1 without labels */
+        const auto lowest = [&] {
+            double ret = -1;
+            for (const QQuickItem *child : overlay->childItems()) {
+                if (child->property("labelText").isValid())
+                    ret = ret < 0 ? child->opacity() : std::min(ret, child->opacity());
+            }
+            return ret;
+        };
+        const auto set_paced = [&](bool paced) {
+            labels.setPaced(paced);
+            root->setProperty("paced", paced);
+        };
+        labels.setCamera(&controller);
+        labels.setTiles(&manager);
+
+        /* they only appear with the pictures of the map */
+        QTRY_VERIFY_WITH_TIMEOUT(labels.isChanging(), timeout);
+        QCOMPARE(labels.count(), 0);
+        /* some stay away for a moment because they had no space at first */
+        const auto pass = [&] {
+            now += 2;
+            labels.tick();
+            return labels.count() > 0;
+        };
+        QVERIFY(QTest::qWaitFor(pass, timeout)); /* QTRY_VERIFY would call it once more */
+        QCOMPARE(lowest(), 0.);
+        now += 0.075;
+        QVERIFY(labels.isChanging());
+        labels.tick();
+        QVERIFY2(std::abs(lowest() - 0.5) < 0.01, qPrintable(QString::number(lowest())));
+        /* somebody touches the map before they are there completely */
+        set_paced(false);
+        QVERIFY(std::abs(lowest() - 0.5) < 0.01);
+        now += 0.2;
+        QVERIFY(labels.isChanging());
+        labels.tick();
+        QCOMPARE(lowest(), 1.);
+
+        /* others can appear in the meantime */
+        const QList<QQuickItem *> items = overlay->childItems();
+        const QList<QPointer<QQuickItem>> known(items.begin(), items.end());
+        const auto are_there = [&] {
+            return std::ranges::all_of(known, [](const QPointer<QQuickItem> &item) {
+                return !item || !item->property("labelText").isValid() || item->opacity() == 1;
+            });
+        };
+        for (const bool paced : {true, false, true, false}) {
+            set_paced(paced);
+            QVERIFY(are_there());
+            QTest::qWait(30);
+            QVERIFY(are_there());
+        }
+        /* without a limit the user interface does it, these are new ones */
+        controller.setCenter({.lat = map_center.lat, .lng = map_center.lng + 0.5});
+        QTRY_COMPARE_WITH_TIMEOUT(labels.count(), 0, timeout);
+        controller.setCenter(map_center);
+        QVERIFY(QTest::qWaitFor(pass, timeout)); /* QTRY_VERIFY would call it once more */
+        QTRY_COMPARE_WITH_TIMEOUT(lowest(), 1., timeout);
+    }
+
     /** Nothing changes until the new tiles are there, and then all of it does */
     void managerFadesToAnotherStyle() {
         MapCameraController controller;
@@ -3472,7 +3636,7 @@ class TestRenderer3d : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(shows_route(), timeout);
         if (file == "MapViewGpu.qml") QCOMPARE(view->property("sampleCount").toInt(), 4);
-        item->setProperty("smoothEdges", false);
+        item->setProperty("samples", 1);
         QTRY_VERIFY_WITH_TIMEOUT(shows_route(), timeout);
         if (file == "MapViewGpu.qml") {
             QCOMPARE(view->property("sampleCount").toInt(), 1);

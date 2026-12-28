@@ -324,7 +324,7 @@ class TestGui : public QObject {
             });
             config["vehicle"] = vehicles;
             config["developer"] = true;
-            config["performance"] = QJsonObject{{"map_cache_mb", 12}};
+            config["performance"] = QJsonObject{{"preset", "high"}, {"map_cache_mb", 12}};
             config["mapsets"] = QJsonArray{
                 QJsonObject{{"maps", QJsonArray{QJsonObject{{"type", "recording"}, {"data", "map.bin"}}}}},
             };
@@ -364,6 +364,72 @@ class TestGui : public QObject {
     void setsTheSizeOfTheCache() { QCOMPARE(FileCache::instance()->capacity(), std::size_t(12) << 20); }
 
 #ifdef HAVE_GPU_RENDERER
+    /** A page of the menu, the map changes at once. Without a choice, the buildings depend on it as well. */
+    void detailsOfTheMapCanBeChosen() {
+        const auto click = [this](const char *action) {
+            QVERIFY(QMetaObject::invokeMethod(
+                findItem("MenuDrawer"), "menuItemClicked", QVariant("Title"), QVariant(action), QVariant(),
+                QVariant(0)));
+        };
+        const auto status = [this](const QString &name) {
+            QString ret = "nothing";
+            for (const QQuickItem *item : GuiFixture::findItems(findItem("MenuDrawer"), "QQuickText")) {
+                if (item->property("text") != name || !item->isVisible()) continue;
+                if (const auto *text = item->parentItem()->findChild<QQuickItem *>("itemStatus"))
+                    ret = text->property("text").toString();
+            }
+            return ret;
+        };
+        const auto map = [this](const char *name) { return findItem("MapViewGpu")->property(name).toInt(); };
+        showView("MapViewGpu");
+        QCOMPARE(map("samples"), 4);
+        QCOMPARE(map("pictureLimit"), 0);
+        m_layout->setState("menuDrawerOpen");
+        click("display");
+        QTRY_COMPARE(status("Map Details"), "Automatic");
+        click("mapDetails");
+        QTRY_VERIFY(status("Automatic").contains("all of them"));
+        click("lessDetails");
+        QCOMPARE(map("samples"), 1);
+        QCOMPARE(map("pictureLimit"), 30);
+        const Performance &performance = m_navit->getPerformance();
+        QCOMPARE(performance.preset(), PerformancePreset::Low);
+        /* this one is in the configuration of the test, it always wins */
+        QCOMPARE(FileCache::instance()->capacity(), std::size_t(12) << 20);
+        QTRY_COMPARE(m_navit->getBookmarks().mapDetails(), "less");
+        click("moreDetails");
+        QCOMPARE(map("samples"), 4);
+        QTRY_COMPARE(m_navit->getBookmarks().mapDetails(), "more");
+        click("automaticDetails");
+        QCOMPARE(performance.details(), Performance::Details::Automatic);
+        QTRY_COMPARE(m_navit->getBookmarks().mapDetails(), "");
+        QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+        QTRY_VERIFY(!m_gui.isSettling());
+    }
+
+    /** The map stands still behind it, and goes on as soon as a part of it can be seen */
+    void searchCoversTheMap() {
+        showView("MapViewGpu");
+        const auto covered = [this] { return findItem("MapViewGpu")->property("covered").toBool(); };
+        QVERIFY(!covered());
+        m_layout->setState("searchDrawerOpen");
+        QTRY_COMPARE(findItem("SearchDrawer")->x(), 0.);
+        QVERIFY(!covered());
+        m_layout->setState("searchDrawerSearchActive");
+        QTRY_VERIFY(covered());
+        QVERIFY(!findItem("MapViewGpu")->property("watched").toBool());
+        m_layout->setState("searchDrawerOpen");
+        /* not only when the drawer has moved */
+        QVERIFY(!covered());
+        QVERIFY(findItem("MapViewGpu")->property("watched").toBool());
+        QVERIFY(QMetaObject::invokeMethod(findItem("SearchDrawer"), "close"));
+        m_layout->setState("");
+        waitForTheDrawers();
+        QTRY_VERIFY(!m_gui.isSettling());
+    }
+
     /** There is an entry in the menu if the map can show them */
     void buildingsCanBeSwitchedOff() {
         const auto shown = [this] { return findItem("MapViewGpu")->property("enable3DBuildings").toBool(); };
@@ -384,25 +450,28 @@ class TestGui : public QObject {
         QVERIFY(shown());
         open();
         QTRY_COMPARE(text("3D Buildings"), "On");
+        QCOMPARE(text("Map Details"), "Automatic");
         QVERIFY(QMetaObject::invokeMethod(
             findItem("MenuDrawer"), "menuItemClicked", QVariant("3D Buildings"), QVariant("buildings"), QVariant(),
             QVariant(0)));
         QTRY_VERIFY(!shown());
         QCOMPARE(text("3D Buildings"), "Off");
         QVERIFY(!m_navit->isShowingBuildings());
-        QTRY_VERIFY(!m_navit->getBookmarks().isShowingBuildings());
+        QTRY_VERIFY(m_navit->getBookmarks().showBuildings() == false);
         /* another map, and one that never has them */
         showView("MapView2D");
         QTRY_COMPARE(text("3D Buildings"), "nothing");
+        QCOMPARE(text("Map Details"), "nothing");
         QCOMPARE(text("Layout"), "");
         showView("MapViewGpu");
         QVERIFY(!shown());
         QTRY_COMPARE(text("3D Buildings"), "Off");
+        QCOMPARE(text("Map Details"), "Automatic");
         /* by the program */
         m_navit->setShowBuildings(true);
         QTRY_VERIFY(shown());
         QCOMPARE(text("3D Buildings"), "On");
-        QTRY_VERIFY(m_navit->getBookmarks().isShowingBuildings());
+        QTRY_VERIFY(m_navit->getBookmarks().showBuildings() == true);
         QVERIFY(QMetaObject::invokeMethod(findItem("MenuDrawer"), "close"));
         m_layout->setState("");
         waitForTheDrawers();

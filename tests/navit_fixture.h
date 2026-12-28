@@ -90,6 +90,7 @@ class NavitFixture {
         file.close();
         config["speech"] = QJsonObject{{"enabled", false}, {"type", "null"}}; /* is slow without an audio device */
         config["center"] = "5130 N 0000 E";
+        config["performance"] = QJsonObject{{"preset", "high"}}; /* the same on each computer */
         config["plugins"] = QJsonArray{
             QJsonObject{{"path", "graphics_qt"}, {"active", true}},
             QJsonObject{{"path", map_type == "package" ? "map_pmtiles" : "map_" + map_type}, {"active", true}},

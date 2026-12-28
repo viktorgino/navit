@@ -141,13 +141,92 @@ The button for passengers is valid for 10 minutes, or until the vehicle has stop
 
 Performance
 -----------
-Navit can use less memory on small devices:
+Navit fits itself to the device. A small one draws fewer pictures per second and needs less memory:
 
 .. code-block:: json
 
-  "performance": {"map_cache_mb": 24}
+  "performance": {"preset": "auto"}
 
-* **map_cache_mb**: how many MB of unpacked data of the maps are kept in the memory, for all maps together, from 1 to 1024. The default is 24. It is only filled as far as it is needed: the country needs about 4 MB, a city like Cardiff or Manchester 12 MB, and the center of London 24 MB. If the streets around the vehicle don't fit into it, Navit needs about eight times as long to load them. More than they need doesn't make it faster. 12 is a good value for a device with 512 MB of memory.
+* **preset**: ``low``, ``medium``, ``high`` or ``auto``, which is the default. ``high`` is everything that Navit can do. With ``auto`` Navit takes ``low`` if the processor has to draw everything, because there is no graphics hardware or no driver for it, and for devices with less than 2.5 GB of memory. It takes ``medium`` for the graphics of small boards like the Raspberry Pi, for less than 5.5 GB of memory and for less than four cores, and ``high`` for all others. The log always tells what was chosen and why, unless ``debug`` has its own entry for ``navit.performance``.
+
+These are the values of the presets. Each of them can be set on its own as well, for example ``{"preset": "low", "samples": 2}``, and then it is used with every preset:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Name
+     - low
+     - medium
+     - high
+     - Meaning
+   * - **pictures_per_second**
+     - 30
+     - 30
+     - 0
+     - The most pictures of the map in a second. Each one is visible for the same time, so 30 can become 25 on a screen with 50 Hz and 28.8 on one with 144 Hz. 0 is one for each picture that the screen can show.
+   * - **touch_pictures_per_second**
+     - 0
+     - 0
+     - 0
+     - The same while somebody moves or zooms the map
+   * - **smallest_step**
+     - 0.25
+     - 0.25
+     - 0.1
+     - The map is only drawn again if it has moved by so many pixels, from 0 to 1. It saves work if you drive slowly, or on a map from far away.
+   * - **samples**
+     - 1
+     - 2
+     - 4
+     - For smooth edges: 1 (none), 2, 4 or 8. This is most of the work for the graphics hardware.
+   * - **buildings**
+     - false
+     - true
+     - true
+     - Buildings with their height. **3D Buildings** in the display settings wins as soon as somebody has used it.
+   * - **tiles**
+     - 48
+     - 96
+     - 96
+     - How many squares of the map are kept in the memory, from 16 to 1024
+   * - **tile_memory_mb**
+     - 48
+     - 96
+     - 128
+     - The same for their size in MB. What can be seen is always there, even if it needs more.
+   * - **tile_threads**
+     - 1
+     - 2
+     - 0
+     - How many threads prepare the map, 0 for as many as the processor allows
+   * - **uploads**
+     - 1
+     - 2
+     - 3
+     - How many squares are given to the graphics hardware for one picture
+   * - **labels**
+     - 150
+     - 150
+     - 150
+     - Names and symbols at the same time, without the names along the streets
+   * - **fade_ms**
+     - 0
+     - 400
+     - 400
+     - Milliseconds for the change between day and night. The memory needs both maps during this time.
+   * - **map_cache_mb**
+     - 12
+     - 24
+     - 24
+     - See below
+
+**Map Details** in the display settings of the menu is for the driver: **Less** uses the preset ``low`` and **More** uses ``high``, but the single values in the configuration still win. **Automatic** is the preset of the configuration. The map changes at once, without a restart.
+
+The map isn't drawn at all while the search covers it, and while the window is hidden or minimized. The guidance goes on, and the squares of the map around the vehicle are still prepared, so that the map is complete as soon as somebody can see it. The map that the processor draws (``"renderer": "cpu"``) doesn't use these values, except for ``map_cache_mb``. It has no **Map Details** in the menu, and is also drawn behind the search.
+
+:doc:`/development/building` tells how to measure what a device can do.
+
+``map_cache_mb`` is how many MB of unpacked data of the maps are kept in the memory, for all maps together, from 1 to 1024. It is only filled as far as it is needed: the country needs about 4 MB, a city like Cardiff or Manchester 12 MB, and the center of London 24 MB. If the streets around the vehicle don't fit into it, Navit needs about eight times as long to load them. More than they need doesn't make it faster. 12 is a good value for a device with 512 MB of memory.
 
 Installing maps
 ---------------

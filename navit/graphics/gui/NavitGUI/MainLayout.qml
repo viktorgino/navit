@@ -40,6 +40,8 @@ Item {
     //* Drawers never cover all of the map while driving
     readonly property real drawerWidth: controls.width * (portrait ? 0.9 : 0.5)
     readonly property real drawerHeight: controls.height * (portrait && drivingState.reduced ? 0.6 : 1)
+    //* The search needs all of the window, nothing of the map can be seen
+    readonly property bool mapCovered: state === "searchDrawerSearchActive" && !drivingState.reduced && searchDrawer.visible && searchDrawer.x === 0 && searchDrawer.width >= controls.width
     //* The driver still has to see the map
     readonly property color scrim: drivingState.reduced ? "transparent" : Theme.scrim
     //* How often the map was moved to show the place
@@ -538,6 +540,12 @@ Item {
         navit: NavitController
     }
 
+    PerformanceState {
+        id: performanceState
+
+        navit: NavitController
+    }
+
     VoiceState {
         id: voiceState
 
@@ -741,6 +749,14 @@ Item {
         property: "enable3DBuildings"
         value: buildingState.shown
         when: __root.navit1 !== null && __root.navit1.enable3DBuildings !== undefined
+    }
+
+    // NavitMap is still drawn then
+    Binding {
+        target: __root.navit1
+        property: "covered"
+        value: __root.mapCovered
+        when: __root.navit1 !== null && __root.navit1.covered !== undefined
     }
 
     // The map goes back to the vehicle by itself, but not while something else is open or while the route is shown
@@ -1531,6 +1547,16 @@ Item {
 
         }
 
+        // The search has round corners, and can be beside a camera or above the keyboard. The map stands still there.
+        Rectangle {
+            x: -controls.x
+            y: -controls.y
+            width: __root.width
+            height: __root.height
+            visible: __root.mapCovered
+            color: Theme.surface
+        }
+
         SearchDrawer {
             id: searchDrawer
 
@@ -1601,7 +1627,9 @@ Item {
             places: savedPlaces
             voice: voiceState
             buildings: buildingState
+            performance: performanceState
             hasBuildings: __root.navit1 !== null && __root.navit1.enable3DBuildings !== undefined
+            hasDetails: __root.navit1 !== null && __root.navit1.performance !== undefined
             alerts: alertState
             onChoiceRequested: (kind) => {
                 close();

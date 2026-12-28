@@ -80,6 +80,7 @@ class MapCameraController : public QObject {
     Q_PROPERTY(QVector3D vehiclePosition READ vehiclePosition NOTIFY vehicleChanged)
     Q_PROPERTY(double vehicleHeading READ vehicleHeading NOTIFY vehicleChanged)
     Q_PROPERTY(bool animating READ animating NOTIFY animatingChanged)
+    Q_PROPERTY(double smallestStep READ smallestStep WRITE setSmallestStep NOTIFY settingsChanged)
 
    public:
     explicit MapCameraController(QObject *parent = nullptr);
@@ -140,6 +141,27 @@ class MapCameraController : public QObject {
 
     /** Advance animations, to be called for each frame */
     Q_INVOKABLE void tick(double seconds);
+
+    /**
+     * @brief What is less than this in pixels isn't worth a picture
+     *
+     * tick() only tells that the camera and the vehicle have moved if something on the screen has moved this far since
+     * the last time. The camera itself is always exact, and so is the last picture of a movement.
+     */
+    double smallestStep() const { return m_smallest_step; }
+    void setSmallestStep(double pixels);
+    /** Only tell about any movement in tick(), also if the user moves the map. For fewer pictures than events. */
+    void setCalm(bool calm) { m_calm = calm; }
+    /** The time between two ticks in seconds. Without it, the vehicle is shown too late for a moment when it changes.
+     */
+    void setFrameInterval(double seconds) { m_frame_interval = std::chrono::duration<double>(seconds); }
+    /**
+     * @brief Whether anybody can see the map
+     *
+     * There is no tick() as long as this is `false`, and nothing has to glide. Everything is where it belongs with
+     * each position of the vehicle, so that others still know what the map shows, and as soon as it can be seen again.
+     */
+    void setWatched(bool watched);
 
     /** Map coordinate at a position of the item */
     Q_INVOKABLE QPoint coordinateAt(double x, double y) const;
@@ -262,7 +284,20 @@ class MapCameraController : public QObject {
     VehicleMotion::Time m_tick_time, m_frame_time;    /**< Of the last frame, see nextFrameTime() */
     std::chrono::duration<double> m_frame_interval{}; /**< Between two frames on average */
 
+    double m_smallest_step = 0; /**< See smallestStep() */
+    bool m_calm = false;
+    bool m_watched = true;
+    /** What the last signals were about */
+    struct Told {
+        MapCamera camera;
+        VehicleMotion::Sample vehicle;
+    } m_told;
+    bool m_ticking = false; /**< The signals wait until everything has moved */
+
     void setCamera(MapCamera camera);
+    void tellMoved(bool always);
+    double movedPixels() const;
+    void settle();
     void sendCenter() const;
     void setAnimating(bool animating);
     void setMode(CameraDirector::Mode mode);

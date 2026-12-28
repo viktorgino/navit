@@ -224,7 +224,7 @@
         "passenger_override": true
     },
     "performance": {
-        "map_cache_mb": 24
+        "preset": "auto"
     },
     "map_manager": {
         "catalog": "",

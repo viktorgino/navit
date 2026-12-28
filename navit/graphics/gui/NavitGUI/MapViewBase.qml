@@ -25,8 +25,18 @@ Item {
     property alias showOtherRoutes: mapRoute.showOthers
     //* Show buildings with their height if the map is tilted
     property bool enable3DBuildings: true
-    //* Smooth edges, can be disabled if the hardware is too slow for it
-    property bool smoothEdges: true
+    //* How many samples of each pixel make smooth edges, 1 for none
+    property int samples: performance.samples
+    //* The most pictures per second, and while somebody moves the map. 0 for as many as the screen can show.
+    property alias pictureLimit: clock.limit
+    property alias touchPictureLimit: clock.touchLimit
+    //* How much of all this fits to the device
+    readonly property alias performance: performance
+    //* Something else hides all of the map, so it stands still
+    property alias covered: clock.covered
+    //* Whether anybody can see the map
+    readonly property alias watched: clock.watched
+    readonly property alias clock: clock
     readonly property alias controller: cameraController
     readonly property alias tileManager: tiles
     readonly property alias route: mapRoute
@@ -67,10 +77,12 @@ Item {
     signal viewChanged()
 
     function zoomIn(factor) {
+        movement.restart();
         cameraController.zoomIn(factor);
     }
 
     function zoomOut(factor) {
+        movement.restart();
         cameraController.zoomOut(factor);
     }
 
@@ -169,10 +181,19 @@ Item {
         lastMiddle = middle;
     }
 
+    onPositionChanged: movement.restart()
+
+    PerformanceState {
+        id: performance
+
+        navit: root.navit
+    }
+
     MapCameraController {
         id: cameraController
 
         viewport: Qt.size(root.width, root.height)
+        smallestStep: performance.smallestStep
         onCameraChanged: root.viewChanged()
     }
 
@@ -181,6 +202,10 @@ Item {
 
         navit: root.navit
         camera: cameraController
+        maxTiles: performance.tiles
+        maxMegabytes: performance.tileMemory
+        threads: performance.tileThreads
+        uploadsPerFrame: performance.uploads
     }
 
     MapRoute {
@@ -197,21 +222,34 @@ Item {
         tiles: tiles
         // a symbol is as easy to hit as a button
         reach: Theme.touchSize / 2
+        maxLabels: performance.labels
+    }
+
+    MapClock {
+        id: clock
+
+        view: root
+        camera: cameraController
+        tiles: tiles
+        labels: labels
+        limit: performance.pictureLimit
+        touchLimit: performance.touchPictureLimit
+        touched: moveHandler.active || tiltHandler.active || pinch.active || root.twoFingers || movement.running
+        onGraphicsFound: (name, software) => {
+            performance.setGraphics(name, software);
+        }
     }
 
     FrameAnimation {
-        running: cameraController.animating
-        onTriggered: cameraController.tick(frameTime)
+        running: clock.everyPicture
+        onTriggered: clock.nextPicture(frameTime)
     }
 
-    FrameAnimation {
-        running: tiles.fading
-        onTriggered: tiles.tick(frameTime)
-    }
+    // The map still moves a bit after the wheel or the buttons were used, and after the fingers were lifted
+    Timer {
+        id: movement
 
-    FrameAnimation {
-        running: labels.changing
-        onTriggered: labels.tick()
+        interval: 700
     }
 
     LabelOverlay {
@@ -219,11 +257,15 @@ Item {
         z: 1
         anchors.fill: parent
         clip: true
+        visible: !root.covered
+        paced: labels.paced
         model: labels
     }
 
     // Move the map, the place below the pointer stays there
     DragHandler {
+        id: moveHandler
+
         target: null
         grabPermissions: root.gesturePermissions
         // two fingers are never lifted at the same time, the last one would move the map by all of its way
@@ -246,6 +288,8 @@ Item {
 
     // Rotate and tilt with the mouse
     DragHandler {
+        id: tiltHandler
+
         property point last
         // nobody moves the mouse exactly sideways, and a pitch that was set by hand doesn't follow the speed any more
         property bool tilting: false

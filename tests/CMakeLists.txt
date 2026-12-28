@@ -91,6 +91,7 @@ navit_add_test(test_routing_backend testRoutingBackend.cpp)
 navit_add_test(test_route_following testRouteFollowing.cpp)
 navit_add_test(test_given_way testGivenWay.cpp)
 navit_add_test(test_route_options testRouteOptions.cpp)
+navit_add_test(test_performance testPerformance.cpp)
 navit_add_test(test_route_alternatives testRouteAlternatives.cpp)
 navit_add_test(test_unconnected_streets testUnconnectedStreets.cpp)
 navit_add_test(test_lane_guidance testLaneGuidance.cpp)
@@ -446,17 +447,18 @@ if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     endif()
 
     # Measures the graphics hardware, see docs/development/building.rst. The test only checks that it works.
-    add_executable(navit_frame_times benchmark/frame_times.cpp)
+    add_executable(navit_frame_times benchmark/drive_times.h benchmark/drive_times.cpp benchmark/frame_times.cpp)
     target_link_libraries(navit_frame_times PRIVATE navit_plugins navit_core graphics_qt Qt6::GuiPrivate Qt6::Quick
                                                     Qt6::Test)
     target_include_directories(navit_frame_times PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/navit
                                                          ${CMAKE_SOURCE_DIR}/navit/includes)
     target_compile_definitions(navit_frame_times PRIVATE NAVIT_TEST_CONFIG_DIR="${CMAKE_SOURCE_DIR}/navit/config")
     add_test(NAME frame_times COMMAND navit_frame_times --frames 2)
-    set_tests_properties(frame_times PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME drive_times COMMAND navit_frame_times --drive town --seconds 1)
+    set_tests_properties(frame_times drive_times PROPERTIES SKIP_RETURN_CODE 77)
     if(WIN32)
-        set_tests_properties(frame_times PROPERTIES ENVIRONMENT_MODIFICATION
-                                                    "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
+        set_tests_properties(frame_times drive_times PROPERTIES ENVIRONMENT_MODIFICATION
+                                                                "PATH=path_list_prepend:$<TARGET_FILE_DIR:navit_core>")
     endif()
 endif()
 
@@ -484,6 +486,8 @@ if(TARGET graphics_qt AND (NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER))
     target_link_libraries(test_cut_areas PRIVATE graphics_qt Qt6::Quick ZLIB::ZLIB)
 
     # What both ways to draw the tiles have in common, and the views of the ones that are available
+    navit_add_test(test_map_clock testMapClock.cpp)
+    target_link_libraries(test_map_clock PRIVATE graphics_qt Qt6::Quick)
     navit_add_test(test_renderer3d testRenderer3d.cpp)
     target_link_libraries(test_renderer3d PRIVATE graphics_qt Qt6::Quick Qt6::Svg)
     if(NAVIT_USE_QUICK3D)

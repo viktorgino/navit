@@ -34,12 +34,13 @@ Q_LOGGING_CATEGORY(lcSearch, "navit.search", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcTraffic, "navit.traffic", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcConfig, "navit.config", QtWarningMsg)
 Q_LOGGING_CATEGORY(lcProfile, "navit.profile", QtWarningMsg)
+Q_LOGGING_CATEGORY(lcPerformance, "navit.performance", QtInfoMsg)
 
 namespace {
 using CategoryFunction = const QLoggingCategory &(*)();
 
-constexpr std::array categories = {lcCore,  lcGraphics,   lcGui,    lcMap,     lcVehicle, lcTrack,
-                                   lcRoute, lcNavigation, lcSearch, lcTraffic, lcConfig,  lcProfile};
+constexpr std::array categories = {lcCore,       lcGraphics, lcGui,     lcMap,    lcVehicle, lcTrack,      lcRoute,
+                                   lcNavigation, lcSearch,   lcTraffic, lcConfig, lcProfile, lcPerformance};
 
 /** Get the pattern of a name in the configuration, empty if it is unknown */
 QString category_pattern(const QString &name) {
@@ -149,6 +150,9 @@ void NavitLogging::setLevels(const QList<Level> &levels) {
         add("warning", lvl_warning);
         add("critical", lvl_error);
     }
+    /* A few lines at the start tell why the map looks like it does. Nobody would find them if they had to be switched
+     * on first, and the configuration of most users has a level for all of Navit. */
+    general += QString::fromLatin1(lcPerformance().categoryName()) + QStringLiteral(".info=true");
     QLoggingCategory::setFilterRules((general + special).join('\n'));
 }
 

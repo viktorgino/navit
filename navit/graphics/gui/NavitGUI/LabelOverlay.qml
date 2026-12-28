@@ -5,6 +5,8 @@ Item {
     id: root
 
     property alias model: repeater.model
+    //* The model lets new labels appear, so that there aren't more pictures than wanted
+    property bool paced: false
     readonly property real pixelRatio: Screen.devicePixelRatio
 
     //* The nearest pixel of the screen. An image that begins in the middle of one is blurred.
@@ -30,11 +32,19 @@ Item {
             required property bool centered
             //* Of a label that comes or goes while the map changes to another layout
             required property double labelOpacity
-            property real appeared: 0
+            property real appeared: 1
 
             x: root.onPixel(labelX)
             y: root.onPixel(labelY)
             opacity: appeared * labelOpacity
+            // Only what is new. The limit can change at any time, for example when a finger touches the map.
+            Component.onCompleted: {
+                if (root.paced)
+                    return ;
+
+                appeared = 0;
+                appearing.start();
+            }
 
             Image {
                 visible: label.iconSize > 0
@@ -69,7 +79,11 @@ Item {
                 y: -height / 2
             }
 
-            NumberAnimation on appeared {
+            NumberAnimation {
+                id: appearing
+
+                target: label
+                property: "appeared"
                 from: 0
                 to: 1
                 duration: 150

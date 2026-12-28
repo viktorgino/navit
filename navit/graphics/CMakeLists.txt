@@ -61,6 +61,8 @@ navit_add_plugin(
     gui/navitsearchmodel.cpp
     gui/onscreenkeyboard.h
     gui/onscreenkeyboard.cpp
+    gui/performancestate.h
+    gui/performancestate.cpp
     gui/pinimages.h
     gui/pinimages.cpp
     gui/placecategories.h
@@ -142,12 +144,15 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp
                 ../renderer3d/map_camera_controller.h
+                ../renderer3d/map_clock.cpp
+                ../renderer3d/map_clock.h
                 ../renderer3d/map_route.cpp
                 ../renderer3d/map_route.h
                 ../renderer3d/map_style.cpp
                 ../renderer3d/map_tile_manager.cpp
                 ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
+                ../renderer3d/picture_pacer.cpp
                 ../renderer3d/road_shield.cpp
                 ../renderer3d/route_ribbon.cpp
                 ../renderer3d/street_labels.cpp
@@ -225,8 +230,10 @@ target_link_libraries(graphics_qt PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::Svg
 if(NAVIT_USE_QUICK3D)
     target_link_libraries(graphics_qt PRIVATE Qt6::Quick3D)
 endif()
-if(NAVIT_USE_GPU_RENDERER)
+# The renderer needs it, and MapClock asks it for the name of the graphics hardware
+if(TARGET Qt6::GuiPrivate)
     target_link_libraries(graphics_qt PRIVATE Qt6::GuiPrivate)
+    target_compile_definitions(graphics_qt PRIVATE NAVIT_HAVE_QRHI=1)
 endif()
 
 target_include_directories(graphics_qt PRIVATE ${CMAKE_SOURCE_DIR}/navit ${CMAKE_SOURCE_DIR}/navit/includes)

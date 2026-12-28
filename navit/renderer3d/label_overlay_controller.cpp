@@ -59,6 +59,7 @@ void LabelOverlayController::setTiles(MapTileManager *tiles) {
 }
 
 void LabelOverlayController::scheduleSelection() {
+    if (!m_watched) return;
     if (!m_select_timer.isActive()) m_select_timer.start();
 }
 
@@ -93,10 +94,10 @@ LabelRequest LabelOverlayController::request() const {
 }
 
 void LabelOverlayController::updateSelection() {
-    if (!m_camera || !m_tiles) return;
+    if (!m_camera || !m_tiles || !m_watched) return;
     if (m_along_streets) return startJob();
     const LabelRequest wanted = request();
-    apply(select_labels(wanted, sort_labels(wanted)));
+    show(std::make_shared<LabelChoice>(select_labels(wanted, sort_labels(wanted))));
 }
 
 /** Where the camera will be soon, if it moves */
@@ -126,7 +127,7 @@ void LabelOverlayController::startJob() {
             this,
             [this, number, choice] {
                 m_job_running = false;
-                if (number == m_job_count && m_camera && m_tiles) apply(*choice);
+                if (number == m_job_count && m_camera && m_tiles && m_watched) show(choice);
                 if (m_job_wanted || choice->isWaiting) scheduleSelection();
             },
             Qt::QueuedConnection);
@@ -142,6 +143,56 @@ LabelChoice LabelOverlayController::Worker::choose(LabelRequest request) {
     }
     request.network = network;
     return select_labels(request, sort_labels(request), &shapes);
+}
+
+/** At once, or with the next picture */
+void LabelOverlayController::show(std::shared_ptr<const LabelChoice> choice) {
+    m_ready = std::move(choice);
+    if (m_paced)
+        emit changingChanged();
+    else
+        showReady();
+}
+
+void LabelOverlayController::showReady() {
+    if (const auto choice = std::exchange(m_ready, nullptr)) {
+        apply(*choice);
+        updateAppearing();
+        emit changingChanged();
+    }
+}
+
+void LabelOverlayController::setPaced(bool paced) {
+    if (std::exchange(m_paced, paced) == paced) return;
+    emit pacedChanged();
+    if (!paced) showReady();
+}
+
+void LabelOverlayController::setWatched(bool watched) {
+    if (std::exchange(m_watched, watched) == watched) return;
+    if (!watched) {
+        m_select_timer.stop();
+        m_ready = nullptr;
+        emit changingChanged();
+        return;
+    }
+    if (!m_camera || !m_tiles) return;
+    updatePositions();
+    updateSelection();
+}
+
+/** How much of a row can be seen, the user interface does this itself if there was no limit for the pictures */
+double LabelOverlayController::appeared(const Row &row) const {
+    return row.paced ? std::clamp((now() - row.since) / StreetLabels::appearing, 0.0, 1.0) : 1;
+}
+
+/** Let the new rows appear, has to be called once more when all of them are there */
+void LabelOverlayController::updateAppearing() {
+    const bool was_appearing = m_appearing;
+    m_appearing = std::ranges::any_of(m_rows, [this](const Row &row) { return appeared(row) < 1; });
+    if (!m_appearing && !was_appearing) return;
+    if (!m_rows.empty()) emit dataChanged(index(0), index(count() - 1), {OpacityRole});
+    if (m_appearing != was_appearing) emit changingChanged();
 }
 
 /** Show what was chosen */
@@ -252,7 +303,9 @@ void LabelOverlayController::apply(const LabelChoice &choice) {
                  .opacity = 0,
                  .only_icon = chosen.onlyIcon,
                  .rank = chosen.rank,
-                 .is_new = true});
+                 .is_new = true,
+                 .since = now(),
+                 .paced = m_paced});
         }
         endInsertRows();
     }
@@ -270,6 +323,7 @@ void LabelOverlayController::removeRow(int row) {
 }
 
 void LabelOverlayController::updatePositions() {
+    if (!m_watched) return;
     if (!m_rows.empty()) {
         const GroundProjection projection(m_camera->camera());
         for (Row &row : m_rows) row.position = projection.toScreen(row.label.coordinate).value_or(QPointF(-10000, 0));
@@ -343,7 +397,12 @@ void LabelOverlayController::updateStreets() {
 }
 
 void LabelOverlayController::tick() {
-    if (m_along_streets && m_camera) updateStreets();
+    if (!m_camera || !m_watched) return;
+    if (m_appearing) updateAppearing();
+    if (m_ready)
+        showReady();
+    else if (m_along_streets)
+        updateStreets();
 }
 
 LabelMesh LabelOverlayController::streetMesh() {
@@ -358,6 +417,7 @@ void LabelOverlayController::setAlongStreets(bool along) {
     m_streets.clear();
     m_outside.clear();
     m_changing = false;
+    m_ready = nullptr;
     scheduleSelection();
     emit alongStreetsChanged();
     emit streetsChanged();
@@ -450,7 +510,7 @@ QVariant LabelOverlayController::data(const QModelIndex &index, int role) const 
         case CenteredRole:
             return row.label.icon.isEmpty() && row.label.radius <= 0;
         case OpacityRole:
-            return mix(row.opacity, row.leaving ? 0 : 1);
+            return mix(row.opacity, row.leaving ? 0 : 1) * appeared(row);
         default:
             return {};
     }

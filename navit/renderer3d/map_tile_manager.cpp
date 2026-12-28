@@ -15,14 +15,21 @@ static constexpr int max_fading = 5000;
 static constexpr double max_fade_step = 0.05;
 
 MapTileManager::MapTileManager(QObject *parent) : QAbstractListModel(parent) {
-    /* leave some processing power to the user interface and the navigation */
-    m_pool.setMaxThreadCount(std::clamp(QThread::idealThreadCount() - 2, 1, 4));
+    setThreads(0);
     m_pool.setThreadPriority(QThread::LowPriority);
     m_upload_timer.setInterval(16);
     connect(&m_upload_timer, &QTimer::timeout, this, &MapTileManager::upload);
     m_wait_timer.setSingleShot(true);
     connect(&m_wait_timer, &QTimer::timeout, this, [this] { m_fade ? finishFade() : showNext(false); });
     connect(this, &MapTileManager::styleChanged, this, &MapTileManager::fadeChanged);
+    connect(this, &MapTileManager::limitsChanged, this, &MapTileManager::useLimits);
+}
+
+void MapTileManager::setThreads(int threads) {
+    m_threads = threads;
+    /* leave some processing power to the user interface and the navigation */
+    m_pool.setMaxThreadCount(threads > 0 ? threads : std::clamp(QThread::idealThreadCount() - 2, 1, 4));
+    emit limitsChanged();
 }
 
 MapTileManager::~MapTileManager() {
@@ -225,6 +232,7 @@ std::vector<TileKey> MapTileManager::tilesAhead(const MapCamera &camera, const s
     if (!m_move_timer.isValid()) m_move_timer.start();
     const QPointF moved = camera.center - m_last_center;
     m_last_center = camera.center;
+    if (!m_watched) return {};
     if (seconds <= 0) return m_ahead;
 
     /* it stood still or jumped to another place */
@@ -270,9 +278,30 @@ void MapTileManager::finishJob(
         const auto it = picture->jobs.find(key);
         if (it == picture->jobs.end() || it->second.canceled.get() != canceled) continue;
         it->second.result = std::move(data);
-        if (!m_upload_timer.isActive()) m_upload_timer.start();
+        setUploading(true);
         return;
     }
+}
+
+void MapTileManager::setUploading(bool uploading) {
+    /* there are no pictures to wait for if nobody sees the map */
+    if (!uploading || (m_paced && m_watched))
+        m_upload_timer.stop();
+    else if (!m_upload_timer.isActive())
+        m_upload_timer.start();
+    if (std::exchange(m_uploading, uploading) != uploading) emit uploadingChanged();
+}
+
+void MapTileManager::setPaced(bool paced) {
+    if (std::exchange(m_paced, paced) != paced) setUploading(m_uploading);
+}
+
+void MapTileManager::setWatched(bool watched) {
+    if (std::exchange(m_watched, watched) == watched) return;
+    setUploading(m_uploading);
+    if (!watched && m_fade) finishFade();
+    /* not with the next event, there could be a picture before that */
+    updateTiles();
 }
 
 /** Uploading many tiles at once would delay a frame */
@@ -284,13 +313,17 @@ void MapTileManager::upload() {
         for (const TileKey &key : keys) {
             const auto it = picture->jobs.find(key);
             if (it == picture->jobs.end() || !it->second.result) continue;
-            if (count++ == m_uploads_per_frame) return;
+            if (count++ == m_uploads_per_frame) {
+                /* there can be more of them with each picture, for example on a motorway */
+                evict();
+                return;
+            }
             std::unique_ptr<TileMeshData> data = std::move(it->second.result);
             picture->jobs.erase(it);
             addTile(*picture, std::move(data));
         }
     }
-    m_upload_timer.stop();
+    setUploading(false);
     if (count) {
         evict();
         updateVisibility();
@@ -313,6 +346,7 @@ void MapTileManager::updateNext() {
 }
 
 void MapTileManager::startFade() {
+    if (!m_watched) return showNext(true);
     m_wait_timer.start(max_fading);
     cancelJobs(m_shown);
     m_fade = 0;
@@ -438,6 +472,14 @@ void MapTileManager::updateVisibility() {
     removeOutdated();
     m_visible_count = std::ranges::count_if(m_tiles, [this](const Tile &tile) { return isShown(tile); });
     emit tilesChanged();
+}
+
+/** There can be fewer tiles than before, and a parked vehicle doesn't need any other ones */
+void MapTileManager::useLimits() {
+    const int count = rowCount();
+    evict();
+    /* the graphics hardware only forgets them with the next picture */
+    if (rowCount() != count) emit tilesChanged();
 }
 
 /** Forget the tiles that weren't used for the longest time */

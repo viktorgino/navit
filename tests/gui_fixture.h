@@ -314,6 +314,7 @@ class GuiFixture {
         config["speech"] = QJsonObject{{"enabled", true}, {"type", "null"}}; /* nobody may hear a test */
         /* most tests use everything while the vehicle moves, see test_driving for the user interface of a driver */
         config["driving_restrictions"] = QJsonObject{{"enabled", false}};
+        config["performance"] = QJsonObject{{"preset", "high"}}; /* the same on each computer */
         change(config);
         QFile::remove(file.fileName());
         QVERIFY(file.open(QIODevice::WriteOnly));

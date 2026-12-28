@@ -455,7 +455,7 @@ class SecondProcess : public QObject {
         if (m_arguments.contains("trip")) car.beginTrip();
         if (m_arguments.contains("flat")) {
             car.gui.navit->setShowBuildings(false);
-            QTRY_VERIFY(!BookmarksStore(BookmarksStore::defaultFile()).isShowingBuildings());
+            QTRY_VERIFY(BookmarksStore(BookmarksStore::defaultFile()).showBuildings() == false);
         }
         if (m_arguments.contains("mute")) {
             car.click("md-volume-high.svg");

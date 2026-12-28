@@ -73,12 +73,19 @@ class LabelOverlayController : public QAbstractListModel {
     bool alongStreets() const { return m_along_streets; }
     void setAlongStreets(bool along);
     int streetCount() const { return m_streets.count(); }
-    bool isChanging() const { return m_changing; }
+    bool isChanging() const { return m_changing || m_ready || m_appearing; }
     /** What is along the streets, for the next picture. The camera has to be the one of the controller. */
     LabelMesh streetMesh();
     const StreetLabels &streets() const { return m_streets; }
 
     Q_INVOKABLE void tick();
+    /** With `true`, what is chosen is only shown in tick(), and new rows appear by their #OpacityRole. Otherwise that
+     * can need more pictures than there may be. Nothing changes for the rows that are there already. */
+    Q_PROPERTY(bool paced READ isPaced NOTIFY pacedChanged)
+    bool isPaced() const { return m_paced; }
+    void setPaced(bool paced);
+    /** Whether anybody can see the map. Nothing is chosen or moved as long as this is `false`. */
+    void setWatched(bool watched);
     /** Choose the labels now. It happens a few times per second anyway if something has changed. */
     void updateSelection();
     /** Whether the other thread is busy with it, the result is shown by the event loop */
@@ -137,6 +144,7 @@ class LabelOverlayController : public QAbstractListModel {
     /** There is something new in streetMesh() */
     void streetsChanged();
     void changingChanged();
+    void pacedChanged();
 
    private:
     struct Row {
@@ -151,6 +159,9 @@ class LabelOverlayController : public QAbstractListModel {
         int rank = 0;           /**< See LabelChoice::Label */
         /* nobody has seen it yet, or its name */
         bool is_new = false, name_is_new = false;
+        double since = 0; /**< The time when it became a row */
+        /** Its #OpacityRole lets it appear since then, the user interface does it otherwise. See setPaced(). */
+        bool paced = false;
     };
     /** What only the other thread uses */
     struct Worker {
@@ -175,6 +186,10 @@ class LabelOverlayController : public QAbstractListModel {
     bool m_job_running = false;
     bool m_job_wanted = false; /**< Something has changed while the last one was running */
     int m_job_count = 0;       /**< A result is only used if it is from the last one */
+    bool m_paced = false;
+    bool m_watched = true;
+    std::shared_ptr<const LabelChoice> m_ready; /**< Waits for the next tick() */
+    bool m_appearing = false;                   /**< Some rows aren't there completely, see setPaced() */
     StreetLabels m_streets;
     std::function<double()> m_clock;
     std::shared_ptr<Worker> m_worker = std::make_shared<Worker>();
@@ -190,6 +205,10 @@ class LabelOverlayController : public QAbstractListModel {
     LabelRequest request() const;
     void startJob();
     void apply(const LabelChoice &choice);
+    void show(std::shared_ptr<const LabelChoice> choice);
+    void showReady();
+    double appeared(const Row &row) const;
+    void updateAppearing();
     void updateStreets();
     std::vector<StreetLabels::Other> others() const;
     std::vector<QRectF> obstacles() const;

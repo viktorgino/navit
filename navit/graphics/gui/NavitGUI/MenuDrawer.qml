@@ -12,8 +12,11 @@ Item {
     required property MapsController maps
     required property VoiceState voice
     required property BuildingState buildings
+    required property PerformanceState performance
     //* Whether the map can show buildings with their height
     required property bool hasBuildings
+    //* Whether there is something to choose with "Map Details"
+    required property bool hasDetails
     required property AlertState alerts
 
     signal closeMenu()
@@ -62,18 +65,27 @@ Item {
         }
     }
 
-    //* The entry is only there if it changes something
-    function updateBuildings() {
-        const last = menuDisplaySettingsModel.count - 1;
-        const isThere = menuDisplaySettingsModel.get(last).action === "buildings";
-        if (hasBuildings && !isThere)
-            menuDisplaySettingsModel.append({
-            "name": qsTr("3D Buildings"),
-            "action": "buildings",
-            "imageUrl": "qrc:/NavitGUI/assets/ionicons/md-business.svg"
+    //* An entry of the display settings is only there if it changes something. The map of the processor has none of them.
+    function showEntry(row, name, action, icon, wanted) {
+        let there = -1;
+        for (let i = 0; i < menuDisplaySettingsModel.count; i++) {
+            if (menuDisplaySettingsModel.get(i).action === action)
+                there = i;
+
+        }
+        if (wanted && there < 0)
+            menuDisplaySettingsModel.insert(row, {
+            "name": name,
+            "action": action,
+            "imageUrl": "qrc:/NavitGUI/assets/ionicons/" + icon
         });
-        else if (!hasBuildings && isThere)
-            menuDisplaySettingsModel.remove(last);
+        else if (!wanted && there >= 0)
+            menuDisplaySettingsModel.remove(there);
+    }
+
+    function updateDisplaySettings() {
+        showEntry(1, qsTr("Map Details"), "mapDetails", "md-map.svg", hasDetails);
+        showEntry(menuDisplaySettingsModel.count, qsTr("3D Buildings"), "buildings", "md-business.svg", hasBuildings);
     }
 
     //* A device without a voice can get one while Navit runs
@@ -89,6 +101,26 @@ Item {
             menuModel.remove(3);
     }
 
+    //* @param details See PerformanceState::details
+    function nameOfDetails(details) {
+        switch (details) {
+        case "less":
+            return qsTr("Less");
+        case "more":
+            return qsTr("More");
+        default:
+            return qsTr("Automatic");
+        }
+    }
+
+    //* The one of several entries that is used has a mark
+    function iconOf(action, url) {
+        if (action === "voice" && voice.muted)
+            return "assets/ionicons/md-volume-off.svg";
+
+        return action === performance.details + "Details" ? "qrc:/NavitGUI/assets/ionicons/md-checkmark-circle-outline.svg" : url;
+    }
+
     //* What is below the name of an entry
     function statusOf(action) {
         switch (action) {
@@ -101,6 +133,21 @@ Item {
             return voice.name;
         case "buildings":
             return buildings.shown ? qsTr("On") : qsTr("Off");
+        case "mapDetails":
+            return nameOfDetails(performance.details);
+        case "automaticDetails":
+            switch (performance.automatic) {
+            case "low":
+                return qsTr("This device gets fewer of them");
+            case "medium":
+                return qsTr("This device gets most of them");
+            default:
+                return qsTr("This device gets all of them");
+            }
+        case "lessDetails":
+            return qsTr("Moves smoothly on small devices");
+        case "moreDetails":
+            return qsTr("Needs a fast device");
         default:
             return "";
         }
@@ -139,6 +186,18 @@ Item {
             break;
         case "buildings":
             __root.buildings.shown = !__root.buildings.shown;
+            break;
+        case "mapDetails":
+            menuStack.push(menuListView, {
+                "menuName": name,
+                "model": detailsModel
+            });
+            break;
+        case "automaticDetails":
+        case "lessDetails":
+        case "moreDetails":
+            // the map changes at once, it can be seen beside the page
+            __root.performance.details = action.replace("Details", "");
             break;
         case "mapRules":
             menuStack.push(menuListView, {
@@ -227,7 +286,8 @@ Item {
     }
 
     clip: true
-    onHasBuildingsChanged: updateBuildings()
+    onHasBuildingsChanged: updateDisplaySettings()
+    onHasDetailsChanged: updateDisplaySettings()
     onCloseMenu: {
         close();
     }
@@ -241,7 +301,7 @@ Item {
         if (!voice.choosable)
             menuSettingsModel.remove(menuSettingsModel.count - 1);
 
-        updateBuildings();
+        updateDisplaySettings();
     }
 
     Connections {
@@ -313,7 +373,7 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: (parent.height - height) / 2
                             anchors.verticalCenter: parent.verticalCenter
-                            source: action === "voice" && __root.voice.muted ? "assets/ionicons/md-volume-off.svg" : imageUrl || ""
+                            source: __root.iconOf(action, imageUrl || "")
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                         }
 
@@ -692,7 +752,30 @@ Item {
     }
 
     ListModel {
-        // and "buildings", see updateBuildings()
+        id: detailsModel
+
+        ListElement {
+            name: qsTr("Automatic")
+            action: "automaticDetails"
+            imageUrl: ""
+        }
+
+        ListElement {
+            name: qsTr("Less")
+            action: "lessDetails"
+            imageUrl: ""
+        }
+
+        ListElement {
+            name: qsTr("More")
+            action: "moreDetails"
+            imageUrl: ""
+        }
+
+    }
+
+    ListModel {
+        // and what this map can do, see updateDisplaySettings()
         id: menuDisplaySettingsModel
 
         ListElement {

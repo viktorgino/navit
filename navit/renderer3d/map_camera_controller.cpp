@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "core/core_thread.h"
 #include "core/map_transform.h"
@@ -102,9 +103,102 @@ void MapCameraController::setCamera(MapCamera camera) {
     if (std::max(std::abs(offset.x()), std::abs(offset.y())) > 2 * step || (m_origin.isNull() && !offset.isNull())) {
         m_origin = {std::round(camera.center.x() / step) * step, std::round(camera.center.y() / step) * step};
         emit originChanged();
+        /* everything in the scene has another position */
+        if (m_ticking) m_told.camera.viewport = {};
         emit vehicleChanged();
     }
-    emit cameraChanged();
+    if (m_ticking) return;
+    if (m_calm && m_watched) return setAnimating(true);
+    tellMoved(true);
+}
+
+/** How far the screen has moved since somebody was told about it */
+double MapCameraController::movedPixels() const {
+    constexpr double much = 1e6;
+    if (m_told.camera.viewport != m_camera.viewport) return much;
+    double ret = 0;
+    const auto add = [&](std::optional<QPointF> from, std::optional<QPointF> to) {
+        ret = std::max(ret, from && to ? std::hypot(to->x() - from->x(), to->y() - from->y()) : much);
+    };
+    if (m_told.camera != m_camera) {
+        const double width = m_camera.viewport.width(), height = m_camera.viewport.height();
+        for (const QPointF corner : {QPointF(0, 0), QPointF(width, 0), QPointF(0, height), QPointF(width, height)}) {
+            const QPointF position = m_told.camera.movablePosition(corner);
+            const std::optional<QPointF> place = m_told.camera.screenToGround(position);
+            add(position, place ? m_camera.groundToScreen(*place) : std::nullopt);
+        }
+    }
+    if (m_told.vehicle.position != m_vehicle.position || m_told.vehicle.heading != m_vehicle.heading) {
+        const auto place = [](const MapCamera &camera, const VehicleMotion::Sample &vehicle) {
+            return camera.groundToScreen(vehicle.position);
+        };
+        /* it is behind the camera if there is no place, and has to be seen when it comes from there */
+        if (const auto from = place(m_told.camera, m_told.vehicle), to = place(m_camera, m_vehicle); from || to)
+            add(from, to);
+        /* the tip of the arrow */
+        constexpr double size = 30, radian = std::numbers::pi / 180;
+        ret = std::max(ret, std::abs(angle_difference(m_told.vehicle.heading, m_vehicle.heading)) * radian * size);
+    }
+    return ret;
+}
+
+/** @param always Also if it can hardly be seen */
+void MapCameraController::tellMoved(bool always) {
+    const bool camera_moved = m_told.camera != m_camera, vehicle_moved = !(m_told.vehicle == m_vehicle);
+    if (!camera_moved && !vehicle_moved) return;
+    if (!always && m_smallest_step > 0 && movedPixels() < m_smallest_step) return;
+    m_told = {m_camera, m_vehicle};
+    if (vehicle_moved) emit vehicleChanged();
+    if (camera_moved) emit cameraChanged();
+}
+
+void MapCameraController::setSmallestStep(double pixels) {
+    if (m_smallest_step == pixels) return;
+    m_smallest_step = pixels;
+    emit settingsChanged();
+}
+
+void MapCameraController::setWatched(bool watched) {
+    if (m_watched == watched) return;
+    m_watched = watched;
+    settle();
+}
+
+/** Show everything where it belongs now, nobody sees how it gets there */
+void MapCameraController::settle() {
+    if (m_vehicle.moving) m_vehicle = m_motion.sample(m_clock());
+    MapCamera camera = m_camera;
+    if (vehicleValid() && followVehicle()) {
+        if (m_orientation == -1) m_target_yaw = vehicleHeading();
+        updateScene();
+        m_director.showAtOnce();
+        m_director.advance(0, m_scene);
+        if (const std::optional<double> zoom = m_director.zoom()) setTargetZoom(*zoom);
+        if (const std::optional<double> pitch = m_director.pitch()) m_target_pitch = *pitch;
+    }
+    m_flight.reset();
+    m_lead = targetLead();
+    camera.pitch = m_target_pitch;
+    camera.yaw = m_target_yaw;
+    if (camera.zoom != m_target_zoom) {
+        const std::optional<QPointF> fixed = m_zoom_at_position ? camera.screenToGround(m_zoom_position) : std::nullopt;
+        camera.zoom = m_target_zoom;
+        if (fixed) camera.moveTo(*fixed, m_zoom_position);
+    }
+    if (m_target_center) camera.center = m_target_center->coordinate;
+    m_target_center.reset();
+    if (camera.shift != targetShift()) {
+        const QPointF position = m_held.value_or(QPointF(camera.viewport.width(), camera.viewport.height()) / 2);
+        const std::optional<QPointF> fixed = followVehicle() ? std::nullopt : camera.screenToGround(position);
+        resetShift(camera);
+        if (fixed) camera.moveTo(*fixed, position);
+    }
+    if (vehicleValid() && followVehicle()) followPosition(camera);
+    m_ticking = true;
+    setCamera(camera);
+    m_ticking = false;
+    tellMoved(true);
+    setAnimating(m_vehicle.moving);
 }
 
 void MapCameraController::setViewport(QSizeF viewport) {
@@ -467,8 +561,9 @@ void MapCameraController::advanceFlight(MapCamera &camera, double seconds) {
 }
 
 void MapCameraController::tick(double seconds) {
-    if (!m_animating) return;
+    if (!m_animating || !m_watched) return;
     seconds = std::clamp(seconds, 0.0, 0.25);
+    m_ticking = true;
     MapCamera camera = m_camera;
     bool active = false;
 
@@ -493,6 +588,9 @@ void MapCameraController::tick(double seconds) {
         active = true;
     }
     setCamera(camera);
+    m_ticking = false;
+    /* what was too little for a picture until now is there with the last one */
+    tellMoved(!active || m_calm);
     setAnimating(active);
 }
 
@@ -698,7 +796,7 @@ VehicleMotion::Time MapCameraController::nextFrameTime() {
 void MapCameraController::showVehicle(const VehicleMotion::Sample &vehicle) {
     if (m_vehicle == vehicle) return;
     m_vehicle = vehicle;
-    emit vehicleChanged();
+    if (!m_ticking) tellMoved(false);
 }
 
 void MapCameraController::readManeuvers(const NavitVehicleState &state) {
@@ -723,7 +821,11 @@ void MapCameraController::updateVehicle(const NavitVehicleState &state) {
         m_director.resetSpeed(state.speed);
     else
         m_director.addSpeed(state.speed, passed);
-    showVehicle(m_motion.sample(state.time));
+    const VehicleMotion::Sample vehicle = m_motion.sample(state.time);
+    /* the next tick() shows it where it is then, there would be another picture between two of them otherwise */
+    const bool is_next = m_animating && m_watched && m_vehicle.moving && vehicle.moving;
+    if (jumps || !is_next) showVehicle(vehicle);
+    if (!m_watched) return settle();
     /* a parked vehicle also sends its position, the view would be drawn all the time */
     if (jumps || m_vehicle.moving || isVehicleOffPlace()) setAnimating(true);
 }
