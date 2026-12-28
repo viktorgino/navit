@@ -263,19 +263,19 @@ NavitVoicesModel::Row NavitVoicesModel::voiceRow(const NaturalVoice &voice) cons
 /** What the driver has to know if he doesn't hear what he has chosen, or can't choose anything */
 void NavitVoicesModel::addState(std::vector<Row> &rows) const {
     Row row{.key = u"state"_s};
-    switch (m_manager->use()) {
+    const VoiceUse use = m_manager->use();
+    switch (use) {
         case VoiceUse::Off:
             row.detail = tr("Navit doesn't speak, that is switched off in its configuration.");
             break;
         case VoiceUse::NoSound:
-            row.problem = tr("Navit can't play a sound here, so the voice of the system speaks.");
+            row.problem = tr("Navit can't play a sound here.");
             break;
         case VoiceUse::Missing:
-            row.problem =
-                tr("The voice that you have chosen can't be used any more, so the voice of the system speaks.");
+            row.problem = tr("The voice that you have chosen can't be used any more.");
             break;
         case VoiceUse::Broken:
-            row.problem = tr("The voice that you have chosen doesn't work now, so the voice of the system speaks.");
+            row.problem = tr("The voice that you have chosen doesn't work now.");
             row.more = m_manager->useProblem();
             row.is_open = isOpen(row.key);
             row.can_open = !row.more.isEmpty();
@@ -287,16 +287,21 @@ void NavitVoicesModel::addState(std::vector<Row> &rows) const {
             row.action = {u"lookForEngine"_s, tr("Look again")};
             break;
     }
+    if (!row.problem.isEmpty())
+        row.advice = m_manager->hasSystemVoice() ? tr("The voice of the system speaks instead of it.")
+                                                 : tr("The system has no voice, so nobody speaks.");
     rows.push_back(row);
 }
 
 NavitVoicesModel::Row NavitVoicesModel::systemRow() const {
     Row ret{.kind = Kind::Region, .key = u"system"_s, .name = tr("Voice of the system")};
     const VoiceUse use = m_manager->use();
-    if (use == VoiceUse::Speaks || use == VoiceUse::Off)
-        ret.detail = tr("Needs no download");
-    else
-        ret.detail = tr("Speaks now");
+    if (!m_manager->hasSystemVoice()) {
+        /* that is usual on a small Linux */
+        if (use != VoiceUse::Off) ret.detail = tr("This device has none");
+        return ret;
+    }
+    ret.detail = use == VoiceUse::Speaks ? tr("Needs no download") : tr("Speaks now");
     if (!m_manager->chosen().isEmpty()) ret.action = {u"chooseSystem"_s, tr("Use")};
     return ret;
 }

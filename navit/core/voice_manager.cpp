@@ -292,6 +292,8 @@ void VoiceManager::chooseSystemVoice() {
     emit voicesChanged();
 }
 
+bool VoiceManager::hasSystemVoice() const { return m_speech.hasOtherVoice(); }
+
 std::unique_ptr<NavitSpeechBackend> VoiceManager::create(const VoicePackage &voice, const QString &output) {
     const auto &function = m_options.create ? m_options.create : SpeechBackends::createProcess;
     std::unique_ptr<NavitSpeechBackend> ret = function(m_engine.program, m_engine.argumentsFor(voice), output);

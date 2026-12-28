@@ -132,6 +132,8 @@ class NAVIT_CORE_EXPORT VoiceManager : public QObject {
     /** @brief Let an installed voice speak from now on, if it has the #language(). Otherwise when Navit has its one. */
     bool choose(const QString &id);
     void chooseSystemVoice();
+    /** @return Whether the system has a voice for the prompts at all */
+    bool hasSystemVoice() const;
     VoiceUse use() const;
     /** @return For VoiceUse::Broken and VoiceUse::Missing, from the program and not for all users. Can be empty. */
     QString useProblem() const { return m_used.problem; }

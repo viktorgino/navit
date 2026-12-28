@@ -236,6 +236,11 @@ bool SpeechService::hasVoice() const {
     return m_enabled && std::ranges::any_of(m_voices, [](const Voice &voice) { return isHeard(*voice.backend); });
 }
 
+bool SpeechService::hasOtherVoice() const {
+    return m_enabled && std::ranges::any_of(
+                            m_voices, [](const Voice &voice) { return !voice.isNatural && isHeard(*voice.backend); });
+}
+
 void SpeechService::stop() {
     m_waiting.clear();
     m_last.reset();

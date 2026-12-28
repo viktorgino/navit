@@ -31,6 +31,7 @@ class TestVoicesModel : public QObject {
     std::unique_ptr<NavitVoicesModel> m_model;
     std::unique_ptr<QAbstractItemModelTester> m_tester;
     QPointer<SilentVoice> m_backend; /**< The last one */
+    bool m_has_system_voice = true;
 
     VoiceManagerOptions options() {
         VoiceManagerOptions ret;
@@ -55,6 +56,7 @@ class TestVoicesModel : public QObject {
     void start(const VoiceManagerOptions &options) {
         stop();
         m_speech = std::make_unique<SpeechService>();
+        if (m_has_system_voice) m_speech->setBackend(std::make_unique<SilentVoice>(QStringList(), QString()));
         m_voices = std::make_unique<VoiceManager>(*m_speech, m_dir->filePath("voices"), options);
         m_model = std::make_unique<NavitVoicesModel>();
         m_model->setManager(m_voices.get());
@@ -116,6 +118,7 @@ class TestVoicesModel : public QObject {
         stop();
         m_server.reset();
         m_dir.reset();
+        m_has_system_voice = true;
     }
 
     /** Nothing is set, and nobody has installed a program */
@@ -173,9 +176,8 @@ class TestVoicesModel : public QObject {
         m_backend->is_ready = false;
         emit m_backend->broken("The model is upside down");
         emit m_backend->availabilityChanged();
-        QCOMPARE(
-            text("state", NavitVoicesModel::ProblemRole),
-            "The voice that you have chosen doesn't work now, so the voice of the system speaks.");
+        QCOMPARE(text("state", NavitVoicesModel::ProblemRole), "The voice that you have chosen doesn't work now.");
+        QCOMPARE(text("state", NavitVoicesModel::AdviceRole), "The voice of the system speaks instead of it.");
         QCOMPARE(text("state", NavitVoicesModel::MoreRole), "The model is upside down");
         QVERIFY(text(own).startsWith("Chosen"));
         QCOMPARE(text("system"), "Speaks now");
@@ -278,6 +280,18 @@ class TestVoicesModel : public QObject {
         QCOMPARE(text(good, NavitVoicesModel::AdviceRole), "You have this voice already.");
         /* it isn't on a server */
         QVERIFY(m_model->confirmation("remove", "en_GB-tiny-low")["text"].toString().contains("can't be downloaded"));
+    }
+
+    /** A Linux without a program for that */
+    void systemWithoutVoice() {
+        m_has_system_voice = false;
+        QVERIFY(Package().write(m_dir->filePath("voices/en_GB-tiny-low/1")));
+        start(options());
+        QCOMPARE(text("system"), "This device has none");
+        tap("own/en_GB-tiny-low");
+        QCOMPARE(action("system"), "");
+        emit m_backend->broken("no");
+        QCOMPARE(text("state", NavitVoicesModel::AdviceRole), "The system has no voice, so nobody speaks.");
     }
 
     void otherLanguage() {

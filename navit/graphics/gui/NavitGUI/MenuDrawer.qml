@@ -72,6 +72,19 @@ Item {
             menuDisplaySettingsModel.remove(last);
     }
 
+    //* A device without a voice can get one while Navit runs
+    function updateVoice() {
+        const isThere = menuModel.get(3).action === "voice";
+        if (voice.available && !isThere)
+            menuModel.insert(3, {
+            "name": qsTr("Voice"),
+            "action": "voice",
+            "imageUrl": "qrc:/NavitGUI/assets/ionicons/md-volume-high.svg"
+        });
+        else if (!voice.available && isThere)
+            menuModel.remove(3);
+    }
+
     //* What is below the name of an entry
     function statusOf(action) {
         switch (action) {
@@ -210,15 +223,23 @@ Item {
     }
     Component.onCompleted: {
         for (let i = menuModel.count - 1; i >= 0; i--) {
-            const action = menuModel.get(i).action;
-            if ((action === "regions" && !maps.available) || (action === "voice" && !voice.available))
+            if (menuModel.get(i).action === "regions" && !maps.available)
                 menuModel.remove(i);
 
         }
+        updateVoice();
         if (!voice.choosable)
             menuSettingsModel.remove(menuSettingsModel.count - 1);
 
         updateBuildings();
+    }
+
+    Connections {
+        function onChanged() {
+            __root.updateVoice();
+        }
+
+        target: __root.voice
     }
 
     Component {
@@ -282,7 +303,7 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: (parent.height - height) / 2
                             anchors.verticalCenter: parent.verticalCenter
-                            source: action === "voice" && __root.voice.muted ? "assets/ionicons/md-volume-off.svg" : imageUrl
+                            source: action === "voice" && __root.voice.muted ? "assets/ionicons/md-volume-off.svg" : imageUrl || ""
                             color: item1.enabled ? Theme.foreground : Theme.disabled
                         }
 
@@ -464,7 +485,7 @@ Item {
         //            imageUrl: ""
         //        }
 
-        // What can be used while driving is at the top, so that nothing has to move then
+        // What can be used while driving is at the top, so that nothing has to move then. See also updateVoice().
         id: menuModel
 
         ListElement {

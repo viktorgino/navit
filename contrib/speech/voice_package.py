@@ -283,7 +283,7 @@ def make_list(arguments):
             "voices": list(voices.values()),
         },
     )
-    print(f"{path}: {len(voices)} voices, number {number or 1}. Its last signature doesn't fit any more.")
+    print(f"{path}: {len(voices)} voices, number {number or 1}. It has to be signed now.")
 
 
 def openssl(*command):

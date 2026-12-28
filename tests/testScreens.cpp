@@ -2143,6 +2143,14 @@ class TestScreens : public QObject {
         click(findText("Voice"));
         QVERIFY(!speech.isMuted() && !findText("Muted") && findText("On"));
         QTRY_VERIFY(!m_gui.navit->getBookmarks().isVoiceMuted());
+        /* the entry comes and goes with the voice, a natural one can be the first one of a device */
+        speech.setBackend(nullptr);
+        finishAnimations();
+        QVERIFY(!findText("On") && findText("Display Settings"));
+        speech.setBackend(std::make_unique<QuietVoice>());
+        arrange(m_gui.window->contentItem());
+        finishAnimations();
+        QVERIFY(findText("On") && findText("Voice"));
         reset();
 
         speech.setBackend(nullptr);
@@ -2969,6 +2977,7 @@ class TestScreens : public QObject {
         nothing.folders.clear();
 
         SpeechService speech;
+        speech.setBackend(std::make_unique<TinyVoice::SilentVoice>(QStringList(), QString()));
         std::unique_ptr<VoiceManager> manager;
         const auto model = [&] { return item("Voices")->findChild<NavitVoicesModel *>(); };
         const auto toggle = [&](const QString &key) { model()->toggle(model()->rowOf(key)); };

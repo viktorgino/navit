@@ -5808,14 +5808,14 @@ msgstr "Anhören"
 msgid "Navit doesn't speak, that is switched off in its configuration."
 msgstr "Navit spricht nicht, das ist in seiner Konfiguration abgeschaltet."
 
-msgid "Navit can't play a sound here, so the voice of the system speaks."
-msgstr "Navit kann hier keinen Ton abspielen, deshalb spricht die Stimme des Systems."
+msgid "The system has no voice, so nobody speaks."
+msgstr "Das System hat keine Stimme, deshalb spricht niemand."
 
-msgid "The voice that you have chosen can't be used any more, so the voice of the system speaks."
-msgstr "Die Stimme, die Sie ausgewählt haben, kann nicht mehr verwendet werden, deshalb spricht die Stimme des Systems."
+msgid "The voice that you have chosen can't be used any more."
+msgstr "Die Stimme, die Sie ausgewählt haben, kann nicht mehr verwendet werden."
 
-msgid "The voice that you have chosen doesn't work now, so the voice of the system speaks."
-msgstr "Die Stimme, die Sie ausgewählt haben, funktioniert gerade nicht, deshalb spricht die Stimme des Systems."
+msgid "The voice that you have chosen doesn't work now."
+msgstr "Die Stimme, die Sie ausgewählt haben, funktioniert gerade nicht."
 
 msgid "Natural voices need a program that isn't installed here, the manual of Navit says how to get it."
 msgstr "Natürliche Stimmen brauchen ein Programm, das hier nicht installiert ist. Wie man es bekommt, steht im Handbuch von Navit."
@@ -5975,3 +5975,9 @@ msgstr "Die Liste der Stimmen ist beschädigt (%1)."
 
 msgid "The list of voices needs a newer version of Navit."
 msgstr "Die Liste der Stimmen braucht eine neuere Version von Navit."
+
+msgid "This device has none"
+msgstr "Dieses Gerät hat keine"
+
+msgid "None"
+msgstr "Keine"

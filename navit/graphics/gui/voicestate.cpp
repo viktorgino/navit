@@ -24,7 +24,7 @@ QString VoiceState::name() const {
     if (m_voices->use() == VoiceUse::Speaks) {
         if (const std::optional<NaturalVoice> voice = m_voices->voice(m_voices->chosen())) return voice->name;
     }
-    return tr("Voice of the system");
+    return m_voices->hasSystemVoice() ? tr("Voice of the system") : tr("None");
 #else
     return {};
 #endif

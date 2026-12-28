@@ -86,6 +86,8 @@ class NAVIT_CORE_EXPORT SpeechService : public QObject {
     bool isMuted() const { return m_isMuted; }
     /** Whether there is something that can be muted */
     bool hasVoice() const;
+    /** The same without the natural voice */
+    bool hasOtherVoice() const;
 
     /** The one that would speak now, or the first one if there is none */
     QString backendName() const;

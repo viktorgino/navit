@@ -446,6 +446,7 @@ class TestSpeech : public QObject {
         QVERIFY(!m_speech->hasVoice());
         m_speech->setEnabled(true);
         QVERIFY(m_speech->hasVoice());
+        QVERIFY(m_speech->hasOtherVoice());
         m_speech->setBackend(nullptr);
         QVERIFY(!m_speech->hasVoice());
         QCOMPARE(changed.size(), 3);
