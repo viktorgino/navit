@@ -343,16 +343,30 @@ class TestDownloader : public QObject {
         if (asks_again) QVERIFY(!m_server->requests[2].headers.contains("range"));
     }
 
+    void givesUpIfTheServerNeverContinues_data() {
+        QTest::addColumn<bool>("loses_data");
+        QTest::newRow("some data each time") << false;
+        QTest::newRow("a connection ends before anything is there") << true;
+    }
     void givesUpIfTheServerNeverContinues() {
+        QFETCH(bool, loses_data);
         /* each time more than before, otherwise it would never end and cost a lot */
         m_server->usual.ignores_range = true;
         for (int i = 1; i < 10; i++) m_server->answers << FileServer::Answer{.break_after = i * 100 * kb};
+        if (loses_data) m_server->answers.insert(1, FileServer::Answer{.break_after = 0});
         for (FileServer::Answer &answer : m_server->answers) answer.ignores_range = true;
         Load load;
         load.downloader->start(request());
         QTRY_COMPARE_WITH_TIMEOUT(load.state(), DownloadState::Failed, long_time);
         QCOMPARE(load.failure(), DownloadFailure::NotContinued);
-        QCOMPARE(m_server->requests.size(), 5);
+        /* It counts how often it has asked for the rest. If nothing has arrived there is no rest: a system can throw
+         * away what it has received when the other side ends the connection, so there can be more requests. */
+        QCOMPARE(
+            std::ranges::count_if(
+                m_server->requests, [](const auto &request) { return request.headers.contains("range"); }),
+            4);
+        QCOMPARE_LE(m_server->requests.size(), 9);
+        if (loses_data) QCOMPARE_GE(m_server->requests.size(), 6);
         /* the user can try it again */
         m_server->answers.clear();
         load.downloader->resume();
