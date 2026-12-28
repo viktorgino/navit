@@ -394,6 +394,16 @@ QString digitsInEnglish(const QString &number) {
     return ret + QStringView(number).mid(match.capturedEnd()).toString();
 }
 
+/** @brief The number of a road for a German voice: "A7" and "B96" are numbers, but a voice makes
+ * "eintausendzweihundert- vierunddreißig" of "L1234", which is hard to remember. Digit by digit it is short. */
+QString digitsInGerman(const QString &number) {
+    static const QRegularExpression regex(QStringLiteral("^\\p{L}{1,3}\\d{4,}(?= |$)"));
+    const QRegularExpressionMatch match = regex.match(number);
+    if (!match.hasMatch()) return number;
+    static const QRegularExpression between(QStringLiteral("(?<=\\d)(?=\\d)"));
+    return match.captured().replace(between, QStringLiteral(" ")) + number.sliced(match.capturedEnd());
+}
+
 /** The number of a motorway in Hungarian is an adjective: "M7-es" is read as "M hetes" */
 QString motorwayInHungarian(const QString &number) {
     static const QRegularExpression regex(QStringLiteral("^M(\\d{1,3})$"));
@@ -569,6 +579,7 @@ QString PromptBuilder::spokenNumber(const QString &road) const {
     ret.replace(QLatin1Char('('), QLatin1Char(' ')).remove(QLatin1Char(')'));
     if (!m_parts && onlyDigits.match(ret).hasMatch()) return translate(kRoadNumber).arg(ret);
     if (m_language == QLatin1String("en")) return digitsInEnglish(ret);
+    if (m_language == QLatin1String("de")) return digitsInGerman(ret);
     if (m_language == QLatin1String("hu")) return motorwayInHungarian(ret);
     return ret;
 }
