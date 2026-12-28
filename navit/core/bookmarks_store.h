@@ -88,6 +88,10 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     bool isVoiceMuted() const;
     void setVoiceMuted(bool muted);
 
+    /** Whether the map shows buildings with their height */
+    bool isShowingBuildings() const;
+    void setShowBuildings(bool show);
+
     /** Add places of an older version, only writes the file once. The signals are emitted if there are any. */
     void import(
         const QList<SavedPlace> &favourites, const QList<SavedPlace> &recents,
@@ -117,6 +121,7 @@ class NAVIT_CORE_EXPORT BookmarksStore : public QObject {
     std::optional<GeoCoord> m_center;
     std::optional<RouteOptions> m_route_options;
     bool m_voice_muted = false;
+    bool m_show_buildings = true;
 
     void load();
     QJsonObject toJson() const;

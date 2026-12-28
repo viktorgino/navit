@@ -67,6 +67,8 @@ class Navit : public QObject, public NavitInterface {
     const std::vector<VehicleProfile> &getVehicleProfiles() const override { return m_vehicleprofiles; }
     RouteOptions getRouteOptions() const override { return m_route_options; }
     void setAvoided(RoadKind kind, bool avoid) override;
+    bool isShowingBuildings() const override { return m_show_buildings; }
+    void setShowBuildings(bool show) override;
     void chooseRoute(quint64 number) override;
     Tracking *get_tracking() override;
     void set_center(struct pcoord *center, int set_timeout_) override;
@@ -206,6 +208,7 @@ class Navit : public QObject, public NavitInterface {
     const std::vector<VehicleProfile> m_vehicleprofiles;
     std::atomic<const VehicleProfile *> m_vehicleprofile = nullptr; /**< One of m_vehicleprofiles */
     std::atomic<RouteOptions> m_route_options;
+    std::atomic<bool> m_show_buildings = true;
 
     std::atomic<bool> m_is_shut_down = false;
     std::shared_ptr<std::atomic<bool>> m_opening_canceled; /**< `nullptr` if no maps are being opened */

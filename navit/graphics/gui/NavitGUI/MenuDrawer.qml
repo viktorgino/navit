@@ -11,6 +11,9 @@ Item {
     required property SavedPlaces places
     required property MapsController maps
     required property VoiceState voice
+    required property BuildingState buildings
+    //* Whether the map can show buildings with their height
+    required property bool hasBuildings
 
     signal closeMenu()
     signal routeOverview()
@@ -54,6 +57,20 @@ Item {
         }
     }
 
+    //* The entry is only there if it changes something
+    function updateBuildings() {
+        const last = menuDisplaySettingsModel.count - 1;
+        const isThere = menuDisplaySettingsModel.get(last).action === "buildings";
+        if (hasBuildings && !isThere)
+            menuDisplaySettingsModel.append({
+            "name": qsTr("3D Buildings"),
+            "action": "buildings",
+            "imageUrl": "qrc:/NavitGUI/assets/ionicons/md-business.svg"
+        });
+        else if (!hasBuildings && isThere)
+            menuDisplaySettingsModel.remove(last);
+    }
+
     //* What is below the name of an entry
     function statusOf(action) {
         switch (action) {
@@ -62,6 +79,8 @@ Item {
             return maps.status;
         case "voice":
             return voice.muted ? qsTr("Muted") : qsTr("On");
+        case "buildings":
+            return buildings.shown ? qsTr("On") : qsTr("Off");
         default:
             return "";
         }
@@ -91,6 +110,9 @@ Item {
             break;
         case "voice":
             __root.voice.muted = !__root.voice.muted;
+            break;
+        case "buildings":
+            __root.buildings.shown = !__root.buildings.shown;
             break;
         case "mapRules":
             menuStack.push(menuListView, {
@@ -176,6 +198,7 @@ Item {
     }
 
     clip: true
+    onHasBuildingsChanged: updateBuildings()
     onCloseMenu: {
         close();
     }
@@ -186,6 +209,7 @@ Item {
                 menuModel.remove(i);
 
         }
+        updateBuildings();
     }
 
     Component {
@@ -584,6 +608,7 @@ Item {
     }
 
     ListModel {
+        // and "buildings", see updateBuildings()
         id: menuDisplaySettingsModel
 
         ListElement {

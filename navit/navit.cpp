@@ -122,6 +122,8 @@ Navit::Navit(NavitConfig &navitConfig, QObject *parent)
         });
     }
 
+    m_show_buildings = m_bookmarks.isShowingBuildings();
+
     m_layout_switch_time = 0;
 
     load_layouts();
@@ -1613,6 +1615,13 @@ void Navit::setAvoided(RoadKind kind, bool avoid) {
         useRouteOptions(options);
         m_bookmarks.setRouteOptions(options);
     });
+}
+
+/** The map changes at once, nobody waits for the disk. See the voice in the constructor. */
+void Navit::setShowBuildings(bool show) {
+    if (m_show_buildings.exchange(show) == show) return;
+    emit m_signals.showBuildingsChanged();
+    m_opening.start([this, show] { m_bookmarks.setShowBuildings(show); });
 }
 
 /** Prepare everything for the vehicle of m_plugins, which is new */

@@ -19,6 +19,8 @@ navit_add_plugin(
     navitcontroller.cpp
     gui/externalprograms.h
     gui/externalprograms.cpp
+    gui/buildingstate.h
+    gui/buildingstate.cpp
     gui/drivingstate.h
     gui/drivingstate.cpp
     gui/icon.h

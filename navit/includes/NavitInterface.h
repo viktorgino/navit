@@ -185,6 +185,11 @@ class NavitInterface {
     /** The direction that is up in degrees, -1 for the one of the vehicle */
     virtual int getOrientation() const = 0;
     virtual void setOrientation(int orientation) = 0;
+    /** Whether buildings have their height on a tilted map. Can be called from any thread, like the next one. */
+    virtual bool isShowingBuildings() const = 0;
+    /** It is saved for the next start. NavitSignals::showBuildingsChanged() is emitted if it isn't like that already.
+     */
+    virtual void setShowBuildings(bool show) = 0;
     /** See NavitConfig::getCenterTimeout() */
     virtual int getCenterTimeout() const = 0;
 
