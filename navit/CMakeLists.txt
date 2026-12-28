@@ -195,6 +195,10 @@ add_library(
     core/sun.cpp
     core/text_normaliser.h
     core/text_normaliser.cpp
+    core/tour_file.h
+    core/tour_file.cpp
+    core/zip_reader.h
+    core/zip_reader.cpp
     core/track_file.h
     core/track_file.cpp
     core/map_matcher.h
