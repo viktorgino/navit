@@ -157,6 +157,7 @@ class PlaceController : public QObject {
     SearchService m_service;
     MapCoord m_place;
     QString m_position, m_name, m_address;
+    QString m_link_notice; /**< See link_notice() */
     bool m_searching = false;
     QTimer m_label_timer{this}; /**< Active while somebody waits for labelReady() */
 

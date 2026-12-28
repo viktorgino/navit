@@ -405,7 +405,7 @@ QString place_name(const FoundPlace &place) {
     QString ret = place.name;
     if (place.kind == FoundPlace::Kind::House)
         ret = street_text(place.name, place.address.house_number);
-    else if (place.kind == FoundPlace::Kind::Coordinates)
+    else if (place.kind == FoundPlace::Kind::Coordinates && ret.isEmpty())
         ret = translate("Place at %1").arg(position_text(place.position));
     else if (place.kind == FoundPlace::Kind::Saved)
         ret = split_label(place.name).first;
@@ -414,8 +414,13 @@ QString place_name(const FoundPlace &place) {
     return ret.isEmpty() ? translate("Place") : ret;
 }
 
+QString link_notice(const FoundPlace &place) {
+    return place.from_route ? translate("Only the destination of the route") : QString();
+}
+
 QString place_kind(const FoundPlace &place) {
     if (place.kind == FoundPlace::Kind::Saved) return {};
+    if (place.kind == FoundPlace::Kind::Coordinates) return link_notice(place);
     QStringList parts;
     if (!place.missing_number.isEmpty()) parts += translate("No number %1").arg(place.missing_number);
     if (place.approximate) parts += translate("Approximate");
@@ -429,6 +434,9 @@ QString place_kind(const FoundPlace &place) {
 
 QString place_where(const FoundPlace &place) {
     if (place.kind == FoundPlace::Kind::Saved) return split_label(place.name).second.simplified();
+    /* it is the name otherwise */
+    if (place.kind == FoundPlace::Kind::Coordinates)
+        return place.name.isEmpty() ? QString() : position_text(place.position);
     QString street;
     if (place.kind == FoundPlace::Kind::Poi) {
         const Address &address = place.address;
@@ -447,7 +455,7 @@ QString place_label(const FoundPlace &place) {
         case FoundPlace::Kind::Saved:
             return place.name; /* the same place has the same label in all lists */
         case FoundPlace::Kind::Coordinates:
-            return position_text(place.position);
+            return place.name.isEmpty() ? position_text(place.position) : place.name;
         case FoundPlace::Kind::Street:
         case FoundPlace::Kind::House: {
             Address address = place.address;

@@ -2991,6 +2991,10 @@ msgstr "Keine Nummer %1"
 msgid "Approximate"
 msgstr "Ungefähr"
 
+#. A place from a link that describes a route
+msgid "Only the destination of the route"
+msgstr "Nur das Ziel der Route"
+
 #. The page with the house numbers of a street, see SearchNumbers.qml
 msgid "Middle of the street"
 msgstr "Mitte der Straße"

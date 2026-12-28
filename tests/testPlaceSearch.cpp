@@ -368,6 +368,23 @@ class TestPlaceSearch : public QObject {
         const auto link = search(QStringLiteral("https://www.google.com/maps/search/millford/@51.6,-3.2,12z"));
         QCOMPARE(link.places.front().name, "Millford");
         QCOMPARE(link.places.back().kind, Kind::Coordinates);
+        QVERIFY(!link.places.front().from_route);
+    }
+
+    /** The user has to know that the rest of the route is missing, also if Navit has to search for the destination */
+    void routesInLinks() {
+        const QString route = QStringLiteral("https://www.google.com/maps/dir/?api=1&origin=Ashby&destination=");
+        const auto position = search(route + "51.6,-3.2");
+        QCOMPARE(position.places.size(), 1u);
+        QCOMPARE(position.places[0].kind, Kind::Coordinates);
+        QVERIFY(position.places[0].from_route);
+        const auto address = search(route + "Millford");
+        QCOMPARE(address.places.front().name, "Millford");
+        QVERIFY(address.places.front().from_route);
+        const auto named = search(QStringLiteral("Meet me here: geo:51.6,-3.2?q=51.6,-3.2(Old%20Mill)"));
+        QCOMPARE(named.places.size(), 1u);
+        QCOMPARE(named.places[0].name, "Old Mill");
+        QVERIFY(!named.places[0].from_route);
     }
 
     void postcodes() {
