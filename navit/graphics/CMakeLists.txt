@@ -81,6 +81,8 @@ navit_add_plugin(
     gui/alertstate.cpp
     gui/speedstate.h
     gui/speedstate.cpp
+    gui/tourcontroller.h
+    gui/tourcontroller.cpp
     gui/stopsuggestion.h
     gui/stopsuggestion.cpp
     gui/voicestate.h
@@ -283,6 +285,7 @@ set(NAVIT_GUI_QML_FILES
     SwitchRow.qml
     Theme.qml
     ThemeButton.qml
+    TourSheet.qml
     ${NAVIT_RENDERER3D_QML_FILES})
 
 set(NAVIT_GUI_QML_PATHS "")

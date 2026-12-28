@@ -83,16 +83,20 @@ class RouteReader : public QObject {
      * @param outdated Whether the active route is for other destinations, the next one is still being calculated
      */
     void endsRead(const std::vector<QPointF> &ends, bool outdated);
+    /** There is something else to look at, see NavitInterface::showLines(). At most one, empty if there is nothing. */
+    void previewRead(const std::vector<OtherRoute> &preview);
 
    private:
     NavitInterface &m_navit;
     std::shared_ptr<const RouteLines> m_lines; /**< What was read last, `nullptr` if there was no router */
     std::vector<uint64_t> m_others;            /**< The number of the active route, and of the others */
+    std::shared_ptr<const RouteResult> m_preview;
     std::vector<QPointF> m_ends;
     bool m_outdated = false;
 
     void readRoute(const Router *router);
     void readOthers(const Router *router);
+    void readPreview();
     void readEnds(const Router *router);
 };
 
@@ -145,6 +149,8 @@ class MapRoute : public QObject {
     /** Below the active one, empty if they aren't shown */
     const std::vector<OtherRoute> &others() const;
     void setOthers(std::vector<OtherRoute> others);
+    /** Set what is shown instead of the other routes, see RouteReader::previewRead() */
+    void setPreview(std::vector<OtherRoute> preview);
     /** Set what is shown as long as there is no route, see RouteReader::endsRead() */
     void setEnds(std::vector<QPointF> ends, bool outdated);
     /** Where to begin with drawing it */
@@ -169,7 +175,7 @@ class MapRoute : public QObject {
     std::shared_ptr<const RouteRibbon> m_ribbon;
     std::optional<RoutePlace> m_progress; /**< The last position of the vehicle */
     RouteRibbon::Start m_start;
-    std::vector<OtherRoute> m_others;
+    std::vector<OtherRoute> m_others, m_preview;
     bool m_show_others = false;
     std::vector<QPointF> m_ends;
     bool m_outdated = false; /**< The route is for other destinations */

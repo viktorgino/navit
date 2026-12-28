@@ -206,6 +206,11 @@ class TestLinkGui : public QObject {
         open("C:/Tours/Conwy.gpx");
         QTRY_COMPARE(requested.size(), 1);
         QCOMPARE(requested[0][0].toString(), "C:/Tours/Conwy.gpx");
+        /* what happens with one that is there is in testTourGui.cpp */
+        QTRY_COMPARE(m_layout->state(), "tourOpen");
+        open("geo:48.1015,11.5030");
+        checkCard("", 48.1015, 11.5030);
+        QCOMPARE(m_layout->state(), "");
     }
 
     /** One result at the top, it is the place */

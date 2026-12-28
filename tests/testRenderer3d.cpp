@@ -2272,6 +2272,25 @@ class TestRenderer3d : public QObject {
         QCOMPARE(route.routeArea(), QRectF(6000, 5000, 1, 2001));
     }
 
+    /** The lines of a file are shown instead of the other routes, and the map shows all of them */
+    void previewIsShownInsteadOfTheOthers() {
+        MapRoute route;
+        const RoutePath path = {{1000, 2000}, {6000, 2000}};
+        const RoutePath line = {{20000, 3000}, {25000, 4000}};
+        route.setPaths({path});
+        route.setOthers({{{{{1000, 2000}, {3000, 9000}, {6000, 2000}}}, RouteLines({path})}});
+        QSignalSpy spy(&route, SIGNAL(othersChanged()));
+        route.setPreview({{{line}, RouteLines()}});
+        QCOMPARE(spy.size(), 1);
+        QCOMPARE(route.others().size(), 1);
+        QCOMPARE(visible_corners(*route.others()[0].ribbon, route.others()[0].start).empty(), false);
+        QCOMPARE(route.routeArea(), QRectF(20000, 3000, 5001, 1001));
+        QVERIFY(!route.isEmpty()); /* the driver is still on his way */
+        route.setPreview({});
+        QVERIFY(route.others().empty());
+        QCOMPARE(route.routeArea(), QRectF(1000, 2000, 5001, 1));
+    }
+
     /** The driver chooses between them, so that all of them have to be visible */
     void otherRoutesAreShownFromTheirFork() {
         const RoutePath path = {{1000, 2000}, {6000, 2000}, {6000, 7000}};

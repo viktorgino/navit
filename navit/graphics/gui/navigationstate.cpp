@@ -8,11 +8,13 @@
 #include <QDateTime>
 
 #include "core/clock.h"
+#include "core/geometry.h"
 #include "core/logging.h"
 #include "core/opening_texts.h"
 #include "core/road_signs.h"
 #include "core/router.h"
 #include "core/tracking.h"
+#include "core/translations.h"
 #include "graphics.h"
 
 /** Like "First Street (A 1)" */
@@ -68,6 +70,26 @@ NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
     }
 }
 
+/** See NavigationState::lineHint */
+static QString line_hint(const RouteState &state, const NavitVehicleState &vehicle, bool imperial) {
+    const RouteResult &route = *state.route;
+    std::size_t current = state.progress.segment;
+    /* where the way leaves a street there can be a piece of it without a length */
+    while (current + 1 < route.segments.size() && route.segments[current].length == 0) current++;
+    if (current >= route.segments.size()) return {};
+    /* a vehicle that needs no streets always has a line */
+    const RouteSegment &segment = route.segments[current];
+    const bool is_given = std::ranges::any_of(route.waypoints, [](const auto &stop) { return stop.way != nullptr; });
+    if (segment.item.map != MapId::None || !is_given) return {};
+    const std::optional<GeoCoord> position = vehicle.knownPosition();
+    const std::optional<Point2i> point = position ? from_geo(route.pro, *position) : std::nullopt;
+    const double distance = point ? map_distance(route.pro, *point, state.progress.position) : 0;
+    constexpr double on_line = 20; /* the error of the position */
+    if (distance < on_line) return Translations::translate("There is no road here. Follow the line.");
+    return Translations::translate("There is no road here. The line is %1 away.")
+        .arg(Navigation::formatDistance(static_cast<int>(distance), imperial));
+}
+
 void NavigationReader::read() {
     NavigationSnapshot ret;
     if (const Navigation *navigation = m_navit.get_navigation()) {
@@ -96,6 +118,7 @@ void NavigationReader::read() {
             ret.routeHasLanes = !state.route->lanes.empty();
         }
         ret.routeError = state.error;
+        if (!ret.routeLost) ret.lineHint = line_hint(state, m_navit.getVehicleState(), ret.imperial);
     }
     const NavitVehicleState vehicle = m_navit.getVehicleState();
     ret.estimated = vehicle.estimated;
@@ -154,6 +177,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (old.routeLost != m_state.routeLost) emit routeLostChanged();
     if (old.routeError != m_state.routeError) emit routeErrorChanged();
     if (old.routeNotice != m_state.routeNotice) emit routeNoticeChanged();
+    if (old.lineHint != m_state.lineHint) emit lineHintChanged();
     if (old.street != m_state.street) emit currentStreetChanged();
     if (old.estimated != m_state.estimated) emit positionEstimatedChanged();
     if (old.status != m_state.status) {

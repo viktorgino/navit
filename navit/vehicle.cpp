@@ -231,6 +231,12 @@ const QString &Vehicle::getCursorName() {
     static const QString empty;
     return m_cursor ? m_cursor->getName() : empty;
 }
+QString Vehicle::recording() {
+    if (!m_log) return {};
+    m_log->flush();
+    return m_log->fileName();
+}
+
 const QString &Vehicle::getProfileName() { return m_config.profilename; }
 
 void Vehicle::setFollowCursor(const int &followCursor) { m_followCursor = followCursor; }

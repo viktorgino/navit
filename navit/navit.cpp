@@ -39,6 +39,7 @@
 #ifdef NAVIT_USE_MAP_MANAGER
 #include "core/map_manager.h"
 #endif
+#include "core/given_way.h"
 #include "core/map_set.h"
 #include "core/map_swapper.h"
 #include "core/only_way.h"
@@ -285,6 +286,7 @@ void Navit::onRouteStatusChanged(RouteStatus status) {
 
 void Navit::onRouteProgressChanged(const RouteProgress &progress) {
     m_displaylist.set_route_progress(progress);
+    saveGivenWay();
     emit m_signals.routeProgressChanged();
 }
 
@@ -557,6 +559,19 @@ void Navit::lookAtDestination(const RouteWaypoint &place) {
     });
 }
 
+void Navit::lookAtRoute(const std::vector<RouteWaypoint> &stops) {
+    CoreThread::run([this, stops] {
+        Router *router = m_plugins.getRoute();
+        if (!router || stops.empty()) return;
+        m_new_recent.reset();
+        pauseTrip();
+        m_chosen_way.reset();
+        router->setDestinations(stops);
+        emit m_signals.destinationChanged();
+        if (m_ready == 3) requestDraw();
+    });
+}
+
 /** @param destination Nothing to end the trip */
 void Navit::replaceDestination(const std::optional<RouteWaypoint> &destination, bool async) {
     m_new_recent.reset();
@@ -671,6 +686,7 @@ void Navit::followPausedTrip(const TrackingUpdate &position) {
 void Navit::endTrip() {
     m_trip_started = false;
     m_paused_trip.reset();
+    m_way_saver.waitForDone();
     m_bookmarks.setDestination(std::nullopt);
 }
 
@@ -786,10 +802,37 @@ void Navit::save_destinations() {
 }
 
 void Navit::save_destinations(const std::vector<RouteWaypoint> &destinations) {
+    m_way_saver.waitForDone();
+    m_bookmarks.setDestination(toSaved(destinations));
+}
+
+SavedDestination Navit::toSaved(const std::vector<RouteWaypoint> &destinations) {
     SavedDestination saved;
-    for (const RouteWaypoint &stop : destinations)
+    m_saved_way = 0;
+    for (const RouteWaypoint &stop : destinations) {
+        if (stop.way) {
+            SavedWay way{.waypoint = static_cast<int>(saved.waypoints.size()), .line = {}, .done = stop.way->done()};
+            for (const Point2i &point : stop.way->line()) way.line << to_geo(projection_mg, point);
+            if (saved.waypoints.isEmpty()) m_saved_way = way.done;
+            saved.ways << way;
+        }
         saved.waypoints << SavedPlace{stop.description, to_geo(stop.pro, stop.point)};
-    m_bookmarks.setDestination(saved);
+    }
+    return saved;
+}
+
+/** After a power failure the vehicle goes on where it was, and not at the start of the way. It needn't be exact, see
+ * GivenWay::whereToJoin(). */
+void Navit::saveGivenWay() {
+    constexpr double distance = 3000; /* each time wears out the flash memory */
+    if (!m_trip_started) return;
+    const std::vector<RouteWaypoint> destinations = m_plugins.getRoute()->destinations();
+    if (destinations.empty() || !destinations.front().way) return;
+    const double done = destinations.front().way->done();
+    if (done <= 0 || (m_saved_way > 0 && done <= m_saved_way + distance)) return;
+    /* the vehicle drives, so nobody waits for the disk here. All others wait until this is done, the last one counts.
+     */
+    m_way_saver.start([this, saved = toSaved(destinations)] { m_bookmarks.setDestination(saved); });
 }
 
 /** Go on with the navigation if it was active when the program or the power was turned off */
@@ -803,6 +846,14 @@ void Navit::resume_navigation() {
             wps.push_back({*c, m_trans.pro(), waypoint.label});
     }
     if (wps.empty()) return;
+    /* if a place was left out, nobody knows any more where the ways belong to */
+    if (static_cast<qsizetype>(wps.size()) == saved->waypoints.size()) {
+        for (const SavedWay &way : saved->ways) {
+            if (way.waypoint >= saved->waypoints.size()) continue;
+            wps[way.waypoint].way = GivenWay::of({{way.line.cbegin(), way.line.cend()}});
+            if (wps[way.waypoint].way) wps[way.waypoint].way->setDone(way.done);
+        }
+    }
     qCInfo(lcCore) << "Resuming the navigation to" << wps.back().description;
     m_trip_started = true;
     m_plugins.getRoute()->setDestinations(std::move(wps), true);
@@ -956,12 +1007,33 @@ void Navit::updateOtherRoutes() {
     const Router *router = m_plugins.getRoute();
     if (!router) return;
     std::vector<std::shared_ptr<const RouteResult>> routes;
-    if (m_show_other_routes) routes = router->routes();
-    m_displaylist.set_route_outdated(m_show_other_routes && routes.empty());
+    if (m_show_other_routes && !m_shown_lines) routes = router->routes();
+    m_displaylist.set_route_outdated(m_show_other_routes && !m_shown_lines && routes.empty());
     std::erase(routes, router->result());
+    if (m_shown_lines) routes = {m_shown_lines};
     m_displaylist.set_other_routes(std::move(routes));
     if (m_show_other_routes) requestDraw();
 }
+
+void Navit::showLines(const std::vector<PointList> &lines) {
+    CoreThread::run([this, lines] {
+        if (lines.empty() && !m_shown_lines) return;
+        std::shared_ptr<RouteResult> shown;
+        for (const PointList &line : lines) {
+            if (line.size() < 2) continue;
+            if (!shown) shown = std::make_shared<RouteResult>();
+            RouteSegment segment;
+            segment.coords = line;
+            shown->segments.push_back(std::move(segment));
+        }
+        m_shown_lines = std::move(shown);
+        updateOtherRoutes();
+        emit m_signals.routesChanged();
+        if (m_ready == 3) requestDraw();
+    });
+}
+
+QString Navit::getRecording() { return m_plugins.getVehicle() ? m_plugins.getVehicle()->recording() : QString(); }
 
 void Navit::zoom_to_route(const QRect &viewport) {
     CoreThread::run([this, viewport] {
@@ -976,7 +1048,13 @@ void Navit::zoom_to_route(const QRect &viewport) {
             }
         };
         const RouteState state = router->state();
-        const std::vector<std::shared_ptr<const RouteResult>> routes = router->routes();
+        std::vector<std::shared_ptr<const RouteResult>> routes = router->routes();
+        if (m_shown_lines) {
+            routes.clear();
+            for (const RouteSegment &segment : m_shown_lines->segments) {
+                for (const Point2i &p : segment.coords) add(p, m_shown_lines->pro);
+            }
+        }
         for (const std::shared_ptr<const RouteResult> &route : routes) {
             const bool current = route == state.route;
             if (!current && !m_show_other_routes) continue;

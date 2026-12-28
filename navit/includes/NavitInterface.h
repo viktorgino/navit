@@ -115,6 +115,8 @@ class NavitInterface {
     /** @brief The same for a place on the map that the driver may have touched by mistake: it only becomes a recent
      * place when he starts the trip. */
     virtual void lookAtDestination(const RouteWaypoint &place) = 0;
+    /** @brief The same for a route with several stops, or along a RouteWaypoint::way. It replaces the destinations. */
+    virtual void lookAtRoute(const std::vector<RouteWaypoint> &stops) = 0;
     /** @brief The driver goes to the current destinations. Only such a trip is there again after the next start, also
      * if he looks at the route to another destination at that moment. */
     virtual void startTrip() = 0;
@@ -173,6 +175,19 @@ class NavitInterface {
      * @param viewport The part of the map where it has to be, all of the map if this is empty
      */
     virtual void zoom_to_route(const QRect &viewport) = 0;
+    /**
+     * @brief Draw a way that isn't a route, like one in a file that the user looks at
+     *
+     * It is drawn instead of the other routes, and zoom_to_route() shows it.
+     *
+     * @param lines In projection_mg, there is none any more if it is empty
+     */
+    virtual void showLines(const std::vector<PointList> &lines) = 0;
+    /** @brief What showLines() has set, `nullptr` if there is nothing. Only for the core thread. */
+    virtual std::shared_ptr<const RouteResult> getShownLines() const = 0;
+    /** @brief The file with the current drive if the user has switched that on, with everything until now. Empty if
+     * there is none. Only for the core thread. */
+    virtual QString getRecording() = 0;
     /** Draw the other routes that can be chosen, too. A route for another destination isn't drawn then. */
     virtual void setShowOtherRoutes(bool show) = 0;
     virtual void set_center_cursor_draw() = 0;
