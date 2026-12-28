@@ -433,7 +433,7 @@ if(TARGET graphics_qt AND NAVIT_USE_GPU_RENDERER)
     endif()
 
     # Measures the graphics hardware, see docs/development/building.rst. The test only checks that it works.
-    add_executable(navit_frame_times benchmark/frame_times.cpp)
+    add_executable(navit_frame_times benchmark/drive_times.h benchmark/drive_times.cpp benchmark/frame_times.cpp)
     target_link_libraries(navit_frame_times PRIVATE navit_plugins navit_core graphics_qt Qt6::GuiPrivate Qt6::Quick
                                                     Qt6::Test)
     target_include_directories(navit_frame_times PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/navit

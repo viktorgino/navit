@@ -1,28 +1,26 @@
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QHash>
+#include <QProcess>
+#include <QSurfaceFormat>
 #include <QTest>
 #include <QThread>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <tuple>
 #include <vector>
 
+#include "drive_times.h"
 #include "navit_fixture.h"
 #include "offscreen_view.h"
 #include "renderer3d/map_camera_controller.h"
 #include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
 #include "town_map.h"
-
-#ifdef Q_OS_WIN
-#include <windows.h>
-#include <psapi.h>
-#elif defined(Q_OS_LINUX)
-#include <unistd.h>
-#endif
 
 /** What a program returns to CTest if it can't do its work on this computer */
 static constexpr int skipped = 77;
@@ -53,6 +51,13 @@ struct Options {
     int flight = 0; /**< Seconds */
 };
 
+/** What a line of the table is for */
+struct MapView {
+    const char *name;
+    double zoom, pitch;
+    bool buildings = true;
+};
+
 /**
  * A way of 450 km to the north with as many points as the one from London to Newcastle
  *
@@ -70,19 +75,20 @@ static RoutePath long_route(QPointF from, double bend) {
 }
 
 /** @return Whether everything could be measured */
-static bool measure(const Gpu &gpu, const NavitFixture &navit, const Options &options, QSize size, bool smooth) {
+static bool measure(const Gpu &gpu, const NavitFixture &navit, const Options &options, QSize size, int samples) {
     auto *controller = navit.engine().singletonInstance<NavitController *>("NavitGUI", "NavitController");
     const std::unique_ptr<OffscreenView> view = OffscreenView::create(
         gpu, navit.engine(), "qrc:/NavitGUI/MapViewGpu.qml", size,
-        {{"navit", QVariant::fromValue(controller)}, {"smoothEdges", smooth}});
+        {{"navit", QVariant::fromValue(controller)}, {"samples", samples}});
     if (!view) return false;
     auto *camera = view->item()->property("controller").value<MapCameraController *>();
     auto *tiles = view->item()->property("tileManager").value<MapTileManager *>();
     auto *route = view->item()->property("route").value<MapRoute *>();
-    const auto measure_view = [&](const char *name, double zoom, double pitch) {
+    const auto measure_view = [&](const MapView &what) {
+        view->item()->setProperty("enable3DBuildings", what.buildings);
         camera->setCenter(options.center);
-        camera->setZoomLevel(zoom);
-        camera->changePitch(pitch - camera->currentPitch());
+        camera->setZoomLevel(what.zoom);
+        camera->changePitch(what.pitch - camera->currentPitch());
         QCoreApplication::processEvents();
         if (!QTest::qWaitFor([&] { return tiles->visibleTiles() > 0 && !tiles->pendingTiles(); }, 120000)) return false;
         if (view->grab().isNull()) return false;
@@ -96,40 +102,37 @@ static bool measure(const Gpu &gpu, const NavitFixture &navit, const Options &op
         /* the item is still in its texture, which only has to be copied to the window */
         const FrameTimes copy = FrameTimes::measure(*view, options.frames, [&] { view->window()->update(); });
         std::printf(
-            "%4d x %-4d  %d samples  %-8s  %8.2f  %8.2f  %8.2f\n", size.width(), size.height(), smooth ? 4 : 0, name,
-            map.median, map.slow, copy.median);
+            "%4d x %-4d  %d samples  %-22s  %8.2f  %8.2f  %8.2f\n", size.width(), size.height(),
+            samples > 1 ? samples : 0, what.name, map.median, map.slow, copy.median);
         std::fflush(stdout);
         return true;
     };
     /* what the driver sees, and the map from above */
-    if (!measure_view("driving", 16.4, 55) || !measure_view("overview", 14, 0)) return false;
-
-    /* before a long trip: all of it, with the route and with two others to choose */
+    if (!measure_view({"driving", 16.4, 55}) || !measure_view({"driving, no buildings", 16.4, 55, false}) ||
+        !measure_view({"flat", 16.4, 0}) || !measure_view({"flat, further away", 14, 0}))
+        return false;
     const QPointF start = mercator_from_geo(options.center);
     const RoutePath path = long_route(start, 0);
-    if (!measure_view("no route", 7, 0)) return false;
     route->setPaths({path});
-    if (!measure_view("1 route", 7, 0)) return false;
+    if (!measure_view({"driving, with route", 16.4, 55})) return false;
+    if (samples != 4) return true;
+
+    const auto set_layout = [&](const QString &name) {
+        controller->setLayout(name);
+        return QTest::qWaitFor([&] { return controller->layout() == name && !tiles->pendingTiles(); }, 120000);
+    };
+    if (!set_layout("Car-dark") || !measure_view({"driving at night", 16.4, 55}) || !set_layout("Car-Modern"))
+        return false;
+
+    /* before a long trip: all of it, with the route and with two others to choose */
+    route->setPaths({});
+    if (!measure_view({"no route", 7, 0})) return false;
+    route->setPaths({path});
+    if (!measure_view({"1 route", 7, 0})) return false;
     const RouteLines current({path});
     route->setOthers({{{long_route(start, 60000)}, current}, {{long_route(start, -60000)}, current}});
     view->item()->setProperty("showOtherRoutes", true);
-    if (!measure_view("3 routes", 7, 0)) return false;
-    return true;
-}
-
-/** The memory of this program in megabytes, 0 if it isn't known */
-static double used_memory() {
-#ifdef Q_OS_LINUX
-    QFile file("/proc/self/statm");
-    if (!file.open(QIODevice::ReadOnly)) return 0;
-    return file.readAll().split(' ').value(1).toDouble() * sysconf(_SC_PAGESIZE) / 1048576;
-#elif defined(Q_OS_WIN)
-    PROCESS_MEMORY_COUNTERS counters{};
-    if (!K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return 0;
-    return static_cast<double>(counters.WorkingSetSize) / 1048576;
-#else
-    return 0;
-#endif
+    return measure_view({"3 routes", 7, 0});
 }
 
 /**
@@ -200,8 +203,54 @@ static bool measure_flight(const Gpu &gpu, const NavitFixture &navit, const Opti
         "%4d x %-4d  events %6.2f %6.2f %6.2f   drawing %6.2f %6.2f %6.2f   labels %4.0f, at most %d   first picture "
         "%lld ms, labels %lld ms   %.0f MB\n",
         size.width(), size.height(), part(work, 0.5), part(work, 0.95), work.back(), part(drawing, 0.5),
-        part(drawing, 0.95), drawing.back(), count / frames, most, first_picture, first_labels, used_memory());
+        part(drawing, 0.95), drawing.back(), count / frames, most, first_picture, first_labels,
+        UsedResources::now().memory);
     std::fflush(stdout);
+    return true;
+}
+
+/**
+ * Everything that helps to choose a preset for a device, in one table
+ *
+ * Each part is another process. The memory of the others would count as well, and a device without windows can only
+ * show one of them at a time. This one only starts them.
+ */
+static int report(const QStringList &arguments) {
+    const auto run = [&](const QStringList &more) {
+        QProcess process;
+        process.setProcessChannelMode(QProcess::ForwardedChannels);
+        process.start(QCoreApplication::applicationFilePath(), arguments + more);
+        process.waitForFinished(-1);
+        return process.exitStatus() == QProcess::NormalExit ? process.exitCode() : 1;
+    };
+    int ret = run({});
+    const DeviceInfo device = DeviceInfo::detect();
+    std::printf("\n%d MB of memory, %d cores. ", device.memory_mb, device.cores);
+    std::printf("Drives with the whole program, 100 %% is one core:\n");
+    DriveOptions::printHead();
+    std::fflush(stdout);
+    for (const char *preset : {"low", "medium", "high"}) {
+        for (const char *drive : {"parked", "town", "motorway"})
+            ret = std::max(ret, run({"--drive", drive, "--preset", preset, "--no-head"}));
+    }
+    ret = std::max(ret, run({"--drive", "town", "--covered", "--no-head"}));
+    return ret;
+}
+
+/** @return Whether Qt knows the interface */
+static bool choose_api(const QString &name) {
+    if (name == "gles") {
+        QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+        format.setRenderableType(QSurfaceFormat::OpenGLES);
+        QSurfaceFormat::setDefaultFormat(format);
+    }
+    static const QHash<QString, QSGRendererInterface::GraphicsApi> names{
+        {"opengl", QSGRendererInterface::OpenGL},
+        {"gles", QSGRendererInterface::OpenGL},
+        {"vulkan", QSGRendererInterface::Vulkan},
+        {"d3d11", QSGRendererInterface::Direct3D11}};
+    if (!names.contains(name)) return false;
+    QQuickWindow::setGraphicsApi(names[name]);
     return true;
 }
 
@@ -210,7 +259,12 @@ static bool measure_flight(const Gpu &gpu, const NavitFixture &navit, const Opti
  * edges. Nothing is shown, so that it doesn't wait for the screen.
  */
 int main(int argc, char **argv) {
-    QGuiApplication app(argc, argv);
+    /* sizes are the ones of the screen in pixels, whatever is set for the desktop */
+    if (!qEnvironmentVariableIsSet("QT_SCALE_FACTOR")) qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
+    /* only one process can use the screen if there are no windows, that is the one that measures */
+    const bool is_report = std::any_of(argv, argv + argc, [](const char *text) { return !qstrcmp(text, "--report"); });
+    const std::unique_ptr<QCoreApplication> app(
+        is_report ? new QCoreApplication(argc, argv) : new QGuiApplication(argc, argv));
     QCommandLineParser parser;
     parser.setApplicationDescription("Measures how long the graphics hardware needs to draw the map.");
     parser.addHelpOption();
@@ -223,21 +277,74 @@ int main(int argc, char **argv) {
         {"api", "The interface: opengl, gles (OpenGL ES), vulkan or d3d11.", "name", default_api},
         {"frames", "Frames to draw for each line.", "number", "300"},
         {"map", "A binfile map or the folder of a package instead of a generated town.", "path"},
+        {"report", "Measure everything that helps to choose the preset, this takes about ten minutes."},
         {"flight", "Only measure a flight over the map, which takes so many seconds.", "seconds"},
         {"center", "The place on this map, for example 51.481,-3.179.", "latitude,longitude", "0,0"},
+        {"drive", "Only measure a drive with the whole program: parked, town or motorway.", "name"},
+        {"to", "The end of the drive on this map.", "latitude,longitude"},
+        {"preset", "For the drive: low, medium or high. It is chosen for the device without this.", "name"},
+        {"performance", "For the drive: another value of \"performance\", for example samples=2.", "name=value"},
+        {"size", "Of the window for the drive.", "width,height", "1280,720"},
+        {"seconds", "How long the drive is measured.", "seconds", "20"},
+        {"no-head", "Don't print the names of the columns for the drive."},
+        {"faster", "The vehicle drives so many times faster than a real one.", "factor", "1"},
+        {"every", "Print the memory each time after so many seconds of the drive.", "seconds"},
+        {"night", "Drive at night."},
+        {"covered", "The search is in front of the map."},
+        {"picture", "A file for a picture at the end of the drive.", "path"},
     });
-    parser.process(app);
+    parser.process(*app);
+    if (is_report) {
+        QStringList arguments = app->arguments().mid(1);
+        arguments.removeAll("--report");
+        return report(arguments);
+    }
     Options options{
         .api = parser.value("api").toLatin1(),
         .frames = std::max(parser.value("frames").toInt(), 1),
         .center = TownMap::center,
         .flight = parser.value("flight").toInt()};
 
+    const auto place = [&](const char *name) {
+        const QStringList center = parser.value(name).split(',');
+        return GeoCoord{.lat = center.value(0).toDouble(), .lng = center.value(1).toDouble()};
+    };
+    if (parser.isSet("drive")) {
+        const QString name = parser.value("drive");
+        const QStringList size = parser.value("size").split(',');
+        /* the default is right for the platform, but not each one can be used for a window */
+        if (parser.isSet("api") && !choose_api(parser.value("api"))) return skipped;
+        if (!parser.isSet("no-head") && !parser.isSet("every")) DriveOptions::printHead();
+        DriveOptions drive{
+            .name = parser.isSet("covered") ? QStringLiteral("covered") : name,
+            .preset = parser.value("preset"),
+            .performance = parser.values("performance"),
+            .map = parser.value("map"),
+            .from = place("center"),
+            .to = place("to"),
+            .size = {size.value(0).toInt(), size.value(1).toInt()},
+            .seconds = std::max(parser.value("seconds").toInt(), 1),
+            .faster = std::max(parser.value("faster").toInt(), 1),
+            .parked = name == "parked",
+            .motorway = name == "motorway",
+            .night = parser.isSet("night"),
+            .covered = parser.isSet("covered"),
+            .every = parser.value("every").toInt(),
+            .picture = parser.value("picture")};
+        if (drive.map.isEmpty()) {
+            const bool motorway = name == "motorway";
+            drive.from = motorway ? TownMap::place({-1200, -1900}) : TownMap::route().front();
+            drive.to = motorway ? TownMap::place({-1200, 1900}) : TownMap::route().back();
+        }
+        const QString error = measure_drive(drive);
+        if (!error.isEmpty()) std::fprintf(stderr, "%s\n", qPrintable(error));
+        return error.isEmpty() ? 0 : 1;
+    }
+
     NavitFixture navit;
     QString error;
     if (parser.isSet("map")) {
-        const QStringList center = parser.value("center").split(',');
-        options.center = {.lat = center.value(0).toDouble(), .lng = center.value(1).toDouble()};
+        options.center = place("center");
         const QFileInfo map(parser.value("map"));
         error = navit.start(map.isDir() ? "package" : "binfile", map.absoluteFilePath());
     }
@@ -261,10 +368,10 @@ int main(int argc, char **argv) {
             return ret;
         }
         std::printf("Milliseconds per frame. \"copy\" is the part for getting the finished map to the window.\n");
-        std::printf("size         edges      view        median      95 %%      copy\n");
+        std::printf("size         edges      view                      median      95 %%      copy\n");
         for (const QSize size : {QSize(1280, 720), QSize(1920, 1080)}) {
-            for (const bool smooth : {false, true}) {
-                if (!ret && !measure(*gpu, navit, options, size, smooth)) ret = 1;
+            for (const int samples : {1, 2, 4}) {
+                if (!ret && !measure(*gpu, navit, options, size, samples)) ret = 1;
             }
         }
     }
