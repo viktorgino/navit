@@ -336,6 +336,7 @@ class NAVIT_CORE_EXPORT Router : public QObject {
     void avoidClosed(bool async);
     /** The vehicle is on the current route again, so that no other one is needed */
     void returnToRoute();
+    void rememberGivenWay(const RouteProgress &progress) const;
     void setStatus(RouteStatus status);
     /** @param startOver Without what the last calculation has kept */
     void triggerUpdate(Reason reason, bool startOver, bool async);
