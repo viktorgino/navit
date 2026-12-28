@@ -23,9 +23,9 @@ using Item = VectorTile::Item;
 using Property = VectorTile::Property;
 
 /** The attributes that are needed to draw the map */
-enum class Key { Unknown, Type, Name, Ref, HouseNumber, Height, Levels, Oneway, Roundabout, Tunnel };
+enum class Key { Unknown, Type, Name, Ref, HouseNumber, Height, Levels, Oneway, Roundabout, Tunnel, Network };
 
-constexpr std::array<std::pair<std::string_view, Key>, 9> keys{{
+constexpr std::array<std::pair<std::string_view, Key>, 10> keys{{
     {"type", Key::Type},
     {"name", Key::Name},
     {"ref", Key::Ref},
@@ -35,6 +35,7 @@ constexpr std::array<std::pair<std::string_view, Key>, 9> keys{{
     {"oneway", Key::Oneway},
     {"roundabout", Key::Roundabout},
     {"tunnel", Key::Tunnel},
+    {"network", Key::Network},
 }};
 
 constexpr double meters_per_level = 3;
@@ -378,6 +379,7 @@ class Decoder {
                        : type.isTown()     ? attr_town_name
                                            : attr_label);
         text(Key::Ref, attr_street_name_systematic);
+        text(Key::Network, attr_street_network);
         text(Key::HouseNumber, attr_house_number);
 
         int flags = 0;

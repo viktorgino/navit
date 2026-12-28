@@ -133,6 +133,7 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/map_tile_manager.cpp
                 ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
+                ../renderer3d/road_shield.cpp
                 ../renderer3d/route_ribbon.cpp
                 ../renderer3d/tile_builder.cpp
                 ../renderer3d/tile_builder.h
@@ -140,6 +141,16 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/vehicle_marker.cpp
                 ../renderer3d/vehicle_motion.cpp)
     target_include_directories(graphics_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    # Used if the file is missing or damaged
+    qt_add_resources(
+        graphics_qt
+        road_shields
+        PREFIX
+        /shields
+        BASE
+        ../config
+        FILES
+        ../config/navit_road_shields.json)
     list(APPEND NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapViewBase.qml)
 endif()
 if(NAVIT_USE_QUICK3D)

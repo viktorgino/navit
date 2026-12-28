@@ -10,6 +10,7 @@ Navit is configured with JSON files, which can be changed with any text editor:
 * ``navit_layout_*.json`` define how the map is drawn, one file per layout.
 * ``navit_keyboard_*.json`` are the layouts of the keyboard on the screen.
 * ``navit_vehicleprofiles.json`` defines how routes are calculated for each means of transport.
+* ``navit_road_shields.json`` has the shields with the numbers of roads.
 
 Navit comes with a default version of all of them. Don't change these: copy the file to one of the folders that are searched before instead. The folders are, in this order:
 
@@ -18,7 +19,7 @@ Navit comes with a default version of all of them. Don't change these: copy the 
 * the folder where Navit is installed: ``$NAVIT_SHAREDIR``, the folder of the program and ``share/navit`` next to it,
 * the folders for configuration and data of the operating system, for example ``~/.config/navit/Navit`` on Linux.
 
-The first ``navit.json`` and ``navit_vehicleprofiles.json`` that is found is used. The layouts of all folders can be used. If several have the same name, it is the first one.
+The first ``navit.json``, ``navit_vehicleprofiles.json`` and ``navit_road_shields.json`` that is found is used. The layouts of all folders can be used. If several have the same name, it is the first one.
 
 If there is an error in a file, a message with the position of the error is logged.
 
@@ -80,6 +81,14 @@ Layout
 Maps are displayed according to the rules defined in the layout. All aspects of the layout are configurable, from POI icons to colours for a particular type of highway.
 
 .. include:: layout.rst
+
+.. _road_shields:
+
+Road numbers
+''''''''''''
+How the number of a road looks like on the map.
+
+.. include:: road_shields.rst
 
 Advanced
 ''''''''

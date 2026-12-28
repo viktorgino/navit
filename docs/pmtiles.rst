@@ -46,7 +46,9 @@ Attribute                      Meaning
 ``type``                       The name of the type in ``navit/item_def.h``, like ``street_2_city``. Types that this
                                version of Navit doesn't know are left out.
 ``name``                       What is written on the map
-``ref``                        The number of a road
+``ref``                        The number of a road, several ones have a ``;`` between them
+``network``                    What kind of road each number is, in the same order. An empty one isn't
+                               known. See :ref:`road_shields`.
 ``housenumber``                The number of a house
 ``oneway``                     1, or -1 against the direction of the line
 ``roundabout``, ``tunnel``     Whether the street is one, or is in one
