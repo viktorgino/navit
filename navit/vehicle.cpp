@@ -212,6 +212,7 @@ VehicleFix Vehicle::getFix() {
         .lag = getLag(),
         .timestampSecs = dt.isValid() ? dt.toSecsSinceEpoch() : 0,
         .accuracy = accuracy_of(m_plugin->getDetails()),
+        .hasDirection = m_plugin->hasDirection(),
     };
 }
 

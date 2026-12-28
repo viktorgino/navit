@@ -64,7 +64,7 @@ std::vector<PositionRecord> read_gpx(const QByteArray &data, QString *error) {
         return ok ? number : NAN;
     };
     const auto read_point = [&] {
-        PositionRecord record;
+        PositionRecord record{.fix = {.hasDirection = false}};
         record.fix.coord = {
             to_number(xml.attributes().value("lat").toString()), to_number(xml.attributes().value("lon").toString())};
         record.fix.valid = std::abs(record.fix.coord.lat) <= 90 && std::abs(record.fix.coord.lng) <= 180;
@@ -95,10 +95,11 @@ std::vector<PositionRecord> read_gpx(const QByteArray &data, QString *error) {
             const auto [distance, way] = way_between(last.coord, record.fix.coord);
             const qint64 seconds = record.fix.timestampSecs - last.timestampSecs;
             if (std::isnan(speed) && seconds > 0) speed = distance / double(seconds) * kKmhPerMps;
-            if (std::isnan(direction)) direction = distance > 1 ? way : last.direction;
+            if (std::isnan(direction) && (distance > 1 || last.hasDirection))
+                direction = distance > 1 ? way : last.direction;
         }
         record.fix.speed = std::isnan(speed) ? 0 : speed;
-        record.fix.direction = std::isnan(direction) ? 0 : direction;
+        record.fix.setDirection(std::isnan(direction) ? std::nullopt : std::optional(direction));
         ret.push_back(record);
     };
     while (!xml.atEnd()) {
@@ -253,7 +254,7 @@ QByteArray TrackLog::toGpx(const PositionRecord &record, const QString &profile)
     const bool direction = has("position_direction"), speed = has("position_speed");
     if (radius || with_profile || direction || speed) {
         xml.writeStartElement("extensions");
-        if (direction) xml.writeTextElement("navit:course", QString::number(fix.direction, 'f', 1));
+        if (direction && fix.hasDirection) xml.writeTextElement("navit:course", QString::number(fix.direction, 'f', 1));
         if (speed) xml.writeTextElement("navit:speed", QString::number(fix.speed / kKmhPerMps, 'f', 2));
         if (with_profile) xml.writeTextElement("navit:profilename", profile);
         if (radius) xml.writeTextElement("navit:radius", QString::number(details.radius, 'f', 2));

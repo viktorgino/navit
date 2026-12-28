@@ -112,8 +112,7 @@ void VehicleGpsd::readPosition(const QJsonObject &report) {
     if (fix.valid) {
         fix.coord = {report["lat"].toDouble(), report["lon"].toDouble()};
         fix.speed = report["speed"].toDouble() * kKmhPerMps;
-        /* there is none if the vehicle doesn't move, keep the last one */
-        fix.direction = report["track"].toDouble(fix.direction);
+        fix.setDirection(report["track"].isDouble() ? std::optional(report["track"].toDouble()) : std::nullopt);
         /* "alt" is from versions before 3.20 */
         details.altitude = report["altMSL"].toDouble(report["alt"].toDouble(NAN));
         details.radius = report["eph"].toDouble(std::max(report["epx"].toDouble(NAN), report["epy"].toDouble(NAN)));

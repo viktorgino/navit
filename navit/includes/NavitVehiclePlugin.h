@@ -20,6 +20,8 @@ class NavitVehiclePlugin {
     virtual QString getIso8601Time() = 0;
     virtual double getSpeed() = 0;
     virtual double getDirection() = 0;
+    /** `false` if nobody knows it, see VehicleFix::hasDirection */
+    virtual bool hasDirection() { return true; }
     virtual int getFixType() = 0;
     virtual int getLag() = 0;
     /** What else is known about the position, if anything */

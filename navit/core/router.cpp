@@ -317,7 +317,7 @@ void Router::setPositionFromTracking(const TrackingUpdate &update, bool async) {
         .estimated = update.estimated};
     if (update.matchedItem && update.streetDirection)
         position.heading = std::lround(update.matchedDirection) + (update.streetDirection < 0 ? 180 : 0);
-    else if (update.speed > 0)
+    else if (update.speed > 0 && update.rawFix.hasDirection)
         position.heading = std::lround(update.direction);
     position.lostStreet = !position.street && isOnOldMaps(*result());
     updatePosition(position, async);

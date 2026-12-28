@@ -35,10 +35,10 @@ class VehicleGpsd : public PositionVehicle {
 
    private:
     const QString m_source;
-    const bool m_nmea;                    /**< Also receive the sentences, to record them */
-    std::unique_ptr<QTcpSocket> m_socket; /**< Another one for each connection */
-    QByteArray m_buffer;                  /**< The line that isn't complete yet */
-    PositionRecord m_record;              /**< What is known now */
+    const bool m_nmea;                                       /**< Also receive the sentences, to record them */
+    std::unique_ptr<QTcpSocket> m_socket;                    /**< Another one for each connection */
+    QByteArray m_buffer;                                     /**< The line that isn't complete yet */
+    PositionRecord m_record{.fix = {.hasDirection = false}}; /**< What is known now */
 
     void close();
     void read();

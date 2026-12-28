@@ -20,5 +20,5 @@ struct PositionDetails {
 /** A position that is received or recorded */
 struct PositionRecord {
     VehicleFix fix;
-    PositionDetails details;
+    PositionDetails details = {};
 };

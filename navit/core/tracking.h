@@ -30,6 +30,9 @@ struct RegionPackage;
  * @brief Raw position fix reported by a vehicle source
  */
 struct VehicleFix {
+    /** In km/h, a receiver doesn't know the direction of a slower vehicle */
+    static constexpr double min_direction_speed = 10;
+
     GeoCoord coord{};
     double speed = 0.0;       /**< Speed in km/h */
     double direction = 0.0;   /**< Heading in degrees (0 = north, 90 = east) */
@@ -38,6 +41,21 @@ struct VehicleFix {
     int lag = 0;              /**< Sensor lag in tenths of a second */
     qint64 timestampSecs = 0; /**< UTC epoch seconds (0 if unknown) */
     double accuracy = 0;      /**< What the receiver expects as the error of the position in meters, 0 if unknown */
+    bool hasDirection = true; /**< Otherwise nobody knows #direction. The one from before the vehicle stopped counts. */
+
+    /**
+     * @brief Set #direction if the source tells it
+     *
+     * There often is none if the vehicle doesn't move, the last one still counts then. But a vehicle that drives can
+     * have turned since then. The #speed has to be the current one.
+     */
+    void setDirection(std::optional<double> degrees) {
+        if (degrees)
+            direction = *degrees;
+        else if (speed < min_direction_speed)
+            return;
+        hasDirection = degrees.has_value();
+    }
 
     bool operator==(const VehicleFix &) const = default;
 };
@@ -84,7 +102,7 @@ struct TrackingUpdate {
     int streetFlags = 0;                /**< AF_* flags of the matched street */
     int streetDirection = 0;            /**< 1 = forward, -1 = reverse, 0 = unknown / off-road */
     int segmentIndex = 0;               /**< Segment index within the matched street polyline */
-    double direction = 0.0;             /**< Vehicle / smoothed heading in degrees */
+    double direction = 0.0;             /**< Vehicle / smoothed heading in degrees, see VehicleFix::hasDirection */
     double matchedDirection = 0.0;      /**< Bearing of the matched street segment in degrees */
     double speed = 0.0;                 /**< km/h (0 when static) */
     int speedLimit = -1;                /**< Road speed limit in km/h, -1 if unknown */

@@ -61,7 +61,7 @@ class VehicleQt : public PositionVehicle {
    private:
     const QString m_name;
     QtPositionSource *m_source = nullptr;
-    PositionRecord m_record; /**< What is known now */
+    PositionRecord m_record{.fix = {.hasDirection = false}}; /**< What is known now */
 
     void close();
     void update(const QGeoPositionInfo &info);

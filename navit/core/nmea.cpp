@@ -116,8 +116,7 @@ bool NmeaParser::parse(QByteArrayView line) {
         const std::optional<GeoCoord> coord = to_coord(fields, 3);
         if (!coord || fields[2] != "A") return hasNoPosition();
         fix.speed = to_number(fields[7]).value_or(0) * kKmhPerKnot;
-        /* there is none if the vehicle doesn't move, keep the last one */
-        if (const std::optional<double> direction = to_number(fields[8])) fix.direction = *direction;
+        fix.setDirection(to_number(fields[8]));
         if (fields[9].size() == 6) {
             const int year = fields[9].sliced(4, 2).toInt();
             m_date =
@@ -129,8 +128,8 @@ bool NmeaParser::parse(QByteArrayView line) {
     }
     if (type == "VTG" && fields.size() >= 8) {
         /* direction, "T", magnetic direction, "M", speed in knots, "N", speed in km/h, "K" */
-        if (const std::optional<double> direction = to_number(fields[1])) fix.direction = *direction;
         if (const std::optional<double> speed = to_number(fields[7])) fix.speed = *speed;
+        fix.setDirection(to_number(fields[1]));
     }
     else if (type == "GSA" && fields.size() >= 3) {
         /* A/M, 1 = no position, 2 = without altitude, 3 = with altitude, ... */
@@ -205,6 +204,6 @@ QByteArray to_nmea(const PositionRecord &record) {
                number(details.hdop, 1) + ',' + number(details.altitude, 1) + ",M,,M,,") +
            sentence(
                "GPRMC," + clock + ',' + (fix.valid ? 'A' : 'V') + ',' + place + ',' +
-               number(fix.speed / kKmhPerKnot, 2) + ',' + number(fix.direction, 1) + ',' +
+               number(fix.speed / kKmhPerKnot, 2) + ',' + number(fix.hasDirection ? fix.direction : NAN, 1) + ',' +
                time.toString(u"ddMMyy").toLatin1() + ",,,A");
 }

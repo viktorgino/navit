@@ -253,7 +253,7 @@ bool TunnelDrive::isOnWay(const VehicleFix &fix, Time now) const {
     if (place->distance > std::max(m_way_speed * 1.5, m_way_speed + kFaster) * seconds + kFurther) return false;
     /* a slow vehicle doesn't know its direction */
     if (m_way->hasExit && place->distance >= m_way->exit - kAtPortal &&
-        (fix.speed < minSpeed || turn_between(fix.direction, place->direction) <= kSameDirection))
+        (fix.speed < minSpeed || !fix.hasDirection || turn_between(fix.direction, place->direction) <= kSameDirection))
         return true;
     if (!isPossible(fix, now)) return false;
     if (place->distance < m_way->entrance - kNoise) return true;
@@ -273,7 +273,8 @@ bool TunnelDrive::fitsToTheLast(const VehicleFix &fix, Time now) {
         const Move move = moveBetween(from.fix, fix, now - from.time);
         const double most = (from.fix.speed + fix.speed) / 2 / 3.6 * move.time.most;
         return !move.isTooShort() && move.distance <= 1.4 * most + kNoise &&
-               (move.distance < kNoise || turn_between(direction_of(from.fix, fix), fix.direction) <= kSameDirection);
+               (move.distance < kNoise || !fix.hasDirection ||
+                turn_between(direction_of(from.fix, fix), fix.direction) <= kSameDirection);
     };
     if (fix.speed < minSpeed) {
         m_driving.clear();

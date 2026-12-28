@@ -38,7 +38,7 @@ class NAVIT_CORE_EXPORT NmeaParser {
 
    private:
     const bool m_ignoreChecksum;
-    PositionRecord m_current;
+    PositionRecord m_current{.fix = {.hasDirection = false}};
     QByteArray m_time;         /**< of the last position, as it is in the sentence */
     QDate m_date;              /**< of the last position */
     QByteArray m_sentences;    /**< since the last take() */
