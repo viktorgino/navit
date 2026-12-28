@@ -92,6 +92,24 @@ double ring_size(const Ring &ring) {
     return std::abs(ret) / 2;
 }
 
+/** Cut off everything of a line outside of the square from (0, 0) to (size, size). If it is on the border of two
+ * squares, only the one that begins there has it. */
+bool clip_line(Position &p, Position &q, double size) {
+    for (int axis = 0; axis < 2; axis++) {
+        if (std::max(p[axis], q[axis]) < 0 || std::min(p[axis], q[axis]) >= size) return false;
+        const auto cut = [&, from = p, to = q](Position &end, double limit) {
+            const double t = (limit - from[axis]) / (to[axis] - from[axis]);
+            end = {from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t};
+            end[axis] = limit;
+        };
+        for (Position *end : {&p, &q}) {
+            if ((*end)[axis] < 0) cut(*end, 0);
+            if ((*end)[axis] > size) cut(*end, size);
+        }
+    }
+    return p != q;
+}
+
 /** Cut off everything outside of the square from (0, 0) to (size, size), see Sutherland-Hodgman */
 void clip_ring(Ring &ring, double size) {
     Ring result;
@@ -556,48 +574,46 @@ class TileMesher {
         const double scale = mercator_scale(m_tile.key.center().y());
         for (const BuildItem &item : it->second) {
             if (m_canceled) return;
-            /* every building belongs to a single tile, so that it doesn't have to be cut */
-            if (item.points.size() < 3 || !isInside(item.points.front())) continue;
-            if (ring_extent(item.points) < 3 * m_pixel) continue;
+            if (item.points.size() < 3 || ring_extent(item.points) < 3 * m_pixel) continue;
+            /* Each tile has its part, like of the ground. A tile can be smaller than a building, and the ones out of
+             * view aren't there. */
+            const Triangles &plan = triangulate(item);
+            if (plan.indices.empty()) continue;
 
             BuildingShape::Source source = item.building;
             /* nobody knows how large it is if the next tile of the map has the rest of it */
             if (!item.border) source.ground = ring_size(item.points) / (scale * scale);
             const BuildingShape shape = BuildingShape::from(source);
             const float bottom = shape.bottom * scale, top = shape.top * scale;
-            std::vector<Ring> rings{item.points};
-            for (const Ring &hole : item.holes) {
-                if (hole.size() >= 3) rings.push_back(hole);
-            }
-            const std::vector<uint32_t> indices = cutIntoTriangles(rings);
-            if (indices.empty()) continue;
-
             m_buildings.setShade(MeshBuffer::roof);
-            addPlate(rings, indices, top);
-            for (const Ring &ring : rings) {
-                for (size_t i = 0; i < ring.size(); i++) addWall(ring[i], ring[(i + 1) % ring.size()], bottom, top);
+            addPlate(plan, top);
+            addWalls(item.points, bottom, top);
+            for (const Ring &hole : item.holes) {
+                if (hole.size() >= 3 && ring_extent(hole) >= m_pixel) addWalls(hole, bottom, top);
             }
             /* the camera can be lower than a bridge between two houses */
             if (bottom > 0) {
                 m_buildings.setShade(MeshBuffer::wall(0));
-                addPlate(rings, indices, bottom);
+                addPlate(plan, bottom);
             }
         }
     }
 
     /** Add the roof or the floor of a building */
-    void addPlate(const std::vector<Ring> &rings, std::span<const uint32_t> indices, float height) {
+    void addPlate(const Triangles &plan, float height) {
         m_corners.clear();
-        for (const Ring &ring : rings) {
-            for (const Position &p : ring) m_corners.emplace_back(p[0], height, -p[1]);
-        }
-        m_buildings.addTriangles(m_corners, indices);
+        for (const Position &p : plan.points) m_corners.emplace_back(p[0], height, -p[1]);
+        m_buildings.addTriangles(m_corners, plan.indices);
     }
 
-    void addWall(const Position &p, const Position &q, float bottom, float top) {
+    void addWalls(const Ring &ring, float bottom, float top) {
+        for (size_t i = 0; i < ring.size(); i++) addWall(ring[i], ring[(i + 1) % ring.size()], bottom, top);
+    }
+
+    void addWall(Position p, Position q, float bottom, float top) {
         const double dx = q[0] - p[0], dy = q[1] - p[1];
         const double length = std::hypot(dx, dy);
-        if (length <= 0) return;
+        if (length <= 0 || !clip_line(p, q, m_size)) return;
         /* light from the north west, the same for both sides of a wall because rings can have any orientation */
         const double light = std::abs(dx * 0.5 + dy * 0.87) / length;
         m_buildings.setShade(MeshBuffer::wall(static_cast<float>(light)));

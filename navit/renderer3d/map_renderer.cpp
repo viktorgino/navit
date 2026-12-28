@@ -645,7 +645,7 @@ quint32 MapRenderer::uniformStride() const {
     return m_rhi->ubufAligned(std::max(sizeof(DrawValues), sizeof(FrameValues)));
 }
 
-/** Where the buildings get lower or transparent because of their distance from the camera */
+/** Where the buildings get lower because of their distance from the camera */
 void MapRenderer::addBuildingValues(FrameValues &values) const {
     const MapCamera &camera = m_frame.camera;
     values.heightScale = buildingRise(camera.pitch) / camera.scenePosition(camera.center).y();

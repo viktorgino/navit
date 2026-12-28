@@ -65,7 +65,8 @@ class TestBuildings : public QObject {
         return {at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), at(-1, -1)};
     }
 
-    static std::unique_ptr<TileMeshData> buildTile(const std::vector<MemoryMap::Item> &items) {
+    static std::unique_ptr<TileMeshData> buildTile(
+        const std::vector<MemoryMap::Item> &items, const TileKey &key = TileKey::at({center.x, center.y}, lod)) {
         auto style = std::make_shared<MapStyle>();
         style->background = Qt::white;
         style->groups.push_back(
@@ -76,12 +77,11 @@ class TestBuildings : public QObject {
         const auto map = std::make_shared<MemoryMap>();
         for (const MemoryMap::Item &item : items) map->add(item);
         const std::atomic<bool> canceled = false;
-        return TileBuilder({Map(map, MapOptions{})})
-            .build(TileKey::at(QPointF(center.x, center.y), lod), style, canceled);
+        return TileBuilder({Map(map, MapOptions{})}).build(key, style, canceled);
     }
 
-    static Building build(const MemoryMap::Item &item) {
-        const std::unique_ptr<TileMeshData> tile = buildTile({item});
+    static Building build(const MemoryMap::Item &item, const TileKey &key = TileKey::at({center.x, center.y}, lod)) {
+        const std::unique_ptr<TileMeshData> tile = buildTile({item}, key);
         const auto *vertices = reinterpret_cast<const MeshBuffer::Vertex *>(tile->buildings.vertices.constData());
         const auto *indices = reinterpret_cast<const uint32_t *>(tile->buildings.indices.constData());
         const QPointF origin = tile->key.origin() - QPointF(center.x, center.y);
@@ -223,6 +223,53 @@ class TestBuildings : public QObject {
         QVERIFY(isClose(height, 8));
         /* its size would be the one of a shed */
         QVERIFY(build({.type = type_poly_building, .points = west}).top < 5);
+    }
+
+    /** A tile can be smaller than a building. The ones out of view aren't there, so each one needs its own part. */
+    void tilesShareALargeBuilding() {
+        const TileKey middle = TileKey::at({center.x, center.y}, TileKey::max_lod);
+        /* one side is where the tiles meet, and it has a courtyard */
+        const QPointF corner = middle.origin();
+        const int size = middle.size();
+        const auto rectangle = [&](int x0, int y0, int x1, int y1) {
+            const int x = qRound(corner.x()), y = qRound(corner.y());
+            return PointList{{x + x0, y + y0}, {x + x1, y + y0}, {x + x1, y + y1}, {x + x0, y + y1}, {x + x0, y + y0}};
+        };
+        const PointList outside = rectangle(0, -size - 7, 2 * size + 9, size + 5),
+                        yard = rectangle(10, -5, size + 3, 8);
+        const MemoryMap::Item item{.type = type_poly_building, .points = outside, .holes = {yard}, .height = 20};
+        double roof = 0, walls = 0;
+        int parts = 0;
+        for (int x = -2; x <= 3; x++) {
+            for (int y = -3; y <= 2; y++) {
+                const Building part = build(item, {middle.lod, middle.x + x, middle.y + y});
+                if (part.roof.empty() && part.walls.empty()) continue;
+                parts++;
+                QVERIFY(isClose(part.top, 20) && isClose(part.bottom, 0));
+                roof += Building::size(part.roof);
+                for (const Triangle &wall : part.walls) {
+                    const auto &[a, b, c] = wall.corners;
+                    for (const auto &[p, q] : {std::pair(a, b), {b, c}, {c, a}})
+                        walls += std::hypot(q[0] - p[0], q[1] - p[1]) / 4;
+                    /* nothing is outside of the tile */
+                    for (const auto &p : wall.corners) {
+                        const QPointF place = QPointF(p[0], p[1]) * scale() + QPointF(center.x, center.y) -
+                                              (corner + QPointF(x, y) * size);
+                        QVERIFY(
+                            place.x() > -0.01 && place.y() > -0.01 && place.x() < size + 0.01 &&
+                            place.y() < size + 0.01);
+                    }
+                }
+            }
+        }
+        QCOMPARE(parts, 3 * 4);
+        const double unit = 1 / scale();
+        const double width = 2 * size + 9, height = 2 * size + 12, yard_width = size - 7, yard_height = 13;
+        QVERIFY(isClose(roof, (width * height - yard_width * yard_height) * unit * unit, 0.5));
+        /* each wall once, also the one between two tiles: the triangles of a wall have its length four times */
+        QVERIFY2(
+            isClose(walls, 2 * (width + height + yard_width + yard_height) * unit, 0.1),
+            qPrintable(QString("%1 %2").arg(walls).arg(2 * (width + height + yard_width + yard_height) * unit)));
     }
 
     /** The colours are only known when it is drawn, so that they can change */
