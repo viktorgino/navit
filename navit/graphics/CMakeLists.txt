@@ -119,8 +119,13 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
     target_sources(
         graphics_qt
         PRIVATE ../renderer3d/camera_director.cpp
+                ../renderer3d/glyph_atlas.cpp
+                ../renderer3d/glyph_field.cpp
+                ../renderer3d/glyph_text.cpp
                 ../renderer3d/label_overlay_controller.cpp
                 ../renderer3d/label_overlay_controller.h
+                ../renderer3d/label_selection.cpp
+                ../renderer3d/line_label.cpp
                 ../renderer3d/map_camera.cpp
                 ../renderer3d/map_camera_controller.cpp
                 ../renderer3d/map_camera_controller.h
@@ -130,13 +135,25 @@ if(NAVIT_USE_QUICK3D OR NAVIT_USE_GPU_RENDERER)
                 ../renderer3d/map_tile_manager.cpp
                 ../renderer3d/map_tile_manager.h
                 ../renderer3d/mesh_buffer.cpp
+                ../renderer3d/road_shield.cpp
                 ../renderer3d/route_ribbon.cpp
+                ../renderer3d/street_labels.cpp
                 ../renderer3d/tile_builder.cpp
                 ../renderer3d/tile_builder.h
                 ../renderer3d/tile_selection.cpp
                 ../renderer3d/vehicle_marker.cpp
                 ../renderer3d/vehicle_motion.cpp)
     target_include_directories(graphics_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    # Used if the file is missing or damaged
+    qt_add_resources(
+        graphics_qt
+        road_shields
+        PREFIX
+        /shields
+        BASE
+        ../config
+        FILES
+        ../config/navit_road_shields.json)
     list(APPEND NAVIT_RENDERER3D_QML_FILES LabelOverlay.qml MapViewBase.qml)
 endif()
 if(NAVIT_USE_QUICK3D)
@@ -166,6 +183,8 @@ if(NAVIT_USE_GPU_RENDERER)
         FILES
         ../renderer3d/shaders/fade.vert
         ../renderer3d/shaders/fade.frag
+        ../renderer3d/shaders/label.vert
+        ../renderer3d/shaders/label.frag
         ../renderer3d/shaders/ribbon.vert
         ../renderer3d/shaders/ribbon.frag
         ../renderer3d/shaders/tile.vert
@@ -173,6 +192,8 @@ if(NAVIT_USE_GPU_RENDERER)
         OUTPUTS
         fade.vert.qsb
         fade.frag.qsb
+        label.vert.qsb
+        label.frag.qsb
         ribbon.vert.qsb
         ribbon.frag.qsb
         tile.vert.qsb

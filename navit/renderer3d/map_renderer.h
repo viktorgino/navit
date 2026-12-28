@@ -13,6 +13,7 @@
 
 #include "map_camera.h"
 #include "route_ribbon.h"
+#include "street_labels.h"
 #include "tile_builder.h"
 
 /**
@@ -56,6 +57,7 @@ class MapRenderer {
         int uploads = 3;
         std::vector<Route> routes{}; /**< The last one is on top */
         std::optional<Vehicle> vehicle{};
+        LabelMesh labels{}; /**< On top of everything else */
     };
 
     MapRenderer() = default;
@@ -140,6 +142,19 @@ class MapRenderer {
         Mesh area;
     };
 
+    /** The names and numbers along the streets */
+    struct Labels {
+        std::unique_ptr<QRhiTexture> texture; /**< With the letters */
+        std::unique_ptr<QRhiSampler> sampler;
+        std::unique_ptr<QRhiBuffer> uniforms, vertices, indices;
+        std::unique_ptr<QRhiShaderResourceBindings> bindings;
+        std::unique_ptr<QRhiGraphicsPipeline> pipeline;
+        quint64 lastSerial = 0; /**< Of the letters in the texture, see GlyphAtlas::Content */
+        int rectangles = 0;     /**< To draw in this frame */
+        int indexedCount = 0;   /**< So many rectangles have indices */
+        bool is_failed = false; /**< The hardware can't do it, it would fail for each frame */
+    };
+
     Frame m_frame;
     bool m_waiting = false;
     quint64 m_upload_count = 0;
@@ -150,6 +165,7 @@ class MapRenderer {
     Mesh m_vehicle;
     bool m_vehicle_estimated = false; /**< It is the mesh for that */
     std::optional<Fade> m_fade;
+    Labels m_labels;
 
     std::unique_ptr<QRhiBuffer> m_uniforms; /**< The values of the frame, followed by the ones of each mesh */
     std::unique_ptr<QRhiShaderResourceBindings> m_bindings;
@@ -173,6 +189,11 @@ class MapRenderer {
     void updateRoutes(QRhiResourceUpdateBatch *updates);
 
     bool updateFade(const QRhiTexture *picture, QRhiRenderTarget *target, QRhiResourceUpdateBatch *updates);
+
+    bool createLabels(QRhiRenderTarget *target);
+    void updateLabels(QRhiRenderTarget *target, QRhiResourceUpdateBatch *updates);
+    void updateGlyphs(const GlyphAtlas::Content &glyphs, QRhiResourceUpdateBatch *updates);
+    void drawLabels(QRhiCommandBuffer *commands, QSize size) const;
 
     float nextPart() const;
     Draws collectDraws(const Tiles &tiles, const std::vector<TileMeshes> &wanted) const;

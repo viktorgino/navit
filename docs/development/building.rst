@@ -248,6 +248,10 @@ A frame has to take less than 16.7 ms for 60 frames per second. The program wait
 Navit itself can be a bit faster. The last column is the part for copying the finished map to the window. Without
 ``--map`` it draws a generated town, which is the same one on all devices.
 
+``--flight 20`` measures 20 seconds of a flight over the map instead, which moves, turns and zooms all the time with 60
+frames per second. It tells the time for the events between two frames, where the tiles and labels change, and the time for
+drawing them. ``--map`` can be a binfile or the folder of a package.
+
 The graphics card of a computer can be tested, too. These tests draw the map with all interfaces that are available and
 skip the others. They compare ``"gpu"`` with ``"quick3d"`` if both are there. Set the environment
 variable ``NAVIT_TEST_GPU`` to the names of some interfaces to use only these. Then the tests fail if one of them isn't

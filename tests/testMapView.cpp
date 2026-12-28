@@ -10,6 +10,7 @@
 #include "core/core_thread.h"
 #include "navit_fixture.h"
 #include "offscreen_view.h"
+#include "renderer3d/label_overlay_controller.h"
 #include "renderer3d/map_camera_controller.h"
 #include "renderer3d/map_route.h"
 #include "renderer3d/map_tile_manager.h"
@@ -60,6 +61,7 @@ class MapView {
         for (QQuickItem *child : qobject_cast<QQuickItem *>(item)->childItems()) {
             if (QByteArray(child->metaObject()->className()).startsWith("LabelOverlay")) child->setVisible(false);
         }
+        property<LabelOverlayController>("labelController")->setAlongStreets(false);
         /* the change to another layout has to fade, also if other programs keep the processor busy */
         tiles()->setProperty("maxWait", timeout);
         /* the route of the navigation is read first, there is none */

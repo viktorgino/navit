@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QQuickRhiItem>
 
+#include "label_overlay_controller.h"
 #include "map_camera_controller.h"
 #include "map_renderer.h"
 #include "map_route.h"
@@ -23,6 +24,8 @@ class MapRhiItem : public QQuickRhiItem {
     Q_PROPERTY(MapCameraController *camera READ camera WRITE setCamera NOTIFY cameraChanged)
     Q_PROPERTY(MapTileManager *tiles READ tiles WRITE setTiles NOTIFY tilesChanged)
     Q_PROPERTY(MapRoute *route READ route WRITE setRoute NOTIFY routeChanged)
+    /** Has the names and numbers along the streets */
+    Q_PROPERTY(LabelOverlayController *labels READ labels WRITE setLabels NOTIFY labelsChanged)
     Q_PROPERTY(QColor routeColor MEMBER m_route_color NOTIFY colorsChanged)
     Q_PROPERTY(QColor routeBorderColor MEMBER m_route_border_color NOTIFY colorsChanged)
     /** Of the routes that can be chosen instead */
@@ -42,6 +45,8 @@ class MapRhiItem : public QQuickRhiItem {
     void setTiles(MapTileManager *tiles);
     MapRoute *route() const { return m_route; }
     void setRoute(MapRoute *route);
+    LabelOverlayController *labels() const { return m_labels; }
+    void setLabels(LabelOverlayController *labels);
     bool showBuildings() const { return m_show_buildings; }
     void setShowBuildings(bool show);
 
@@ -52,6 +57,7 @@ class MapRhiItem : public QQuickRhiItem {
     void cameraChanged();
     void tilesChanged();
     void routeChanged();
+    void labelsChanged();
     void colorsChanged();
     void showBuildingsChanged();
 
@@ -62,6 +68,7 @@ class MapRhiItem : public QQuickRhiItem {
     QPointer<MapCameraController> m_camera;
     QPointer<MapTileManager> m_tiles;
     QPointer<MapRoute> m_route;
+    QPointer<LabelOverlayController> m_labels;
     QColor m_route_color;
     QColor m_route_border_color;
     QColor m_other_route_color;

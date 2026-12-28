@@ -94,7 +94,34 @@ struct MapCamera {
     bool operator==(const MapCamera &) const = default;
 
    private:
+    friend class GroundProjection;
     double focalLength() const;
     double middle() const;
     double rowOfDepth(double depth) const;
+};
+
+/** @brief The same as MapCamera::groundToScreen() and depth(), but a lot faster for many coordinates of one camera */
+class GroundProjection {
+   public:
+    explicit GroundProjection(const MapCamera &camera);
+
+    double depth(QPointF coordinate) const { return m_depth.at(coordinate - m_center); }
+    std::optional<QPointF> toScreen(QPointF coordinate) const {
+        const QPointF offset = coordinate - m_center;
+        const double depth = m_depth.at(offset);
+        if (depth < m_near) return std::nullopt;
+        const double scale = m_focal_length / depth;
+        return QPointF(m_middle.x() + m_right.at(offset) * scale, m_middle.y() - m_up.at(offset) * scale);
+    }
+    double nearestDepth() const { return m_near; }
+
+   private:
+    /** Distance from the camera along one of its axes */
+    struct Axis {
+        double x, y, start;
+        double at(QPointF offset) const { return offset.x() * x + offset.y() * y + start; }
+    };
+    QPointF m_center, m_middle;
+    double m_near, m_focal_length;
+    Axis m_depth, m_right, m_up;
 };

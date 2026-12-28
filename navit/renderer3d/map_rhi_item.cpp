@@ -53,6 +53,7 @@ MapRenderer::Frame MapRhiItem::frame() const {
         if (!m_route->isEmpty())
             frame.routes.push_back({m_route->ribbon(), m_route_color, m_route_border_color, m_route->start()});
     }
+    if (m_labels) frame.labels = m_labels->streetMesh();
     return frame;
 }
 
@@ -91,6 +92,15 @@ void MapRhiItem::setRoute(MapRoute *route) {
     }
     update();
     emit routeChanged();
+}
+
+void MapRhiItem::setLabels(LabelOverlayController *labels) {
+    if (m_labels == labels) return;
+    if (m_labels) disconnect(m_labels, nullptr, this, nullptr);
+    m_labels = labels;
+    if (labels) connect(labels, &LabelOverlayController::streetsChanged, this, &QQuickItem::update);
+    update();
+    emit labelsChanged();
 }
 
 void MapRhiItem::setShowBuildings(bool show) {

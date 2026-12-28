@@ -460,8 +460,8 @@ int MapTileManager::visibleMeshes() const {
     return ret;
 }
 
-std::vector<const TileLabel *> MapTileManager::visibleLabels() const {
-    std::vector<const TileLabel *> ret;
+LabelSource MapTileManager::labelSource() const {
+    LabelSource ret;
     const std::vector<TileKey> keys = visibleKeys();
     for (const Tile &tile : m_tiles) {
         if (!isShown(tile)) continue;
@@ -470,12 +470,7 @@ std::vector<const TileLabel *> MapTileManager::visibleLabels() const {
         std::ranges::copy_if(keys, std::back_inserter(above), [&](const TileKey &key) {
             return key != tile.data->key && tile.data->key.contains(key);
         });
-        for (const TileLabel &label : tile.data->labels) {
-            const bool hidden = std::ranges::any_of(above, [&](const TileKey &key) {
-                return key.contains(TileKey::at(label.coordinate, TileKey::max_lod));
-            });
-            if (!hidden) ret.push_back(&label);
-        }
+        ret.tiles.push_back({tile.data, std::move(above)});
     }
     return ret;
 }

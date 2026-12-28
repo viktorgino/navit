@@ -48,6 +48,7 @@ struct ReadItem {
     std::optional<int> flags, height;
     std::vector<PointList> holes;
     std::optional<CoordRect> cut;
+    QString numbers = {}, networks = {}; /**< Of a road */
 
     bool operator==(const ReadItem &) const = default;
 };
@@ -66,7 +67,9 @@ std::vector<ReadItem> read(const Map &map, const std::optional<MapSelection> &se
              .flags = item.number(attr_flags),
              .height = item.number(attr_height),
              .holes = item.holes(),
-             .cut = reader->cutAt()});
+             .cut = reader->cutAt(),
+             .numbers = item.text(attr_street_name_systematic),
+             .networks = item.text(attr_street_network)});
     }
     return ret;
 }
@@ -188,7 +191,9 @@ class TestPmtiles : public QObject {
 
     void readsItemsWithTheirAttributes() {
         const std::vector<ReadItem> items = read(openTile({
-            {Kind::Lines, {{"type", "street_1_city"}, {"ref", "B7"}, {"tunnel", true}}, {{{0, 0}, {10, 20}, {30, 5}}}},
+            {Kind::Lines,
+             {{"type", "street_1_city"}, {"ref", "B7;E1"}, {"network", "gb:b-road;e-road"}, {"tunnel", true}},
+             {{{0, 0}, {10, 20}, {30, 5}}}},
             {Kind::Areas,
              {{"type", "poly_building"}, {"height", 12.4}, {"levels", std::int64_t(2)}},
              {{{100, 100}, {200, 100}, {200, 200}, {100, 200}},
@@ -203,7 +208,10 @@ class TestPmtiles : public QObject {
 
         QVERIFY(items[0].ref.type == type_street_1_city);
         QVERIFY(items[0].coords == PointList({toMap(left, {0, 0}), toMap(left, {10, 20}), toMap(left, {30, 5})}));
-        QCOMPARE(items[0].label, "B7");
+        QCOMPARE(items[0].label, "B7;E1");
+        QCOMPARE(items[0].numbers, "B7;E1");
+        QCOMPARE(items[0].networks, "gb:b-road;e-road");
+        QCOMPARE(items[1].networks, QString());
         QCOMPARE(items[0].flags, *ItemType(type_street_1_city).defaultFlags() | AF_UNDERGROUND);
 
         /* a feature with two buildings, the first one has a courtyard */

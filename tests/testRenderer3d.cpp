@@ -3340,7 +3340,13 @@ class TestRenderer3d : public QObject {
         controller->changePitch(40);
         controller->setYaw(25);
         QTRY_VERIFY_WITH_TIMEOUT(tiles->visibleTiles() > 0 && tiles->pendingTiles() == 0, timeout);
-        for (QAbstractItemModel *model : models) QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() > 0, timeout);
+        /* the only label is the name of a street, one of the renderers draws it along the street */
+        auto *labels = item->property("labelController").value<LabelOverlayController *>();
+        QVERIFY(labels);
+        QCOMPARE(labels->alongStreets(), file == "MapViewGpu.qml");
+        QTRY_VERIFY_WITH_TIMEOUT(tiles->rowCount() > 0, timeout);
+        QTRY_VERIFY_WITH_TIMEOUT(labels->count() + labels->streetCount() > 0, timeout);
+        QCOMPARE(labels->streetCount() > 0, labels->alongStreets());
         /* without graphics hardware Qt changes to its software renderer with the first image */
         if (window->grabWindow().isNull() ||
             !QSGRendererInterface::isApiRhiBased(window->rendererInterface()->graphicsApi()))
@@ -3360,6 +3366,7 @@ class TestRenderer3d : public QObject {
         for (QQuickItem *child : qobject_cast<QQuickItem *>(item)->childItems()) {
             if (QByteArray(child->metaObject()->className()).startsWith("LabelOverlay")) child->setVisible(false);
         }
+        labels->setAlongStreets(false);
 
         /* another view, with a street from the north to the south */
         controller->setCenter({.lat = 51.5025, .lng = 0});

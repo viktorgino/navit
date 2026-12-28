@@ -10,6 +10,7 @@ MapViewBase {
     readonly property alias view: scene
 
     fadeTime: 400
+    labelController.alongStreets: true
 
     MapRhiItem {
         id: scene
@@ -18,6 +19,7 @@ MapViewBase {
         camera: root.controller
         tiles: root.tileManager
         route: root.route
+        labels: root.labelController
         routeColor: root.routeColor
         routeBorderColor: root.routeBorderColor
         otherRouteColor: root.otherRouteColor

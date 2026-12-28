@@ -520,6 +520,8 @@ class TestMapSymbols : public QObject {
 
         /* in the moment when it is asked */
         QVERIFY(QMetaObject::invokeMethod(m_layout, "leavePlace"));
+        /* a tap would still find the symbol of the old map otherwise, and miss it when it isn't there any more */
+        QTRY_VERIFY(poiAt(middle).isEmpty());
         setMaps(withIndex());
         m_index->may_go_on = false;
         show(Fuel);

@@ -26,6 +26,7 @@
 #include "core/attribute_type.h"
 #include "core/logging.h"
 #include "core/place_texts.h"
+#include "core/route_signs.h"
 #include "core/street_flags.h"
 #include "coord.h"
 #include "core/item_type.h"
@@ -51,7 +52,9 @@ struct BuildItem {
     int flags = 0;
     int height = 0; /**< In meters, 0 if it isn't known */
     QString label;
-    QString name; /**< Only of a point, the whole #label */
+    QString name;    /**< Of a point the whole #label, of a line what is written along it */
+    QString numbers; /**< Of a road, see StreetLine */
+    QString networks;
     QString icon;
     MapId map = MapId::None;
     Ring points;
@@ -227,6 +230,7 @@ class TileMesher {
         double length = 0;
     };
     std::map<QString, LineLabel> m_line_labels;
+    std::vector<StreetLine> m_streets;
 
     struct Triangles {
         Ring points;
@@ -264,6 +268,7 @@ class TileMesher {
                 if (type >= type_line && !item.label.isEmpty()) {
                     for (const Ring &line : item.lines()) addLineLabel(type, line, item.label, element);
                 }
+                if (type >= type_line && type < type_area) addStreet(type, item, element);
                 [[fallthrough]];
             case LayoutElementType::Circle:
             case LayoutElementType::Icon:
@@ -459,7 +464,68 @@ class TileMesher {
             .halo = element.halo,
             .priority = type >= type_area ? 500 : 300 - static_cast<int>(std::min(length / m_pixel, 99.0)),
             .line = true,
+            .along = type < type_area,
         };
+    }
+
+    /** Remember a line for the names and numbers that follow it */
+    void addStreet(item_type type, const BuildItem &item, const MapStyle::Element &element) {
+        if (element.textSize <= 0) return;
+        const RoadClass road = road_class(type);
+        const bool has_number = !item.numbers.isEmpty() && road != RoadClass::Unknown;
+        if (item.name.isEmpty() && !has_number) return;
+        const QRectF area(QPointF(0, 0), QSizeF(m_size, m_size));
+        LinePoints points;
+        points.reserve(item.points.size());
+        for (const Position &p : item.points) points.emplace_back(p[0], p[1]);
+        for (LinePoints &part : cut_line(points, area)) {
+            StreetLine street{
+                .road = road,
+                /* the smallest texts of the layouts can't be read while driving */
+                .textSize = std::max(element.textSize, 11),
+                .color = element.color,
+                .halo = element.halo,
+                .points = std::move(part)};
+            if (has_number) {
+                StreetLine numbers = street;
+                numbers.numbers = item.numbers;
+                numbers.networks = item.networks;
+                numbers.priority = numberPriority(road);
+                m_streets.push_back(std::move(numbers));
+            }
+            if (item.name.isEmpty()) continue;
+            street.name = item.name;
+            street.priority = namePriority(type, road);
+            m_streets.push_back(std::move(street));
+        }
+    }
+
+    /* Both are between the names of towns and the ones of other places, see priority() */
+    static int numberPriority(RoadClass road) {
+        return road == RoadClass::Other ? 285 : 200 + 5 * static_cast<int>(road);
+    }
+    static int namePriority(item_type type, RoadClass road) {
+        switch (type) {
+            case type_street_3_city:
+            case type_street_3_land:
+                return 260;
+            case type_street_2_city:
+            case type_street_2_land:
+                return 280;
+            default:
+                break;
+        }
+        if (road == RoadClass::Unknown) return 340; /* rivers, railways, footways */
+        return road == RoadClass::Other ? 310 : 240;
+    }
+
+    void addStreets() {
+        const QPointF origin = m_tile.key.origin();
+        for (StreetLine &street : join_streets(std::move(m_streets), m_pixel)) {
+            street.points = smooth_line(street.points, m_pixel);
+            for (QPointF &point : street.points) point += origin;
+            m_tile.streets.push_back(std::move(street));
+        }
     }
 
     void addLabels() {
@@ -467,6 +533,7 @@ class TileMesher {
             if (!label.text.isEmpty() || !label.icon.isEmpty() || label.radius) m_tile.labels.push_back(label);
         }
         for (auto &[text, line] : m_line_labels) m_tile.labels.push_back(line.label);
+        addStreets();
         std::ranges::sort(m_tile.labels, {}, [](const TileLabel &label) {
             return std::make_tuple(label.priority, label.text, label.coordinate.x(), label.coordinate.y());
         });
@@ -518,6 +585,21 @@ class TileMesher {
     }
 };
 
+/** A road can have a name and numbers, its label is only one of them */
+void readNames(MapItem &item, BuildItem &build_item) {
+    if (build_item.label.isEmpty()) return;
+    if (road_class(item.type()) != RoadClass::Unknown) {
+        build_item.numbers = item.text(attr_street_name_systematic);
+        if (!build_item.numbers.isEmpty()) build_item.networks = item.text(attr_street_network);
+        build_item.name = item.text(attr_street_name);
+    }
+    /* a ramp only has the number of the road that it leads to */
+    if (build_item.name.isEmpty() && build_item.numbers.isEmpty() &&
+        build_item.label != item.text(attr_street_name_systematic))
+        build_item.name = build_item.label;
+    build_item.name = shorten(build_item.name);
+}
+
 }  // namespace
 
 std::unique_ptr<TileMeshData> TileBuilder::build(
@@ -568,6 +650,7 @@ std::unique_ptr<TileMeshData> TileBuilder::build(
             build_item.label = item->label();
             build_item.map = item->ref().map;
             if (type.isPoint()) build_item.name = build_item.label;
+            if (!type.isPoint() && !type.isArea()) readNames(*item, build_item);
             build_item.label = shorten(build_item.label);
             if (type.isCustomPoi()) build_item.icon = item->text(attr_icon_src);
             if (type == type_poly_building) build_item.height = item->number(attr_height).value_or(0);

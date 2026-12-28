@@ -131,3 +131,14 @@ std::array<QPointF, 4> MapCamera::visibleGround() const {
 void MapCamera::moveTo(QPointF coordinate, QPointF position) {
     if (const std::optional<QPointF> current = screenToGround(position)) center += coordinate - *current;
 }
+
+GroundProjection::GroundProjection(const MapCamera &camera)
+    : m_center(camera.center),
+      m_middle(camera.middle(), camera.viewport.height() / 2),
+      m_near(camera.clipNear()),
+      m_focal_length(camera.focalLength()) {
+    const CameraAxes axes(camera);
+    m_depth = {axes.forward[0], axes.forward[1], axes.toCenter(axes.forward)};
+    m_right = {axes.right[0], axes.right[1], axes.toCenter(axes.right)};
+    m_up = {axes.up[0], axes.up[1], axes.toCenter(axes.up)};
+}

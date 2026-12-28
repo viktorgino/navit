@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
@@ -7,8 +8,10 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <set>
 
 #include "gpu_fixture.h"
+#include "label_picture.h"
 #include "renderer3d/map_renderer.h"
 #include "renderer3d/mesh_buffer.h"
 
@@ -117,7 +120,9 @@ class TestMapRenderer : public QObject {
     void init() { Gpu::checkReleases(); }
 
     void shadersAreThere() {
-        for (const char *name : {"tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag", "fade.vert", "fade.frag"}) {
+        for (const char *name :
+             {"tile.vert", "tile.frag", "ribbon.vert", "ribbon.frag", "fade.vert", "fade.frag", "label.vert",
+              "label.frag"}) {
             QFile file(QString(":/NavitGUI/shaders/%1.qsb").arg(name));
             QVERIFY2(file.open(QIODevice::ReadOnly), name);
             QVERIFY2(QShader::fromSerialized(file.readAll()).isValid(), name);
@@ -832,6 +837,90 @@ class TestMapRenderer : public QObject {
                 QCOMPARE(color_at(image, position), color(x, y));
             }
         }
+    }
+
+    void namesAndShieldsAreDrawn_data() { Gpu::addApis(); }
+    /** The letters are sent when they are needed, and all interfaces draw the same picture as a program without any */
+    void namesAndShieldsAreDrawn() {
+        QFETCH(QByteArray, api);
+        const std::unique_ptr<Canvas> gpu = Canvas::create(api);
+        if (!gpu) QSKIP("There is no graphics hardware");
+        const MapCamera camera = make_camera(15, 20, 30);
+        const auto on_map = [&](const std::vector<QPointF> &points) {
+            LinePoints ret;
+            for (const QPointF &p : points) ret.push_back(*camera.screenToGround(p));
+            return smooth_line(ret, camera.resolution());
+        };
+        const QColor color(20, 30, 90), halo(250, 240, 200);
+        const std::vector<StreetLine> streets = {
+            {.name = "Castle Street",
+             .textSize = 16,
+             .color = color,
+             .halo = halo,
+             .points = on_map({{100, 200}, {300, 120}, {420, 160}})},
+            {.name = "Quay",
+             .textSize = 22,
+             .color = Qt::red,
+             .halo = halo,
+             .points = on_map({{600, 550}, {620, 350}, {650, 330}})},
+            {.numbers = "M4;A48",
+             .networks = "gb:motorway;gb:primary-route",
+             .points = on_map({{50, 400}, {450, 450}})}};
+
+        MapRenderer renderer;
+        LabelShapes shapes;
+        StreetLabels labels(QSize(256, 32)); /* it has to get larger later */
+        quint64 last_serial = 0;
+        std::set<int> heights;
+        for (std::size_t count = 1; count <= streets.size(); count++) {
+            LabelRequest request{.camera = camera};
+            request.network = StreetNetwork::create(
+                {streets.begin(), streets.begin() + count}, camera.resolution(), *RoadShields::instance());
+            labels.addTo(request);
+            labels.apply(select_labels(request, {}, &shapes), camera, {}, {}, count);
+            QCOMPARE(labels.count(), int(count));
+            for (int i = 1; i < 9; i++) labels.update(camera, {}, {}, count + i * 0.05);
+            QVERIFY(!labels.isChanging());
+            const LabelMesh mesh = labels.mesh(1, 0);
+            QVERIFY(mesh.glyphs->entries.back().serial > last_serial);
+            last_serial = mesh.glyphs->entries.back().serial;
+            heights.insert(mesh.glyphs->size.height());
+
+            renderer.setFrame({.camera = camera, .background = Qt::white, .labels = mesh});
+            const QImage image = gpu->draw(renderer).convertToFormat(QImage::Format_RGB32);
+            QCOMPARE(image.size(), image_size);
+            QImage expected(image_size, QImage::Format_RGB32);
+            expected.fill(Qt::white);
+            paint_labels(expected, mesh);
+            int different = 0, drawn = 0;
+            for (int y = 0; y < image.height(); y++) {
+                for (int x = 0; x < image.width(); x++) {
+                    const QRgb a = image.pixel(x, y), b = expected.pixel(x, y);
+                    drawn += b != qRgb(255, 255, 255);
+                    different += std::max(
+                                     {std::abs(qRed(a) - qRed(b)), std::abs(qGreen(a) - qGreen(b)),
+                                      std::abs(qBlue(a) - qBlue(b))}) > 16;
+                }
+            }
+            if (different > drawn / 200) {
+                image.save(QDir::temp().filePath("navit_labels.png"));
+                expected.save(QDir::temp().filePath("navit_labels_expected.png"));
+            }
+            QVERIFY(drawn > 1000);
+            QVERIFY2(
+                different <= drawn / 200,
+                qPrintable(QString("%1 of %2 pixels are different").arg(different).arg(drawn)));
+        }
+        QVERIFY(heights.size() > 1);
+        /* another card doesn't know any letter */
+        const QImage before = gpu->draw(renderer);
+        const std::unique_ptr<Canvas> other = Canvas::create(api);
+        QVERIFY(other);
+        QCOMPARE(other->draw(renderer), before);
+        QCOMPARE(gpu->draw(renderer), before);
+        /* without any the picture is empty again */
+        renderer.setFrame({.camera = camera, .background = Qt::white});
+        QCOMPARE(gpu->draw(renderer).pixelColor(300, 120), QColor(Qt::white));
     }
 
     void targetCanChange_data() { Gpu::addApis(); }
