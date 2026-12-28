@@ -72,6 +72,11 @@ Tracking::Tracking(const TrackingConfig &config, QObject *parent) : QObject(pare
 }
 
 void Tracking::setConfig(const TrackingConfig &config) {
+    if (config.useHistory != m_config.useHistory) {
+        /* the streets that are there may not be connected */
+        m_linesLoaded = false;
+        forgetWay();
+    }
     m_config = config;
     m_config.cdfHistSize = std::clamp(m_config.cdfHistSize, 0, TrackingConfig::kMaxCdfHistSize);
     if (m_dirHistCount > m_config.cdfHistSize) {

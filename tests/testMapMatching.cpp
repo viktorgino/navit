@@ -124,6 +124,24 @@ class TestMapMatching : public QObject {
         QCOMPARE_LE(slowest, noticed);
     }
 
+    /** The streets are there already, but the other way doesn't need to know how they are connected */
+    void changesTheWayWhileDriving() {
+        const RoadSituation situation = RoadSituation::besideAServiceRoad(true);
+        Tracking tracking;
+        tracking.setMaps(situation.maps());
+        tracking.setProfile(m_car);
+        for (int i = 0; i < 60; i++) {
+            if (i % 20 == 10) tracking.setConfig({.useHistory = i % 40 == 10});
+            tracking.update(
+                {.coord = to_geo(projection_mg, at(0, i * 10)),
+                 .speed = 36,
+                 .valid = true,
+                 .timestampSecs = 1'700'000'000 + i,
+                 .accuracy = 5});
+            QVERIFY(tracking.current().matchedItem);
+        }
+    }
+
     /** Neither while the vehicle drives, nor on the route */
     void needsNoMemoryForAPosition() {
         const RoadSituation situation = RoadSituation::town(1);
