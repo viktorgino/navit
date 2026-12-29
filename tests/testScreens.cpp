@@ -340,7 +340,9 @@ class TestScreens : public QObject {
                     qInfo() << name << display.size << layout;
                     return;
                 }
-                if (!picture.isNull()) checkKeys(top == overlay());
+                /* It touches thousands of places. The layouts only have other colours, and the slow builds of GitHub
+                 * would need longer for it than for everything else. */
+                if (!picture.isNull() && layout == layouts.front() && slower == 1) checkKeys(top == overlay());
                 if (QTest::currentTestFailed()) {
                     qInfo() << name << display.size << layout;
                     return;
