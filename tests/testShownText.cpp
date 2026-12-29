@@ -151,7 +151,19 @@ class TestShownText : public QObject {
                 painter.setFont(font);
                 painter.setPen(Qt::black);
                 painter.drawText(QRect(0, 0, 200, 40), Qt::AlignLeft | Qt::AlignAbsolute, text);
-                return ret;
+                painter.end();
+                /* Linux takes the mark at the beginning of a line from another font. If that one is higher, the letters
+                 * are a pixel lower, but they are the same. */
+                const auto is_empty = [&](int y) {
+                    for (int x = 0; x < ret.width(); x++) {
+                        if (ret.pixelColor(x, y) != Qt::white) return false;
+                    }
+                    return true;
+                };
+                int top = 0, bottom = ret.height();
+                while (top < bottom && is_empty(top)) top++;
+                while (bottom > top && is_empty(bottom - 1)) bottom--;
+                return top < bottom ? ret.copy(0, top, ret.width(), bottom - top) : QImage();
             };
             QCOMPARE(draw(ShownText::isolated("Alpha 5", true)), draw("Alpha 5"));
             QCOMPARE(draw(ShownText::joined({"5", "7"}, ", ", true)), draw("7 ,5"));

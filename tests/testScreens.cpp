@@ -2416,7 +2416,18 @@ class TestScreens : public QObject {
         const auto row = [&](const char *name) { return menu->findChild<QQuickItem *>(name); };
         QVERIFY(row("alertsPage"));
         /* it isn't known where the vehicle is */
-        QVERIFY(row("cameraNotice")->isVisible() && !row("cameraNotice")->property("text").toString().isEmpty());
+        const QQuickItem *notice = row("cameraNotice");
+        /* It was hidden once on GitHub and never again, nobody knows why. So tell what could be the reason. */
+        QString hidden;
+        for (const QQuickItem *i = notice; i && !i->isVisible(); i = i->parentItem())
+            hidden += QString("%1 \"%2\", ").arg(i->metaObject()->className(), i->objectName());
+        QVERIFY2(
+            notice->isVisible(), qPrintable(QString("%1layout \"%2\", reduced %3, pages %4, country %5")
+                                                .arg(hidden, m_layout->state())
+                                                .arg(m_layout->findChild<DrivingState *>()->isReduced())
+                                                .arg(menu->findChildren<QQuickItem *>("alertsPage").size())
+                                                .arg(m_gui.navit->getVehicleState().country)));
+        QVERIFY(!notice->property("text").toString().isEmpty());
         show(german ? "menu-alerts-german" : "menu-alerts", menu);
         if (QTest::currentTestFailed()) return;
 
