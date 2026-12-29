@@ -434,6 +434,14 @@ Window {
             QCOMPARE(view->size(), QSizeF(700, 720));
             QVERIFY(!GuiFixture::rect(view).intersects(GuiFixture::rect(m_gui.layout)));
             QCOMPARE(GuiFixture::rect(view).x(), side == "left" ? 0 : 1220);
+            /* the buttons that wait beside the map can't be touched here */
+            m_gui.window->grabWindow();
+            for (int y = 5; y < 720; y += 10) {
+                for (int x = 5; x < 700; x += 10) {
+                    const QPointF point(GuiFixture::rect(view).x() + x, y);
+                    QVERIFY(!GuiFixture::touchedAt(m_gui.window->contentItem(), point));
+                }
+            }
             /* not more than half of it */
             m_gui.window->resize(1200, 480);
             QTRY_COMPARE(m_gui.layout->width(), 600);

@@ -260,15 +260,18 @@ Rectangle {
                         x: parent.textLeft
                         y: __root.wide ? distanceText.y + distanceText.height : arrow.height
                         width: parent.width - x
-                        height: Math.ceil(implicitHeight)
+                        height: Math.ceil(maximumLineCount > 1 ? implicitHeight : streetMetrics.height)
                         visible: text !== ""
                         text: !__root.onRoute ? "" : roadSign.visible ? __root.navigation.nextTurnBesideSign : __root.navigation.nextTurn
                         color: Theme.foreground
-                        // one line if there are other things to see
-                        wrapMode: Text.Wrap
+                        // one line if there are other things to see, and smaller letters instead of missing ones
+                        wrapMode: maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
                         maximumLineCount: guidance.extraHeight > 0 || roadSign.visible ? 1 : 2
                         elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
                         font: streetMetrics.font
+                        fontSizeMode: maximumLineCount > 1 ? Text.FixedSize : Text.HorizontalFit
+                        minimumPixelSize: __root.textSize
                     }
 
                     FontMetrics {

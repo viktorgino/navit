@@ -17,6 +17,8 @@ Window {
         anchors.fill: parent
         anchors.leftMargin: split.active && !cluster.atRight ? split.width : 0
         anchors.rightMargin: split.active && cluster.atRight ? split.width : 0
+        // buttons that aren't needed now wait beside it, nobody should see or touch them in the other view
+        clip: split.active
     }
 
     // What the driver needs on the way, on another screen or beside the map. Usually there is nothing.
