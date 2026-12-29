@@ -7,6 +7,7 @@
 
 #include "core/core_thread.h"
 #include "core/navigation.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "navigationstate.h"
 
@@ -52,7 +53,7 @@ QString NavitHelper::distanceText(NavitInterface &navit, double meters) {
 }
 
 QString NavitHelper::aheadText(NavitInterface &navit, double meters) {
-    return Translations::translate("in %1").arg(distanceText(navit, std::max(meters, 0.)));
+    return Translations::translate("in %1").arg(ShownText::isolated(distanceText(navit, std::max(meters, 0.))));
 }
 
 void NavitHelper::setDestination(NavitInterface &navit, QString label, int x, int y) {
@@ -82,7 +83,7 @@ QString NavitHelper::detourText(double rough, const std::optional<StopDetour> &d
     if (detour && detour->seconds < on_the_way) return Translations::translate("On the way");
     const int minutes = std::max(qRound((detour ? detour->seconds : rough) / 60), 1);
     const QString text = QStringLiteral("+") + NavigationState::formatDuration(minutes * 60);
-    return detour ? text : Translations::translate("about %1").arg(text);
+    return detour ? text : Translations::translate("about %1").arg(ShownText::isolated(text));
 }
 
 void NavitHelper::addBookmark(NavitInterface &navit, QString label, int x, int y) {

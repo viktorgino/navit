@@ -13,7 +13,7 @@ Item {
     //* A place can also be chosen on the map
     property bool hasMap: true
     //* The maps nearby that can't be searched for points of interest
-    readonly property string failedPOIs: searchController.pois.failedRegion === "" ? "" : qsTr("The map of %1 can't be searched").arg(searchController.pois.failedRegion)
+    readonly property string failedPOIs: searchController.pois.failedRegion === "" ? "" : qsTr("The map of %1 can't be searched").arg(Theme.isolated(searchController.pois.failedRegion))
     //* Why there are no points of interest. Empty while they are searched, or if there are some.
     readonly property string noPOIs: {
         const pois = searchController.pois;
@@ -29,7 +29,7 @@ Item {
         if (pois.openOnly)
             return qsTr("Nothing is open nearby");
 
-        return qsTr("Nothing found within %1").arg(pois.searchedDistance);
+        return qsTr("Nothing found within %1").arg(Theme.isolated(pois.searchedDistance));
     }
     //* There is a route, so that the places along it can be searched
     readonly property bool canUseAlong: searchController.along.available && choosing === ""
@@ -46,7 +46,7 @@ Item {
     readonly property string failedAlong: {
         const places = searchController.along;
         if (places.failedRegion !== "")
-            return qsTr("The map of %1 can't be searched").arg(places.failedRegion);
+            return qsTr("The map of %1 can't be searched").arg(Theme.isolated(places.failedRegion));
 
         return places.partial ? qsTr("Not everything could be searched in time") : "";
     }
@@ -866,8 +866,8 @@ Item {
                         NumberAnimation on x {
                             running: runner.visible
                             loops: Animation.Infinite
-                            from: -runner.width
-                            to: field.width
+                            from: Theme.placed(-runner.width, runner.width, field.width)
+                            to: Theme.placed(field.width, runner.width, field.width)
                             duration: 1200
                         }
 

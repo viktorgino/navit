@@ -13,6 +13,7 @@
 
 #include "core/opening_texts.h"
 #include "core/search_service.h"
+#include "core/shown_text.h"
 #include "navitcontroller.h"
 #include "routeplanreader.h"
 
@@ -78,7 +79,7 @@ class NavitAlongModel : public QAbstractListModel {
     QString title() const { return m_title; }
     bool isComplete() const { return m_complete; }
     bool isPartial() const { return m_partial; }
-    QString failedRegion() const { return m_failed.join(QStringLiteral(", ")); }
+    QString failedRegion() const { return ShownText::joined(m_failed, QStringLiteral(", ")); }
 
    public slots:
     /** @param ids See SearchCategory::id */

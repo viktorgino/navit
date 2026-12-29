@@ -65,6 +65,7 @@ ListView {
         readonly property bool isHeading: kind === "heading"
         readonly property bool isSwitch: kind === "switch"
 
+        x: Theme.placed(0, width, __root.width)
         width: __root.rowWidth
         height: isHeading ? heading.height : isSwitch ? Theme.touchSize : entry.height
 
@@ -199,6 +200,7 @@ ListView {
                     border.width: 1
 
                     Rectangle {
+                        anchors.left: parent.left
                         width: parent.width * Math.max(0, row.progress)
                         height: parent.height
                         radius: height / 2
@@ -255,7 +257,6 @@ ListView {
     component Line: PlainText {
         width: parent ? parent.width : 0
         visible: text !== ""
-        horizontalAlignment: Text.AlignLeft
         wrapMode: Text.Wrap
         color: Theme.secondary
         font.pixelSize: Theme.smallTextSize

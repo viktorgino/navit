@@ -171,7 +171,7 @@ Item {
                     wrapMode: Text.Wrap
                     maximumLineCount: 5
                     elide: Text.ElideRight
-                    text: __root.waiting ? __root.texts[__root.waiting.kind].replace.arg(__root.places[__root.waiting.kind].label) : ""
+                    text: __root.waiting ? __root.texts[__root.waiting.kind].replace.arg(Theme.isolated(__root.places[__root.waiting.kind].label)) : ""
                     color: Theme.foreground
                     font.pixelSize: Theme.textSize
                     font.bold: true

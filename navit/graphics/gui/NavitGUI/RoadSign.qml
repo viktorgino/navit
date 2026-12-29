@@ -24,6 +24,9 @@ Rectangle {
     readonly property int lines: Math.min(places.length, Math.floor((maximumHeight - 2 * margin) / lineHeight))
     readonly property int margin: Theme.spacing
 
+    // It is about the road, and not about the language
+    LayoutMirroring.enabled: false
+    LayoutMirroring.childrenInherit: true
     visible: known && height <= maximumHeight && (lines > 0 || places.length === 0)
     width: content.width + 2 * margin
     height: Math.max(numbers.height, placeColumn.height) + 2 * margin

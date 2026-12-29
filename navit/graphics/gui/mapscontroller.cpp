@@ -8,6 +8,7 @@
 #include <QLocale>
 
 #include "core/json_fields.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 
 using namespace Qt::StringLiterals;
@@ -35,7 +36,12 @@ QString MapsController::sizeText(qint64 bytes) {
     QLocale locale(Translations::language());
     if (locale.language() == QLocale::C) locale = QLocale(QLocale::English);
     const QString ret = locale.formattedDataSize(bytes, bytes < 1'000'000'000 ? 0 : 1, QLocale::DataSizeSIFormat);
-    return QString(ret).replace(u' ', QChar::Nbsp); /* no line ends in it */
+    return ShownText::withUsualDigits(ret).replace(u' ', QChar::Nbsp); /* no line ends in it */
+}
+
+/** Names in a sentence. A single one is isolated, too. */
+static QString listed(const QStringList &names) {
+    return names.size() == 1 ? ShownText::isolated(names.front()) : ShownText::joined(names, u", "_s);
 }
 
 QString MapsController::fingerprint(const QByteArray &hexadecimal) {
@@ -70,7 +76,7 @@ void MapsController::update() {
             case MapState::Downloading:
             case MapState::Verifying:
             case MapState::Installing: {
-                const QString name = nameOf(id);
+                const QString name = ShownText::isolated(nameOf(id));
                 const auto percent = region.total > 0 ? region.done * 100 / region.total : 0;
                 if (region.problem)
                     running = tr("%1: no connection").arg(name);
@@ -136,15 +142,15 @@ void MapsController::update() {
     else if (!running.isEmpty())
         m_status = running;
     else if (!failed.isEmpty()) {
-        m_status = tr("Problem: %1").arg(failed.join(u", "_s));
+        m_status = tr("Problem: %1").arg(listed(failed));
         m_is_status_problem = true;
     }
     else if (!ready.isEmpty())
-        m_status = tr("Ready: %1").arg(ready.join(u", "_s));
+        m_status = tr("Ready: %1").arg(listed(ready));
     else if (!waiting.isEmpty())
-        m_status = tr("Waits for Wi-Fi: %1").arg(waiting.join(u", "_s));
+        m_status = tr("Waits for Wi-Fi: %1").arg(listed(waiting));
     else if (!paused.isEmpty())
-        m_status = tr("Paused: %1").arg(paused.join(u", "_s));
+        m_status = tr("Paused: %1").arg(listed(paused));
     else if (updates)
         m_status = tr("Updates: %1").arg(updates);
     if (last != std::tuple(m_status, m_is_status_problem, m_is_busy, m_has_new_updates)) emit statusChanged();
@@ -348,7 +354,7 @@ QVariantMap MapsController::findQuestion() const {
     }
     if (!question) return {};
     const bool is_signed = !question->key.isEmpty();
-    const QString name = nameOf(region), maker = question->maker;
+    const QString name = ShownText::isolated(nameOf(region)), maker = ShownText::isolated(question->maker);
     QStringList text;
     QString title;
     if (question->was_other) {
@@ -376,13 +382,13 @@ QVariantMap MapsController::findQuestion() const {
             "There is no signature: Navit can't tell whether somebody has changed something, and asks again for "
             "each update.");
     QStringList details;
-    if (question->is_catalog) details << tr("Server: %1").arg(m_manager->catalogAddress().host());
+    if (question->is_catalog) details << tr("Server: %1").arg(ShownText::isolated(m_manager->catalogAddress().host()));
     if (is_signed) {
-        details << tr("Key of the maker: %1").arg(fingerprint(question->key));
+        details << tr("Key of the maker: %1").arg(ShownText::isolated(fingerprint(question->key)));
         details << tr("If the maker has published his key somewhere else, both have to be the same.");
     }
     else
-        details << tr("Checksum: %1").arg(fingerprint(question->manifest));
+        details << tr("Checksum: %1").arg(ShownText::isolated(fingerprint(question->manifest)));
     return {
         {u"key"_s, QString(region + u'/' + QString::fromLatin1(is_signed ? question->key : question->manifest))},
         {u"title"_s, title},
@@ -413,12 +419,13 @@ MapsController::Problem MapsController::describeMove(const MapProblem &problem, 
     if (problem.failure == MapFailure::NoStorage)
         ret.text = tr("The card or the disk was removed.");
     else if (problem.failure == MapFailure::NotUsable && !region_name.isEmpty())
-        ret.text = tr("The map of %1 can't be opened any more. Repair or delete it first.").arg(region_name);
+        ret.text = tr("The map of %1 can't be opened any more. Repair or delete it first.")
+                       .arg(ShownText::isolated(region_name));
     else if (problem.failure == MapFailure::OtherMaps)
         ret.text = tr("Somebody else has put maps there. Choose this place again to see which ones.");
     else if (problem.failure == MapFailure::DamagedCopy && !region_name.isEmpty())
         ret.text = tr("The copy of the map of %1 has errors. The new card or disk may be broken, so try another one.")
-                       .arg(region_name);
+                       .arg(ShownText::isolated(region_name));
     else if (problem.failure == MapFailure::Damaged || problem.failure == MapFailure::NotUsable)
         ret.text = tr("One of the maps can't be read completely. \"Check\" finds out which one it is.");
     return {tr("The maps weren't moved. All of them are still where they were."), ret.text};
@@ -432,9 +439,8 @@ static QString names_of(const std::vector<PlacedMap> &maps) {
         names << MapsController::nameOf(CatalogRegion{.id = map.region, .names = map.names});
     names.removeDuplicates();
     names.sort(Qt::CaseInsensitive);
-    if (names.size() <= most) return names.join(u", "_s);
-    return MapsController::tr("%1 and %2 more")
-        .arg(names.first(most).join(u", "_s), QString::number(names.size() - most));
+    if (names.size() <= most) return listed(names);
+    return MapsController::tr("%1 and %2 more").arg(listed(names.first(most)), QString::number(names.size() - most));
 }
 
 /** What changes when the maps get another place */
@@ -443,13 +449,13 @@ static QVariantMap confirm_move(const MapManager &manager, const QString &folder
     const auto place = std::ranges::find(places, folder, &MapPlace::folder);
     const auto last = std::ranges::find(places, true, &MapPlace::is_used);
     if (place == places.end() || last == places.end()) return {};
-    const QString name = MapsController::placeName(*place);
+    const QString name = ShownText::isolated(MapsController::placeName(*place));
     qint64 size = 0;
     for (const MapRegion &region : manager.regions()) size += region.installed_size;
     QStringList text;
     QString title, accept = MapsController::tr("Move"), reject = MapsController::tr("Don't move");
     if (manager.isStorageMissing()) {
-        title = MapsController::tr("Go on without %1?").arg(MapsController::placeName(*last));
+        title = MapsController::tr("Go on without %1?").arg(ShownText::isolated(MapsController::placeName(*last)));
         text << MapsController::tr("If you still have it, put it back in instead. Its maps are used again then.");
         text << MapsController::tr("Otherwise Navit begins without these maps, and saves new ones here: %1").arg(name);
         accept = MapsController::tr("Go on without it");
@@ -464,7 +470,7 @@ static QVariantMap confirm_move(const MapManager &manager, const QString &folder
     else {
         title = MapsController::tr("Move the maps to %1?").arg(name);
         text << MapsController::tr("%1 are copied, that can take a while. You can use the maps and drive meanwhile.")
-                    .arg(MapsController::sizeText(size));
+                    .arg(ShownText::isolated(MapsController::sizeText(size)));
         text << MapsController::tr("Your maps stay here until all of them have been copied.");
     }
     const std::vector<PlacedMap> unknown = manager.unknownMapsAt(folder), known = manager.mapsAt(folder);
@@ -480,11 +486,12 @@ static QVariantMap confirm_move(const MapManager &manager, const QString &folder
             lines
                 << (map.maker.isEmpty() ? MapsController::tr("The map doesn't say who has made it.")
                                         : MapsController::tr("The maker uses the name \"%1\". Nobody has checked that.")
-                                              .arg(map.maker));
+                                              .arg(ShownText::isolated(map.maker)));
             lines
-                << (map.key.isEmpty()
-                        ? MapsController::tr("Checksum: %1").arg(MapsController::fingerprint(map.manifest))
-                        : MapsController::tr("Key of the maker: %1").arg(MapsController::fingerprint(map.key)));
+                << (map.key.isEmpty() ? MapsController::tr("Checksum: %1")
+                                            .arg(ShownText::isolated(MapsController::fingerprint(map.manifest)))
+                                      : MapsController::tr("Key of the maker: %1")
+                                            .arg(ShownText::isolated(MapsController::fingerprint(map.key))));
             details << lines.join(u'\n');
         }
     }
@@ -521,8 +528,9 @@ QVariantMap MapsController::confirmation(const QString &action, const QString &r
         /* less than that is there again soon */
         constexpr qint64 much = 5'000'000;
         if (map.loaded < much) return {};
-        text << tr("%1 are on this device already. They are deleted then.").arg(sizeText(map.loaded));
-        const QString name = nameOf(region);
+        text << tr("%1 are on this device already. They are deleted then.")
+                    .arg(ShownText::isolated(sizeText(map.loaded)));
+        const QString name = ShownText::isolated(nameOf(region));
         if (map.state == MapState::Queued || map.state == MapState::Downloading || map.state == MapState::Verifying)
             text << tr("If you only want to go on later, use Pause.");
         if (map.installed_build) text << tr("The map that you use now stays.");
@@ -538,14 +546,15 @@ QVariantMap MapsController::confirmation(const QString &action, const QString &r
         };
     }
     if (action != "remove"_L1) return {};
-    if (map.installed_size > 0) text << tr("%1 are free again then.").arg(sizeText(map.installed_size));
+    if (map.installed_size > 0)
+        text << tr("%1 are free again then.").arg(ShownText::isolated(sizeText(map.installed_size)));
     text << tr("There is no map of this region afterwards, and no search and no routes in it.");
     text
         << (map.new_size ? tr("You can download it again at any time.")
                          : tr("It isn't in the list of the server, so it can't be downloaded again here."));
     return {
         {u"key"_s, region},
-        {u"title"_s, tr("Delete the map of %1?").arg(nameOf(region))},
+        {u"title"_s, tr("Delete the map of %1?").arg(ShownText::isolated(nameOf(region)))},
         {u"text"_s, text.join(u"\n\n"_s)},
         {u"details"_s, QString()},
         {u"accept"_s, tr("Delete")},

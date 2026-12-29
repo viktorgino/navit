@@ -425,6 +425,9 @@ class TestStreetLabels : public QObject {
                                  << false;
         QTest::newRow("two directions") << QString::fromUtf8("A4 \u0634\u0627\u0631\u0639 12") << QFontDatabase::Arabic
                                         << true;
+        QTest::newRow("Hebrew with a number and brackets")
+            << QString::fromUtf8("\u05e8\u05d7\u05d5\u05d1 \u05d4\u05e0\u05de\u05dc 12 (Harbour)")
+            << QFontDatabase::Hebrew << false;
     }
     /** A name in a straight street is the same picture that Qt makes of it, with all of its accents and ligatures */
     void textsLookLikeTheOnesOfQt() {
@@ -516,6 +519,7 @@ class TestStreetLabels : public QObject {
             "\u0e16\u0e19\u0e19 \u0e2a\u0e38\u0e02\u0e38\u0e21\u0e27\u0e34\u0e17");
         QTest::newRow("Arabic") << QString::fromUtf8(
             "\u0634\u0627\u0631\u0639 \u0627\u0644\u0645\u062d\u0637\u0629 12");
+        QTest::newRow("Hebrew") << QString::fromUtf8("\u05e8\u05d7\u05d5\u05d1 \u05d4\u05e0\u05de\u05dc 12");
     }
     /** The usual font has the space, but the letters are often from another one. They must not be one stiff block. */
     void namesFromOtherFontsBend() {

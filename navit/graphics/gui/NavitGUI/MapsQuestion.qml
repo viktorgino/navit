@@ -58,6 +58,7 @@ Rectangle {
             id: texts
 
             // beside the mark at the edge
+            x: Theme.placed(0, width, content.width)
             width: content.width - Theme.spacing
             spacing: Theme.spacing * 1.5
 
@@ -82,6 +83,7 @@ Rectangle {
 
             ThemeButton {
                 objectName: "questionDetails"
+                anchors.left: parent.left
                 width: Math.min(parent.width, Theme.touchSize * 3)
                 visible: !!__root.question.details
                 text: __root.showsDetails ? qsTr("Less") : qsTr("Details")

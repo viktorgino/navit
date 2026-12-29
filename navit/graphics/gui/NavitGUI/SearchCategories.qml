@@ -20,7 +20,8 @@ Item {
     GridView {
         id: grid
 
-        // the space between the buttons is on their right and below them
+        // the space between the buttons is behind and below them
+        x: Theme.placed(0, width, parent.width)
         width: parent.width + Theme.spacing
         height: parent.height
         clip: true
@@ -45,6 +46,7 @@ Item {
 
             PlaceRow {
                 index: -1
+                anchors.left: parent.left
                 width: parent.width - Theme.spacing
                 radius: Theme.radius / 2
                 name: cell.category.name

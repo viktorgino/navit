@@ -33,7 +33,7 @@ Item {
 
             PropertyChanges {
                 target: leftButton
-                width: __root.hasRest ? Math.min(__root.width * 0.45, leftDivider.x + leftWrapper.implicitWidth + height / 2) : height
+                width: __root.hasRest ? Math.min(__root.width * 0.45, height + leftWrapper.implicitWidth + height / 2) : height
             }
 
             PropertyChanges {
@@ -105,7 +105,8 @@ Item {
         Rectangle {
             id: leftDivider
 
-            x: parent.height
+            anchors.left: parent.left
+            anchors.leftMargin: parent.height
             width: 1
             height: 0
             color: Theme.border

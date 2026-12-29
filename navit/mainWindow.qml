@@ -10,13 +10,18 @@ Window {
     height: 800
     visible: true
     title: qsTr("Navit")
+    // Everything is the other way round for languages like Arabic and Hebrew, also the menus. What has nothing to do
+    // with the language says so itself, for example the lanes of a road.
+    LayoutMirroring.enabled: Theme.mirrored
+    LayoutMirroring.childrenInherit: true
 
     MainLayout {
         id: root
 
         anchors.fill: parent
-        anchors.leftMargin: split.active && !cluster.atRight ? split.width : 0
-        anchors.rightMargin: split.active && cluster.atRight ? split.width : 0
+        // the margins change sides, but the driver sits where he sat before
+        anchors.leftMargin: split.active && cluster.atRight === Theme.mirrored ? split.width : 0
+        anchors.rightMargin: split.active && cluster.atRight !== Theme.mirrored ? split.width : 0
         // buttons that aren't needed now wait beside it, nobody should see or touch them in the other view
         clip: split.active
     }

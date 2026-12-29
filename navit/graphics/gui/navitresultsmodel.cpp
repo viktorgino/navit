@@ -10,6 +10,7 @@
 #include "core/place_questions.h"
 #include "core/place_texts.h"
 #include "core/region_package.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "navithelper.h"
 #include "placeicons.h"
@@ -375,8 +376,8 @@ QString NavitResultsModel::correctionTitle() const {
     if (m_results.corrected_text.isEmpty()) return {};
     if (m_results.leaves_words_out)
         return Translations::translate("Nothing has all of the words. Results for \"%1\"")
-            .arg(m_results.corrected_text);
-    return Translations::translate("Results for \"%1\"").arg(m_results.corrected_text);
+            .arg(ShownText::isolated(m_results.corrected_text));
+    return Translations::translate("Results for \"%1\"").arg(ShownText::isolated(m_results.corrected_text));
 }
 
 #pragma endregion

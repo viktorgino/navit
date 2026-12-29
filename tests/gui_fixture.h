@@ -135,12 +135,18 @@ class GuiFixture {
 
     QQuickItem *findItem(const QByteArray &type) const { return findItems(layout, type).value(0); }
 
+    /** A text without the marks that keep its parts in order, see ShownText */
+    static QString withoutMarks(QString text) {
+        text.removeIf([](QChar c) { return c.category() == QChar::Other_Format; });
+        return text;
+    }
+
     /** Find a button that can be seen by its text, or the name of its icon or of the picture on its pin */
     QQuickItem *findButton(const QString &name) const {
         for (QQuickItem *button : findItems(layout, "ThemeButton")) {
             const QString icon = button->property("icon").toUrl().fileName();
-            const bool found =
-                button->property("text").toString() == name || icon == name || icon.startsWith(name + '-');
+            const bool found = withoutMarks(button->property("text").toString()) == name || icon == name ||
+                               icon.startsWith(name + '-');
             if (found && button->isVisible()) return button;
         }
         return nullptr;
@@ -176,7 +182,10 @@ class GuiFixture {
     void click(const QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) const {
         QVERIFY(item);
         window->grabWindow(); /* what has changed gets its place with the next picture */
-        QTest::mouseClick(window, button, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        /* the one of a field without a text is its cursor, which can be at the very edge */
+        const bool is_empty = item->inherits("QQuickTextInput") && item->property("text").toString().isEmpty();
+        const QRectF area = is_empty ? QRectF(QPointF(), item->size()) : item->boundingRect();
+        QTest::mouseClick(window, button, {}, item->mapToScene(area.center()).toPoint());
     }
 
     static QRectF rect(const QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); }
@@ -235,7 +244,7 @@ class GuiFixture {
             const QRectF now = item ? rect(item) : QRectF();
             /* a StackView ignores all taps while a page appears */
             const bool is_moving =
-                (drawer->isVisible() && drawer->x() != 0) ||
+                (drawer->isVisible() && drawer->property("startX").toReal() != 0) ||
                 std::ranges::any_of(findItems(layout, "QQuickStackView"), [](const QQuickItem *pages) {
                     return pages->isVisible() && pages->property("busy").toBool();
                 });

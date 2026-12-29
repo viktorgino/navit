@@ -49,7 +49,7 @@ Rectangle {
             Rectangle {
                 readonly property real margin: parent.height * 0.18
 
-                x: __root.active ? parent.width - width - margin : margin
+                x: __root.active !== Theme.mirrored ? parent.width - width - margin : margin
                 anchors.verticalCenter: parent.verticalCenter
                 height: parent.height - 2 * margin
                 width: height

@@ -122,6 +122,11 @@ class TestScreens : public QObject {
 
     static constexpr int united_kingdom = 826, germany = 276; /* ISO 3166-1 */
 
+    /** The language of the user interface. The tests find its parts by the English texts, so that only one that has no
+     * other texts can be used here. The one for Kurdish has nothing but its direction so far. */
+    const QString m_language = qEnvironmentVariable("NAVIT_TEST_LANGUAGE", "C");
+    const bool m_mirrored = m_language != "C";
+
     GuiFixture m_gui;
     ManualAnimations m_animations;
     QQuickItem *m_layout = nullptr;
@@ -129,6 +134,14 @@ class TestScreens : public QObject {
     QString m_pictures; /**< The folder for them, empty to save none */
 
     QQuickItem *item(const QByteArray &type) const { return m_gui.findItem(type); }
+
+    /** Go back to the language of this run after another one */
+    void loadLanguage() {
+#ifdef NAVIT_TEST_LOCALE_DIR
+        QCOMPARE(Translations::load(m_language, NAVIT_TEST_LOCALE_DIR), m_mirrored);
+#endif
+        QCOMPARE(Translations::isRightToLeft(), m_mirrored);
+    }
 
     /** Has the popups and menus */
     QQuickItem *overlay() const { return GuiFixture::findItems(m_gui.window->contentItem(), "QQuickOverlay").value(0); }
@@ -289,6 +302,12 @@ class TestScreens : public QObject {
             const bool can_be_long =
                 QStringList{"summaryLine", "detailLine", "fieldPrefix", "kindLine"}.contains(item->objectName());
             if (!isInList(item) && !can_be_long) QVERIFY2(!item->property("truncated").toBool(), describe(item));
+            /* all lines begin at the same edge, whatever they are written in. What is about the road isn't mirrored. */
+            const bool is_of_road = isIn(item, "RoadSign") || isIn(item, "LaneBar") || isIn(item, "AlertSign");
+            if (item->property("horizontalAlignment").toInt() == Qt::AlignLeft && !is_of_road)
+                QCOMPARE(
+                    item->property("effectiveHorizontalAlignment").toInt(),
+                    int(Translations::isRightToLeft() ? Qt::AlignRight : Qt::AlignLeft));
         }
         if (is_text || is_icon) {
             const QColor color = item->property("color").value<QColor>();
@@ -317,8 +336,11 @@ class TestScreens : public QObject {
         m_gui.window->grabWindow(); /* some animations start with the next picture */
         finishAnimations();
         const QString current = m_gui.navit->getCurrentLayout()->getName();
-        std::array layouts{"Car", "Car-dark"};
+        std::vector<const char *> layouts{"Car", "Car-dark"};
+        /* the colours and most of the sizes are the same in both directions */
+        if (m_mirrored) layouts.pop_back();
         for (const Display &display : displays) {
+            if (m_mirrored && display.size == displays[1].size) continue;
             const bool needs_picture = display.size == displays[0].size || !m_pictures.isEmpty();
             /* Nearly all of the time is needed to draw: each size is only set once, and there is only a map if somebody
              * looks at it */
@@ -427,7 +449,7 @@ class TestScreens : public QObject {
 
     QQuickItem *findText(const QString &text) const {
         for (QQuickItem *item : GuiFixture::findItems(m_layout, "QQuickText")) {
-            if (item->property("text").toString() == text) return item;
+            if (GuiFixture::withoutMarks(item->property("text").toString()) == text) return item;
         }
         return nullptr;
     }
@@ -489,6 +511,8 @@ class TestScreens : public QObject {
             m_pictures = QDir(m_pictures).absolutePath();
         }
         m_animations.install();
+        loadLanguage();
+        if (QTest::currentTestFailed()) return;
 
         /* noon in summer, the layout for the night would be used otherwise */
         PositionRecord record;
@@ -516,6 +540,7 @@ class TestScreens : public QObject {
         m_layout = m_gui.layout;
         m_theme = m_gui.engine->singletonInstance<QObject *>("NavitGUI", "Theme");
         QVERIFY(m_theme);
+        QCOMPARE(m_theme->property("mirrored").toBool(), m_mirrored);
         QGuiApplication::styleHints()->setCursorFlashTime(0);
         setSize(displays[0]);
         if (QTest::currentTestFailed()) return;
@@ -534,6 +559,7 @@ class TestScreens : public QObject {
 
     void cleanup() {
         if (QTest::currentTestFailed()) startAgain();
+        QCOMPARE(Translations::isRightToLeft(), m_mirrored);
     }
 
     /** All colours that are used together */
@@ -790,6 +816,7 @@ class TestScreens : public QObject {
     }
     void placeDetails() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"PlaceSheet", "PlaceDetails"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -803,7 +830,7 @@ class TestScreens : public QObject {
             state->setRestrictions({.enabled = false});
             if (!german) return;
             QCoreApplication::removeTranslator(&translator);
-            Translations::load(QStringLiteral("C"));
+            loadLanguage();
             m_gui.engine->retranslate();
         });
         auto index = std::make_shared<MemoryPlaceIndex>();
@@ -973,6 +1000,7 @@ class TestScreens : public QObject {
     }
     void searchSteps() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"SearchSteps", "SearchDrawer", "SearchStart", "SearchDrawerSearchResults"});
         const MapCollection maps = m_gui.navit->getMaps();
         NavitSearchModel *addresses = qobject_cast<SearchController *>(searchController())->addresses();
@@ -980,7 +1008,7 @@ class TestScreens : public QObject {
             addresses->reset();
             m_gui.navit->setMaps(maps);
             if (!german) return;
-            Translations::load("C");
+            loadLanguage();
             QCoreApplication::removeTranslator(&translator);
             m_gui.engine->retranslate();
         });
@@ -1056,6 +1084,7 @@ class TestScreens : public QObject {
     void keyboard() {
         QFETCH(QString, layout);
         const bool german = layout == "qwertz";
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"SearchField", "SearchResults", "SearchDrawer", "SearchStart", "MainLayout", "KeyPad"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -1075,7 +1104,7 @@ class TestScreens : public QObject {
             results->reset();
             results->setFinder({});
             if (!german) return;
-            Translations::load("C");
+            loadLanguage();
             QCoreApplication::removeTranslator(&translator);
             m_gui.engine->retranslate();
         });
@@ -1138,6 +1167,7 @@ class TestScreens : public QObject {
     }
     void searchField() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"SearchField", "SearchResults", "SearchDrawer", "PlaceSheet", "RoutePreview", "MainLayout"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -1157,7 +1187,7 @@ class TestScreens : public QObject {
             results->reset();
             results->setFinder({}); /* the other tests go step by step */
             if (!german) return;
-            Translations::load("C");
+            loadLanguage();
             QCoreApplication::removeTranslator(&translator);
             m_gui.engine->retranslate();
         });
@@ -1262,8 +1292,9 @@ class TestScreens : public QObject {
             .searched = {"Sampleland"}};
         answer("petrol near alphastadt", near);
         QCOMPARE(
-            results->category(), Translations::language() == "de" ? "Tankstellen in der Nähe von Alphastadt"
-                                                                  : "Petrol stations near Alphastadt");
+            GuiFixture::withoutMarks(results->category()), Translations::language() == "de"
+                                                               ? "Tankstellen in der Nähe von Alphastadt"
+                                                               : "Petrol stations near Alphastadt");
         show_field("category");
         if (QTest::currentTestFailed()) return;
         near.corrected_text = "petrol near alphastadt";
@@ -1384,6 +1415,7 @@ class TestScreens : public QObject {
     /** The state on the card and in the lists, and the whole week. All are at the same moment, a Wednesday at 17:40. */
     void openingHours() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"PlaceSheet", "PlaceDetails", "SearchDrawer", "SearchDrawerSearchResults", "RoutePreview"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -1405,7 +1437,7 @@ class TestScreens : public QObject {
             state->setRestrictions({.enabled = false});
             if (!german) return;
             QCoreApplication::removeTranslator(&translator);
-            Translations::load(QStringLiteral("C"));
+            loadLanguage();
             m_gui.engine->retranslate();
         });
 
@@ -1574,6 +1606,7 @@ class TestScreens : public QObject {
     /** The places along a route, with all that a row can tell */
     void alongRoute() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"PlaceSheet", "SearchDrawer", "SearchDrawerSearchResults", "SearchResults"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -1596,7 +1629,7 @@ class TestScreens : public QObject {
             m_gui.setVehicle("Local GPS");
             if (!german) return;
             QCoreApplication::removeTranslator(&translator);
-            Translations::load(QStringLiteral("C"));
+            loadLanguage();
             m_gui.engine->retranslate();
         });
 
@@ -1700,6 +1733,7 @@ class TestScreens : public QObject {
     }
     void homeAndWork() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"SearchStart", "SearchCategories", "SearchDrawer", "SavePlace", "PlaceSheet"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -1717,7 +1751,7 @@ class TestScreens : public QObject {
             state->setRestrictions({.enabled = false});
             if (!german) return;
             QCoreApplication::removeTranslator(&translator);
-            Translations::load(QStringLiteral("C"));
+            loadLanguage();
             m_gui.engine->retranslate();
         });
         const auto show_page = [&](const char *name, QQuickItem *top) {
@@ -1823,6 +1857,7 @@ class TestScreens : public QObject {
     }
     void houseNumbers() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"SearchNumbers", "SearchField", "SearchDrawer", "PlaceSheet"});
         auto *controller = qobject_cast<SearchController *>(searchController());
         QQuickItem *drawer = item("SearchDrawer");
@@ -1839,7 +1874,7 @@ class TestScreens : public QObject {
             QCoreApplication::processEvents();
             if (!german) return;
             QCoreApplication::removeTranslator(&translator);
-            Translations::load(QStringLiteral("C"));
+            loadLanguage();
             m_gui.engine->retranslate();
         });
         const auto show_page = [&](const char *name, QQuickItem *top) {
@@ -1969,6 +2004,7 @@ class TestScreens : public QObject {
         QFETCH(QString, suffix);
         QFETCH(bool, passenger);
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"DrivingNotice", "SearchDrawer", "MenuDrawer"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -2111,7 +2147,8 @@ class TestScreens : public QObject {
         m_layout->setState("routeOverview");
         QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "started"));
         QTRY_VERIFY(item("Instructions")->property("visible").toBool());
-        QTRY_COMPARE(item("StreetLabel")->property("street").toString(), "Ringallee (B 1)");
+        const auto street = [this] { return item("StreetLabel")->property("street").toString(); };
+        QTRY_COMPARE(GuiFixture::withoutMarks(street()), "Ringallee (B 1)");
         QCOMPARE(item("Instructions")->property("street").toString(), "Hafenweg");
         replace("SpeedGauge", "speedLimit", 50);
         show("navigation");
@@ -2302,6 +2339,7 @@ class TestScreens : public QObject {
     /** The driver chooses what he wants, and sees why there are no cameras */
     void alertsPage() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"AlertsPage", "AlertState"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -2382,6 +2420,7 @@ class TestScreens : public QObject {
     /** In a tunnel the driver sees that his position is only estimated, and no speed */
     void tunnel() {
         QFETCH(bool, german);
+        if (german && m_mirrored) QSKIP("German isn't mirrored");
         German translator({"StreetLabel"});
         if (german) {
             QCoreApplication::installTranslator(&translator);
@@ -2439,7 +2478,7 @@ class TestScreens : public QObject {
             maneuver.streetNameSystematic = number;
             maneuver.sign = sign;
             maneuver.shortText = "Exit left";
-            return NavigationReader::describe(maneuver, hasSign);
+            return GuiFixture::withoutMarks(NavigationReader::describe(maneuver, hasSign));
         };
         const RoadNumber number{"A7", RoadClass::Primary};
         QCOMPARE(text("Harbour Road", "A7", {}), "Harbour Road (A7)");
@@ -2926,6 +2965,7 @@ class TestScreens : public QObject {
     void maps() {
         QFETCH(const QString, language);
         const bool is_german = language.startsWith("de");
+        if (is_german && m_mirrored) QSKIP("German isn't mirrored");
         const auto name = [&](const char *state) { return QByteArray(state) + (is_german ? "-german" : ""); };
         qputenv("LC_ALL", language.toLatin1()); /* for the names of the regions */
         German german({"MapsController", "NavitRegionsModel", "MapRegions", "MapsQuestion", "NoMapHint"});
@@ -3110,6 +3150,7 @@ class TestScreens : public QObject {
     void voices() {
         QFETCH(const QString, language);
         const bool is_german = language.startsWith("de");
+        if (is_german && m_mirrored) QSKIP("German isn't mirrored");
         const auto name = [&](const char *state) { return QByteArray(state) + (is_german ? "-german" : ""); };
         qputenv("LC_ALL", language.toLatin1());
         German german({"NavitVoicesModel", "Voices", "VoiceState", "MapsQuestion"});
@@ -3118,7 +3159,7 @@ class TestScreens : public QObject {
         if (is_german) Translations::load("de", NAVIT_TEST_LOCALE_DIR);
 #endif
         const auto end = qScopeGuard([&] {
-            Translations::load("C");
+            loadLanguage();
             QCoreApplication::removeTranslator(&german);
             m_gui.engine->retranslate();
             qunsetenv("LC_ALL");
@@ -3267,7 +3308,7 @@ class TestScreens : public QObject {
         }
         ~MapsPage() {
             controller->setManager(controller->navit()->getNavit().getMapManager());
-            Translations::load("C");
+            test.loadLanguage();
             QCoreApplication::removeTranslator(&german);
             test.m_gui.engine->retranslate();
             qunsetenv("LC_ALL");
@@ -3322,6 +3363,7 @@ class TestScreens : public QObject {
     /** What Navit looks for by itself, and which network it uses */
     void mapUpdates() {
         QFETCH(const QString, language);
+        if (language.startsWith("de") && m_mirrored) QSKIP("German isn't mirrored");
         MapsPage page(*this, language);
         struct Network : NetworkWatcher {
             Network() { set(false); }
@@ -3403,6 +3445,7 @@ class TestScreens : public QObject {
         QFETCH(const QString, language);
         const MapOffer offer;
         bool has_stick = true;
+        if (language.startsWith("de") && m_mirrored) QSKIP("German isn't mirrored");
         MapsPage page(*this, language);
         const QString stick = page.folder.filePath("stick");
         MapManagerOptions options = offer.options();
@@ -3463,6 +3506,7 @@ class TestScreens : public QObject {
         std::atomic<bool> can_write = true, has_card = true;
         std::atomic<int> parts = -1; /* until it waits */
         QSemaphore is_writing, may_go_on;
+        if (language.startsWith("de") && m_mirrored) QSKIP("German isn't mirrored");
         MapsPage page(*this, language);
         const QString card = page.folder.filePath("card"), usb = page.folder.filePath("usb"),
                       inside = page.folder.filePath("maps");
@@ -3589,6 +3633,73 @@ class TestScreens : public QObject {
         QVERIFY2(page.german.missing().isEmpty(), qPrintable(page.german.missing()));
     }
 #undef SHOW
+#endif
+
+#ifdef NAVIT_TEST_LOCALE_DIR
+    void rightToLeft_data() {
+        QTest::addColumn<QString>("name");
+        QTest::newRow("he") << QString::fromUtf8("\u05e8\u05d7\u05d5\u05d1 \u05d4\u05e0\u05de\u05dc 12");
+        QTest::newRow("ar") << QString::fromUtf8(
+            "\u0634\u0627\u0631\u0639 \u0627\u0644\u0645\u064a\u0646\u0627\u0621 12");
+        QTest::newRow("fa") << QString::fromUtf8("\u062e\u06cc\u0627\u0628\u0627\u0646 \u0628\u0646\u062f\u0631 12");
+        QTest::newRow("ur") << QString::fromUtf8("\u0628\u0646\u062f\u0631\u06af\u0627\u06c1 \u0631\u0648\u0688 12");
+    }
+    /** The pages that everybody sees, with the texts that are translated until now. All others are looked at in the
+     * run with another language, see tests/CMakeLists.txt. This one changes the language while Navit runs. */
+    void rightToLeft() {
+        if (m_mirrored) QSKIP("Everything is from right to left in this run");
+        QFETCH(QString, name);
+        const QString language = QTest::currentDataTag();
+        QVERIFY(Translations::load(language, NAVIT_TEST_LOCALE_DIR));
+        m_gui.engine->retranslate();
+        BookmarksStore &places = m_gui.navit->getBookmarks();
+        const auto finished = qScopeGuard([&] {
+            loadLanguage();
+            m_gui.engine->retranslate();
+            places.removeRecent(0);
+            m_gui.navit->set_destination(nullptr, nullptr, 0);
+            setSize(displays[0]);
+        });
+        QVERIFY(m_theme->property("mirrored").toBool());
+        places.addRecent({name, {48.1030, 11.5031}});
+        const auto show_page = [&](const QString &page, QQuickItem *top) {
+            show(qPrintable(language + "-" + page), top);
+        };
+        show_page("map", nullptr);
+        if (QTest::currentTestFailed()) return;
+        QQuickItem *menu = item("MenuDrawer");
+        m_layout->setState("menuDrawerOpen");
+        show_page("menu", menu);
+        for (const char *action : {"display", "settings", "maps", "alerts"}) {
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(QMetaObject::invokeMethod(
+                menu, "menuItemClicked", QVariant("Title"), QVariant(action), QVariant(), QVariant(0)));
+            show_page(action, menu);
+        }
+        if (QTest::currentTestFailed()) return;
+        reset();
+        m_layout->setState("searchDrawerOpen");
+        show_page("search", item("SearchDrawer"));
+        if (QTest::currentTestFailed()) return;
+        reset();
+        openPlace(48.1022, 11.5033, name);
+        show_page("place", nullptr);
+        if (QTest::currentTestFailed()) return;
+        reset();
+        struct pcoord end = GuiFixture::place(48.1030, 11.5031);
+        m_gui.navit->set_destination(&end, qPrintable(name), 1);
+        QTRY_COMPARE(m_layout->state(), "routeOverview");
+        show_page("route", nullptr);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "started"));
+        QTRY_VERIFY(!item("Instructions")->property("street").toString().isEmpty());
+        finishAnimations();
+        show_page("navigation", nullptr);
+        if (QTest::currentTestFailed()) return;
+        m_gui.navit->set_destination(nullptr, nullptr, 0);
+        QTRY_VERIFY(m_gui.navit->get_route()->result()->segments.empty());
+        QVERIFY(QMetaObject::invokeMethod(item("MapNavigationBar"), "setNormalState"));
+    }
 #endif
 
     void cleanupTestCase() {

@@ -23,6 +23,11 @@ msgstr ""
 "X-Generator: Weblate 5.5-dev\n"
 "X-Report-Errors: https://translations.launchpad.net/navit/trunk/+pots/navit\n"
 
+#. TRANSLATORS: "RTL" if your language is written from right to left, "LTR" or nothing otherwise. It isn't shown.
+#: navit/core/translations.cpp
+msgid "QT_LAYOUT_DIRECTION"
+msgstr "RTL"
+
 msgid "Running from source directory\n"
 msgstr "سورس ڈایرکٹری سے چلا ر ہے ہیں\n"
 

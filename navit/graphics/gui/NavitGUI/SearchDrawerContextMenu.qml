@@ -15,6 +15,11 @@ Menu {
 
     signal itemClicked(var action)
 
+    //* It opens in the direction in which one reads
+    function popupAt(item, position) {
+        popup(item, Theme.mirrored ? position.x - width : position.x, position.y);
+    }
+
     implicitWidth: Theme.textSize * 14
     // a tap beside it only closes it
     modal: true
@@ -76,8 +81,8 @@ Menu {
         implicitHeight: Theme.touchSize
         // an entry that isn't visible would leave a gap
         height: visible ? implicitHeight : 0
-        leftPadding: Theme.spacing * 2
-        rightPadding: Theme.spacing
+        leftPadding: Theme.spacing * (Theme.mirrored ? 1 : 2)
+        rightPadding: Theme.spacing * (Theme.mirrored ? 2 : 1)
 
         contentItem: PlainText {
             verticalAlignment: Text.AlignVCenter

@@ -15,6 +15,9 @@ Rectangle {
     //* As white as beside the road it would dazzle the driver at night
     readonly property real brightness: 1 - Theme.night * 0.2
 
+    // It is about the road, and not about the language
+    LayoutMirroring.enabled: false
+    LayoutMirroring.childrenInherit: true
     implicitWidth: Math.max(signSize, metrics.width) + 2 * Theme.spacing
     implicitHeight: content.height + 2 * Theme.spacing
     color: Theme.surface

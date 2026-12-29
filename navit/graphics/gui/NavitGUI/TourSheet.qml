@@ -157,6 +157,7 @@ Rectangle {
                 required property int index
                 required property var modelData
 
+                x: Theme.placed(0, width, list.width)
                 width: list.width - Theme.spacing
                 name: modelData.name
                 detail: modelData.detail || modelData.folder || ""
@@ -197,7 +198,7 @@ Rectangle {
             text: __root.tours.exports.filter((entry) => {
                 return entry.notice;
             }).map((entry) => {
-                return entry.name + ": " + entry.notice;
+                return Theme.joined([entry.name, entry.notice], ": ");
             }).join("\n")
             color: Theme.secondary
         }
@@ -212,7 +213,7 @@ Rectangle {
                 objectName: "export-" + modelData.kind
                 Layout.fillWidth: true
                 enabled: !__root.tours.busy && __root.folder < __root.tours.folders.length
-                text: modelData.detail ? modelData.name + " · " + modelData.detail : modelData.name
+                text: Theme.joined([modelData.name, modelData.detail || ""])
                 onClicked: __root.tours.write(modelData.kind, __root.tours.folders[__root.folder].path)
             }
 
@@ -272,7 +273,6 @@ Rectangle {
 
     component Note: PlainText {
         Layout.fillWidth: true
-        horizontalAlignment: Text.AlignLeft
         wrapMode: Text.Wrap
         maximumLineCount: 5
         elide: Text.ElideRight

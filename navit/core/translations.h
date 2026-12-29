@@ -39,6 +39,10 @@ QString language();
 /** @return Like language(), but with the country of the user: "fr_CA" if there is only "fr" for it */
 QString languageOfUser();
 
+/** @return Whether the texts are written from right to left, like the ones of Arabic and Hebrew. Qt asks for the same,
+ * so that QGuiApplication::layoutDirection() fits to it. */
+bool isRightToLeft();
+
 /** Get the translation of a text, empty if there is none. The number selects the plural form. */
 QString find(const char *text, int number = -1);
 

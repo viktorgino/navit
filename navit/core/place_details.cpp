@@ -14,6 +14,7 @@
 #include "core/place_questions.h"
 #include "core/place_texts.h"
 #include "core/region_package.h"
+#include "core/shown_text.h"
 #include "core/text_normaliser.h"
 #include "core/translations.h"
 
@@ -160,12 +161,15 @@ QLocale number_locale() {
 
 QString power_text(double power) {
     const QLocale locale = number_locale();
-    return translate("%1 kW").arg(locale.toString(power, 'f', power == std::floor(power) ? 0 : 1));
+    return translate("%1 kW").arg(
+        ShownText::withUsualDigits(locale.toString(power, 'f', power == std::floor(power) ? 0 : 1)));
 }
 
 QString connector_text(const Connector &connector) {
     const QString text = connector.power ? connector.name + u' ' + power_text(*connector.power) : connector.name;
-    return connector.count.value_or(1) > 1 ? QStringLiteral("%1 \u00d7 %2").arg(*connector.count).arg(text) : text;
+    return connector.count.value_or(1) > 1
+               ? QStringLiteral("%1 \u00d7 %2").arg(*connector.count).arg(ShownText::isolated(text))
+               : text;
 }
 
 #pragma endregion
@@ -209,7 +213,7 @@ QString fuel_text(std::span<const PlaceIndex::Detail> details) {
         };
         if (std::ranges::any_of(details, has_fuel)) ret << translate(fuel.name);
     }
-    return ret.join(QLatin1StringView(", "));
+    return ShownText::joined(ret, QStringLiteral(", "));
 }
 
 #pragma endregion
@@ -230,7 +234,8 @@ QString price_text(const QString &text) {
     const QString symbol = match.captured(2) == QLatin1StringView("GBP")   ? QStringLiteral("\u00a3")
                            : match.captured(2) == QLatin1StringView("EUR") ? QStringLiteral("\u20ac")
                                                                            : QStringLiteral("$");
-    const QString amount = number_locale().toCurrencyString(match.captured(1).toDouble(), symbol, 2);
+    const QString amount =
+        ShownText::withUsualDigits(number_locale().toCurrencyString(match.captured(1).toDouble(), symbol, 2));
     return match.captured(3).isEmpty() ? amount : amount + u'/' + match.captured(3);
 }
 
@@ -247,11 +252,11 @@ QString fee_text(const QString &value, const QString &charge) {
     const bool has_price = !price.isEmpty() && !is_free(price) && !is_yes(price);
     /* "free 1 hour" fits to "no", but with an amount one of both is wrong. Nobody should have to pay by surprise. */
     const QString amount = has_price ? price_text(price) : QString();
-    if (!amount.isEmpty()) return translate("Fee: %1").arg(amount);
+    if (!amount.isEmpty()) return translate("Fee: %1").arg(ShownText::isolated(amount));
     if (is_free(fee) || (fee.isEmpty() && is_free(price))) return translate("Free");
-    if (has_price) return translate("Fee: %1").arg(price);
+    if (has_price) return translate("Fee: %1").arg(ShownText::isolated(price));
     if (is_yes(fee) || (fee.isEmpty() && is_yes(price))) return translate("Fee");
-    return fee.isEmpty() ? QString() : translate("Fee: %1").arg(fee);
+    return fee.isEmpty() ? QString() : translate("Fee: %1").arg(ShownText::isolated(fee));
 }
 
 QString wheelchair_text(const QString &value) {
@@ -570,7 +575,8 @@ std::vector<DetailLine> detail_lines(const QString &tag, std::span<const PlaceIn
     };
     const auto add_capacity = [&] {
         if (const auto places = read_number(value_of(details, QLatin1StringView("capacity")), 99'999))
-            add(Kind::Capacity, translate("%1 place", "%1 places", *places).arg(locale.toString(*places)));
+            add(Kind::Capacity,
+                translate("%1 place", "%1 places", *places).arg(ShownText::withUsualDigits(locale.toString(*places))));
     };
 
     add(Kind::Private, restriction_text(value_of(details, QLatin1StringView("access"))));
@@ -591,7 +597,7 @@ std::vector<DetailLine> detail_lines(const QString &tag, std::span<const PlaceIn
         add(Kind::Stay, stay_text(value_of(details, QLatin1StringView("maxstay"))));
         add_capacity();
         if (const QString network = known_text(value_of(details, QLatin1StringView("network"))); !network.isEmpty())
-            add(Kind::Network, translate("Network: %1").arg(network));
+            add(Kind::Network, translate("Network: %1").arg(ShownText::isolated(network)));
     }
     const QString hours = hours_text(value_of(details, QLatin1StringView("opening_hours")));
     add(Kind::Hours, has_words ? readable_hours(hours, HoursFormat::ofUser()) : hours);
@@ -627,7 +633,7 @@ QString detail_summary(
     if (lines.front().kind == Kind::Private) parts << lines.front().text;
     if (!is_for_cars(tag)) {
         if (const std::size_t next = parts.size(); next < lines.size()) parts << lines[next].text;
-        return parts.join(separator);
+        return ShownText::joined(parts, separator);
     }
     const bool is_for_others = value_of(details, QLatin1StringView("motorcar")) == QLatin1StringView("no");
     QStringList connectors;
@@ -635,11 +641,11 @@ QString detail_summary(
         if (line.kind == Kind::Vehicles && is_for_others) parts << line.text;
         if (line.kind == Kind::Connector) connectors << line.text;
     }
-    if (!connectors.isEmpty()) parts << connectors.join(QLatin1StringView(", "));
+    if (!connectors.isEmpty()) parts << ShownText::joined(connectors, QStringLiteral(", "));
     for (const DetailLine &line : lines) {
         if (line.kind == Kind::Fee || line.kind == Kind::Customers) parts << line.text;
     }
-    return parts.isEmpty() ? lines.front().text : parts.join(separator);
+    return parts.isEmpty() ? lines.front().text : ShownText::joined(parts, separator);
 }
 
 PlaceHours place_hours(const QString &value, const RegionPackage *package) {

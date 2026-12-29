@@ -32,10 +32,10 @@ Item {
         if (names.length === 0)
             return "";
 
-        return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(names[0]) : qsTr("These maps can't be searched: %1").arg(names.join(", "));
+        return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(Theme.isolated(names[0])) : qsTr("These maps can't be searched: %1").arg(Theme.joined(names, ", "));
     }
     //* The text as it was typed, without a correction
-    readonly property string exactTitle: qsTr("Only \"%1\"").arg(results.searchedText.trim())
+    readonly property string exactTitle: qsTr("Only \"%1\"").arg(Theme.isolated(results.searchedText.trim()))
 
     //* The user wants to go on with the search step by step
     signal stepsRequested()
@@ -132,7 +132,7 @@ Item {
             radius: __root.boxRadius
             index: -1
             name: qsTr("Open this link")
-            detail: qsTr("It has to be looked up at %1").arg(__root.linkOwner)
+            detail: qsTr("It has to be looked up at %1").arg(Theme.isolated(__root.linkOwner))
             distance: ""
             icon: "assets/ionicons/md-search.svg"
             onClicked: __root.links.lookUp(__root.results.text)
@@ -276,7 +276,7 @@ Item {
                             if (__root.failedText !== "")
                                 return __root.failedText;
 
-                            return __root.results.complete ? qsTr("Nothing found for \"%1\"").arg(__root.results.searchedText.trim()) : qsTr("Not everything could be searched in time");
+                            return __root.results.complete ? qsTr("Nothing found for \"%1\"").arg(Theme.isolated(__root.results.searchedText.trim())) : qsTr("Not everything could be searched in time");
                         }
                     }
 
@@ -284,7 +284,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         maximumLineCount: 2
                         visible: __root.results.searchedRegions.length > 0
-                        text: qsTr("Searched in: %1").arg(__root.results.searchedRegions.join(", "))
+                        text: qsTr("Searched in: %1").arg(Theme.joined(__root.results.searchedRegions, ", "))
                     }
 
                     GridLayout {

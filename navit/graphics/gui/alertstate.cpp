@@ -7,6 +7,7 @@
 #include "core/countries.h"
 #include "core/navigation.h"
 #include "core/prompt_parts.h"
+#include "core/shown_text.h"
 
 AlertReader::AlertReader(NavitInterface &navit) : m_navit(navit) {
     connect(&navit.getSignals(), &NavitSignals::vehicleMoved, this, &AlertReader::read);
@@ -107,11 +108,13 @@ QString AlertState::cameraNotice() const {
     if (!country) return tr("There are none as long as it isn't known in which country you are");
     switch (rule) {
         case CameraRule::Forbidden:
-            return tr("%1: there are none, because they are forbidden for drivers here").arg(country->localName());
+            return tr("%1: there are none, because they are forbidden for drivers here")
+                .arg(ShownText::isolated(country->localName()));
         case CameraRule::DangerZones:
-            return tr("%1: there are none, because only danger zones may be shown here").arg(country->localName());
+            return tr("%1: there are none, because only danger zones may be shown here")
+                .arg(ShownText::isolated(country->localName()));
         default:
             return tr("%1: there are none, because it isn't known whether they are allowed here")
-                .arg(country->localName());
+                .arg(ShownText::isolated(country->localName()));
     }
 }

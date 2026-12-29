@@ -9,6 +9,7 @@
 #include "core/geometry.h"
 #include "core/region_package.h"
 #include "core/logging.h"
+#include "core/shown_text.h"
 #include "core/tracking.h"
 #include "core/translations.h"
 
@@ -138,7 +139,7 @@ void NavitSearchModel::setSummary(const std::optional<StepSummary> &summary) {
 
 QString NavitSearchModel::correctionTitle() const {
     if (!m_summary || m_summary->corrected_text.isEmpty()) return {};
-    return Translations::translate("Results for \"%1\"").arg(m_summary->corrected_text);
+    return Translations::translate("Results for \"%1\"").arg(ShownText::isolated(m_summary->corrected_text));
 }
 
 bool NavitSearchModel::hasMore() const {

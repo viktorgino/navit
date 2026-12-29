@@ -6,6 +6,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include "core/shown_text.h"
+
 using namespace Qt::StringLiterals;
 
 int EntriesModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : count(); }
@@ -135,8 +137,4 @@ void EntriesModel::setRow(int index, Row row) {
     emit dataChanged(this->index(index), this->index(index));
 }
 
-QString EntriesModel::joined(const QStringList &parts) {
-    QStringList ret = parts;
-    ret.removeAll(QString());
-    return ret.join(u" · "_s);
-}
+QString EntriesModel::joined(const QStringList &parts) { return ShownText::joined(parts, u" \u00b7 "_s); }

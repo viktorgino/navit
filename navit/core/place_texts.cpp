@@ -7,6 +7,7 @@
 #include <QLatin1StringView>
 #include <QStringList>
 
+#include "core/shown_text.h"
 #include "core/translations.h"
 
 using Translations::translate;
@@ -389,7 +390,7 @@ QString category_title(const PlaceResults::Category &category, bool is_around_ma
     if (title.isEmpty()) return {};
     if (category.place.isEmpty())
         return (is_around_map ? translate("%1 near the map center") : translate("%1 nearby")).arg(title);
-    return translate("%1 near %2").arg(title, category.place.simplified());
+    return translate("%1 near %2").arg(title, ShownText::isolated(category.place.simplified()));
 }
 
 QString category_tag(const QString &id) {
@@ -430,14 +431,15 @@ QString place_kind(const FoundPlace &place) {
     if (place.kind == FoundPlace::Kind::Saved) return {};
     if (place.kind == FoundPlace::Kind::Coordinates) return link_notice(place);
     QStringList parts;
-    if (!place.missing_number.isEmpty()) parts += translate("No number %1").arg(place.missing_number);
+    if (!place.missing_number.isEmpty())
+        parts += translate("No number %1").arg(ShownText::isolated(place.missing_number));
     if (place.approximate) parts += translate("Approximate");
     parts += place.other_name;
     /* everybody can see that something is a street, a postcode or a house */
     if (place.kind == FoundPlace::Kind::Town || place.kind == FoundPlace::Kind::Poi) {
         if (const QString kind = kind_title(place.tag); kind != place_name(place)) parts += kind;
     }
-    return join(parts, separator).simplified();
+    return ShownText::joined(parts, separator).simplified();
 }
 
 QString place_where(const FoundPlace &place) {
@@ -451,11 +453,13 @@ QString place_where(const FoundPlace &place) {
         street = street_text(address.street, address.house_number, address.near_street);
     }
     /* a county often has the name of its town */
-    return join({street, place.context == place.other_name ? QString() : place.context}, QStringLiteral(", "))
-        .simplified();
+    const QString context = place.context == place.other_name ? QString() : place.context;
+    return ShownText::joined({street, context}, QStringLiteral(", ")).simplified();
 }
 
-QString place_detail(const FoundPlace &place) { return join({place_kind(place), place_where(place)}, separator); }
+QString place_detail(const FoundPlace &place) {
+    return ShownText::joined({place_kind(place), place_where(place)}, separator);
+}
 
 QString place_label(const FoundPlace &place) {
     QString where;

@@ -133,6 +133,18 @@ Classes/Structs/Functions/Methods
   }
 
 
+Languages that are written from right to left
+---------------------------------------------
+
+The translation of ``QT_LAYOUT_DIRECTION`` in ``po/`` decides about the direction of the user interface. It is ``RTL`` for Arabic, Hebrew, Persian, Urdu and Sorani Kurdish, and all others have none. Everything is mirrored then, except what is about the road: the map, maneuver arrows, lanes, road signs and warning signs. The mirroring is switched on in ``mainWindow.qml`` and in ``ClusterView.qml`` for everything in them.
+
+* Anchors, rows, grids and layouts are mirrored by themselves, also the names of margins: ``anchors.leftMargin`` is at the right then. An ``x`` isn't. Items that need one use ``Theme.placed()`` with the distance from the edge where the reading begins, and animations change that distance.
+* A text is a ``PlainText``. ``Text.AlignLeft`` is the edge where the reading begins, whatever language the text itself has.
+* A name from a map can have another direction than the sentence around it, and would change the order of the numbers and brackets beside it. Whoever joins texts for the screen uses ``ShownText::isolated()`` and ``ShownText::joined()`` of ``core/shown_text.h``, or ``Theme.isolated()`` and ``Theme.joined()`` in QML. They add invisible characters, so they must never be used for something that is saved, searched, spoken, or given to another program.
+* An icon that points along the text, like the arrow to go back, has to be in the list in ``icon.cpp``.
+
+``test_screens_mirrored`` looks at all pages, set ``NAVIT_TEST_SCREENSHOTS`` to a folder to see them.
+
 Java standards
 --------------
 

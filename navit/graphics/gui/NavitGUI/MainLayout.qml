@@ -42,7 +42,7 @@ Item {
     readonly property real drawerWidth: controls.width * (portrait ? 0.9 : 0.5)
     readonly property real drawerHeight: controls.height * (portrait && drivingState.reduced ? 0.6 : 1)
     //* The search needs all of the window, nothing of the map can be seen
-    readonly property bool mapCovered: state === "searchDrawerSearchActive" && !drivingState.reduced && searchDrawer.visible && searchDrawer.x === 0 && searchDrawer.width >= controls.width
+    readonly property bool mapCovered: state === "searchDrawerSearchActive" && !drivingState.reduced && searchDrawer.visible && searchDrawer.startX === 0 && searchDrawer.width >= controls.width
     //* The driver still has to see the map
     readonly property color scrim: drivingState.reduced ? "transparent" : Theme.scrim
     //* For the view on another screen, see ClusterView
@@ -55,11 +55,11 @@ Item {
     property int placeMoves: 0
     //* The part of the map that isn't covered by the sheet of a place
     readonly property rect placeArea: {
-        const left = placeSheet.beside ? placeSheet.x + placeSheet.width : 0;
-        const right = placeSheet.beside ? speedGauge.x : controls.width;
+        const left = placeSheet.beside ? placeSheet.startX + placeSheet.width : 0;
+        const right = placeSheet.beside ? speedGauge.startX : controls.width;
         const top = instructions.visible ? instructions.usualY + instructions.height + junctionInfo.usedHeight : 0;
         const bottom = placeSheet.beside ? mapNavigationBar.y : placeSheet.y;
-        return Qt.rect(controls.x + left, controls.y + top, right - left, bottom - top);
+        return controls.turned(Qt.rect(controls.startInset + left, controls.y + top, right - left, bottom - top));
     }
 
     /**
@@ -282,7 +282,7 @@ Item {
 
             PropertyChanges {
                 target: mapControls
-                x: (parent.width * 0.025) + (mapNavigationBar.height / 2) - (width / 2)
+                startX: (parent.width * 0.025) + (mapNavigationBar.height / 2) - (width / 2)
             }
 
         },
@@ -291,7 +291,7 @@ Item {
 
             PropertyChanges {
                 target: searchDrawer
-                x: 0
+                startX: 0
                 visible: true
             }
 
@@ -307,7 +307,7 @@ Item {
 
             PropertyChanges {
                 target: searchDrawer
-                x: 0
+                startX: 0
                 width: drivingState.reduced ? __root.drawerWidth : parent.width
                 visible: true
             }
@@ -342,7 +342,7 @@ Item {
 
             PropertyChanges {
                 target: menuDrawer
-                x: parent.width - width
+                startX: parent.width - width
                 visible: true
             }
 
@@ -369,7 +369,7 @@ Item {
 
             PropertyChanges {
                 target: searchDrawer
-                x: 0
+                startX: 0
                 visible: true
             }
 
@@ -399,7 +399,7 @@ Item {
                 }
 
                 NumberAnimation {
-                    property: "x"
+                    property: "startX"
                     easing.type: Easing.InOutQuad
                 }
 
@@ -422,7 +422,7 @@ Item {
             }
 
             NumberAnimation {
-                property: "x"
+                property: "startX"
                 easing.type: Easing.InOutQuad
             }
 
@@ -436,7 +436,7 @@ Item {
             to: ""
 
             NumberAnimation {
-                property: "x"
+                property: "startX"
                 easing.type: Easing.InOutQuad
             }
 
@@ -469,7 +469,7 @@ Item {
             reversible: true
 
             NumberAnimation {
-                property: "x"
+                property: "startX"
                 easing.type: Easing.InOutQuad
             }
 
@@ -479,7 +479,7 @@ Item {
             reversible: true
 
             NumberAnimation {
-                properties: "width,x"
+                properties: "width,startX"
                 easing.type: Easing.InOutQuad
             }
 
@@ -902,6 +902,9 @@ Item {
     Loader {
         id: mapLoader
 
+        // left is left on a map
+        LayoutMirroring.enabled: false
+        LayoutMirroring.childrenInherit: true
         anchors.fill: parent
         source: {
             switch (NavitController.renderer) {
@@ -1030,26 +1033,29 @@ Item {
         routes: __root.overview && !placeSheet.visible && alternatives.count > 1 ? alternatives : null
     }
 
-    // Everything but the map keeps away from the edges that can't be used
+    // Everything but the map keeps away from the edges that can't be used. What moves or has a place of its own says with
+    // "startX" how far it is from the edge where the reading begins. That is the right one for languages like Arabic.
     Item {
         id: controls
 
+        //* From the edge of the window
+        readonly property real startInset: Theme.mirrored ? __root.width - x - width : x
         //* The part of the map between the panel with the routes and the buttons
         readonly property rect routeArea: {
-            const right = x + overviewButtons.x;
+            const right = startInset + overviewButtons.startX;
             if (routePreview.beside) {
-                const left = x + routePreview.x + routePreview.width;
-                return Qt.rect(left, y, right - left, height);
+                const left = startInset + routePreview.startX + routePreview.width;
+                return turned(Qt.rect(left, y, right - left, height));
             }
-            return Qt.rect(x, y, right - x, routePreview.y);
+            return turned(Qt.rect(startInset, y, right - startInset, routePreview.y));
         }
         //* The same with the page for files
         readonly property rect tourArea: {
             if (!tourSheet.beside)
                 return Qt.rect(x, y, width, tourSheet.y);
 
-            const left = tourSheet.x + tourSheet.width;
-            return Qt.rect(x + left, y, width - left, height);
+            const left = tourSheet.startX + tourSheet.width;
+            return turned(Qt.rect(startInset + left, y, width - left, height));
         }
         //* The part of the map that isn't covered, empty if that is all of it. There is nothing beside a drawer if the
         //* screen is high, or if the vehicle is parked and the search needs all of the width.
@@ -1059,9 +1065,19 @@ Item {
 
             const all = __root.state === "searchDrawerSearchActive" && !drivingState.reduced;
             const covered = all ? width : __root.drawerWidth;
-            const left = __root.menuOpen ? 0 : x + covered;
-            const right = x + (__root.menuOpen ? width - covered : __root.overview ? overviewButtons.x : width);
-            return Qt.rect(left, y, Math.max(0, right - left), height);
+            const left = __root.menuOpen ? 0 : startInset + covered;
+            const right = startInset + (__root.menuOpen ? width - covered : __root.overview ? overviewButtons.startX : width);
+            return turned(Qt.rect(left, y, Math.max(0, right - left), height));
+        }
+
+        //* The x of an item that is this far from the edge where the reading begins
+        function placed(start: real, itemWidth: real) : real {
+            return Theme.mirrored ? width - start - itemWidth : start;
+        }
+
+        //* A part of the window that was measured from that edge, or the other way round. Empty ones stay as they are.
+        function turned(area: rect) : rect {
+            return Theme.mirrored && area.width > 0 ? Qt.rect(__root.width - area.x - area.width, area.y, area.width, area.height) : area;
         }
 
         //* Not only exactly on the line, it is thinner than a finger. A label is what the driver has aimed at.
@@ -1077,9 +1093,10 @@ Item {
         }
 
         anchors.fill: parent
-        anchors.leftMargin: insets.left
+        // the margins change sides together with everything else, but the edges of the screen don't
+        anchors.leftMargin: Theme.mirrored ? insets.right : insets.left
         anchors.topMargin: insets.top
-        anchors.rightMargin: insets.right
+        anchors.rightMargin: Theme.mirrored ? insets.left : insets.right
         anchors.bottomMargin: insets.bottom
 
         // The buttons on the map
@@ -1091,6 +1108,7 @@ Item {
 
         Loader {
             objectName: "debugTexts"
+            anchors.left: parent.left
             active: NavitController.developer
 
             sourceComponent: DebugTexts {
@@ -1115,6 +1133,8 @@ Item {
         MapControls {
             id: mapControls
 
+            property real startX: -width
+
             function showControls() {
                 if (__root.state != "mapControlsVisible") {
                     __root.prevState = __root.state;
@@ -1129,7 +1149,7 @@ Item {
 
             }
 
-            x: -width
+            x: controls.placed(startX, width)
             anchors.topMargin: parent.height * 0.05
             anchors.top: parent.top
             anchors.bottom: mapNavigationBar.top
@@ -1190,9 +1210,10 @@ Item {
             id: muteButton
 
             readonly property real column: (parent.width * 0.025) + (mapNavigationBar.height / 2) - (width / 2)
+            readonly property real startX: Math.max(column, mapControls.startX + mapControls.width + Theme.spacing)
 
             objectName: "muteButton"
-            x: Math.max(column, mapControls.x + mapControls.width + Theme.spacing)
+            x: controls.placed(startX, width)
             y: mapNavigationBar.y - height - Theme.spacing
             visible: instructions.driving && voiceState.available && !placeSheet.visible && !__root.drawerOpen
             icon: voiceState.muted ? "assets/ionicons/md-volume-off.svg" : "assets/ionicons/md-volume-high.svg"
@@ -1205,10 +1226,11 @@ Item {
             id: alertSign
 
             readonly property real margin: parent.width * 0.025
-            readonly property real freeLeft: __root.drawerOpen && !__root.portrait ? controls.freeArea.x - controls.x : 0
+            readonly property real freeStart: __root.drawerOpen && !__root.portrait ? controls.turned(controls.freeArea).x - controls.startInset : 0
+            readonly property real startX: Math.max(freeStart + margin, mapControls.startX + mapControls.width + Theme.spacing)
 
             objectName: "alertSign"
-            x: Math.max(freeLeft + margin, mapControls.x + mapControls.width + Theme.spacing)
+            x: controls.placed(startX, width)
             y: muteButton.y - height - Theme.spacing
             visible: alertState.active && !placeSheet.visible && !__root.overview && !__root.tourOpen && !(__root.drawerOpen && __root.portrait)
             image: alertState.image
@@ -1219,11 +1241,13 @@ Item {
         StreetLabel {
             id: currentStreet
 
+            // the vehicle is in the middle
+            readonly property real startX: onlyNotice ? mapNavigationBar.x : (parent.width - width) / 2
+
             maximumWidth: mapNavigationBar.freeWidth - Theme.spacing * 2
             anchors.verticalCenter: mapNavigationBar.verticalCenter
             anchors.verticalCenterOffset: onlyNotice ? -(mapNavigationBar.height + height) / 2 - Theme.spacing : 0
-            // the vehicle is in the middle
-            x: onlyNotice ? mapNavigationBar.x : (parent.width - width) / 2
+            x: controls.placed(startX, width)
             street: navigationState.currentStreet
             estimated: navigationState.positionEstimated
             // a drawer would cover a part of the name
@@ -1238,16 +1262,18 @@ Item {
             //* The driver needs them while something else is open, too. They are next to the drawer, or below it.
             readonly property bool besideDrawer: drivingState.reduced && __root.drawerOpen
             readonly property bool driving: mapNavigationBar.state == "navigationState" && !__root.overview && !__root.tourOpen
-            readonly property bool atLeft: besideDrawer && (__root.menuOpen || __root.portrait)
+            //* The menu is on the other side of the map
+            readonly property bool atStart: besideDrawer && (__root.menuOpen || __root.portrait)
+            readonly property real startX: atStart ? margin : parent.width - width - margin
 
             maximumWidth: {
                 if (!besideDrawer)
                     return parent.width * (__root.portrait ? 0.8 : 0.6);
 
-                return __root.portrait ? speedGauge.x - margin - Theme.spacing : parent.width - __root.drawerWidth - 2 * margin;
+                return __root.portrait ? speedGauge.startX - margin - Theme.spacing : parent.width - __root.drawerWidth - 2 * margin;
             }
             visible: driving && !noRoute.lost
-            x: atLeft ? margin : parent.width - width - margin
+            x: controls.placed(startX, width)
             y: besideDrawer && __root.portrait ? __root.drawerHeight + usualY : usualY
             icon: navigationState.nextTurnIcon
             distance: navigationState.nextTurnDistance
@@ -1259,13 +1285,14 @@ Item {
 
             // the things below it are in the same place whether there are lanes now or not
             readonly property real usedHeight: visible ? height : 0
+            readonly property real startX: instructions.startX + (instructions.atStart ? 0 : instructions.width - width)
 
             // the sheet of a place and the lower half of a drawer need the space of a high screen
             visible: instructions.visible && !(__root.portrait && (placeSheet.visible || instructions.besideDrawer))
             maximumWidth: Math.min(instructions.maximumWidth, parent.width * (__root.portrait ? 0.8 : 0.45))
-            maximumHeight: (recenterButton.x < parent.width ? recenterButton.y : speedGauge.y) - y - Theme.spacing
-            atLeft: instructions.atLeft
-            x: atLeft ? instructions.x : instructions.x + instructions.width - width
+            maximumHeight: (recenterButton.startX < parent.width ? recenterButton.y : speedGauge.y) - y - Theme.spacing
+            atLeft: instructions.atStart !== Theme.mirrored
+            x: controls.placed(startX, width)
             y: instructions.y + instructions.height
             sign: navigationState.sign
             lanes: navigationState.lanes
@@ -1285,6 +1312,13 @@ Item {
             property string news: ""
             //* What the driver follows where there is no road
             property string line: navigationState.lineHint
+            readonly property real startX: {
+                if (__root.overview) {
+                    const free = controls.turned(controls.freeArea);
+                    return free.x - controls.startInset + free.width - Theme.spacing - width;
+                }
+                return instructions.startX + (instructions.atStart ? 0 : instructions.width - width);
+            }
 
             function tell(text) {
                 news = text;
@@ -1295,12 +1329,7 @@ Item {
             // the overview has its panel and its buttons beside it
             width: Math.min(Math.ceil(noRouteText.implicitWidth) + 2 * radius, __root.overview ? controls.freeArea.width - 2 * Theme.spacing : instructions.maximumWidth)
             height: noRouteText.implicitHeight + Theme.spacing * 2
-            x: {
-                if (__root.overview)
-                    return controls.freeArea.x - controls.x + controls.freeArea.width - Theme.spacing - width;
-
-                return instructions.x + (instructions.atLeft ? 0 : instructions.width - width);
-            }
+            x: controls.placed(startX, width)
             y: instructions.y + (lost || !instructions.driving ? 0 : instructions.height + junctionInfo.usedHeight + Theme.spacing)
             visible: newsTimer.running || instructions.driving && (lost || line !== "" || navigationState.routeOutdated || (notice !== "" && noticeTimer.running))
             color: Theme.surface
@@ -1371,8 +1400,9 @@ Item {
             readonly property real margin: parent.width * 0.025
             // the sheet of a place needs the space
             readonly property bool shown: __root.overview && !placeSheet.visible
+            readonly property real startX: margin
 
-            x: margin
+            x: controls.placed(startX, width)
             y: beside ? (parent.height - height) / 2 : parent.height - height - margin
             width: beside ? Math.min(implicitWidth, parent.width * 0.45) : parent.width - 2 * margin
             height: Math.min(implicitHeight, parent.height - 2 * margin)
@@ -1419,8 +1449,9 @@ Item {
 
             readonly property bool beside: parent.width > parent.height
             readonly property real margin: parent.width * 0.025
+            readonly property real startX: margin
 
-            x: margin
+            x: controls.placed(startX, width)
             y: parent.height - height - margin
             width: beside ? Math.min(Theme.touchSize * 6.5, parent.width * 0.5) : parent.width - 2 * margin
             height: beside ? parent.height - 2 * margin : parent.height * 0.62
@@ -1432,7 +1463,9 @@ Item {
         Column {
             id: overviewButtons
 
-            x: parent.width - width - routePreview.margin
+            readonly property real startX: parent.width - width - routePreview.margin
+
+            x: controls.placed(startX, width)
             y: routePreview.margin
             visible: routePreview.visible
 
@@ -1518,7 +1551,9 @@ Item {
             id: recenterButton
 
             // closing the sheet of a place does the same
-            x: placeSheet.visible || __root.overview || __root.tourOpen || (navit1 && !navit1.away) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+            property real startX: placeSheet.visible || __root.overview || __root.tourOpen || (navit1 && !navit1.away) ? parent.width : parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2)
+
+            x: controls.placed(startX, width)
             anchors.verticalCenter: parent.verticalCenter
             icon: "assets/ionicons/md-locate.svg"
             onClicked: {
@@ -1545,7 +1580,7 @@ Item {
                 }
             }
 
-            Behavior on x {
+            Behavior on startX {
                 NumberAnimation {
                     duration: 200
                 }
@@ -1558,8 +1593,9 @@ Item {
             id: speedGauge
 
             readonly property real normalY: parent.height * 3 / 4 - height
+            readonly property real startX: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
 
-            x: Math.min(parent.width - ((parent.width * 0.025) + (mapNavigationBar.height / 2)) - (width / 2), parent.width - width - overhang - 1)
+            x: controls.placed(startX, width)
             y: {
                 if (placeSheet.beside || (!placeSheet.visible && !__root.overview && !__root.tourOpen))
                     return normalY;
@@ -1580,8 +1616,9 @@ Item {
 
             readonly property bool beside: parent.width > parent.height
             readonly property real margin: parent.width * 0.025
+            readonly property real startX: margin
 
-            x: margin
+            x: controls.placed(startX, width)
             y: mapNavigationBar.y - height - Theme.spacing
             width: beside ? Math.min(implicitWidth, parent.width * 0.45) : parent.width - 2 * margin
             height: implicitHeight
@@ -1670,7 +1707,9 @@ Item {
         SearchDrawer {
             id: searchDrawer
 
-            x: -width
+            property real startX: -width
+
+            x: controls.placed(startX, width)
             y: 0
             width: __root.drawerWidth
             // the last rows would be below the keyboard
@@ -1724,7 +1763,9 @@ Item {
         MenuDrawer {
             id: menuDrawer
 
-            x: parent.width
+            property real startX: parent.width
+
+            x: controls.placed(startX, width)
             y: 0
             width: __root.drawerWidth
             // a region can be searched, the last rows would be below the keyboard

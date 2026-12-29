@@ -209,7 +209,7 @@ Rectangle {
                         parts.push(place.arrivalNotice);
                     else if (__root.arrivalTime !== "" && !__root.message)
                         parts.push(qsTr("Arrival at %1").arg(__root.arrivalTime));
-                    return parts.join(" · ");
+                    return Theme.joined(parts);
                 }
             }
 
@@ -339,7 +339,7 @@ Rectangle {
                         if (__root.calculating)
                             return qsTr("Calculating Route...");
 
-                        return __root.message || __root.hint || __root.timeLeft + " · " + __root.distanceLeft;
+                        return __root.message || __root.hint || Theme.joined([__root.timeLeft, __root.distanceLeft]);
                     }
                 }
 
@@ -468,7 +468,7 @@ Rectangle {
                         Layout.alignment: Qt.AlignTop
                         wrapMode: Text.Wrap
                         maximumLineCount: row.height >= list.wantedRowHeight - 1 ? 2 : 1
-                        text: row.notices.join(", ")
+                        text: Theme.joined(row.notices, ", ")
                         color: row.unwanted ? Theme.warning : Theme.secondary
                     }
 
@@ -476,9 +476,7 @@ Rectangle {
                         id: difference
 
                         Layout.alignment: Qt.AlignTop
-                        text: [row.timeDifference, row.distanceDifference].filter((part) => {
-                            return part !== "";
-                        }).join(" · ")
+                        text: Theme.joined([row.timeDifference, row.distanceDifference])
                     }
 
                 }

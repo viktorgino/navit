@@ -23,6 +23,7 @@ Item {
     Rectangle {
         id: leftBlob
 
+        anchors.left: parent.left
         width: height
         color: Theme.surface
         radius: height / 2
@@ -40,6 +41,7 @@ Item {
         anchors.right: breadcrumbs.right
 
         Rectangle {
+            anchors.left: parent.left
             width: parent.width / 2
             height: parent.height
             color: Theme.surface
@@ -98,35 +100,48 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
 
-        // The two corners at the start, the step before ends between them
-        Rectangle {
-            visible: !crumb.first
-            y: -height
-            width: height
-            height: parent.height
-            color: Theme.surface
-            transformOrigin: Item.BottomLeft
-            rotation: 45
-        }
+        // The arrow points to the next step
+        Item {
+            LayoutMirroring.enabled: false
+            LayoutMirroring.childrenInherit: true
+            anchors.fill: parent
 
-        Rectangle {
-            visible: !crumb.first
-            width: height
-            height: parent.height
-            color: Theme.surface
-            transformOrigin: Item.BottomLeft
-            rotation: 45
-        }
+            // The two corners at the start, the step before ends between them
+            Rectangle {
+                visible: !crumb.first
+                y: -height
+                width: height
+                height: parent.height
+                color: Theme.surface
+                transformOrigin: Item.BottomLeft
+                rotation: 45
+            }
 
-        // The tip at the end
-        Rectangle {
-            visible: !crumb.last
-            width: height
-            height: parent.height
-            color: Theme.surface
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            rotation: 45
+            Rectangle {
+                visible: !crumb.first
+                width: height
+                height: parent.height
+                color: Theme.surface
+                transformOrigin: Item.BottomLeft
+                rotation: 45
+            }
+
+            // The tip at the end
+            Rectangle {
+                visible: !crumb.last
+                width: height
+                height: parent.height
+                color: Theme.surface
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                rotation: 45
+            }
+
+            transform: Scale {
+                origin.x: crumb.width / 2
+                xScale: Theme.mirrored ? -1 : 1
+            }
+
         }
 
         Rectangle {

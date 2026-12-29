@@ -1,5 +1,6 @@
 #include "core/translations.h"
 
+#include <atomic>
 #include <memory>
 
 #include <QCoreApplication>
@@ -25,6 +26,7 @@ class CatalogTranslator : public QTranslator {
 
 std::unique_ptr<CatalogTranslator> translator;
 QReadWriteLock translator_lock;
+std::atomic<bool> is_right_to_left = false;
 
 QStringList folders() {
     QStringList ret;
@@ -63,6 +65,8 @@ bool Translations::load(const QString &language, const QString &folder) {
         QWriteLocker lock(&translator_lock);
         translator = found ? std::move(loaded) : nullptr;
     }
+    // TRANSLATORS: "RTL" if your language is written from right to left, "LTR" or nothing otherwise. It isn't shown.
+    is_right_to_left = translate("QT_LAYOUT_DIRECTION") == QLatin1String("RTL");
     if (translator && QCoreApplication::instance()) QCoreApplication::installTranslator(translator.get());
     return found;
 }
@@ -84,6 +88,8 @@ QString Translations::languageOfUser() {
     }
     return loaded;
 }
+
+bool Translations::isRightToLeft() { return is_right_to_left; }
 
 QString Translations::find(const char *text, int number) {
     QReadLocker lock(&translator_lock);

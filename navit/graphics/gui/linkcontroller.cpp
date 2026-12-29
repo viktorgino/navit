@@ -2,6 +2,7 @@
 
 #include "core/open_requests.h"
 #include "core/place_texts.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #ifdef NAVIT_ENABLE_DOWNLOADS
 #include "core/link_lookup.h"
@@ -94,7 +95,7 @@ void LinkController::read(const QString &text) {
 #else
     return setState(Failed, Translations::translate("This version of Navit can't look up short links"));
 #endif
-    setState(Asking, question.arg(short_link_owner(m_link)));
+    setState(Asking, question.arg(ShownText::isolated(short_link_owner(m_link))));
 }
 
 void LinkController::lookUp(const QString &text) {
@@ -118,15 +119,15 @@ void LinkController::accept() {
                         Translations::translate("The link can't be looked up without a connection to the internet"));
                 if (failure != LinkLookup::Failure::None)
                     return setState(
-                        Failed,
-                        Translations::translate("%1 doesn't know a place for this link").arg(short_link_owner(m_link)));
+                        Failed, Translations::translate("%1 doesn't know a place for this link")
+                                    .arg(ShownText::isolated(short_link_owner(m_link))));
                 if (m_known.size() >= max_known) m_known.clear();
                 m_known.insert(m_link, place);
                 setState(Idle);
                 show(place);
             });
     }
-    setState(LookingUp, Translations::translate("%1 is asked for the place ...").arg(owner));
+    setState(LookingUp, Translations::translate("%1 is asked for the place ...").arg(ShownText::isolated(owner)));
     m_lookup->start(m_link);
 #endif
 }

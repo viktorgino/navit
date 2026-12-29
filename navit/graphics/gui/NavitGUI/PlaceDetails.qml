@@ -68,7 +68,8 @@ Flickable {
                 Icon {
                     id: symbol
 
-                    x: Theme.spacing
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.spacing
                     // beside the first line of the text
                     y: (line.isTable ? table.y : content.y) + (metrics.height - height) / 2
                     width: Math.round(Theme.textSize * 1.3)
@@ -86,7 +87,6 @@ Flickable {
                     anchors.rightMargin: Theme.spacing
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !line.isTable
-                    horizontalAlignment: Text.AlignLeft
                     wrapMode: line.isPhone || line.isWebsite ? Text.NoWrap : Text.Wrap
                     maximumLineCount: line.modelData.kind === "hours" ? 4 : 2
                     // the end of the name tells whose website it is
@@ -165,7 +165,6 @@ Flickable {
             y: Theme.spacing / 2
             width: parent.width
             visible: row.isNote
-            horizontalAlignment: Text.AlignLeft
             wrapMode: Text.Wrap
             // somebody may have written a whole story
             maximumLineCount: 8
@@ -178,10 +177,10 @@ Flickable {
         PlainText {
             id: days
 
+            anchors.left: parent.left
             y: row.isSeason ? Theme.spacing / 2 : 0
             width: row.hasSpace ? implicitWidth : parent.width
             visible: !row.isNote
-            horizontalAlignment: Text.AlignLeft
             wrapMode: Text.Wrap
             maximumLineCount: 4
             elide: Text.ElideRight

@@ -8,6 +8,9 @@ pragma Singleton
  * "warning" and "danger" can be read on "surface" and "panel", the first two also on "highlight".
  */
 QtObject {
+    //* The language is written from right to left, so everything begins at the right edge. Items with anchors, rows and
+    //* layouts do that by themselves, see LayoutMirroring in mainWindow.qml. What has an x needs this.
+    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
     //* 1 for the colours of the night and 0 for the ones of the day. A map that fades from one to the other sets it to
     //* what is between them, so that the interface changes together with it.
     property real night: NavitController.dark ? 1 : 0
@@ -90,6 +93,30 @@ QtObject {
             return danger;
         }
         return secondary;
+    }
+
+    //* A name, or a number with its unit, that keeps its own direction in a sentence. Only for texts that are shown.
+    function isolated(text) : string {
+        return ShownTexts.isolated(text ?? "", mirrored);
+    }
+
+    //* Several texts in one line, without the empty ones
+    function joined(parts, separator = " · ") : string {
+        return ShownTexts.joined(parts, separator, mirrored);
+    }
+
+    //* The same for a line that has several items: the dot is before the text, or behind it
+    function following(text) : string {
+        return ShownTexts.mark(mirrored) + " · " + isolated(text);
+    }
+
+    function followed(text) : string {
+        return ShownTexts.mark(mirrored) + isolated(text) + " · ";
+    }
+
+    //* The x of an item that is this far from where the reading begins in its parent
+    function placed(start: real, itemWidth: real, parentWidth: real) : real {
+        return mirrored ? parentWidth - start - itemWidth : start;
     }
 
     function bounded(millimetres, minimum, maximum) {

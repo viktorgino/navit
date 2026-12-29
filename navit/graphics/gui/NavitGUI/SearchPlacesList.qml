@@ -55,7 +55,7 @@ GlanceList {
         function openAt(row, x, y) {
             entry = row.index;
             folder = row.folder;
-            popup(__root, __root.mapFromItem(row, x, y));
+            popupAt(__root, __root.mapFromItem(row, x, y));
         }
 
         // it does nothing here
@@ -86,7 +86,7 @@ GlanceList {
 
         SearchDrawerContextMenu.Entry {
             visible: menu.folder !== ""
-            text: qsTr("Delete all of \"%1\"").arg(menu.folder)
+            text: qsTr("Delete all of \"%1\"").arg(Theme.isolated(menu.folder))
             onTriggered: __root.model.removeFolder(menu.entry)
         }
 
@@ -102,7 +102,8 @@ GlanceList {
         visible: section !== ""
         topPadding: Theme.spacing
         bottomPadding: Theme.spacing / 2
-        leftPadding: Theme.spacing
+        leftPadding: Theme.mirrored ? 0 : Theme.spacing
+        rightPadding: Theme.mirrored ? Theme.spacing : 0
         elide: Text.ElideRight
         text: section
         color: Theme.secondary
@@ -126,8 +127,9 @@ GlanceList {
         }
         // beside the button, so that a second tap doesn't choose something
         onButtonClicked: {
-            const isFree = mapToItem(null, width + menu.width, 0).x <= Window.width;
-            menu.openAt(row, isFree ? width : width - Theme.touchSize - menu.width, 0);
+            const end = mapToItem(null, Theme.placed(width + menu.width, 0, width), 0).x;
+            const isFree = end >= 0 && end <= Window.width;
+            menu.openAt(row, Theme.placed(isFree ? width : width - Theme.touchSize - menu.width, 0, width), 0);
         }
     }
 

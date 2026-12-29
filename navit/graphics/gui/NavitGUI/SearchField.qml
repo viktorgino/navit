@@ -55,6 +55,7 @@ Item {
         width: height
         height: 0
         visible: height > 0
+        anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         icon: "assets/ionicons/md-arrow-back.svg"
         onClicked: __root.backRequested()
@@ -109,6 +110,8 @@ Item {
             anchors.bottom: parent.bottom
             anchors.left: __root.prefix !== "" ? prefixText.right : parent.left
             anchors.leftMargin: __root.prefix !== "" ? 0 : parent.height / 4
+            // whatever is typed, and wherever its letters go, see PlainText
+            horizontalAlignment: TextInput.AlignLeft
             placeholderText: __root.hint !== "" ? __root.hint : __root.oneField ? qsTr("Address, place or postcode") : qsTr("Enter destination")
             color: enabled ? Theme.foreground : Theme.disabled
             placeholderTextColor: enabled ? Theme.secondary : Theme.disabled

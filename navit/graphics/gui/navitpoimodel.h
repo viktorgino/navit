@@ -7,6 +7,7 @@
 
 #include "core/opening_texts.h"
 #include "core/search_service.h"
+#include "core/shown_text.h"
 #include "minutetimer.h"
 #include "navithelper.h"
 #include "navitcontroller.h"
@@ -64,7 +65,7 @@ class NavitPOIModel : public QAbstractListModel {
     /** Also if there can still be an open one, see fetchOpen() */
     bool isComplete() const { return m_complete && !(m_open_only && m_rows.isEmpty() && m_service.isRunning()); }
     QString searchedDistance() const;
-    QString failedRegion() const { return m_summary.failed.join(QStringLiteral(", ")); }
+    QString failedRegion() const { return ShownText::joined(m_summary.failed, QStringLiteral(", ")); }
     bool hasMap() const { return m_summary.has_map; }
     bool hasHours() const { return m_has_hours; }
     bool isOpenOnly() const { return m_open_only; }

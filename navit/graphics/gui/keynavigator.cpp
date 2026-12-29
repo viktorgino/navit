@@ -248,17 +248,24 @@ void KeyNavigator::visit(QQuickItem *item, const QRectF &clip, QObject *context,
     for (auto child = first; child != children.end(); ++child) visit(*child, inside, context, list);
 }
 
-/** First what belongs to the topmost scope, and then the rest. Both from the left to the right, and then downwards. */
+/**
+ * First what belongs to the topmost scope, and then the rest. Both in the direction in which one reads, and then
+ * downwards. The keys of KeyPad.qml are always from the left to the right.
+ */
 void KeyNavigator::sortTargets() {
     const QObject *top = topContext();
     const auto rest = std::ranges::stable_partition(m_targets, [&](const Target &it) { return it.context == top; });
-    const auto sort = [](auto begin, auto end) {
+    const bool is_right_to_left = QGuiApplication::layoutDirection() == Qt::RightToLeft;
+    const auto is_before = [&](const Target &a, const Target &b) {
+        if (is_right_to_left && !a.item->property("isKey").toBool()) return a.rect.right() > b.rect.right();
+        return a.rect.left() < b.rect.left();
+    };
+    const auto sort = [&](auto begin, auto end) {
         std::stable_sort(begin, end, [](const Target &a, const Target &b) { return a.rect.top() < b.rect.top(); });
         while (begin != end) {
             const double middle = begin->rect.center().y();
             const auto next = std::find_if(begin, end, [&](const Target &it) { return it.rect.top() >= middle; });
-            std::stable_sort(
-                begin, next, [](const Target &a, const Target &b) { return a.rect.left() < b.rect.left(); });
+            std::stable_sort(begin, next, is_before);
             begin = next;
         }
     };

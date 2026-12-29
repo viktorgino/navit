@@ -21,7 +21,7 @@ Item {
             return failedText;
 
         if (addresses.searchedText.trim() !== "")
-            return qsTr("Nothing found for \"%1\"").arg(addresses.searchedText.trim());
+            return qsTr("Nothing found for \"%1\"").arg(Theme.isolated(addresses.searchedText.trim()));
 
         return addresses.currentSearchType === NavitSearchModel.SearchHouse ? qsTr("The map has no house numbers for this street") : "";
     }
@@ -30,7 +30,7 @@ Item {
         if (names.length === 0)
             return "";
 
-        return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(names[0]) : qsTr("These maps can't be searched: %1").arg(names.join(", "));
+        return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(Theme.isolated(names[0])) : qsTr("These maps can't be searched: %1").arg(Theme.joined(names, ", "));
     }
 
     //* Something was done with the address, so that nobody needs it here any more
@@ -175,7 +175,7 @@ Item {
         name: qsTr("Open this link")
         detail: {
             const owner = __root.links.ownerOf(__root.addresses.searchQuery);
-            return owner !== "" ? qsTr("It has to be looked up at %1").arg(owner) : "";
+            return owner !== "" ? qsTr("It has to be looked up at %1").arg(Theme.isolated(owner)) : "";
         }
         distance: ""
         icon: "assets/ionicons/md-search.svg"
@@ -194,7 +194,7 @@ Item {
 
         visible: place !== "" && results.count === 0 && (__root.driving.reduced || __root.emptyText !== "")
         primary: true
-        text: qsTr("Navigate to %1").arg(place)
+        text: qsTr("Navigate to %1").arg(Theme.isolated(place))
         anchors.top: results.top
         anchors.left: results.left
         anchors.right: results.right

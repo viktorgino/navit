@@ -20,7 +20,7 @@ Item {
 
         const names = houses.failedRegions;
         if (names.length > 0)
-            return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(names[0]) : qsTr("These maps can't be searched: %1").arg(names.join(", "));
+            return names.length === 1 ? qsTr("The map of %1 can't be searched").arg(Theme.isolated(names[0])) : qsTr("These maps can't be searched: %1").arg(Theme.joined(names, ", "));
 
         if (!houses.complete)
             return qsTr("Some house numbers can be missing");
@@ -65,7 +65,7 @@ Item {
                 Layout.fillWidth: __root.isNarrow
                 visible: __root.houses.near !== ""
                 primary: true
-                text: (__root.houses.nearApproximate ? qsTr("Near %1 (approximate)") : qsTr("Near %1")).arg(__root.houses.near)
+                text: (__root.houses.nearApproximate ? qsTr("Near %1 (approximate)") : qsTr("Near %1")).arg(Theme.isolated(__root.houses.near))
                 onClicked: __root.houses.chooseNear()
             }
 
@@ -76,7 +76,7 @@ Item {
                 Layout.columnSpan: __root.isNarrow ? 2 : 1
                 visible: text !== "" || !__root.isNarrow
                 horizontalAlignment: __root.isNarrow ? Text.AlignLeft : Text.AlignRight
-                text: __root.houses.missing === "" ? "" : qsTr("%1 isn't in the map").arg(__root.houses.missing)
+                text: __root.houses.missing === "" ? "" : qsTr("%1 isn't in the map").arg(Theme.isolated(__root.houses.missing))
                 font.bold: true
             }
 
@@ -132,6 +132,7 @@ Item {
                 required property var buttons
                 required property bool wide
 
+                x: Theme.placed(0, width, list.width)
                 spacing: Theme.spacing
 
                 Repeater {

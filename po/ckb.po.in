@@ -19,6 +19,11 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 "X-Generator: Weblate 5.5-dev\n"
 
+#. TRANSLATORS: "RTL" if your language is written from right to left, "LTR" or nothing otherwise. It isn't shown.
+#: navit/core/translations.cpp
+msgid "QT_LAYOUT_DIRECTION"
+msgstr "RTL"
+
 msgid "Running from source directory\n"
 msgstr ""
 

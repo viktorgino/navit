@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QLocale>
 
+#include "core/shown_text.h"
 #include "core/text_normaliser.h"
 #include "core/translations.h"
 #include "navigationstate.h"
@@ -186,7 +187,13 @@ static QString date_text(qint64 build) {
     QLocale locale(Translations::language());
     if (locale.language() == QLocale::C) locale = QLocale(QLocale::English);
     //: The format of a date, see QDate::toString()
-    return locale.toString(date, NavitRegionsModel::tr("d MMM yyyy")).replace(u' ', QChar::Nbsp);
+    const QString text = locale.toString(date, NavitRegionsModel::tr("d MMM yyyy"));
+    return ShownText::withUsualDigits(text).replace(u' ', QChar::Nbsp);
+}
+
+/** @return The same for a day in a sentence */
+static QString day_text(const QDate &day) {
+    return ShownText::isolated(date_text(day.toString(u"yyyyMMdd"_s).toLongLong() * 100));
 }
 
 /** @return How far it is, like ", 45 %". Empty if nobody knows it. */
@@ -224,10 +231,11 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
         if (region.loaded <= 0 || !region.new_download) return offered();
         const QString loaded = MapsController::sizeText(std::min(region.loaded, region.new_download)),
                       size = MapsController::sizeText(region.new_download);
-        return joined(
-            {/* nobody knows how much of an update is the same as before */
-             region.installed_build ? tr("%1 of up to %2").arg(loaded, size) : tr("%1 of %2").arg(loaded, size),
-             date_text(region.build)});
+        return joined({/* nobody knows how much of an update is the same as before */
+                       region.installed_build
+                           ? tr("%1 of up to %2").arg(ShownText::isolated(loaded), ShownText::isolated(size))
+                           : tr("%1 of %2").arg(ShownText::isolated(loaded), ShownText::isolated(size)),
+                       date_text(region.build)});
     };
     QStringList more;
     const Action pause{u"pause"_s, tr("Pause")};
@@ -240,12 +248,14 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
             if (region.can_install) row.action = {u"install"_s, tr("Download")};
 #ifdef NAVIT_USE_MAP_MANAGER
             if (const qint64 missing = region.can_install ? MapManager::missingSpace(region, m_space) : 0) {
-                row.problem = tr("It doesn't fit, %1 more are needed.").arg(MapsController::sizeText(missing));
+                row.problem = tr("It doesn't fit, %1 more are needed.")
+                                  .arg(ShownText::isolated(MapsController::sizeText(missing)));
                 row.advice = MapsController::describe(MapFailure::NoSpace).advice;
             }
 #endif
             if (region.new_size)
-                more << tr("It needs %1 on this device.").arg(MapsController::sizeText(region.new_size));
+                more << tr("It needs %1 on this device.")
+                            .arg(ShownText::isolated(MapsController::sizeText(region.new_size)));
             break;
         case MapState::Queued:
             row.detail = joined({region.waits_for_wifi ? tr("Waits for Wi-Fi") : tr("Waits for its turn"), begun()});
@@ -264,12 +274,17 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
                 break;
             }
             row.detail = joined(
-                {tr("%1 of %2").arg(MapsController::sizeText(region.done), MapsController::sizeText(region.total)),
-                 region.speed > 0 ? tr("%1/s").arg(MapsController::sizeText(static_cast<qint64>(region.speed)))
-                                  : QString(),
+                {tr("%1 of %2")
+                     .arg(
+                         ShownText::isolated(MapsController::sizeText(region.done)),
+                         ShownText::isolated(MapsController::sizeText(region.total))),
+                 region.speed > 0
+                     ? tr("%1/s").arg(ShownText::isolated(MapsController::sizeText(static_cast<qint64>(region.speed))))
+                     : QString(),
                  region.seconds_left >= 0 && !region.problem
                      /* seconds would only jump up and down */
-                     ? tr("%1 left").arg(NavigationState::formatDuration((region.seconds_left + 59) / 60 * 60))
+                     ? tr("%1 left").arg(
+                           ShownText::isolated(NavigationState::formatDuration((region.seconds_left + 59) / 60 * 60)))
                      : QString()});
             break;
         case MapState::Verifying:
@@ -332,22 +347,23 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
             if (region.state == MapState::UpdateAvailable) {
                 row.action = {u"install"_s, tr("Update")};
                 if (!region.is_checking)
-                    row.detail =
-                        joined({row.detail, tr("Update: up to %1").arg(MapsController::sizeText(region.new_download))});
+                    row.detail = joined(
+                        {row.detail, tr("Update: up to %1")
+                                         .arg(ShownText::isolated(MapsController::sizeText(region.new_download)))});
                 more << tr("The update is from %1. What hasn't changed isn't downloaded again.")
-                            .arg(date_text(region.build));
+                            .arg(ShownText::isolated(date_text(region.build)));
             }
             else if (region.can_install && !row.problem.isEmpty()) {
                 row.action = {u"install"_s, tr("Repair")};
                 row.advice = tr("Repair downloads what is damaged again, up to %1.")
-                                 .arg(MapsController::sizeText(region.new_download));
+                                 .arg(ShownText::isolated(MapsController::sizeText(region.new_download)));
             }
             else if (!row.problem.isEmpty())
                 row.advice = tr("Refresh the list of maps, then it can be downloaded again.");
             break;
     }
     if (region.installed_build && is_changing(region))
-        more << tr("The map from %1 is used until then.").arg(date_text(region.installed_build));
+        more << tr("The map from %1 is used until then.").arg(ShownText::isolated(date_text(region.installed_build)));
 #ifdef NAVIT_USE_MAP_MANAGER
     if (region.installed_build && !region.is_used && !is_changing(region))
         more
@@ -357,8 +373,9 @@ void NavitRegionsModel::describe(Row &row, const MapRegion &region) const {
     if (region.is_by_hand) more << tr("You have copied this map yourself, so Navit doesn't delete it.");
     if (region.is_foreign)
         more
-            << (region.maker.isEmpty() ? tr("It isn't from Navit.")
-                                       : tr("It is from \"%1\", and not from Navit.").arg(region.maker));
+            << (region.maker.isEmpty()
+                    ? tr("It isn't from Navit.")
+                    : tr("It is from \"%1\", and not from Navit.").arg(ShownText::isolated(region.maker)));
     row.more = more.join(u'\n');
     if (!row.is_open) return;
     if (is_changing(region)) row.more_actions.push_back({u"cancel"_s, tr("Cancel")});
@@ -451,13 +468,15 @@ void NavitRegionsModel::addStorage(std::vector<Row> &rows, const Regions &own) c
     if (updates > 1 && !is_moving)
         rows.push_back(
             {.key = u"updates"_s,
-             .detail = tr("Updates: %1, up to %2 together").arg(updates).arg(MapsController::sizeText(download)),
+             .detail = tr("Updates: %1, up to %2 together")
+                           .arg(updates)
+                           .arg(ShownText::isolated(MapsController::sizeText(download))),
              .action = {u"updateAll"_s, tr("Update all")}});
     Row space{.key = u"space"_s};
     QStringList parts;
-    if (has_maps) parts << tr("The maps need %1.").arg(MapsController::sizeText(used));
+    if (has_maps) parts << tr("The maps need %1.").arg(ShownText::isolated(MapsController::sizeText(used)));
     if (manager.freeSpace() >= 0 && !manager.isStorageMissing())
-        parts << tr("%1 are free.").arg(MapsController::sizeText(manager.freeSpace()));
+        parts << tr("%1 are free.").arg(ShownText::isolated(MapsController::sizeText(manager.freeSpace())));
     if (manager.isChecking())
         space.action = {u"stopChecking"_s, tr("Stop")};
     else if (has_maps && !is_moving)
@@ -474,7 +493,7 @@ void NavitRegionsModel::addPlaces(std::vector<Row> &rows) const {
     const auto now = std::ranges::find(places, true, &MapPlace::is_used);
     if (now == places.end() || manager.move()) return;
     Row row{.key = u"place"_s, .name = tr("Where the maps are"), .detail = MapsController::placeName(*now)};
-    if (!now->is_there) row.detail = tr("%1, it isn't there now").arg(row.detail);
+    if (!now->is_there) row.detail = tr("%1, it isn't there now").arg(ShownText::isolated(row.detail));
     const MapsController::Problem problem =
         MapsController::describeMove(manager.moveProblem(), m_maps->nameOf(manager.moveProblem().detail));
     row.problem = problem.text;
@@ -497,9 +516,11 @@ void NavitRegionsModel::addPlaces(std::vector<Row> &rows) const {
             .region = place.folder,
             .depth = 1,
             .name = MapsController::placeName(place)};
-        if (place.free >= 0) other.detail = tr("%1 are free.").arg(MapsController::sizeText(place.free));
+        if (place.free >= 0)
+            other.detail = tr("%1 are free.").arg(ShownText::isolated(MapsController::sizeText(place.free)));
         if (place.missing > 0)
-            other.problem = tr("The maps don't fit, %1 more are needed.").arg(MapsController::sizeText(place.missing));
+            other.problem = tr("The maps don't fit, %1 more are needed.")
+                                .arg(ShownText::isolated(MapsController::sizeText(place.missing)));
         else if (can_move)
             other.action = {u"moveMaps"_s, manager.isStorageMissing() ? tr("Use") : tr("Move")};
         rows.push_back(other);
@@ -513,8 +534,11 @@ NavitRegionsModel::Row NavitRegionsModel::moveRow() const {
         MapsController::placeName({.folder = {}, .name = move.name, .is_inside = move.name.isEmpty()});
     ret.progress = move.total > 0 ? static_cast<double>(move.done) / static_cast<double>(move.total) : 0;
     ret.detail = joined(
-        {tr("To: %1").arg(target),
-         move.total > 0 ? tr("%1 of %2").arg(MapsController::sizeText(move.done), MapsController::sizeText(move.total))
+        {tr("To: %1").arg(ShownText::isolated(target)),
+         move.total > 0 ? tr("%1 of %2")
+                              .arg(
+                                  ShownText::isolated(MapsController::sizeText(move.done)),
+                                  ShownText::isolated(MapsController::sizeText(move.total)))
                         : QString()});
     ret.advice = tr("You can use them, but not install or delete any until then.");
     if (move.is_ending) {
@@ -627,16 +651,13 @@ void NavitRegionsModel::addServer(std::vector<Row> &rows) const {
     }
     const MapCatalog *const catalog = manager.catalog();
     if (catalog && catalog->created.isValid())
-        row.detail = tr("The list of maps is from %1.")
-                         .arg(date_text(catalog->created.date().toString(u"yyyyMMdd"_s).toLongLong() * 100));
+        row.detail = tr("The list of maps is from %1.").arg(day_text(catalog->created.date()));
     if (catalog && manager.checksUpdates() && manager.lastCheck().isValid())
         row.detail +=
-            u' ' +
-            tr("Navit last looked for updates on %1.")
-                .arg(date_text(manager.lastCheck().toLocalTime().date().toString(u"yyyyMMdd"_s).toLongLong() * 100));
+            u' ' + tr("Navit last looked for updates on %1.").arg(day_text(manager.lastCheck().toLocalTime().date()));
     if (!catalog)
-        row.detail =
-            tr("The list of all maps is on the server %1. Navit only connects to it if you want that.").arg(server);
+        row.detail = tr("The list of all maps is on the server %1. Navit only connects to it if you want that.")
+                         .arg(ShownText::isolated(server));
     row.action = {u"loadList"_s, catalog ? tr("Refresh") : tr("Show maps")};
     if (manager.isLoadingCatalog()) {
         row.detail = tr("The list of maps is being downloaded");
@@ -773,7 +794,7 @@ std::vector<NavitRegionsModel::Row> NavitRegionsModel::makeRows() const {
              .detail =
                  tr("Shall Navit look for newer maps every day? It asks the server %1 for its list then, and never "
                     "downloads a map by itself.")
-                     .arg(m_maps->manager()->catalogAddress().host()),
+                     .arg(ShownText::isolated(m_maps->manager()->catalogAddress().host())),
              .more_actions = {{u"checkUpdates"_s, tr("Yes")}, {u"ignoreUpdates"_s, tr("No")}}});
 
     const std::vector<Suggestion> suggested = suggestions();

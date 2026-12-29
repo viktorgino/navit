@@ -20,6 +20,7 @@
 #include "core/given_way_routing.h"
 #include "core/place_texts.h"
 #include "core/router.h"
+#include "core/shown_text.h"
 #include "core/track_file.h"
 #include "core/place_questions.h"
 #include "core/translations.h"
@@ -51,8 +52,10 @@ constexpr double preview_points = 1500;
 /** More pins can't be told from each other */
 constexpr qsizetype max_marks = 100;
 
+QString number_text(qsizetype number) { return ShownText::withUsualDigits(QLocale().toString(qlonglong(number))); }
+
 /** With the number in the way of the language, there can be a million points */
-QString counted(const QString &text, qsizetype count) { return text.arg(QLocale().toString(count)); }
+QString counted(const QString &text, qsizetype count) { return text.arg(number_text(count)); }
 
 std::vector<PointList> preview(const std::vector<std::vector<GeoCoord>> &lines) {
     std::vector<PointList> ret;
@@ -348,7 +351,7 @@ void TourController::showContent(std::shared_ptr<const TourContent> content) {
         m_entries << QVariantMap{
             {"kind", is_route ? "route" : "track"},
             {"name", name},
-            {"detail", detail.join(QStringLiteral(" · "))},
+            {"detail", ShownText::joined(detail, QStringLiteral(" · "))},
             {"canFollow", tour.hasWay() && tour.length() > 0},
             {"canCalculate", tour.points() > 0 || !tour.stops.empty()}};
     }
@@ -362,7 +365,7 @@ void TourController::showContent(std::shared_ptr<const TourContent> content) {
         m_entries << QVariantMap{
             {"kind", "places"},
             {"name", counted(Translations::translate("Places: %1"), count)},
-            {"detail", names.join(QStringLiteral(", "))},
+            {"detail", ShownText::joined(names, QStringLiteral(", "))},
             {"canFollow", false},
             {"canCalculate", false}};
     }
@@ -465,7 +468,7 @@ void TourController::calculate(int index) {
             QString notice;
             if (count > max_planned)
                 notice = Translations::translate("The route only has the first %1 of %2 stops")
-                             .arg(QLocale().toString(qulonglong(max_planned)), QLocale().toString(qulonglong(count)));
+                             .arg(number_text(max_planned), number_text(count));
             look(std::move(stops), Translations::translate("There is no route for this"), notice);
         });
 }
@@ -490,7 +493,7 @@ void TourController::savePlaces() {
             const QString text = Translations::translate(
                 "%1 place is now in the folder \"%2\" of your favourites",
                 "%1 places are now in the folder \"%2\" of your favourites", count);
-            setMessage(counted(text, count).arg(folder));
+            setMessage(counted(text, count).arg(ShownText::isolated(folder)));
         });
 }
 
@@ -529,10 +532,10 @@ void TourController::showExport() {
                 if (known.has_route)
                     list << export_entry(
                         "route", Translations::translate("Current route"),
-                        QStringList{
-                            split_label(known.route).first,
-                            NavitHelper::distanceText(self->m_navit->getNavit(), known.length)}
-                            .join(QStringLiteral(" · ")),
+                        ShownText::joined(
+                            {split_label(known.route).first,
+                             NavitHelper::distanceText(self->m_navit->getNavit(), known.length)},
+                            QStringLiteral(" · ")),
                         Translations::translate("It contains the place where you have started."));
                 if (known.favourites > 0)
                     list << export_entry(
@@ -564,7 +567,8 @@ void TourController::write(const QString &kind, const QString &folder) {
                 if (path->isEmpty())
                     return setMessage(
                         Translations::translate("The file couldn't be written. Is there space on the drive?"), true);
-                setMessage(Translations::translate("Saved as %1").arg(QFileInfo(*path).fileName()));
+                setMessage(
+                    Translations::translate("Saved as %1").arg(ShownText::isolated(QFileInfo(*path).fileName())));
                 /* it can be opened now */
                 search();
             });

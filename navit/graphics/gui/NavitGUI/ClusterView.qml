@@ -55,6 +55,9 @@ Rectangle {
     }
 
     objectName: "clusterView"
+    // like in mainWindow.qml, it can have a window of its own
+    LayoutMirroring.enabled: Theme.mirrored
+    LayoutMirroring.childrenInherit: true
     color: Theme.surface
     clip: true
 
@@ -66,9 +69,10 @@ Rectangle {
         // the window gets its size after everything else is there
         visible: width > 0 && height > 0
         anchors.fill: parent
-        anchors.leftMargin: edge + __root.insetLeft
+        // the margins change sides with the language, the edges of the window don't
+        anchors.leftMargin: edge + (Theme.mirrored ? __root.insetRight : __root.insetLeft)
         anchors.topMargin: edge + __root.insetTop
-        anchors.rightMargin: edge + __root.insetRight
+        anchors.rightMargin: edge + (Theme.mirrored ? __root.insetLeft : __root.insetRight)
         anchors.bottomMargin: edge + __root.insetBottom
 
         // Beside the instructions, or below them
@@ -77,7 +81,7 @@ Rectangle {
 
             readonly property real size: __root.wide ? Math.min(parent.height * 0.46, parent.width * 0.26) : Math.min(parent.height * 0.27, parent.width * 0.34)
 
-            x: 0
+            anchors.left: parent.left
             y: parent.height - height
             width: __root.wide ? size * 1.25 : parent.width
             height: __root.wide ? parent.height : size * 1.2
@@ -87,7 +91,7 @@ Rectangle {
 
                 readonly property real size: speedArea.size
 
-                x: 0
+                anchors.left: parent.left
                 // the sign with the limit is above it
                 y: size * 0.2
                 width: size
@@ -109,7 +113,7 @@ Rectangle {
                 textSize: Math.min(__root.textSize, Math.round(speedArea.size * 0.15))
                 // below the speed there is only what is left, and the distance needs some of it too
                 signSize: __root.wide ? Math.min(speedArea.size * 0.6, (parent.height - gauge.y - gauge.height - textSize * 2.3 - 2 * Theme.spacing) / 0.94) : speedArea.size * 0.62
-                x: __root.wide ? gauge.x + (gauge.width - width) / 2 : parent.width - width
+                x: Theme.placed(__root.wide ? (gauge.width - width) / 2 : parent.width - width, width, parent.width)
                 y: __root.wide ? parent.height - height : (parent.height - height) / 2
                 width: implicitWidth
                 height: implicitHeight
@@ -132,7 +136,7 @@ Rectangle {
             columns: __root.wide ? 2 : 1
             columnSpacing: __root.textSize
             horizontalItemAlignment: Grid.AlignHCenter
-            x: __root.wide ? mainArea.x + (mainArea.width - width) / 2 : gauge.width * 1.25 + __root.textSize * 0.5 + ((alertSign.visible ? besideAlert : freeWidth) - width) / 2
+            x: Theme.placed(__root.wide ? mainArea.start + (mainArea.width - width) / 2 : gauge.width * 1.25 + __root.textSize * 0.5 + ((alertSign.visible ? besideAlert : freeWidth) - width) / 2, width, parent.width)
             y: __root.wide ? parent.height - height : speedArea.y + gauge.y + (gauge.height - height) / 2
             visible: __root.onRoute && __root.navigation.arrivalTime !== "" && fits
 
@@ -156,8 +160,10 @@ Rectangle {
         Item {
             id: mainArea
 
-            x: __root.wide ? speedArea.width + __root.textSize * 0.5 : 0
-            width: parent.width - x
+            readonly property real start: __root.wide ? speedArea.width + __root.textSize * 0.5 : 0
+
+            x: Theme.placed(start, width, parent.width)
+            width: parent.width - start
             height: (!__root.wide ? speedArea.y : arrival.visible ? arrival.y : parent.height) - __root.textSize * 0.3
 
             // Without a route, and also if there is none any more
@@ -219,7 +225,7 @@ Rectangle {
                     //* The sign gets what is left after the more important things
                     readonly property real signHeight: __root.wide ? height - distanceText.height - (__root.onRoute && __root.navigation.nextTurnBesideSign !== "" ? streetMetrics.height : 0) : height * 0.4
                     //* The arrow is beside the texts if this isn't 0, it is above them on a narrow screen
-                    readonly property real textLeft: __root.wide ? wideArrow + __root.textSize * 0.5 : 0
+                    readonly property real textStart: __root.wide ? wideArrow + __root.textSize * 0.5 : 0
                     readonly property real wideArrow: Math.min(height, width * 0.34)
                     readonly property real textHeight: distanceText.height + (streetText.visible ? streetText.height : 0) + (roadSign.visible ? roadSign.height : 0)
 
@@ -230,6 +236,7 @@ Rectangle {
                         id: arrow
 
                         objectName: "clusterArrow"
+                        anchors.left: parent.left
                         height: __root.wide ? parent.wideArrow : Math.min(parent.height - parent.textHeight + distanceText.height, parent.width * 0.42)
                         width: height
                         y: __root.wide ? (parent.height - height) / 2 : 0
@@ -239,9 +246,11 @@ Rectangle {
                     PlainText {
                         id: distanceText
 
+                        readonly property real start: arrow.width + __root.textSize * 0.5
+
                         objectName: "clusterDistance"
-                        x: arrow.width + __root.textSize * 0.5
-                        width: parent.width - x
+                        x: Theme.placed(start, width, parent.width)
+                        width: parent.width - start
                         // the arrow depends on it, so it doesn't depend on whether the text is shrunk
                         height: Math.ceil(font.pixelSize * 1.15)
                         verticalAlignment: Text.AlignVCenter
@@ -258,9 +267,9 @@ Rectangle {
                         id: streetText
 
                         objectName: "clusterTurn"
-                        x: parent.textLeft
+                        x: Theme.placed(parent.textStart, width, parent.width)
                         y: __root.wide ? distanceText.y + distanceText.height : arrow.height
-                        width: parent.width - x
+                        width: parent.width - parent.textStart
                         height: Math.ceil(maximumLineCount > 1 ? implicitHeight : streetMetrics.height)
                         visible: text !== ""
                         text: !__root.onRoute ? "" : roadSign.visible ? __root.navigation.nextTurnBesideSign : __root.navigation.nextTurn
@@ -285,12 +294,12 @@ Rectangle {
                         id: roadSign
 
                         objectName: "clusterSign"
-                        x: parent.textLeft
+                        x: Theme.placed(parent.textStart, width, parent.width)
                         y: streetText.y + (streetText.visible ? streetText.height : 0)
                         sign: __root.onRoute ? __root.navigation.sign : ({
                         })
                         textSize: __root.textSize
-                        maximumWidth: parent.width - x
+                        maximumWidth: parent.width - parent.textStart
                         maximumHeight: parent.signHeight
                     }
 

@@ -9,6 +9,7 @@
 #include <QStringList>
 
 #include "core/clock.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 
 using Translations::translate;
@@ -24,14 +25,12 @@ constexpr int week_days = 7;
 /** Nobody closes for so long because of a holiday */
 constexpr int season_days = 28;
 
-/** Around something with another direction than the text, so that `9:00` and its `AM` stay together */
-QString isolated(const QString &text) { return QChar(0x2068) + text + QChar(0x2069); }
-
 /** `18:00-02:00` with a longer line, and with spaces if the times have letters */
 QString range_text(const OpeningDays::Range &range, const HoursFormat &format) {
     const QString from = format.time(range.from), to = format.time(range.to);
     const bool has_letters = std::ranges::any_of(from + to, [](QChar c) { return c.isLetter(); });
-    return from + QString::fromUtf8(has_letters ? " \u2013 " : "\u2013") + to;
+    if (has_letters) return ShownText::joined({from, to}, QStringLiteral(" \u2013 "));
+    return from + QChar(0x2013) + to;
 }
 
 QString hours_text(const OpeningDays &days, const HoursFormat &format) {
@@ -45,14 +44,14 @@ QString hours_text(const OpeningDays &days, const HoursFormat &format) {
 /** Like `1 March` */
 QString date_text(const QDate &date, const QLocale &names) {
     /* What QDate::toString() needs for a day and a month, like "d. MMMM" */
-    return names.toString(date, translate("d MMMM"));
+    return ShownText::withUsualDigits(names.toString(date, translate("d MMMM")));
 }
 
 QString days_text(const OpeningDays &days, const HoursFormat &format) {
     const auto name = [&](int day) { return format.names.standaloneDayName(day, QLocale::ShortFormat); };
     if (days.first == days.last) return format.names.standaloneDayName(days.first);
     if ((days.last - days.first + week_days) % week_days == week_days - 1) return translate("Every day");
-    return name(days.first) + QStringLiteral(" \u2013 ") + name(days.last);
+    return ShownText::joined({name(days.first), name(days.last)}, QStringLiteral(" \u2013 "));
 }
 
 int minutes_until(const OpeningState::Change &change) {
@@ -134,8 +133,10 @@ QString HoursFormat::time(QTime time) const {
     QString format = clock.timeFormat(QLocale::ShortFormat);
     if (clock.language() == QLocale::C || format.contains(u's'))
         format = format.contains(u'a', Qt::CaseInsensitive) ? QStringLiteral("h:mm AP") : QStringLiteral("HH:mm");
-    const QString ret = clock.toString(time, format);
-    return clock.textDirection() == Qt::RightToLeft ? isolated(ret) : ret;
+    const QString ret = ShownText::withUsualDigits(clock.toString(time, format));
+    /* so that `9:00` and its `AM` stay together, also in a text with the other direction */
+    const bool is_right_to_left = clock.textDirection() == Qt::RightToLeft || Translations::isRightToLeft();
+    return ShownText::isolated(ret, is_right_to_left);
 }
 
 bool is_always_open(const OpeningState &state) {
@@ -225,11 +226,14 @@ std::vector<HoursRow> hours_table(const PlaceHours &place, const QString &origin
         QStringList dates;
         for (const auto &[first, last] : season.dates) {
             const QString from = date_text(first, format.names);
-            dates << (first == last ? from : from + QStringLiteral(" \u2013 ") + date_text(last, format.names));
+            dates
+                << (first == last
+                        ? from
+                        : ShownText::joined({from, date_text(last, format.names)}, QStringLiteral(" \u2013 ")));
         }
         HoursRow &title = ret.emplace_back();
         title.kind = Kind::Season;
-        title.label = season.is_rest ? translate("On all other days") : dates.join(QStringLiteral(", "));
+        title.label = season.is_rest ? translate("On all other days") : ShownText::joined(dates, QStringLiteral(", "));
         if (season.days.size() == 1) {
             title.hours = hours_text(season.days.front(), format);
             continue;
@@ -247,7 +251,7 @@ std::vector<HoursRow> hours_table(const PlaceHours &place, const QString &origin
     if (there.isValid() && offset != texts.now().toLocalTime().offsetFromUtc())
         add_note(translate("The times are the ones at the place. It is %1 there.").arg(format.time(there.time())));
     if (texts.state(place).may_differ) add_note(translate("The hours may differ, for example on public holidays"));
-    if (!original.isEmpty()) add_note(QStringLiteral("OpenStreetMap: ") + original);
+    if (!original.isEmpty()) add_note(QStringLiteral("OpenStreetMap: ") + ShownText::isolated(original));
     return ret;
 }
 

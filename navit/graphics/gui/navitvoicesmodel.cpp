@@ -6,6 +6,7 @@
 #include <QCollator>
 #include <QLocale>
 
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "mapscontroller.h"
 
@@ -137,7 +138,7 @@ static QString licence_text(const VoiceDescription &voice) {
 /** @return What tells it apart from others with the same name */
 static QString kind_text(const VoiceDescription &voice) {
     const QString quality = quality_text(voice.quality);
-    return language_name(voice.language) + (quality.isEmpty() ? QString() : u" \u00b7 "_s + quality);
+    return ShownText::joined({language_name(voice.language), quality}, u" \u00b7 "_s);
 }
 
 /** @return What is known about it, for somebody who wants to know more */
@@ -145,9 +146,10 @@ static QStringList origin_text(const VoiceDescription &voice) {
     QStringList ret;
     if (voice.quality == "high"_L1)
         ret << NavitVoicesModel::tr("Needs a faster device than the voices with good quality");
-    if (!voice.author.isEmpty()) ret << NavitVoicesModel::tr("From: %1").arg(voice.author);
+    if (!voice.author.isEmpty()) ret << NavitVoicesModel::tr("From: %1").arg(ShownText::isolated(voice.author));
     if (!voice.source.isEmpty()) ret << voice.source;
-    if (!voice.licence_url.isEmpty()) ret << NavitVoicesModel::tr("Licence: %1").arg(voice.licence_url);
+    if (!voice.licence_url.isEmpty())
+        ret << NavitVoicesModel::tr("Licence: %1").arg(ShownText::isolated(voice.licence_url));
     return ret;
 }
 
@@ -193,8 +195,10 @@ void NavitVoicesModel::describe(Row &row, const NaturalVoice &voice) const {
             }
             break;
         case NaturalVoiceState::Downloading:
-            row.detail =
-                tr("%1 of %2").arg(MapsController::sizeText(voice.done), MapsController::sizeText(voice.total));
+            row.detail = tr("%1 of %2")
+                             .arg(
+                                 ShownText::isolated(MapsController::sizeText(voice.done)),
+                                 ShownText::isolated(MapsController::sizeText(voice.total)));
             row.action = pause;
             break;
         case NaturalVoiceState::Copying:
@@ -231,7 +235,7 @@ void NavitVoicesModel::describe(Row &row, const NaturalVoice &voice) const {
             row.detail = joined({use, language, size(voice.installed_size), licence_text(voice)});
             if (voice.state == NaturalVoiceState::UpdateAvailable) {
                 row.action = {u"install"_s, tr("Update")};
-                row.detail = joined({row.detail, tr("Update: %1").arg(size(voice.download))});
+                row.detail = joined({row.detail, tr("Update: %1").arg(ShownText::isolated(size(voice.download)))});
                 if (can_choose && row.is_open) row.more_actions.push_back(choose);
             }
             else if (can_choose)
@@ -311,7 +315,7 @@ void NavitVoicesModel::addState(std::vector<Row> &rows) const {
         if (other && speaker == m_manager->chosen())
             row.advice = tr("Its last version speaks instead of it.");
         else if (other)
-            row.advice = tr("%1 speaks instead of it.").arg(other->name);
+            row.advice = tr("%1 speaks instead of it.").arg(ShownText::isolated(other->name));
         else
             row.advice = m_manager->hasSystemVoice() ? tr("The voice of the system speaks instead of it.")
                                                      : tr("The system has no voice, so nobody speaks.");
@@ -388,12 +392,13 @@ void NavitVoicesModel::addList(std::vector<Row> &rows) const {
     if (catalog && catalog->created.isValid()) {
         QLocale locale(Translations::language());
         if (locale.language() == QLocale::C) locale = QLocale(QLocale::English);
-        row.detail = tr("The list of voices is from %1.")
-                         .arg(locale.toString(catalog->created.date(), tr("d MMM yyyy")).replace(u' ', QChar::Nbsp));
+        const QString date = ShownText::withUsualDigits(locale.toString(catalog->created.date(), tr("d MMM yyyy")));
+        row.detail =
+            tr("The list of voices is from %1.").arg(ShownText::isolated(QString(date).replace(u' ', QChar::Nbsp)));
     }
     else if (!catalog)
-        row.detail =
-            tr("The list of voices is on the server %1. Navit only connects to it if you want that.").arg(server);
+        row.detail = tr("The list of voices is on the server %1. Navit only connects to it if you want that.")
+                         .arg(ShownText::isolated(server));
     row.action = {u"loadList"_s, catalog ? tr("Refresh") : tr("Show voices")};
     if (m_manager->isLoadingCatalog()) {
         row.detail = tr("The list of voices is being downloaded");
@@ -465,9 +470,9 @@ void NavitVoicesModel::addFound(std::vector<Row> &rows) const {
         }
         else {
             row.detail = found.place;
-            row.problem = found.error == "version"_L1
-                              ? VoiceManager::textOf(MapFailure::NotUsable)
-                              : tr("The files of this voice are incomplete or damaged (%1).").arg(found.error);
+            row.problem = found.error == "version"_L1 ? VoiceManager::textOf(MapFailure::NotUsable)
+                                                      : tr("The files of this voice are incomplete or damaged (%1).")
+                                                            .arg(ShownText::isolated(found.error));
         }
         rows.push_back(row);
     }
@@ -518,10 +523,10 @@ QVariantMap NavitVoicesModel::confirmation(const QString &action, const QString 
         if (found == m_manager->found().end()) return {};
         const bool has_licence = !found->voice.licence.isEmpty();
         return ask(
-            tr("Import the voice %1?").arg(found->voice.name),
+            tr("Import the voice %1?").arg(ShownText::isolated(found->voice.name)),
             {tr("Nobody has checked who has made this voice. Only go on if you trust whoever has given it to you."),
              has_licence
-                 ? tr("Its licence is %1.").arg(found->voice.licence)
+                 ? tr("Its licence is %1.").arg(ShownText::isolated(found->voice.licence))
                  : tr("Its files don't say clearly what you may do with it. Ask its maker if you want to give it to "
                       "somebody else.")},
             tr("Import"), tr("Don't import"), !has_licence);
@@ -532,15 +537,17 @@ QVariantMap NavitVoicesModel::confirmation(const QString &action, const QString 
         /* less than that is there again soon */
         constexpr qint64 much = 5'000'000;
         if (voice->done < much) return {};
-        QStringList text{
-            tr("%1 are on this device already. They are deleted then.").arg(MapsController::sizeText(voice->done))};
+        QStringList text{tr("%1 are on this device already. They are deleted then.")
+                             .arg(ShownText::isolated(MapsController::sizeText(voice->done)))};
         if (voice->state == NaturalVoiceState::Downloading) text << tr("If you only want to go on later, use Pause.");
-        return ask(tr("Cancel the download of %1?").arg(voice->name), text, tr("Stop and delete"), tr("Keep"));
+        return ask(
+            tr("Cancel the download of %1?").arg(ShownText::isolated(voice->name)), text, tr("Stop and delete"),
+            tr("Keep"));
     }
     if (action != "remove"_L1) return {};
     QStringList text;
     if (voice->installed_size > 0)
-        text << tr("%1 are free again then.").arg(MapsController::sizeText(voice->installed_size));
+        text << tr("%1 are free again then.").arg(ShownText::isolated(MapsController::sizeText(voice->installed_size)));
     /* only if something is different then */
     bool is_silent = false;
     if (m_manager->isEnabled() && VoiceDescription::mainLanguage(voice->language) == m_manager->language() &&
@@ -548,7 +555,7 @@ QVariantMap NavitVoicesModel::confirmation(const QString &action, const QString 
         const std::optional<NaturalVoice> other = m_manager->voice(m_manager->choiceWithout(id));
         is_silent = !other && !m_manager->hasSystemVoice();
         text
-            << (other       ? tr("%1 speaks instead of it.").arg(other->name)
+            << (other       ? tr("%1 speaks instead of it.").arg(ShownText::isolated(other->name))
                 : is_silent ? tr("The system has no voice, so nobody speaks then.")
                             : tr("The voice of the system speaks instead of it."));
     }
@@ -556,7 +563,8 @@ QVariantMap NavitVoicesModel::confirmation(const QString &action, const QString 
     text
         << (catalog && catalog->voice(id) ? tr("You can download it again at any time.")
                                           : tr("It isn't in the list of the server, so it can't be downloaded again."));
-    return ask(tr("Delete the voice %1?").arg(voice->name), text, tr("Delete"), tr("Keep"), is_silent);
+    return ask(
+        tr("Delete the voice %1?").arg(ShownText::isolated(voice->name)), text, tr("Delete"), tr("Keep"), is_silent);
 }
 
 QVariantMap NavitVoicesModel::findQuestion() const {
@@ -567,23 +575,25 @@ QVariantMap NavitVoicesModel::findQuestion() const {
     QStringList text;
     if (question->was_other)
         text << (maker.isEmpty() ? tr("The new maker doesn't say who he is.")
-                                 : tr("The new maker uses the name \"%1\". Nobody has checked that.").arg(maker))
+                                 : tr("The new maker uses the name \"%1\". Nobody has checked that.")
+                                       .arg(ShownText::isolated(maker)))
              << tr("If you don't know why that has changed, don't use it. What you have stays as it is.");
     else
-        text << (maker.isEmpty() ? tr("The maker doesn't say who he is.")
-                                 : tr("The maker uses the name \"%1\". Nobody has checked that.").arg(maker))
+        text << (maker.isEmpty()
+                     ? tr("The maker doesn't say who he is.")
+                     : tr("The maker uses the name \"%1\". Nobody has checked that.").arg(ShownText::isolated(maker)))
              << tr("Only go on if you trust whoever has given you the address.");
     text
         << (is_signed ? tr("You are only asked once for this maker.")
                       : tr("There is no signature: Navit can't tell whether somebody has changed something, and asks "
                            "again for "
                            "each update."));
-    QStringList details{tr("Server: %1").arg(m_manager->catalogAddress().host())};
+    QStringList details{tr("Server: %1").arg(ShownText::isolated(m_manager->catalogAddress().host()))};
     if (is_signed)
-        details << tr("Key of the maker: %1").arg(MapsController::fingerprint(question->key))
+        details << tr("Key of the maker: %1").arg(ShownText::isolated(MapsController::fingerprint(question->key)))
                 << tr("If the maker has published his key somewhere else, both have to be the same.");
     else
-        details << tr("Checksum: %1").arg(MapsController::fingerprint(question->manifest));
+        details << tr("Checksum: %1").arg(ShownText::isolated(MapsController::fingerprint(question->manifest)));
     return {
         {u"key"_s, QString::fromLatin1(is_signed ? question->key : question->manifest)},
         {u"title"_s,

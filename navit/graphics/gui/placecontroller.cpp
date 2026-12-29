@@ -13,6 +13,7 @@
 #include "core/geometry.h"
 #include "core/map_transform.h"
 #include "core/place_texts.h"
+#include "core/shown_text.h"
 #include "externalprograms.h"
 #include "navithelper.h"
 #include "placeicons.h"
@@ -124,7 +125,17 @@ void PlaceController::setDescribedLater(bool is_later) {
     if (std::exchange(m_described_later, is_later) != is_later) emit describedLaterChanged();
 }
 
-/* All of these texts are from the map */
+/** All of these texts are from the map. It is done before they are put together, the marks of ShownText have to stay.
+ */
+static FoundPlace cleaned(FoundPlace place) {
+    Address &address = place.address;
+    for (QString *text :
+         {&place.name, &place.other_name, &place.context, &place.missing_number, &address.house_number,
+          &address.street})
+        *text = clean_text(*text, max_text_length);
+    return place;
+}
+
 QString PlaceController::title() const {
     return m_found ? clean_text(place_name(*m_found), max_text_length) : QString();
 }
@@ -133,13 +144,9 @@ QString PlaceController::kind() const {
     FoundPlace place = *m_found;
     /* there is a better text, see isWithoutNumbers() */
     if (m_has_no_houses) place.missing_number.clear();
-    const QString kind = clean_text(place_kind(place), max_text_length);
-    if (m_link_notice.isEmpty()) return kind;
-    return kind.isEmpty() ? m_link_notice : m_link_notice + QStringLiteral(" \u00b7 ") + kind;
+    return ShownText::joined({m_link_notice, place_kind(cleaned(std::move(place)))}, QStringLiteral(" \u00b7 "));
 }
-QString PlaceController::where() const {
-    return m_found ? clean_text(place_where(*m_found), max_text_length) : QString();
-}
+QString PlaceController::where() const { return m_found ? place_where(cleaned(*m_found)) : QString(); }
 
 QUrl PlaceController::icon() const {
     if (!m_navit) return {};

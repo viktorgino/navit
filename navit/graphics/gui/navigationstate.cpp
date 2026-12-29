@@ -13,13 +13,16 @@
 #include "core/opening_texts.h"
 #include "core/road_signs.h"
 #include "core/router.h"
+#include "core/shown_text.h"
 #include "core/tracking.h"
 #include "core/translations.h"
 #include "graphics.h"
 
 /** Like "First Street (A 1)" */
 static QString street_label(const QString &name, const QString &number) {
-    return name.isEmpty() || number.isEmpty() ? name + number : QString("%1 (%2)").arg(name, number);
+    return name.isEmpty() || number.isEmpty()
+               ? name + number
+               : QString("%1 (%2)").arg(ShownText::isolated(name), ShownText::isolated(number));
 }
 
 static bool turns_left(const RouteManeuver &maneuver) {
@@ -96,7 +99,7 @@ static QString line_hint(const RouteState &state, const NavitVehicleState &vehic
             if (ahead > 300) break;
             if (is_line(route.segments[i]) && ahead > 0)
                 return Translations::translate("The way leaves the road in %1. Follow the line then.")
-                    .arg(Navigation::formatDistance(static_cast<int>(ahead), imperial));
+                    .arg(ShownText::isolated(Navigation::formatDistance(static_cast<int>(ahead), imperial)));
         }
         return {};
     }
@@ -108,7 +111,7 @@ static QString line_hint(const RouteState &state, const NavitVehicleState &vehic
     if (distance < on_line)
         return on_street ? QString() : Translations::translate("There is no road here. Follow the line.");
     return Translations::translate("There is no road here. The line is %1 away.")
-        .arg(Navigation::formatDistance(static_cast<int>(distance), imperial));
+        .arg(ShownText::isolated(Navigation::formatDistance(static_cast<int>(distance), imperial)));
 }
 
 void NavigationReader::read() {

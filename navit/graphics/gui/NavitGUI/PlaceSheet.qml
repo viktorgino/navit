@@ -287,7 +287,7 @@ Rectangle {
                     readonly property string stop: __root.destinations[__root.stopPosition - 1] ?? ""
 
                     visible: __root.choosingStop
-                    text: stop ? qsTr("After %1").arg(stop) : qsTr("First stop")
+                    text: stop ? qsTr("After %1").arg(Theme.isolated(stop)) : qsTr("First stop")
                 }
 
                 PlainText {
@@ -318,7 +318,7 @@ Rectangle {
                     readonly property string stop: __root.destinations[__root.stopPosition] ?? ""
 
                     visible: __root.choosingStop
-                    text: stop ? qsTr("Before %1").arg(stop) : qsTr("New destination")
+                    text: stop ? qsTr("Before %1").arg(Theme.isolated(stop)) : qsTr("New destination")
                 }
 
                 Line {
@@ -332,9 +332,7 @@ Rectangle {
 
                     objectName: "kindLine"
                     visible: !__root.choosingStop && text !== ""
-                    text: [__root.place.kind, distance, hasWhere ? __root.place.where : ""].filter((part) => {
-                        return part !== "";
-                    }).join(" \u00b7 ")
+                    text: Theme.joined([__root.place.kind, distance, hasWhere ? __root.place.where : ""])
                 }
 
                 Line {
@@ -366,7 +364,7 @@ Rectangle {
                         id: openingMetrics
 
                         font: openingLine.font
-                        text: (details.opensLast ? " \u00b7 " : "") + __root.place.opening
+                        text: details.opensLast ? Theme.following(__root.place.opening) : __root.place.opening
                     }
 
                     TextMetrics {
@@ -380,16 +378,17 @@ Rectangle {
                         id: openingLine
 
                         readonly property real space: parent.width - (arrow.visible ? arrow.width : 0)
+                        readonly property real start: details.opensLast ? positionLine.width : 0
 
                         objectName: "openingLine"
-                        x: details.opensLast ? positionLine.width : 0
+                        x: Theme.placed(start, width, parent.width)
                         width: details.isLong ? space : Math.min(implicitWidth, space)
                         visible: details.hasOpening
                         wrapMode: details.isLong ? Text.Wrap : Text.NoWrap
                         maximumLineCount: details.wraps || __root.showsDetails ? 2 : 1
                         text: {
                             if (details.opensLast)
-                                return positionLine.fullWidth + Math.ceil(openingMetrics.advanceWidth) <= space ? openingMetrics.text : " \u00b7 " + __root.place.openingBrief;
+                                return positionLine.fullWidth + Math.ceil(openingMetrics.advanceWidth) <= space ? openingMetrics.text : Theme.following(__root.place.openingBrief);
 
                             return details.isLong && maximumLineCount === 1 ? __root.place.openingBrief : __root.place.opening;
                         }
@@ -407,10 +406,11 @@ Rectangle {
                         readonly property bool isAfterState: openingLine.visible && !details.opensLast
                         //* Of the summary, if nothing is cut
                         readonly property real fullWidth: Math.ceil(summaryMetrics.advanceWidth) + 1
+                        readonly property real start: isAfterState ? openingLine.width : 0
 
                         objectName: "summaryLine"
-                        x: isAfterState ? openingLine.width : 0
-                        width: details.opensLast ? Math.min(fullWidth, openingLine.space - openingLine.width) : openingLine.space - x
+                        x: Theme.placed(start, width, parent.width)
+                        width: details.opensLast ? Math.min(fullWidth, openingLine.space - openingLine.width) : openingLine.space - start
                         // A few letters behind the state are of no use, half of a position even less. A driver has no time for them.
                         visible: !isAfterState || (!__root.driving.reduced && rest !== "" && width >= (isSummary ? Theme.smallTextSize * 4 : implicitWidth))
                         wrapMode: Text.Wrap
@@ -423,7 +423,7 @@ Rectangle {
                             if (__root.place.withoutNumbers)
                                 return qsTr("No house numbers in the map");
 
-                            return isAfterState && rest !== "" ? " \u00b7 " + rest : rest;
+                            return isAfterState && rest !== "" ? Theme.following(rest) : rest;
                         }
                         color: __root.hasNumbers ? Theme.accent : isSummary ? Theme.foreground : Theme.secondary
                     }

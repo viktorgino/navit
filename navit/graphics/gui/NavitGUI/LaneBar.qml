@@ -19,6 +19,9 @@ Rectangle {
     readonly property int parts: lanes.length + (before > 0 ? 1 : 0) + (after > 0 ? 1 : 0)
     readonly property real cellWidth: parts > 0 ? Math.min(textSize * 3, (maximumWidth - height * 0.3) / parts) : 0
 
+    // It is about the road, and not about the language
+    LayoutMirroring.enabled: false
+    LayoutMirroring.childrenInherit: true
     implicitWidth: cellWidth * parts + height * 0.3
     implicitHeight: textSize * 4.6
     color: Theme.surface

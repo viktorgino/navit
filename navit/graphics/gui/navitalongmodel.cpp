@@ -8,6 +8,7 @@
 #include "core/clock.h"
 #include "core/geometry.h"
 #include "core/place_texts.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "navithelper.h"
 #include "placeicons.h"
@@ -118,11 +119,11 @@ QVariant NavitAlongModel::data(const QModelIndex &index, int role) const {
 void NavitAlongModel::searchCategories(const QStringList &ids) {
     QStringList titles;
     for (const QString &id : ids) titles += category_title(id);
-    begin({.categories = ids}, titles.join(QStringLiteral(" / ")));
+    begin({.categories = ids}, ShownText::joined(titles, QStringLiteral(" / ")));
 }
 
 void NavitAlongModel::searchText(const QString &text) {
-    begin({.text = text.trimmed()}, QStringLiteral("\"%1\"").arg(text.trimmed()));
+    begin({.text = text.trimmed()}, QStringLiteral("\"%1\"").arg(ShownText::isolated(text.trimmed())));
 }
 
 void NavitAlongModel::begin(AlongRequest request, const QString &title) {

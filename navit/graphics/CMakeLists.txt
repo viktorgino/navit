@@ -80,6 +80,7 @@ navit_add_plugin(
     gui/placeicons.cpp
     gui/resultsfinder.h
     gui/returntimer.h
+    gui/showntexts.h
     gui/returntimer.cpp
     gui/routecontroller.h
     gui/routecontroller.cpp

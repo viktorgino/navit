@@ -17,6 +17,7 @@
 
 #include "core/core_thread.h"
 #include "core/logging.h"
+#include "core/translations.h"
 #include "graphics/gui/clusterscreen.h"
 #include "graphics/gui/navigationstate.h"
 #include "gui_fixture.h"
@@ -83,6 +84,12 @@ class TestCluster : public QObject {
    private slots:
     void initTestCase() {
         m_pictures = qEnvironmentVariable("NAVIT_TEST_SCREENSHOTS");
+#ifdef NAVIT_TEST_LOCALE_DIR
+        /* one that has no texts yet, but another direction */
+        const QString language = qEnvironmentVariable("NAVIT_TEST_LANGUAGE", "C");
+        QCOMPARE(Translations::load(language, NAVIT_TEST_LOCALE_DIR), language != "C");
+        QCOMPARE(Translations::isRightToLeft(), language != "C");
+#endif
         m_gui.start([this](QJsonObject &config) {
             m_gui.addRoads(config);
             /* only the labels have names */

@@ -272,7 +272,7 @@ Item {
                 anchors.fill: parent
 
                 Rectangle {
-                    x: tabBar.currentIndex === 1 ? width : 0
+                    x: (tabBar.currentIndex === 1) !== Theme.mirrored ? width : 0
                     width: parent.width / 2
                     color: Theme.surface
                     anchors.bottomMargin: parent.radius
@@ -306,7 +306,7 @@ Item {
 
         function openAt(item, x, y) {
             kind = item.modelData;
-            popup(__root, __root.mapFromItem(item, x, y));
+            popupAt(__root, __root.mapFromItem(item, x, y));
         }
 
         addBookmark: false

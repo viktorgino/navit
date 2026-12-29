@@ -7,6 +7,7 @@
 
 #include "core/clock.h"
 #include "core/place_texts.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "placeicons.h"
 
@@ -112,9 +113,8 @@ QString NavitPOIModel::address(const PoiResult &poi) {
 /** With what it is, like in the results for a text. The lists for the buttons never had that. */
 QString NavitPOIModel::detail(const PoiResult &poi) const {
     const QString kind = m_request.categories.isEmpty() ? QString() : kind_title(poi.tag);
-    QStringList parts{kind == name(poi) ? QString() : kind, address(poi)};
-    parts.removeAll(QString());
-    return parts.join(QStringLiteral(" \u00b7 "));
+    const QStringList parts{kind == name(poi) ? QString() : kind, address(poi)};
+    return ShownText::joined(parts, QStringLiteral(" \u00b7 "));
 }
 
 QString NavitPOIModel::searchedDistance() const {

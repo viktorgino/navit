@@ -10,6 +10,7 @@
 
 #include "core/navigation.h"
 #include "core/router.h"
+#include "core/shown_text.h"
 #include "navigationstate.h"
 
 static bool is_calculating(RouteStatus status) {
@@ -220,19 +221,19 @@ QStringList NavitAlternativesModel::notices(const RouteChoice &choice) const {
         const QString length = Navigation::formatDistance(choice.roads[kind], m_imperial);
         switch (kind) {
             case RoadKind::Toll:
-                ret << tr("Includes a toll road (%1)").arg(length);
+                ret << tr("Includes a toll road (%1)").arg(ShownText::isolated(length));
                 break;
             case RoadKind::Motorway:
-                ret << tr("Includes a motorway (%1)").arg(length);
+                ret << tr("Includes a motorway (%1)").arg(ShownText::isolated(length));
                 break;
             case RoadKind::Ferry:
-                ret << tr("Includes a ferry (%1)").arg(length);
+                ret << tr("Includes a ferry (%1)").arg(ShownText::isolated(length));
                 break;
             case RoadKind::Unpaved:
-                ret << tr("Includes an unpaved road (%1)").arg(length);
+                ret << tr("Includes an unpaved road (%1)").arg(ShownText::isolated(length));
                 break;
             case RoadKind::Seasonal:
-                ret << tr("Includes a road that may be closed in winter (%1)").arg(length);
+                ret << tr("Includes a road that may be closed in winter (%1)").arg(ShownText::isolated(length));
                 break;
         }
     }

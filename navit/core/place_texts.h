@@ -12,6 +12,9 @@
  *
  * Plain functions of plain values. The names come from the map: they can be long, and they can have letters that mean
  * something in HTML. Only line breaks are removed.
+ *
+ * place_kind(), place_where(), place_detail() and category_title() are only for the screen, see ShownText. The labels
+ * are also saved and searched, so they have no invisible marks.
  */
 
 /** @brief What a place is, like `Pharmacy` for `amenity=pharmacy`. Empty if there is no text for it. */

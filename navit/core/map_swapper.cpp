@@ -13,6 +13,7 @@
 #include "core/logging.h"
 #include "core/read_failures.h"
 #include "core/region_package.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "runtime_paths.h"
 
@@ -148,7 +149,8 @@ void MapSwapper::startOpening() {
 void MapSwapper::opened(const Opened &opened) {
     if (opened.is_gone) emit storageChanged();
     if (!opened.gone.isEmpty()) {
-        const QString names = opened.gone.join(QStringLiteral(", "));
+        const QString names = opened.gone.size() == 1 ? ShownText::isolated(opened.gone.front())
+                                                      : ShownText::joined(opened.gone, QStringLiteral(", "));
         emit noticed(
             opened.gone.size() == 1 ? Translations::translate("The map '%1' isn't there any more.").arg(names)
                                     : Translations::translate("These maps aren't there any more: %1").arg(names));
@@ -367,7 +369,7 @@ MapSwapper::Opened MapSwapper::openMaps() {
             if (map.next_notice.hasExpired()) ret.gone << map.name;
             map.next_notice.setRemainingTime(m_times.try_again);
         }
-        problems << Translations::translate("The map '%1' isn't there any more.").arg(map.name);
+        problems << Translations::translate("The map '%1' isn't there any more.").arg(ShownText::isolated(map.name));
         watched.push_back(std::move(map));
     }
     m_watched = std::move(watched);

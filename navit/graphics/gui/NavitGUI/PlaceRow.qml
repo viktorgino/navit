@@ -85,7 +85,6 @@ Rectangle {
 
             PlainText {
                 width: parent.width
-                horizontalAlignment: Text.AlignLeft
                 maximumLineCount: 1
                 elide: Text.ElideRight
                 text: __root.name
@@ -109,7 +108,7 @@ Rectangle {
                     id: distanceBefore
 
                     visible: __root.opening !== "" && secondLine.shownDistance !== ""
-                    text: secondLine.shownDistance + " · "
+                    text: Theme.followed(secondLine.shownDistance)
                 }
 
                 SecondLine {
@@ -131,11 +130,9 @@ Rectangle {
                     visible: text !== "" && (__root.opening === "" || space > Theme.smallTextSize * 4)
                     text: {
                         if (__root.opening !== "")
-                            return __root.detail !== "" ? " · " + __root.detail : "";
+                            return __root.detail !== "" ? Theme.following(__root.detail) : "";
 
-                        return [secondLine.shownDistance, __root.detail].filter((part) => {
-                            return part !== "";
-                        }).join(" · ");
+                        return Theme.joined([secondLine.shownDistance, __root.detail]);
                     }
                 }
 
@@ -198,7 +195,6 @@ Rectangle {
     }
 
     component SecondLine: PlainText {
-        horizontalAlignment: Text.AlignLeft
         maximumLineCount: 1
         elide: Text.ElideRight
         color: Theme.secondary
