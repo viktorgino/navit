@@ -1,5 +1,6 @@
 #include "core/street_closure.h"
 
+#include "core/shown_text.h"
 #include "core/translations.h"
 
 static QString shown_time(const QTime &time) { return time.toString(QStringLiteral("HH:mm")); }
@@ -10,7 +11,7 @@ QString StreetClosure::text() const {
         return isPermit ? Translations::translate("Permit needed at certain times")
                         : Translations::translate("No through traffic at certain times");
     return (isPermit ? Translations::translate("Permit needed %1") : Translations::translate("No through traffic %1"))
-        .arg(QStringLiteral("%1\u2013%2").arg(shown_time(local_from), shown_time(local_to)));
+        .arg(ShownText::isolated(QStringLiteral("%1\u2013%2").arg(shown_time(local_from), shown_time(local_to))));
 }
 
 QString StreetClosure::changeText(bool is_avoided) const {

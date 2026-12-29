@@ -29,6 +29,7 @@
 #include "core/disk_files.h"
 #include "core/download_rules.h"
 #include "core/logging.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 
 using std::chrono::milliseconds;
@@ -75,7 +76,7 @@ QString DownloadStatus::text() const {
         case DownloadFailure::DiskFull:
             if (missing < 0) return translate("There is not enough free space.");
             return translate("There is not enough free space, %1 more are needed.")
-                .arg(QLocale().formattedDataSize(missing));
+                .arg(ShownText::isolated(ShownText::withUsualDigits(QLocale().formattedDataSize(missing))));
         case DownloadFailure::WriteError:
             return translate("The file can't be saved. Check the storage.");
     }

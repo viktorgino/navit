@@ -14,6 +14,7 @@
 #include "core/map_ground.h"
 #include "core/plugin_registry.h"
 #include "core/region_package.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "runtime_paths.h"
 
@@ -283,7 +284,7 @@ static void remove_old_builds(std::vector<Map> &maps, QStringList &problems) {
             continue;
         }
         const QString problem = Translations::translate("%1: only the newest one of its maps is used (%2)")
-                                    .arg(package->name(), QString::number(best->package()->build));
+                                    .arg(ShownText::isolated(package->name()), QString::number(best->package()->build));
         qCWarning(lcMap).noquote() << "Not using the map" << map.options().path + ":" << problem;
         problems << problem;
     }

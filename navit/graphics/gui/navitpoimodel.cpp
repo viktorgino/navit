@@ -100,14 +100,14 @@ QString NavitPOIModel::label(const PoiResult &poi) const {
     return address.isEmpty() ? name(poi) : QString("%1, %2").arg(name(poi), address);
 }
 
-/** Everything is nearby, so the street and the town are enough */
+/** Everything is nearby, so the street and the town are enough. It is only shown, label() has what is saved. */
 QString NavitPOIModel::address(const PoiResult &poi) {
     Address address = poi.address;
     if (poi.ref) {
         address.postal.clear();
         address.country.clear();
     }
-    return address.toString();
+    return ShownText::address(address.parts());
 }
 
 /** With what it is, like in the results for a text. The lists for the buttons never had that. */

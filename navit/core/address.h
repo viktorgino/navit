@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <QString>
+#include <QStringList>
 
 #include "core/map_set.h"
 #include "core/place_index.h"
@@ -24,6 +25,8 @@ struct Address {
 
     bool operator==(const Address &) const = default;
 
+    /** What is between the commas of toString(), for ShownText::address() */
+    QStringList parts() const;
     /** For people, for example `Main Street 5, 12345 Springfield, Germany` */
     QString toString() const;
 };

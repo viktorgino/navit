@@ -18,11 +18,11 @@
 #include "core/translations.h"
 #include "graphics.h"
 
-/** Like "First Street (A 1)" */
+/** Like "First Street (A 1)". The name isn't isolated: it is the only text here that has a direction, so the number is
+ * always behind it, for the Hebrew ones on their left. */
 static QString street_label(const QString &name, const QString &number) {
-    return name.isEmpty() || number.isEmpty()
-               ? name + number
-               : QString("%1 (%2)").arg(ShownText::isolated(name), ShownText::isolated(number));
+    return name.isEmpty() || number.isEmpty() ? name + number
+                                              : QString("%1 (%2)").arg(name, ShownText::isolated(number));
 }
 
 static bool turns_left(const RouteManeuver &maneuver) {

@@ -208,7 +208,7 @@ Rectangle {
                     else if (isNotice)
                         parts.push(place.arrivalNotice);
                     else if (__root.arrivalTime !== "" && !__root.message)
-                        parts.push(qsTr("Arrival at %1").arg(__root.arrivalTime));
+                        parts.push(qsTr("Arrival at %1").arg(Theme.isolated(__root.arrivalTime)));
                     return Theme.joined(parts);
                 }
             }

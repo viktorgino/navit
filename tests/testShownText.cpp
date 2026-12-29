@@ -1,18 +1,17 @@
 #include <QFontDatabase>
-#include <QGlyphRun>
 #include <QImage>
 #include <QPainter>
 #include <QTest>
-#include <QTextLayout>
-#include <QTextLine>
 #include <algorithm>
 
 #include "core/address.h"
 #include "core/place_texts.h"
 #include "core/prompt_builder.h"
 #include "core/shown_text.h"
+#include "core/street_closure.h"
 #include "core/translations.h"
 #include "test_fonts.h"
+#include "text_order.h"
 
 /** An invented name of a town and of a street in Hebrew, and the same in Arabic */
 static const QString hebrew = QString::fromUtf8("\u05e2\u05dc\u05e4\u05d4"),
@@ -23,24 +22,6 @@ class TestShownText : public QObject {
     Q_OBJECT
 
     static QString part(const QString &text) { return QChar(0x2068) + text + QChar(0x2069); }
-
-    /** @return Where a word begins on the screen, from the left edge. The line is as wide as it needs. */
-    static double placeOf(const QString &line, const QString &word) {
-        QTextLayout layout(line, QGuiApplication::font());
-        QTextOption option;
-        option.setTextDirection(Qt::LayoutDirectionAuto);
-        layout.setTextOption(option);
-        layout.beginLayout();
-        QTextLine only = layout.createLine();
-        layout.endLayout();
-        const int first = static_cast<int>(line.indexOf(word));
-        if (first < 0) qFatal("The word isn't in the line");
-        double ret = only.x() + only.naturalTextWidth();
-        for (const QGlyphRun &run : only.glyphRuns(first, static_cast<int>(word.size()))) {
-            for (const QPointF &letter : run.positions()) ret = std::min(ret, letter.x());
-        }
-        return ret;
-    }
 
    private slots:
     void initTestCase() { QVERIFY(load_test_fonts()); }
@@ -140,20 +121,21 @@ class TestShownText : public QObject {
         QFETCH(QString, name);
         QFETCH(bool, right_to_left);
         const QString line = ShownText::joined({"1.2 km", name, "10 min"}, " \u00b7 ", right_to_left);
-        const double distance = placeOf(line, "1.2 km"), middle = placeOf(line, name), time = placeOf(line, "10 min");
+        const double distance = place_of(line, "1.2 km"), middle = place_of(line, name),
+                     time = place_of(line, "10 min");
         QVERIFY2(
             right_to_left ? distance > middle && middle > time : distance < middle && middle < time, qPrintable(line));
         /* the number stays before its unit */
-        QVERIFY(placeOf(line, "1.2") < placeOf(line, "km"));
-        QVERIFY(placeOf(line, "10") < placeOf(line, "min"));
+        QVERIFY(place_of(line, "1.2") < place_of(line, "km"));
+        QVERIFY(place_of(line, "10") < place_of(line, "min"));
 
         /* in a sentence of the interface, whatever that is written in */
         const QString sentence =
             (right_to_left ? QString::fromUtf8("\u05e8\u05d7\u05d5\u05d1") : QString("Beta")) + ": %1 (%2)";
         const QString text =
             sentence.arg(ShownText::isolated(name, right_to_left), ShownText::isolated("1.2 km", right_to_left));
-        QCOMPARE(placeOf(text, name) > placeOf(text, "1.2"), right_to_left);
-        QVERIFY(placeOf(text, "1.2") < placeOf(text, "km"));
+        QCOMPARE(place_of(text, name) > place_of(text, "1.2"), right_to_left);
+        QVERIFY(place_of(text, "1.2") < place_of(text, "km"));
     }
 
     /** Also with a font that doesn't know them, there is no box instead */
@@ -181,8 +163,19 @@ class TestShownText : public QObject {
     void untranslatedSentence() {
         QVERIFY(Translations::load("ckb", NAVIT_TEST_LOCALE_DIR));
         const QString text = QString("The map of %1 has errors.").arg(ShownText::isolated("Alpha"));
-        QVERIFY(placeOf(text, ".") > placeOf(text, "errors"));
-        QVERIFY(placeOf(text, "The") < placeOf(text, "Alpha"));
+        QVERIFY(place_of(text, ".") > place_of(text, "errors"));
+        QVERIFY(place_of(text, "The") < place_of(text, "Alpha"));
+    }
+
+    /** The first time stays on the left, like in the opening hours */
+    void hoursOfAStreet() {
+        const StreetClosure closure{.local_from = QTime(9, 0), .local_to = QTime(18, 0)};
+        const QString hours = QString::fromUtf8("09:00\u201318:00");
+        QVERIFY2(closure.text().endsWith(' ' + hours), qPrintable(closure.text()));
+        for (const char *language : {"he", "ar"}) {
+            QVERIFY(Translations::load(language, NAVIT_TEST_LOCALE_DIR));
+            QVERIFY2(closure.text().contains(part(hours)), qPrintable(closure.text()));
+        }
     }
 
     /** What is saved, searched, exported and spoken is made of these */

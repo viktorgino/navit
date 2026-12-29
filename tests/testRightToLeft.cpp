@@ -13,16 +13,21 @@
 #include <map>
 
 #include "core/bookmarks_store.h"
+#include "core/open_requests.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 #include "graphics/gui/keynavigator.h"
 #include "graphics/gui/linkcontroller.h"
 #include "graphics/gui/navigationstate.h"
+#include "graphics/gui/navitpoimodel.h"
 #include "graphics/gui/placecontroller.h"
 #include "graphics/gui/searchcontroller.h"
+#include "graphics/gui/tourcontroller.h"
 #include "gui_fixture.h"
 #include "indexed_package.h"
 #include "lane_text.h"
 #include "test_parts.h"
+#include "text_order.h"
 
 /** An invented street and an invented shop in Hebrew */
 static const QString street = QString::fromUtf8("\u05e8\u05d7\u05d5\u05d1 \u05d4\u05e0\u05de\u05dc"),
@@ -319,6 +324,80 @@ class TestRightToLeft : public QObject {
         QVERIFY(!saved().contains("\\u20", Qt::CaseInsensitive));
         store().removeFavourite(0);
         store().clearRecents();
+    }
+
+    /** The name of a street is read before its number. It is the same line as in every other language. */
+    void numbersAreBehindTheStreet() {
+        const auto shown = [](const QString &name, const QString &number) {
+            Maneuver maneuver;
+            maneuver.streetName = name;
+            maneuver.streetNameSystematic = number;
+            return NavigationReader::describe(maneuver, false);
+        };
+        for (const char *language : {"ckb", "he", "C"}) {
+            setLanguage(language);
+            for (const char *number : {"A7", "A7;B 2", "42"}) {
+                const QString hebrew = shown(street, number), latin = shown("Harbour Road", number);
+                QVERIFY2(place_of(hebrew, street) > place_of(hebrew, number), number);
+                QVERIFY2(place_of(latin, "Harbour") < place_of(latin, number), number);
+            }
+            QVERIFY(hasMarks(shown("Harbour Road", "A7")) == (qstrcmp(language, "C") != 0));
+            QCOMPARE(shown(street, ""), street);
+        }
+    }
+
+    /** The list of the places nearby has the address in the same order as the card of a place */
+    void addressesOfPlacesNearby() {
+        const pcoord here = GuiFixture::place(51.5002, 2.08);
+        auto *pois = m_search->findChild<SearchController *>()->pois();
+        pois->searchCategories({"supermarket"}, {here.x, here.y});
+        const auto text = [&](int row, int role) { return pois->data(pois->index(row), role).toString(); };
+        const auto row_of_shop = [&] {
+            for (int i = 0; i < pois->rowCount(); i++) {
+                if (text(i, NavitPOIModel::NameRole) == shop) return i;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(row_of_shop() >= 0);
+        const int row = row_of_shop();
+        const QString address = text(row, NavitPOIModel::DetailRole);
+        QCOMPARE(address, ShownText::address({"Near " + street, "Alphastadt"}));
+        QVERIFY(hasMarks(address));
+        QVERIFY(place_of(address, street) > place_of(address, "Alphastadt"));
+        const QString label = text(row, NavitPOIModel::LabelRole);
+        QVERIFY(label.contains(street) && !hasMarks(label));
+    }
+
+    /** A list puts its rows at the left edge, and they leave a space for the mark of the list */
+    void filesBeginAtTheRight() {
+        const QString path = m_gui.dir.filePath("places.gpx");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(
+            "<gpx version='1.1' creator='test' xmlns='http://www.topografix.com/GPX/1/1'>"
+            "<wpt lat='51.49' lon='2.05'><name>Old Oak</name></wpt></gpx>");
+        file.close();
+        QVERIFY(m_gui.navit->getOpenRequests().add(path));
+        QTRY_COMPARE(state(), "tourOpen");
+        QQuickItem *list = m_layout->findChild<QQuickItem *>("tourList");
+        QVERIFY(list);
+        const auto button = [&]() -> const QQuickItem * {
+            for (const QQuickItem *text : GuiFixture::findItems(list, "QQuickText")) {
+                const QQuickItem *row = text;
+                while (row && !row->property("chosen").isValid()) row = row->parentItem();
+                if (row && row->isVisible()) return row;
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(button());
+        QTRY_COMPARE(rect(button()).right(), rect(list).right());
+        QVERIFY(rect(button()).left() > rect(list).left() + 1);
+        setLanguage("C");
+        QTRY_COMPARE(rect(button()).left(), rect(list).left());
+        QVERIFY(rect(button()).right() < rect(list).right() - 1);
+        setLanguage("ckb");
+        m_layout->findChild<TourController *>()->close();
+        QTRY_VERIFY(state().isEmpty());
     }
 
     /** Signs, lanes and arrows are about the road. A mirrored one would send the driver to the wrong side. */

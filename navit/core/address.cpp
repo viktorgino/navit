@@ -6,8 +6,6 @@
 #include <limits>
 #include <utility>
 
-#include <QStringList>
-
 #include "core/countries.h"
 #include "core/geometry.h"
 #include "core/region_package.h"
@@ -49,19 +47,21 @@ static constexpr int max_towns_with_name = 20;
 /** Towns with more inhabitants can have districts and several postal codes */
 static constexpr item_type large_town = type_town_label_2e4;
 
-QString Address::toString() const {
+QStringList Address::parts() const {
     const auto join = [](const QString &a, const QString &b) {
         return a.isEmpty() || b.isEmpty() ? a + b : a + ' ' + b;
     };
     const auto near = [](const QString &name) { return Translations::translate("Near %1").arg(name); };
-    QStringList parts;
-    if (!street.isEmpty()) parts << (near_street ? near(street) : join(street, house_number));
-    if (!district.isEmpty() && district != town) parts << district;
+    QStringList ret;
+    if (!street.isEmpty()) ret << (near_street ? near(street) : join(street, house_number));
+    if (!district.isEmpty() && district != town) ret << district;
     if (const QString name = join(postal, town); !name.isEmpty())
-        parts << (near_town && parts.isEmpty() ? near(name) : name);
-    if (!country.isEmpty()) parts << country;
-    return parts.join(", ");
+        ret << (near_town && ret.isEmpty() ? near(name) : name);
+    if (!country.isEmpty()) ret << country;
+    return ret;
 }
+
+QString Address::toString() const { return parts().join(", "); }
 
 CoordRect area_around(Point2i center, enum projection pro, double distance) {
     /* the scale of the border that is closer to the pole, so that nothing is missing */

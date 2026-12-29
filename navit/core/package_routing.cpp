@@ -16,6 +16,7 @@
 #include "core/known_routes.h"
 #include "core/opening_hours.h"
 #include "core/region_package.h"
+#include "core/shown_text.h"
 #include "core/street_flags.h"
 #include "core/translations.h"
 
@@ -665,7 +666,7 @@ QString PackageRouting::whyNoRoute(
     std::vector<Map> packages;
     std::ranges::copy_if(maps.all(), std::back_inserter(packages), &Map::package);
     if (packages.empty() || places.empty()) return {};
-    const auto name = [](const Map &map) { return map.package()->name(); };
+    const auto name = [](const Map &map) { return ShownText::isolated(map.package()->name()); };
 
     /* the best one of the packages that have the whole trip, something else is wrong with it */
     enum { Off, Damaged, OtherVehicle, Good };
