@@ -170,15 +170,13 @@ class KeyNavigator : public QObject {
     QVariant m_page;
     QPointer<QObject> m_page_item; /**< The same if it is an object */
     QPointer<QQuickItem> m_item;
-    QPointer<QQuickItem> m_list; /**< The Flickable around it */
-    QRectF m_rect;               /**< Where it was the last time */
+    QRectF m_rect; /**< Where it was the last time */
     QRectF m_frame;
     double m_radius = 0;
     bool m_is_used = false;
     bool m_is_panning = false;
     bool m_is_typing = false;      /**< With a real keyboard */
     bool m_is_provisional = false; /**< What the page is for isn't there yet */
-    bool m_is_replaced = false;    /**< All of the list is gone, and not only the item */
     bool m_is_mouse_moved = false; /**< Its wheel isn't a knob then */
     int m_wheel = 0;               /**< What is left of the last step */
 

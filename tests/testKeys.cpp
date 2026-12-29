@@ -248,6 +248,9 @@ class TestKeys : public QObject {
     void init() {
         QVERIFY(m_gui.setVehicle("Village"));
         QTRY_VERIFY(m_gui.navit->getVehicleState().valid);
+        /* the results are sorted from the middle of the map if another test has moved it */
+        QVERIFY(QMetaObject::invokeMethod(map(), "returnToVehicle"));
+        QTRY_VERIFY(!map()->property("away").toBool());
         settle();
     }
 
@@ -599,9 +602,10 @@ class TestKeys : public QObject {
         /* there are others now */
         field()->setProperty("text", "harbour");
         waitForResults("harbour");
-        QTRY_COMPARE(current(), "Harbour Market");
+        QTRY_VERIFY(m_keys->current() && !current().startsWith("Fuels"));
         settle();
         checkFrame();
+        turnTo("Harbour Market");
 
         /* after a trip it is in the history, until the user deletes it there */
         key(Qt::Key_Return);
@@ -636,6 +640,20 @@ class TestKeys : public QObject {
         settle();
         QVERIFY(m_keys->current());
         checkFrame();
+    }
+
+    /** The knob is turned in the moment in which the first page of the search makes room for the results */
+    void turnedWhenItIsGone() {
+        openSearch();
+        key(Qt::Key_Return);
+        QTRY_VERIFY(m_gui.findItem("KeyPad")->isVisible());
+        turnTo("Favourites");
+        const QPointer<QQuickItem> tab = m_keys->current();
+        field()->setProperty("text", "harbour");
+        QTRY_VERIFY(!tab || !tab->isVisible());
+        QTest::keyClick(m_gui.window, Qt::Key_Backtab);
+        QVERIFY(m_keys->current() && m_keys->current() != tab);
+        QVERIFY(m_keys->current()->isVisible());
     }
 
     /** The driver can't type, but he doesn't have to look for the frame either */

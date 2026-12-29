@@ -301,10 +301,6 @@ void KeyNavigator::update() {
         }
     }
     else if (context) {
-        std::vector<const QQuickItem *> others; /* only to be compared, they can be deleted already */
-        for (const Target &target : m_targets) {
-            if (m_list && target.list == m_list && target.item != m_item) others.push_back(target.item);
-        }
         scan();
         if (const Target *target = find(m_item)) {
             m_lost.invalidate();
@@ -318,16 +314,11 @@ void KeyNavigator::update() {
             focusFirst(); /* there was nothing yet that the user has chosen */
         }
         else if (!m_lost.isValid()) {
-            m_is_replaced =
-                !others.empty() && std::ranges::none_of(others, [this](const QQuickItem *it) { return find(it); });
             m_lost.start();
             m_check.start();
         }
         else if (m_lost.elapsed() < lost_time) {
             m_check.start();
-        }
-        else if (m_is_replaced) {
-            focusFirst(); /* other results */
         }
         else {
             focusNearest();
@@ -448,7 +439,6 @@ void KeyNavigator::focus(const Target &target, bool is_provisional) {
     QQuickItem *item = target.item;
     QQuickItem *list = target.list;
     m_item = item;
-    m_list = list;
     m_rect = target.rect;
     m_is_provisional = is_provisional;
     m_lost.invalidate();
@@ -543,7 +533,7 @@ void KeyNavigator::turn(int direction) {
         const auto after = std::ranges::find_if(m_targets, [this](const Target &target) {
             return target.context == m_context && target.rect.center().y() >= m_rect.center().y();
         });
-        next = after - m_targets.begin() - (direction < 0 ? 1 : 0);
+        next = std::max<qsizetype>(0, after - m_targets.begin() - (direction < 0 || after == m_targets.end() ? 1 : 0));
     }
     const bool is_there = next >= 0 && next < qsizetype(m_targets.size());
     if (list && !(is_there && m_targets[next].list == list) && canScroll(list, direction) && reveal(list, direction))
