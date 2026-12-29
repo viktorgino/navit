@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include <QQuickItem>
+
 #include "core/core_thread.h"
 #include "core/map_transform.h"
 
@@ -46,6 +48,8 @@ MapCameraController::MapCameraController(QObject *parent) : QObject(parent) {
 /** The next start of Navit shows it again, and another view of the map begins there */
 void MapCameraController::sendCenter() const {
     if (!m_navit) return;
+    /* a view that was just replaced still exists for a moment, and the new one has its own place already */
+    if (const auto *view = qobject_cast<const QQuickItem *>(parent()); view && !view->window()) return;
     const QPoint center = m_camera.center.toPoint();
     struct pcoord position = {projection_mg, center.x(), center.y()};
     m_navit->getNavit().set_center(&position, 0);

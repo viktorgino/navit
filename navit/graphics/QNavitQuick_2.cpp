@@ -206,6 +206,8 @@ void QNavitQuick_2::setPitch(int pitch) {
 void QNavitQuick_2::sendPitch(int pitch) {
     if (m_navit) {
         postToNavit([pitch](NavitInterface &navit) { navit.setPitch(pitch); });
+        /* the core turns the map around another place, see setFollowVehicle() */
+        if (m_followVehicle) centerOnPosition();
         m_pitch = pitch;
         emit propertiesChanged();
     }
@@ -226,6 +228,8 @@ void QNavitQuick_2::setFollowVehicle(bool followVehicle) {
     /* This is the last one, the automatic zoom would wait after the scale was changed otherwise. It is always sent: the
      * core can be busy, and it is read again before that. */
     postToNavit([=](NavitInterface &navit) { navit.setFollowVehicle(followVehicle); });
+    /* the core only moves the map with the next position, and a parked vehicle doesn't send one */
+    if (followVehicle) centerOnPosition();
 }
 
 void QNavitQuick_2::saveSettings() {
@@ -300,6 +304,7 @@ void QNavitQuick_2::setOrientation(int orientation) {
 
 void QNavitQuick_2::sendOrientation(int orientation) {
     postToNavit([=](NavitInterface &navit) { navit.setOrientation(orientation); });
+    if (m_followVehicle) centerOnPosition();
 }
 
 NavitController *QNavitQuick_2::navitController() { return m_navit; }
