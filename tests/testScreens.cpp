@@ -11,6 +11,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <map>
 #include <tuple>
 
 #include "core/bookmarks_store.h"
@@ -287,6 +288,17 @@ class TestScreens : public QObject {
                     item->childItems(),
                     [](const QQuickItem *child) { return child->objectName() == "scrollMark" && child->isVisible(); }),
                 "There are more rows, and no mark that tells it");
+
+        /* A list puts all of its rows at x = 0. One that is narrower would be at the wrong edge from right to left. */
+        if (Translations::isRightToLeft() && item->inherits("QQuickListView") &&
+            item->property("orientation").toInt() == Qt::Vertical) {
+            const auto *content = item->property("contentItem").value<QQuickItem *>();
+            for (const QQuickItem *row : content->childItems()) {
+                /* the mark behind the current row has nothing in it, and still the size from before */
+                if (row->isVisible() && row->x() == 0 && !row->childItems().isEmpty())
+                    QVERIFY2(std::abs(row->width() - item->width()) < 1, describe(row) + " isn't as wide as its list");
+            }
+        }
 
         const bool is_text = item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
         const bool is_icon = item->inherits("Icon") && !item->property("source").toUrl().isEmpty();
@@ -1955,12 +1967,46 @@ class TestScreens : public QObject {
             return nullptr;
         };
         QVERIFY(list());
+        /* where each line of buttons begins and ends, seen from the edge where the reading begins */
+        const auto edges = [&] {
+            const QRectF area = GuiFixture::rect(list());
+            std::map<int, std::pair<double, double>> lines;
+            for (const QQuickItem *button : GuiFixture::findItems(list(), "")) {
+                if (button->objectName() != "houseNumber" || !button->isVisible()) continue;
+                const QRectF rect = GuiFixture::rect(button);
+                const double begin = m_mirrored ? area.right() - rect.right() : rect.left() - area.left();
+                const auto [line, is_new] = lines.try_emplace(qRound(rect.y()), begin, begin + rect.width());
+                if (is_new) continue;
+                line->second.first = std::min(line->second.first, begin);
+                line->second.second = std::max(line->second.second, begin + rect.width());
+            }
+            return lines;
+        };
+        /* every line begins there, also a short one and one that was made while the list was scrolled */
+        const auto check_edges = [&](bool has_short_line) {
+            const auto lines = edges();
+            QVERIFY(lines.size() > 1);
+            double shortest = list()->width();
+            for (const auto &[y, line] : lines) {
+                QVERIFY2(std::abs(line.first) < 1, qPrintable(QString("%1: %2").arg(y).arg(line.first)));
+                shortest = std::min(shortest, line.second);
+            }
+            QCOMPARE(shortest < list()->width() * 0.9, has_short_line);
+        };
+        check_edges(false);
+        if (QTest::currentTestFailed()) return;
         QVERIFY(QMetaObject::invokeMethod(list(), "positionViewAtEnd"));
         show_page("end", drawer);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QMetaObject::invokeMethod(list(), "positionViewAtEnd"));
+        arrange(drawer);
+        check_edges(false);
         if (QTest::currentTestFailed()) return;
         for (const auto &[name, text] : {std::pair("filter", "12"), {"missing", "97"}, {"near-estimated", "65"}}) {
             model->setFilter(text);
             show_page(name, drawer);
+            if (QTest::currentTestFailed()) return;
+            if (qstrcmp(name, "filter") == 0) check_edges(true);
             if (QTest::currentTestFailed()) return;
         }
         QVERIFY(model->isNearApproximate());
@@ -3689,8 +3735,9 @@ class TestScreens : public QObject {
         if (QTest::currentTestFailed()) return;
         reset();
         struct pcoord end = GuiFixture::place(48.1030, 11.5031);
-        m_gui.navit->set_destination(&end, qPrintable(name), 1);
+        m_gui.navit->set_destination(&end, name.toUtf8().constData(), 1);
         QTRY_COMPARE(m_layout->state(), "routeOverview");
+        QTRY_VERIFY(findText(name) && isIn(findText(name), "RoutePreview"));
         show_page("route", nullptr);
         if (QTest::currentTestFailed()) return;
         QVERIFY(QMetaObject::invokeMethod(item("RoutePreview"), "started"));

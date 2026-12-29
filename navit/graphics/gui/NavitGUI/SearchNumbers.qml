@@ -132,7 +132,9 @@ Item {
                 required property var buttons
                 required property bool wide
 
-                x: Theme.placed(0, width, list.width)
+                // The list puts each row at x = 0 whatever that is bound to. From right to left the buttons begin at the
+                // other end of the row, which has to be the one of the list.
+                width: Theme.mirrored ? list.width : implicitWidth
                 spacing: Theme.spacing
 
                 Repeater {
@@ -166,7 +168,8 @@ Item {
         }
         property bool wide: false
         // with the space behind it, which is where the mark of the list is at the end of the line
-        readonly property real unit: list.width / __root.houses.columns
+        // From right to left the row begins at the edge that cuts the list, and a part of a pixel would cost its border.
+        readonly property real unit: Theme.mirrored ? Math.floor(list.width / __root.houses.columns) : list.width / __root.houses.columns
 
         objectName: "houseNumber"
         width: unit * house.columns - Theme.spacing

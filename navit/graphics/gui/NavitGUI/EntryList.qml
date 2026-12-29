@@ -44,6 +44,8 @@ ListView {
         view: __root
     }
 
+    // As wide as the list, which puts each row at x = 0 whatever that is bound to. What is in it leaves the space for the
+    // mark, at the end of the line.
     delegate: Item {
         id: row
 
@@ -65,12 +67,13 @@ ListView {
         readonly property bool isHeading: kind === "heading"
         readonly property bool isSwitch: kind === "switch"
 
-        x: Theme.placed(0, width, __root.width)
-        width: __root.rowWidth
+        width: __root.width
         height: isHeading ? heading.height : isSwitch ? Theme.touchSize : entry.height
 
         Loader {
-            anchors.fill: parent
+            anchors.left: parent.left
+            width: __root.rowWidth
+            height: parent.height
             active: row.isSwitch
 
             sourceComponent: SwitchRow {
@@ -89,7 +92,8 @@ ListView {
 
             readonly property bool hasSearch: row.region === "" && row.isHeading && row.index === __root.searchRow
 
-            width: parent.width
+            anchors.left: parent.left
+            width: __root.rowWidth
             height: hasSearch ? Theme.touchSize + Theme.spacing : headingText.implicitHeight + Theme.spacing * 2.5
             visible: row.isHeading
 
@@ -125,7 +129,8 @@ ListView {
         Rectangle {
             id: entry
 
-            width: parent.width
+            anchors.left: parent.left
+            width: __root.rowWidth
             height: Math.max(Theme.touchSize, content.implicitHeight + Theme.spacing * 1.5)
             visible: !row.isHeading && !row.isSwitch
             radius: Theme.radius / 2

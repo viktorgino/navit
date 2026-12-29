@@ -153,32 +153,43 @@ Rectangle {
                 }
             }
 
-            delegate: Choice {
+            // As wide as the list, which puts each row at x = 0 whatever that is bound to
+            delegate: Item {
+                id: line
+
                 required property int index
                 required property var modelData
 
-                x: Theme.placed(0, width, list.width)
-                width: list.width - Theme.spacing
-                name: modelData.name
-                detail: modelData.detail || modelData.folder || ""
-                chosen: __root.page === TourController.Content ? index === __root.tours.current : __root.page === TourController.Export && index === __root.folder
-                icon: {
-                    if (__root.page === TourController.Export)
-                        return "assets/ionicons/md-folder.svg";
+                width: list.width
+                height: choice.height
 
-                    if (modelData.kind === "places")
-                        return "assets/ionicons/md-bookmark.svg";
+                Choice {
+                    id: choice
 
-                    return __root.page === TourController.Files ? "assets/ionicons/md-document.svg" : "assets/ionicons/md-map.svg";
+                    anchors.left: parent.left
+                    width: list.width - Theme.spacing
+                    name: line.modelData.name
+                    detail: line.modelData.detail || line.modelData.folder || ""
+                    chosen: __root.page === TourController.Content ? line.index === __root.tours.current : __root.page === TourController.Export && line.index === __root.folder
+                    icon: {
+                        if (__root.page === TourController.Export)
+                            return "assets/ionicons/md-folder.svg";
+
+                        if (line.modelData.kind === "places")
+                            return "assets/ionicons/md-bookmark.svg";
+
+                        return __root.page === TourController.Files ? "assets/ionicons/md-document.svg" : "assets/ionicons/md-map.svg";
+                    }
+                    onClicked: {
+                        if (__root.page === TourController.Files)
+                            __root.tours.openFile(line.modelData.path);
+                        else if (__root.page === TourController.Content)
+                            __root.tours.current = line.index;
+                        else
+                            __root.folder = line.index;
+                    }
                 }
-                onClicked: {
-                    if (__root.page === TourController.Files)
-                        __root.tours.openFile(modelData.path);
-                    else if (__root.page === TourController.Content)
-                        __root.tours.current = index;
-                    else
-                        __root.folder = index;
-                }
+
             }
 
         }
