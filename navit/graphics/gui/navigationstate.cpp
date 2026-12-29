@@ -54,7 +54,15 @@ QString NavigationReader::describe(const Maneuver &maneuver, bool hasSign) {
         numbers.removeIf(isOnSign);
     }
     const QString ret = street_label(maneuver.streetName, numbers.join(';'));
-    return ret.isEmpty() ? maneuver.shortText : ret;
+    if (!ret.isEmpty()) return ret;
+    /* These sentences are for the end of the way, before that the driver only needs to know what is there */
+    if (maneuver.distance > maneuver.announceAt.level0) {
+        if (maneuver.shortText == Translations::translate("You have reached your destination"))
+            return Translations::translate("Destination");
+        if (maneuver.shortText == Translations::translate("You have reached your waypoint"))
+            return Translations::translate("Waypoint %d").remove("%d").simplified();
+    }
+    return maneuver.shortText;
 }
 
 NavigationReader::NavigationReader(NavitInterface &navit) : m_navit(navit) {
@@ -107,6 +115,7 @@ void NavigationReader::read() {
     NavigationSnapshot ret;
     const NavitVehicleState vehicle = m_navit.getVehicleState();
     ret.estimated = vehicle.estimated;
+    ret.hasPosition = vehicle.valid;
     /* the tracking keeps its last street if it isn't used or if there is no position any more */
     bool on_street = false;
     if (const Tracking *tracking = m_navit.get_tracking(); tracking && m_navit.isTracking() && vehicle.valid) {
@@ -126,6 +135,8 @@ void NavigationReader::read() {
             ret.isSignLeft = turns_left(*next);
             ret.nextTurn = describe(*next, false);
             ret.nextTurnBesideSign = describe(*next, true);
+            if (const std::optional<Maneuver> then = navigation->secondManeuver(); then && !then->iconId.isEmpty())
+                ret.thenIcon = Graphics::icon_path(then->iconId);
         }
     }
     if (const Router *router = m_navit.get_route()) {
@@ -176,7 +187,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (m_state.status == NavigationStatus::Recalculating) m_state.status = NavigationStatus::Routing;
 
     const auto turn = [](const NavigationSnapshot &s) {
-        return std::tie(s.nextTurn, s.nextTurnBesideSign, s.nextTurnDistance, s.nextTurnIcon);
+        return std::tie(s.nextTurn, s.nextTurnBesideSign, s.nextTurnDistance, s.nextTurnIcon, s.thenIcon);
     };
     const auto progress = [](const NavigationSnapshot &s) { return std::tie(s.distance, s.seconds, s.imperial); };
     if (turn(old) != turn(m_state)) emit nextTurnChanged();
@@ -195,6 +206,7 @@ void NavigationState::show(const NavigationSnapshot &snapshot) {
     if (old.lineHint != m_state.lineHint) emit lineHintChanged();
     if (old.street != m_state.street) emit currentStreetChanged();
     if (old.estimated != m_state.estimated) emit positionEstimatedChanged();
+    if (old.hasPosition != m_state.hasPosition) emit positionKnownChanged();
     if (old.status != m_state.status) {
         qCDebug(lcGui) << "Navigation status" << Navigation::statusName(m_state.status);
         emit statusChanged();
@@ -211,9 +223,9 @@ QStringList NavigationState::directions() const {
     return ret;
 }
 
-QUrl NavigationState::nextTurnIcon() const {
-    if (m_state.nextTurnIcon.isEmpty()) return {};
-    return QUrl::fromLocalFile(m_state.nextTurnIcon + (m_dark ? "_wh.svg" : "_bk.svg"));
+QUrl NavigationState::iconFile(const QString &icon) const {
+    if (icon.isEmpty()) return {};
+    return QUrl::fromLocalFile(icon + (m_dark ? "_wh.svg" : "_bk.svg"));
 }
 
 QVariantMap NavigationState::describe(const Signpost &sign, bool isLeft) {

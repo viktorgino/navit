@@ -7,6 +7,7 @@ Item {
     property string prevState: ""
     //* The map, its type depends on the renderer
     readonly property var navit1: mapLoader.item
+    readonly property bool mapAway: navit1 !== null && navit1.away
     //* Of the bars at the bottom
     readonly property int barHeight: Math.max(Theme.touchSize, Math.min(Theme.touchSize * 1.3, width > height ? height * 0.15 : width * 0.2))
     //* The map stays where it is while a place is selected, and follows the vehicle again afterwards
@@ -44,6 +45,12 @@ Item {
     readonly property bool mapCovered: state === "searchDrawerSearchActive" && !drivingState.reduced && searchDrawer.visible && searchDrawer.x === 0 && searchDrawer.width >= controls.width
     //* The driver still has to see the map
     readonly property color scrim: drivingState.reduced ? "transparent" : Theme.scrim
+    //* For the view on another screen, see ClusterView
+    readonly property alias navigationState: navigationState
+    readonly property alias speedState: speedState
+    readonly property alias alertState: alertState
+    //* The driver follows the route, and doesn't only look at one
+    readonly property bool guiding: routeController.started
     //* How often the map was moved to show the place
     property int placeMoves: 0
     //* The part of the map that isn't covered by the sheet of a place
@@ -109,6 +116,18 @@ Item {
             // the view may still go back from the free part beside a drawer, NavitMap doesn't do that
             navit1.hold(position);
         }
+    }
+
+    //* The place below the cross, for somebody who uses keys
+    function openMiddle() {
+        if (tourOpen)
+            return ;
+
+        const poi = navit1.poiAt ? navit1.poiAt(keys.center) : undefined;
+        if (poi && poi.symbol && poi.exact)
+            openSymbol(poi);
+        else
+            openPlace(navit1.coordinateAt(keys.center.x, keys.center.y), "");
     }
 
     //* The user doesn't need the place any more, and not the list where he has found it
@@ -189,6 +208,25 @@ Item {
         }
     }
 
+    //* All zoom modes and the vehicle again
+    function returnToVehicle() {
+        // the way back also ends a pause of it, but calmly
+        if (!manualZoom && !navit1.autoZoom)
+            navit1.autoZoom = true;
+
+        navit1.returnToVehicle();
+    }
+
+    function openMenu() {
+        prevState = state;
+        state = "menuDrawerOpen";
+    }
+
+    function openSearch() {
+        prevState = "";
+        state = "searchDrawerOpen";
+    }
+
     //* The page is beside the map, which shows what is in the file
     function openTours() {
         leaveDrawers();
@@ -225,6 +263,12 @@ Item {
 
         if (state !== "tourOpen")
             tourController.close();
+
+    }
+    // also if it has gone back by itself
+    onMapAwayChanged: {
+        if (!mapAway)
+            keys.endPanning();
 
     }
     // the size of the window or the instructions
@@ -769,6 +813,80 @@ Item {
         onTimeout: __root.navit1.returnToVehicle()
     }
 
+    // Everything can be done with a knob, or with a keyboard
+    KeyNavigator {
+        id: keys
+
+        //* The middle of what can be seen of the map
+        readonly property point center: {
+            const area = controls.freeArea;
+            return area.width > 0 ? Qt.point(area.x + area.width / 2, area.y + area.height / 2) : Qt.point(__root.width / 2, __root.height / 2);
+        }
+        //* The buttons on the map are used
+        readonly property bool onButtons: __root.state === "mapControlsVisible"
+
+        navit: NavitController
+        window: __root.Window.window
+        // like a touch
+        onKeyUsed: {
+            returnTimer.restart();
+            mapControls.restartTimer();
+        }
+        onZoomRequested: (steps) => {
+            if (steps > 0)
+                navit1.zoomIn(2);
+            else
+                navit1.zoomOut(2);
+        }
+        onPanRequested: (x, y) => {
+            const step = Math.min(__root.width, __root.height) / 6;
+            navit1.moveBy(x * step, y * step);
+        }
+        onMapPressed: {
+            if (__root.choosingOnMap !== "")
+                __root.openMiddle();
+            else
+                mapControls.showControls();
+        }
+        onPlaceRequested: __root.openMiddle()
+        onBackRequested: {
+            if (__root.choosingOnMap !== "")
+                __root.choosingOnMap = "";
+            else if (navit1.away)
+                __root.returnToVehicle();
+        }
+        onMenuRequested: {
+            if (__root.menuOpen) {
+                menuDrawer.close();
+                __root.closeDrawer();
+            } else if (__root.state === "" || onButtons) {
+                __root.leavePlace();
+                __root.openMenu();
+            }
+        }
+        onSearchRequested: {
+            if (__root.state !== "" && !onButtons)
+                return ;
+
+            __root.leavePlace();
+            __root.openSearch();
+        }
+        onTyped: {
+            if (__root.state !== "" || drivingState.reduced)
+                return ;
+
+            __root.openSearch();
+            searchDrawer.type();
+        }
+        onTypingEnded: OnScreenKeyboard.hide()
+    }
+
+    FocusFrame {
+        keys: keys
+        mapCenter: __root.mapToItem(null, keys.center)
+        showsCenter: keys.panning || (keys.used && __root.choosingOnMap !== "" && !placeSheet.visible)
+    }
+
     Binding {
         target: OnScreenKeyboard
         property: "window"
@@ -964,6 +1082,13 @@ Item {
         anchors.rightMargin: insets.right
         anchors.bottomMargin: insets.bottom
 
+        // The buttons on the map
+        KeyScope {
+            active: keys.onButtons && __root.choosingOnMap === ""
+            first: mapNavigationBar.searchButton
+            onBackRequested: __root.state = __root.prevState
+        }
+
         Loader {
             objectName: "debugTexts"
             active: NavitController.developer
@@ -978,7 +1103,8 @@ Item {
             id: mapControlsTimer
 
             objectName: "mapControlsTimer"
-            interval: 10000
+            // somebody who has the frame on one of them would have to begin again
+            interval: keys.used ? 30000 : 10000
             running: false
             repeat: false
             onTriggered: {
@@ -1054,14 +1180,8 @@ Item {
             distanceLeft: navigationState.distance
             arrivalTime: navigationState.arrivalTime
             menuMarked: mapsController.newUpdates && !drivingState.reduced
-            onSearchButtonClicked: {
-                __root.prevState = "";
-                __root.state = "searchDrawerOpen";
-            }
-            onMenuButtonClicked: {
-                __root.prevState = __root.state;
-                __root.state = "menuDrawerOpen";
-            }
+            onSearchButtonClicked: __root.openSearch()
+            onMenuButtonClicked: __root.openMenu()
         }
 
         // The driver wants it to be quiet at once, so it is always there on the way. The other buttons of the map
@@ -1347,11 +1467,11 @@ Item {
             text: {
                 switch (__root.choosingOnMap) {
                 case "home":
-                    return qsTr("Hold a finger on your home on the map");
+                    return keys.used ? qsTr("Move the map to your home and press") : qsTr("Hold a finger on your home on the map");
                 case "work":
-                    return qsTr("Hold a finger on your work on the map");
+                    return keys.used ? qsTr("Move the map to your work and press") : qsTr("Hold a finger on your work on the map");
                 default:
-                    return qsTr("Hold a finger on the place on the map");
+                    return keys.used ? qsTr("Move the map to the place and press") : qsTr("Hold a finger on the place on the map");
                 }
             }
             stays: __root.choosingOnMap !== ""
@@ -1402,11 +1522,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             icon: "assets/ionicons/md-locate.svg"
             onClicked: {
-                // the way back also ends a pause of it, but calmly
-                if (!__root.manualZoom && !navit1.autoZoom)
-                    navit1.autoZoom = true;
-
-                navit1.returnToVehicle();
+                __root.returnToVehicle();
             }
 
             // How much time is left until the map goes back by itself
@@ -1526,14 +1642,8 @@ Item {
             visible: false
             anchors.fill: parent
 
-            MouseArea {
-                id: mouseArea
-
-                anchors.fill: parent
+            Blocker {
                 preventStealing: true
-                // a list that is at its end doesn't zoom the map
-                onWheel: {
-                }
                 onClicked: {
                     // it is about to disappear, together with the drawer
                     if (!__root.drawerOpen)
@@ -1670,9 +1780,9 @@ Item {
         }
 
         // Usually only in front of the drawers, nothing else changes
-        MouseArea {
+        Blocker {
             objectName: "settling"
-            anchors.fill: parent
+            momentary: true
             visible: settlingEverywhere.running || (settling.running && __root.drawerOpen)
         }
 

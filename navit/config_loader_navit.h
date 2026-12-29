@@ -3,6 +3,7 @@
 #include <vector>
 
 #include <QDebug>
+#include <QMap>
 #include <QMargins>
 #include <QString>
 #include <QStringList>
@@ -333,6 +334,40 @@ struct NavitDrivingRestrictionsConfig {
     }
 };
 
+/** A small view of the guidance for a second screen, see ClusterScreen */
+struct NavitClusterConfig {
+    QString show = "off";  /**< "off", "screen" to fill a screen, "window", or "split" for a part of the main window */
+    QString screen;        /**< The name of a screen or its number from 1. A window can be anywhere if it is empty. */
+    int width = 800;       /**< Of the window or of the part of the main window, in pixels */
+    int height = 480;      /**< Of the window */
+    int margin = 0;        /**< What can't be used at the edges, in percent of the shorter side */
+    QString side = "left"; /**< Of the main window, for "split" */
+
+    static constexpr const char *configName = "NavitClusterConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("show", show);
+        f.optional("screen", screen);
+        f.optional("width", width);
+        f.optional("height", height);
+        f.optional("margin", margin);
+        f.optional("side", side);
+    }
+};
+
+/** Keys and rotary controllers, see KeyMapping for what is allowed */
+struct NavitKeysConfig {
+    QString wheel = "auto";         /**< "turn" if a controller sends events of a wheel, and there is no mouse */
+    QMap<QString, QString> actions; /**< The action by the name of a key, in addition to the usual ones */
+
+    static constexpr const char *configName = "NavitKeysConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("wheel", wheel);
+        f.optional("actions", actions);
+    }
+};
+
 /** A source of traffic information, only used if Navit is built with NAVIT_ENABLE_TRAFFIC */
 struct NavitTrafficConfig {
     QString type; /**< One of the types provided by the plugins, see NavitTrafficFactory */
@@ -415,6 +450,8 @@ struct NavitConfig {
     NavitSpeedWarningConfig speed_warning; /**< See getSpeedWarning() */
     NavitAlertsConfig alerts;
     NavitDrivingRestrictionsConfig driving_restrictions; /**< See getDrivingRestrictions() */
+    NavitClusterConfig cluster;                          /**< See getCluster() */
+    NavitKeysConfig keys;                                /**< See KeyMapping */
     NavitPerformanceConfig performance;                  /**< See Performance */
     std::vector<NavitTrafficConfig> traffic;
     NavitMapManagerConfig map_manager;
@@ -511,6 +548,31 @@ struct NavitConfig {
         return ret;
     }
 
+    /** The defaults are used instead of values that make no sense */
+    NavitClusterConfig getCluster() const {
+        const NavitClusterConfig defaults;
+        NavitClusterConfig ret = cluster;
+        const auto check = [](auto &value, const auto &usual, bool is_right, const char *rule) {
+            if (is_right) return;
+            qWarning().nospace() << "The cluster view: " << rule << ", not " << value << " - using " << usual;
+            value = usual;
+        };
+        check(
+            ret.show, defaults.show, QStringList{"off", "screen", "window", "split"}.contains(ret.show),
+            "show has to be off, screen, window or split");
+        check(ret.side, defaults.side, ret.side == "left" || ret.side == "right", "side has to be left or right");
+        check(ret.width, defaults.width, ret.width >= 200 && ret.width <= 10000, "width has to be from 200 to 10000");
+        check(
+            ret.height, defaults.height, ret.height >= 200 && ret.height <= 10000,
+            "height has to be from 200 to 10000");
+        check(ret.margin, defaults.margin, ret.margin >= 0 && ret.margin <= 25, "margin has to be from 0 to 25");
+        if (ret.show == "screen" && ret.screen.isEmpty()) {
+            qWarning() << "The cluster view: screen needs the name or the number of the one that it should fill";
+            ret.show = defaults.show;
+        }
+        return ret;
+    }
+
     static constexpr const char *configName = "NavitConfig";
     template <class Fields>
     void describe(Fields &f) {
@@ -540,6 +602,8 @@ struct NavitConfig {
         f.optional("speed_warning", speed_warning);
         f.optional("alerts", alerts);
         f.optional("driving_restrictions", driving_restrictions);
+        f.optional("cluster", cluster);
+        f.optional("keys", keys);
         f.optional("performance", performance);
         f.optional("traffic", traffic);
         f.optional("map_manager", map_manager);

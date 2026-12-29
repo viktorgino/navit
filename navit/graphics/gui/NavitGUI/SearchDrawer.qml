@@ -387,6 +387,12 @@ Item {
         __root.state = "poiView";
     }
 
+    //* Somebody has a keyboard, and types without a tap on the field before
+    function type() {
+        open();
+        field.input.forceActiveFocus();
+    }
+
     clip: true
     Component.onCompleted: chooseSearch()
     onVisibleChanged: {
@@ -532,6 +538,18 @@ Item {
         }
     }
 
+    KeyScope {
+        page: stackView.currentItem
+        first: ["", "textOpen"].includes(__root.state) ? field.input : null
+        remembers: true
+        onBackRequested: {
+            if (__root.state === "")
+                __root.closeDrawer();
+            else
+                __root.goBack();
+        }
+    }
+
     // The address of the vehicle, for somebody who is at home. It can take a moment, and is cleared if he does something
     // else until then.
     PlaceController {
@@ -653,8 +671,7 @@ Item {
         anchors.fill: parent
 
         // A tap beside a button would close the drawer
-        MouseArea {
-            anchors.fill: parent
+        Blocker {
         }
 
         Item {

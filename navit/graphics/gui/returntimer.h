@@ -41,6 +41,7 @@ class ReturnTimer : public QObject {
     void setWindow(QQuickWindow *window);
     bool isActive() const { return m_active; }
     void setActive(bool active);
+    double delay() const { return m_delay; }
     double remaining() const { return m_delay > 0 ? 1 - m_passed / m_delay : 1; }
 
     /** @param seconds 0 for never */
@@ -50,6 +51,8 @@ class ReturnTimer : public QObject {
     void addSpeed(double speed);
     /** Count the time since the last call, this is done several times per second */
     void update();
+    /** The user has done something, like with a key that isn't an event for this window any more */
+    Q_INVOKABLE void restart();
     /** Use another clock, for tests */
     void setClock(Clock clock) { m_clock = std::move(clock); }
 
@@ -78,7 +81,6 @@ class ReturnTimer : public QObject {
     bool m_pressed = false; /**< A button of the mouse */
 
     void readVehicle();
-    void restart();
     void setPassed(double passed);
     void startOrStop();
 };

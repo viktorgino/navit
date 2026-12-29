@@ -245,6 +245,16 @@ QList<Maneuver> Navigation::maneuvers(std::size_t count) const {
     return ret;
 }
 
+std::optional<Maneuver> Navigation::secondManeuver() const {
+    if (!m_next.second) return std::nullopt;
+    const QList<Maneuver> next = maneuvers(2);
+    /* there may be another route already */
+    if (next.size() < 2 || next.last().segment != m_next.second->segment ||
+        next.last().position != m_next.second->position)
+        return std::nullopt;
+    return next.last();
+}
+
 std::optional<Maneuver> Navigation::nextManeuver() const {
     const QList<Maneuver> next = maneuvers(1);
     return next.isEmpty() ? std::nullopt : std::make_optional(next.first());

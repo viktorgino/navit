@@ -1358,11 +1358,18 @@ class TestSearchField : public QObject {
         QCOMPARE(m_field->property("inputMethodHints").toInt(), 0);
         type("Ger");
         QVERIFY(!m_drawer->findChild<QQuickItem *>("clearButton")->isVisible());
-        QTest::keyClick(m_gui.window, Qt::Key_Escape);
         QTest::keyClick(m_gui.window, Qt::Key_Return);
         QCOMPARE(m_drawer->state(), "searchOpen");
         QCOMPARE(m_results->text(), "");
         clickButton("md-arrow-back.svg");
+        QCOMPARE(m_layout->state(), "searchDrawerOpen");
+        QCOMPARE(m_field->property("text").toString(), "");
+
+        /* the key does the same */
+        openField();
+        if (QTest::currentTestFailed()) return;
+        type("Ger");
+        QTest::keyClick(m_gui.window, Qt::Key_Escape);
         QCOMPARE(m_layout->state(), "searchDrawerOpen");
         QCOMPARE(m_field->property("text").toString(), "");
     }

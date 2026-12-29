@@ -26,8 +26,7 @@ Rectangle {
     border.width: 1
 
     // a tap beside the button isn't for the empty map
-    MouseArea {
-        anchors.fill: parent
+    Blocker {
     }
 
     ColumnLayout {

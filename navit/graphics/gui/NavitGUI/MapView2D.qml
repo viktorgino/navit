@@ -19,6 +19,14 @@ NavitMap {
     signal rightButtonClicked(point position)
     signal positionChanged()
 
+    //* For keys, in pixels. A positive x shows more of the right side.
+    function moveBy(x, y) {
+        const middle = Qt.point(width / 2, height / 2);
+        followVehicle = false;
+        applyGesture(middle, Qt.point(middle.x - x, middle.y - y), 1, 0);
+        positionChanged();
+    }
+
     // Move the map
     DragHandler {
         property point last

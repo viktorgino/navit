@@ -21,8 +21,10 @@ Rectangle {
             forceActiveFocus();
         }
     }
-    Keys.onEscapePressed: links.close()
-    Keys.onBackPressed: links.close()
+
+    KeyScope {
+        onBackRequested: __root.links.close()
+    }
 
     // The second tap of a double tap isn't for what is there now
     Connections {
@@ -34,11 +36,8 @@ Rectangle {
     }
 
     // Nothing gets to what is behind it. A tap beside the question is a no.
-    MouseArea {
-        anchors.fill: parent
+    Blocker {
         onClicked: __root.links.close()
-        onWheel: {
-        }
     }
 
     Rectangle {
@@ -50,8 +49,7 @@ Rectangle {
         border.color: Theme.border
         border.width: 1
 
-        MouseArea {
-            anchors.fill: parent
+        Blocker {
         }
 
         ColumnLayout {
@@ -100,9 +98,9 @@ Rectangle {
 
     }
 
-    MouseArea {
+    Blocker {
         objectName: "linkSettling"
-        anchors.fill: parent
+        momentary: true
         visible: settling.running
     }
 

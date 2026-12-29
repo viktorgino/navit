@@ -26,6 +26,7 @@ struct NavigationSnapshot {
     Lanes lanes;                /**< That the driver needs now */
     bool routeHasLanes = false; /**< Some of the junctions have them */
     QString nextTurnIcon;       /**< The file without the end of its name, see NavigationState::setDark() */
+    QString thenIcon;           /**< The same for the maneuver that follows at once, empty if there is time */
     int distance = -1;          /**< To the destination in meters, negative if there is no route */
     int seconds = -1;           /**< Remaining time, negative if there is no route */
     bool routeOutdated = false;
@@ -35,7 +36,8 @@ struct NavigationSnapshot {
     QString lineHint;
     bool imperial = false;
     QString street;
-    bool estimated = false; /**< See NavitVehicleState::estimated */
+    bool estimated = false;   /**< See NavitVehicleState::estimated */
+    bool hasPosition = false; /**< See NavitVehicleState::valid */
 };
 
 /**
@@ -78,6 +80,8 @@ class NavigationState : public QObject {
     /** Whether the background of the interface is dark, there is another nextTurnIcon for it */
     Q_PROPERTY(bool dark READ isDark WRITE setDark NOTIFY darkChanged)
     Q_PROPERTY(QUrl nextTurnIcon READ nextTurnIcon NOTIFY nextTurnChanged)
+    /** The maneuver after it if there is no time between them, see Navigation::secondManeuver(). Empty otherwise. */
+    Q_PROPERTY(QUrl thenIcon READ thenIcon NOTIFY nextTurnChanged)
     /**
      * What is on the signs at the next maneuver. Empty if nothing is known.
      *
@@ -119,6 +123,8 @@ class NavigationState : public QObject {
     Q_PROPERTY(QString currentStreet READ currentStreet NOTIFY currentStreetChanged)
     /** The vehicle is in a tunnel without a position, the map and #currentStreet only show where it probably is */
     Q_PROPERTY(bool positionEstimated READ isPositionEstimated NOTIFY positionEstimatedChanged)
+    /** `false` as long as nobody knows where the vehicle is */
+    Q_PROPERTY(bool positionKnown READ isPositionKnown NOTIFY positionKnownChanged)
 
    public:
     enum Status {
@@ -143,7 +149,8 @@ class NavigationState : public QObject {
     QString nextTurn() const { return m_state.nextTurn; }
     QString nextTurnBesideSign() const { return m_state.nextTurnBesideSign; }
     QString nextTurnDistance() const { return m_state.nextTurnDistance; }
-    QUrl nextTurnIcon() const;
+    QUrl nextTurnIcon() const { return iconFile(m_state.nextTurnIcon); }
+    QUrl thenIcon() const { return iconFile(m_state.thenIcon); }
     QVariantMap sign() const { return describe(m_state.sign, m_state.isSignLeft); }
     QVariantList lanes() const { return describe(m_state.lanes, m_visibleLanes); }
     int lanesLeft() const { return static_cast<int>(m_visibleLanes.first); }
@@ -160,6 +167,7 @@ class NavigationState : public QObject {
     QString lineHint() const { return m_state.lineHint; }
     QString currentStreet() const { return m_state.street; }
     bool isPositionEstimated() const { return m_state.estimated; }
+    bool isPositionKnown() const { return m_state.hasPosition; }
 
     /** All instructions up to the destination, with the distances from the current position. This isn't a property,
      * because the whole list would have to be made again each time the vehicle moves. */
@@ -190,6 +198,7 @@ class NavigationState : public QObject {
     void lineHintChanged();
     void currentStreetChanged();
     void positionEstimatedChanged();
+    void positionKnownChanged();
     /** Something has happened that the driver should see for some seconds, see NavitSignals::noticed() */
     void noticed(const QString &text);
 
@@ -201,4 +210,5 @@ class NavigationState : public QObject {
     bool m_dark = false;
 
     void show(const NavigationSnapshot &snapshot);
+    QUrl iconFile(const QString &icon) const;
 };

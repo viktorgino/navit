@@ -12,6 +12,7 @@ Item {
     //* Nobody knows them if there is no route. The buttons are like without a destination then.
     readonly property bool hasRest: timeLeft.text !== ""
     readonly property bool hasArrival: arrivingTime.text !== ""
+    readonly property alias searchButton: leftMouseArea
     //* There is something new in the menu
     property bool menuMarked: false
 

@@ -34,6 +34,17 @@ Item {
         while (menuStack.depth > 1)menuStack.pop()
     }
 
+    //* One page, or out of the menu
+    function goBack() {
+        const page = menuStack.currentItem;
+        if (page.searching)
+            page.endSearch();
+        else if (menuStack.depth > 1)
+            menuStack.pop();
+        else
+            closeMenu();
+    }
+
     //* The page where maps can be installed
     function openMaps() {
         close();
@@ -304,6 +315,11 @@ Item {
         updateDisplaySettings();
     }
 
+    KeyScope {
+        page: menuStack.currentItem
+        onBackRequested: __root.goBack()
+    }
+
     Connections {
         function onChanged() {
             __root.updateVoice();
@@ -358,6 +374,9 @@ Item {
 
                     delegate: Rectangle {
                         id: item1
+
+                        //* For KeyNavigator, nobody wants this with a press too much
+                        readonly property bool deliberate: action === "cancelRoute"
 
                         width: listView.width
                         height: Theme.touchSize

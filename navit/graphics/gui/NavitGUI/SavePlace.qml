@@ -136,15 +136,14 @@ Item {
         anchors.fill: parent
         visible: __root.waiting !== null
         color: Theme.scrim
-        Keys.onEscapePressed: __root.cancel()
-        Keys.onBackPressed: __root.cancel()
+
+        KeyScope {
+            onBackRequested: __root.cancel()
+        }
 
         // Nothing gets to what is behind it. A tap beside the question is a no.
-        MouseArea {
-            anchors.fill: parent
+        Blocker {
             onClicked: __root.cancel()
-            onWheel: {
-            }
         }
 
         Rectangle {
@@ -156,8 +155,7 @@ Item {
             border.color: Theme.border
             border.width: 1
 
-            MouseArea {
-                anchors.fill: parent
+            Blocker {
             }
 
             ColumnLayout {
@@ -206,9 +204,9 @@ Item {
 
     }
 
-    MouseArea {
+    Blocker {
         objectName: "questionSettling"
-        anchors.fill: parent
+        momentary: true
         visible: settling.running
     }
 

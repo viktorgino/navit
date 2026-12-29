@@ -25,11 +25,14 @@ Rectangle {
     // The second tap of a double tap isn't for what is there now
     onPageChanged: settling.restart()
 
+    KeyScope {
+        page: __root.page
+        movesMap: true
+        onBackRequested: header.backRequested()
+    }
+
     // A tap beside the buttons isn't for the map
-    MouseArea {
-        anchors.fill: parent
-        onWheel: {
-        }
+    Blocker {
     }
 
     PageHeader {
@@ -255,9 +258,9 @@ Rectangle {
 
     }
 
-    MouseArea {
+    Blocker {
         objectName: "tourSettling"
-        anchors.fill: parent
+        momentary: true
         visible: settling.running
     }
 

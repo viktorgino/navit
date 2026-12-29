@@ -146,6 +146,13 @@ class NAVIT_CORE_EXPORT Navigation : public QObject {
      */
     QList<Maneuver> maneuvers(std::size_t count = std::numeric_limits<std::size_t>::max()) const;
     std::optional<Maneuver> nextManeuver() const;
+    /**
+     * @brief Get the maneuver after the next one, if there is so little time between them that the voice tells both
+     * together
+     *
+     * Only for the core thread.
+     */
+    std::optional<Maneuver> secondManeuver() const;
     /** Why there is another route, if the driver was told about it when that came (RouteResult::closedAhead). Empty for
      * other routes, and also if he comes back to it later because he has chosen it again. */
     QString routeNotice() const;

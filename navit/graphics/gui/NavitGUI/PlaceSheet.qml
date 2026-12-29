@@ -202,6 +202,24 @@ Rectangle {
         target: __root.driving
     }
 
+    KeyScope {
+        page: [__root.website !== "", __root.showingMore, __root.choosingStop].join()
+        onBackRequested: {
+            if (__root.website !== "")
+                __root.website = "";
+            else if (__root.choosingStop)
+                __root.choosingStop = false;
+            else if (__root.showingMore)
+                __root.showingMore = false;
+            else if (__root.opened)
+                __root.closeDetails();
+            else if (__root.canGoBack)
+                __root.backRequested();
+            else
+                __root.closed();
+        }
+    }
+
     Timer {
         id: settling
 
@@ -217,10 +235,7 @@ Rectangle {
     }
 
     // Nothing gets to the map behind it
-    MouseArea {
-        anchors.fill: parent
-        onWheel: {
-        }
+    Blocker {
     }
 
     ColumnLayout {
@@ -679,9 +694,9 @@ Rectangle {
         }
     }
 
-    MouseArea {
+    Blocker {
         objectName: "placeSettling"
-        anchors.fill: parent
+        momentary: true
         visible: settling.running
     }
 

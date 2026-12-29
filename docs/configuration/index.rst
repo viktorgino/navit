@@ -38,6 +38,22 @@ Display
 
 .. include:: display.rst
 
+.. _keys:
+
+Keys and rotary controllers
+'''''''''''''''''''''''''''
+For cars without a touch screen, and for everybody with a keyboard.
+
+.. include:: keys.rst
+
+.. _cluster:
+
+Second screen
+'''''''''''''
+A small view of what the driver needs on the way, for a screen behind the steering wheel.
+
+.. include:: cluster.rst
+
 Vehicle
 '''''''
 Where the position comes from, how tracks are recorded and how routes are calculated.
@@ -77,6 +93,8 @@ Search
 Which words the search field for map packages understands.
 
 .. include:: search.rst
+
+.. _keyboard:
 
 Keyboard
 ''''''''

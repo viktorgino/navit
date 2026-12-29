@@ -121,6 +121,14 @@ Rectangle {
 
     }
 
+    KeyScope {
+        page: __root.page
+        onBackRequested: {
+            OnScreenKeyboard.hide();
+            __root.closed();
+        }
+    }
+
     // Nobody has to touch the key again and again
     Timer {
         id: repeater
@@ -202,6 +210,8 @@ Rectangle {
         property int fingers: 0
         //* A short tap has to be seen as well
         readonly property bool isHit: fingers > 0 || linger.running
+        //* For KeyNavigator, there is only one area for all of them
+        readonly property bool isKey: true
 
         function wasHit() {
             linger.restart();

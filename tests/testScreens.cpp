@@ -20,6 +20,7 @@
 #include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/alertstate.h"
+#include "graphics/gui/keynavigator.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitpoimodel.h"
@@ -339,6 +340,11 @@ class TestScreens : public QObject {
                     qInfo() << name << display.size << layout;
                     return;
                 }
+                if (!picture.isNull()) checkKeys(top == overlay());
+                if (QTest::currentTestFailed()) {
+                    qInfo() << name << display.size << layout;
+                    return;
+                }
                 if (!m_pictures.isEmpty()) savePicture(name);
             }
             std::ranges::reverse(layouts); /* begin with the one that is used already */
@@ -347,6 +353,32 @@ class TestScreens : public QObject {
         setSize(displays[0]);
         m_gui.navit->block(0);
         finishAnimations();
+    }
+
+    /**
+     * Whatever can be touched can also be used with a knob, see testKeys.cpp for the way to it
+     *
+     * @param has_menu A menu is open. A touch beside it only closes it.
+     */
+    void checkKeys(bool has_menu) {
+        auto *keys = m_layout->findChild<KeyNavigator *>();
+        QVERIFY(keys);
+        const QList<QQuickItem *> reachable = keys->reachable();
+        const QSet<QQuickItem *> touchable = m_gui.touchable();
+        const auto text = [](const QQuickItem *item) {
+            return QDebug::toString(item) + QDebug::toString(GuiFixture::rect(item));
+        };
+        for (const QQuickItem *item : touchable) {
+            if (has_menu && !overlay()->isAncestorOf(item)) continue;
+            QVERIFY2(reachable.contains(item), qPrintable("no key for " + text(item)));
+        }
+        for (QQuickItem *item : reachable) {
+            /* the last row can be nearly invisible, its list is scrolled when it gets the focus */
+            const QQuickItem *list = GuiFixture::listOf(item);
+            const bool is_cut = list && !GuiFixture::rect(list).contains(GuiFixture::rect(item));
+            const bool is_text = item->inherits("QQuickFlickable");
+            QVERIFY2(touchable.contains(item) || is_cut || is_text, qPrintable("hidden: " + text(item)));
+        }
     }
 
     void savePicture(const QString &name) {
@@ -539,12 +571,14 @@ class TestScreens : public QObject {
         m_theme->setProperty("density", density);
     }
 
-    /** Only Theme.qml has colours and sizes of texts. What is on the map belongs to the map. */
+    /** Only Theme.qml has colours and sizes of texts. What is on the map belongs to the map. The view for another
+     * screen makes its sizes from the one of the theme, and gives them to the parts that it shares with the main
+     * window. */
     void usesTheTheme() {
         const QStringList of_map = {"Theme.qml", "MapViewBase.qml", "MapView3D.qml", "LabelOverlay.qml"};
         const QRegularExpression fixed(
             "\"#[0-9a-fA-F]{3,8}\"|[cC]olor: \"(?!transparent)|Qt\\.(rgba|hsla|hsva)|pointSize|"
-            "pixelSize: (?!Theme\\.)");
+            "pixelSize: (?!Theme\\.|[^\n]*[tT]extSize|[^\n]*pixelSize)");
         const QStringList files = QDir(":/NavitGUI").entryList({"*.qml"});
         QVERIFY(files.contains("MainLayout.qml"));
         for (const QString &name : files) {
@@ -2426,6 +2460,26 @@ class TestScreens : public QObject {
         /* there is no space for the sign */
         QCOMPARE(text("", "M1", exit, type_ramp, false), "A7");
         QCOMPARE(text("Harbour Road", "A7", {.roads = {number}}, type_street_3_city, false), "Harbour Road (A7)");
+    }
+
+    /** Nobody has reached the destination while it is the next thing on the way, but still some kilometres ahead */
+    void arrivalIsAhead() {
+        Maneuver maneuver;
+        maneuver.announceAt.level0 = 30;
+        const auto text = [&](const char *sentence, int distance) {
+            maneuver.shortText = Translations::translate(sentence);
+            maneuver.distance = distance;
+            return NavigationReader::describe(maneuver, false);
+        };
+        const char *arrival = "You have reached your destination", *stop = "You have reached your waypoint";
+        QCOMPARE(text(arrival, 5000), Translations::translate("Destination"));
+        QCOMPARE(text(arrival, 20), Translations::translate(arrival));
+        QCOMPARE(text(stop, 5000), "Waypoint");
+        QCOMPARE(text(stop, 20), Translations::translate(stop));
+        QCOMPARE(
+            text("The route ends 300 m from your destination", 5000), "The route ends 300 m from your destination");
+        maneuver.streetName = "Harbour Road";
+        QCOMPARE(text(arrival, 5000), "Harbour Road");
     }
 
     /** What the lanes look like depends on these names */

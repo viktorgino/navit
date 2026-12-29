@@ -2932,6 +2932,16 @@ msgstr "Finger auf das Zuhause auf der Karte halten"
 msgid "Hold a finger on your work on the map"
 msgstr "Finger auf den Arbeitsort auf der Karte halten"
 
+#. The same for somebody who uses keys or a knob, there is a cross in the middle of the map
+msgid "Move the map to your home and press"
+msgstr "Karte zum Zuhause bewegen und drücken"
+
+msgid "Move the map to your work and press"
+msgstr "Karte zum Arbeitsort bewegen und drücken"
+
+msgid "Move the map to the place and press"
+msgstr "Karte zum Ort bewegen und drücken"
+
 #. The question before another place is replaced, and what tells the user whether it is saved
 msgid "Replace home, %1?"
 msgstr "Zuhause ersetzen, %1?"
@@ -4006,6 +4016,10 @@ msgstr "Lkw-Diesel"
 
 msgid "GTL diesel"
 msgstr "GTL-Diesel"
+
+#. Before the picture of the maneuver that follows at once
+msgid "then"
+msgstr "dann"
 
 #. Below the name of the street in a tunnel, where there are no signals from the satellites
 msgid "Estimated position"

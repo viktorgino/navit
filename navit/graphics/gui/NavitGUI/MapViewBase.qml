@@ -107,6 +107,14 @@ Item {
         cameraController.hold(position);
     }
 
+    //* For keys, in pixels. A positive x shows more of the right side.
+    function moveBy(x, y) {
+        const middle = Qt.point(width / 2, height / 2);
+        cameraController.grab(middle);
+        cameraController.moveGrabbed(Qt.point(middle.x - x, middle.y - y));
+        positionChanged();
+    }
+
     function positionOf(coordinate) {
         return cameraController.positionOf(coordinate);
     }

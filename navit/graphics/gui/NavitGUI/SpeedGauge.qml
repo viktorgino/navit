@@ -10,10 +10,11 @@ Item {
     //* 0 or less if it isn't known, there is no sign then
     property int speedLimit: 0
     property bool tooFast: false
+    property int textSize: Theme.textSize
     //* The sign for the limit is so far outside of the upper right corner
     readonly property real overhang: width / 4
 
-    implicitWidth: Theme.hugeTextSize * 2.3
+    implicitWidth: Math.round(textSize * 2.2) * 2.3
     implicitHeight: implicitWidth
     states: [
         State {
@@ -54,7 +55,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: __root.speedKnown ? __root.speed : "–"
                 color: Theme.foreground
-                font.pixelSize: Theme.hugeTextSize
+                font.pixelSize: Math.round(__root.textSize * 2.2)
                 lineHeight: 0.9
             }
 
@@ -62,7 +63,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: __root.speedUnit
                 color: Theme.foreground
-                font.pixelSize: Theme.smallTextSize
+                font.pixelSize: Math.round(__root.textSize * 0.85)
             }
 
         }
@@ -86,7 +87,7 @@ Item {
                 anchors.centerIn: parent
                 text: __root.speedLimit
                 color: Theme.foreground
-                font.pixelSize: Theme.textSize
+                font.pixelSize: __root.textSize
                 font.bold: true
             }
 
