@@ -50,6 +50,42 @@ class TestKeyboardLayout : public QObject {
         for (const QChar c : letters) QVERIFY2(typed.contains(c), qPrintable(QString(c)));
     }
 
+    /** With the Latin letters on a page of their own. Many names of places and all web links need them. */
+    void hasTwoScripts_data() {
+        QTest::addColumn<QString>("letters");
+        QTest::newRow("hebrew") << QString::fromUtf8("אבגדהוזחטיכךלמםנןסעפףצץקרשת");
+        /* the search finds the other forms of alef with the simple one, see normalised_words() */
+        QTest::newRow("arabic") << QString::fromUtf8("ابتثجحخدذرزسشصضطظعغفقلمنهوءأؤئكيةى");
+        QTest::newRow("persian") << QString::fromUtf8("ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیآئ");
+    }
+    void hasTwoScripts() {
+        QFETCH(QString, letters);
+        QString error;
+        const auto layout = KeyboardLayout::parse(read_keyboard(QTest::currentDataTag()), &error);
+        QVERIFY2(layout, qPrintable(error));
+        QCOMPARE(layout->name.toLower(), QString(QTest::currentDataTag()));
+        QCOMPARE(layout->pages.size(), std::size_t(3));
+        QString first, typed;
+        QList<int> next;
+        for (const KeyboardLayout::Page &page : layout->pages) {
+            QCOMPARE(page.rows, 4);
+            QVERIFY(page.columns <= 12);
+            for (const KeyboardLayout::Key &key : page.keys) {
+                (&page == layout->pages.data() ? first : typed) += key.text;
+                if (key.action == Action::ChangePage) next << key.page;
+            }
+            for (const Action action : {Action::Backspace, Action::Enter, Action::Hide})
+                QCOMPARE(std::ranges::count(page.keys, action, &KeyboardLayout::Key::action), 1);
+        }
+        for (int page = 0; page < 3; page++) QVERIFY(next.contains(page));
+        /* a word of the own language never needs another page */
+        for (const QChar c : letters) QVERIFY2(first.contains(c), qPrintable(QString(c)));
+        for (const QChar c : first) QCOMPARE(first.count(c), 1);
+        typed += first;
+        for (const QChar c : QString("abcdefghijklmnopqrstuvwxyz0123456789 ,-/'."))
+            QVERIFY2(typed.contains(c), qPrintable(QString(c)));
+    }
+
     /** The rows are centered, and a gap is a part of them */
     void placesTheKeys() {
         const auto layout = KeyboardLayout::parse(invented_keyboard(), nullptr);
@@ -128,6 +164,9 @@ class TestKeyboardLayout : public QObject {
         QTest::newRow("French in Canada") << "auto" << "fr_CA" << "QWERTY" << "";
         QTest::newRow("Dutch") << "auto" << "nl" << "QWERTY" << "";
         QTest::newRow("Dutch in Belgium") << "auto" << "nl_BE" << "AZERTY" << "";
+        QTest::newRow("Hebrew") << "auto" << "he_IL" << "Hebrew" << "";
+        QTest::newRow("Arabic") << "auto" << "ar_EG.UTF-8" << "Arabic" << "";
+        QTest::newRow("Persian") << "auto" << "fa" << "Persian" << "";
         QTest::newRow("no layout yet") << "auto" << "ru" << "QWERTY" << "";
         QTest::newRow("chosen") << "azerty" << "de" << "AZERTY" << "";
         QTest::newRow("invented") << "invented" << "de" << "Invented" << "";

@@ -290,7 +290,8 @@ class TestKeyboard : public QObject {
 
     void typesEveryKey_data() {
         QTest::addColumn<QByteArray>("json");
-        for (const char *name : {"qwerty", "qwertz", "azerty"}) QTest::newRow(name) << read_keyboard(name);
+        for (const char *name : {"qwerty", "qwertz", "azerty", "hebrew", "arabic", "persian"})
+            QTest::newRow(name) << read_keyboard(name);
         QTest::newRow("invented") << invented_keyboard();
     }
     void typesEveryKey() {

@@ -1,0 +1,63 @@
+{
+    "name": "Persian",
+    "languages": ["fa"],
+    "pages": [
+        {
+            "name": "letters",
+            "rows": [
+                ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "چ"],
+                ["ش", "س", "ی", "ب", "ل", "ا", "ت", "ن", "م", "ک", "گ", "آ"],
+                [
+                    "ظ", "ط", "ز", "ژ", "ر", "ذ", "د", "پ", "و", "ئ",
+                    {"action": "backspace", "width": 2}
+                ],
+                [
+                    {"page": "numbers", "label": "123", "width": 1.5},
+                    {"page": "latin", "label": "abc", "width": 1.5},
+                    {"text": " ", "width": 4},
+                    {"action": "enter", "width": 2},
+                    {"action": "hide", "width": 1.5}
+                ]
+            ]
+        },
+        {
+            "name": "latin",
+            "rows": [
+                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+                ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+                [
+                    {"gap": 1},
+                    "z", "x", "c", "v", "b", "n", "m",
+                    {"action": "backspace", "width": 2}
+                ],
+                [
+                    {"page": "numbers", "label": "123", "width": 1.5},
+                    {"page": "letters", "label": "ابپ", "width": 1.5},
+                    {"text": " ", "width": 4},
+                    {"action": "enter", "width": 2},
+                    {"action": "hide", "width": 1.5}
+                ]
+            ]
+        },
+        {
+            "name": "numbers",
+            "numbers": true,
+            "rows": [
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+                ["-", "/", ",", ".", "'", "&", "+", "(", ")", "°"],
+                [
+                    {"gap": 1},
+                    "ا", "ب", "پ", "ت", "ج", "د", "ه",
+                    {"action": "backspace", "width": 2}
+                ],
+                [
+                    {"page": "letters", "label": "ابپ", "width": 1.5},
+                    {"page": "latin", "label": "abc", "width": 1.5},
+                    {"text": " ", "width": 4},
+                    {"action": "enter", "width": 2},
+                    {"action": "hide", "width": 1.5}
+                ]
+            ]
+        }
+    ]
+}
