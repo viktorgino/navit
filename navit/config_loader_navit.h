@@ -577,7 +577,7 @@ struct NavitConfig {
             "height has to be from 200 to 10000");
         check(ret.margin, defaults.margin, ret.margin >= 0 && ret.margin <= 25, "margin has to be from 0 to 25");
         if (ret.show == "screen" && ret.screen.isEmpty()) {
-            qWarning() << "The cluster view: there is no screen for it";
+            qWarning() << "The cluster view: screen needs the name or the number of the one that it should fill";
             ret.show = defaults.show;
         }
         return ret;

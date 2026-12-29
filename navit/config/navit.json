@@ -225,7 +225,7 @@
     },
     "cluster": {
         "show": "off",
-        "screen": "2",
+        "screen": "",
         "width": 800,
         "height": 480,
         "margin": 0,

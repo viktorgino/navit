@@ -5,6 +5,8 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QStringList>
+#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
 #include "config_loader_navit.h"
@@ -15,6 +17,10 @@
  *
  * It is a part of the main window, or it has a window of its own. That one is only shown while its screen is there: Qt
  * would move it to another screen otherwise, where it would cover the map. It comes back together with the screen.
+ *
+ * If the screen of the map is switched off, Qt moves the map to another one, and that can be the one of this view. It
+ * stays there then, because the driver needs it more than the map, and the map goes back as soon as its screen is there
+ * again. A map that is there for another reason isn't covered.
  */
 class ClusterScreen : public QObject {
     Q_OBJECT
@@ -78,6 +84,24 @@ class ClusterScreen : public QObject {
     bool m_is_closed = false; /**< The user doesn't want to see it any more */
     bool m_has_told = false;  /**< Why there is none, a bad cable would fill the log otherwise */
 
+    /* A number is only looked up once: the screens behind one that is switched off get other numbers */
+    QPointer<QScreen> m_screen;
+    QString m_screen_id;     /**< See idOf(), empty as long as it was never there */
+    QStringList m_other_ids; /**< The ones that were there together with it */
+
+    /* Where the map is. All of it is only known after the window has its place from the last time, and has moved. */
+    QTimer m_settle;
+    bool m_is_ready = false;
+    QPointer<QScreen> m_map_screen;
+    bool m_is_map_displaced = false; /**< Its own screen isn't there */
+    QString m_map_screen_id;         /**< The own one, if it is displaced */
+
+    /** @return What a screen has in common with itself after it was switched off and on */
+    static QString idOf(const QScreen *screen);
+    QScreen *findOwn(const QList<QScreen *> &screens);
+    void settle();
+    void moveMapTo(QScreen *screen);
+    void removeScreen(const QScreen *screen);
     /** @param removed A screen that isn't there any more in a moment */
     void update(const QScreen *removed = nullptr);
     void show(QScreen *screen);

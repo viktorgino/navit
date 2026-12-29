@@ -493,13 +493,20 @@ Window {
     }
 
     /** It goes and comes with its screen, and never takes the one of the map */
+    void screenIsUnplugged_data() {
+        QTest::addColumn<QString>("name");
+        QTest::newRow("by its name") << "wheel 2";
+        /* the number changes while another one is switched off */
+        QTest::newRow("by its number") << "2";
+    }
     void screenIsUnplugged() {
+        QFETCH(QString, name);
         /* the first one has no name, and there must always be one */
         setScreens({"", "Map 1"});
         setScreens({"Map 1"});
         const auto usual = qScopeGuard([] { setScreens({"Map 1"}); });
         QTRY_COMPARE(m_gui.window->screen()->name(), "Map 1");
-        cluster()->setSettings({.show = "screen", .screen = "wheel 2"});
+        cluster()->setSettings({.show = "screen", .screen = name});
         QTRY_VERIFY(cluster()->window());
         QQuickWindow *window = cluster()->window();
         QVERIFY(!window->isVisible());
@@ -524,11 +531,71 @@ Window {
         /* The screen with the map is switched off: the driver still has the instructions */
         setScreens({"Map 1", "Wheel 2"});
         QTRY_VERIFY(window->isVisible());
-        setScreens({"Wheel 2"});
-        QTRY_COMPARE(m_gui.window->screen()->name(), "Wheel 2");
-        QVERIFY(window->isVisible());
+        for (int i = 0; i < 2; i++) {
+            setScreens({"Wheel 2"});
+            QTRY_COMPARE(m_gui.window->screen()->name(), "Wheel 2");
+            QTest::qWait(300);
+            QVERIFY(window->isVisible());
+            QCOMPARE(window->screen()->name(), "Wheel 2");
+            /* and the map goes back, nobody could see it there */
+            setScreens({"Map 1", "Wheel 2"});
+            QTRY_COMPARE(m_gui.window->screen()->name(), "Map 1");
+            QVERIFY(m_gui.window->screen()->geometry().contains(m_gui.window->geometry()));
+            QTest::qWait(300);
+            QVERIFY(window->isVisible());
+            QCOMPARE(window->screen()->name(), "Wheel 2");
+        }
+
+        /* another one that was already there isn't taken instead, but a new one is */
+        setScreens({"Map 1"}); /* the ones that come back are the last ones */
         setScreens({"Map 1", "Wheel 2"});
-        QVERIFY(window->isVisible());
+        setScreens({"Map 1", "Wheel 2", "Rear 3"});
+        cluster()->setSettings({.show = "screen", .screen = "2"});
+        QTRY_COMPARE(window->screen()->name(), "Wheel 2");
+        setScreens({"Map 1", "Rear 3"});
+        QTest::qWait(300);
+        QVERIFY(!window->isVisible());
+        setScreens({"Map 1"});
+        setScreens({"Map 1", "New 4"});
+        QTRY_VERIFY(window->isVisible());
+        QCOMPARE(window->screen()->name(), "New 4");
+    }
+
+    /** The user moves the map there, or it was there the last time */
+    void mapIsOnTheSameScreen() {
+        setScreens({"", "Map 1"});
+        setScreens({"Map 1"});
+        const auto usual = qScopeGuard([] { setScreens({"Map 1"}); });
+        setScreens({"Map 1", "Wheel 2"});
+        QTRY_COMPARE(m_gui.window->screen()->name(), "Map 1");
+        cluster()->setSettings({.show = "screen", .screen = "2"});
+        QTRY_VERIFY(cluster()->window() && cluster()->window()->isVisible());
+        const QQuickWindow *window = cluster()->window();
+        QTest::qWait(300); /* the map was on another screen before */
+        messages().clear();
+        const QPoint before = m_gui.window->position();
+        m_gui.window->setPosition(2010, 20);
+        QTRY_COMPARE(m_gui.window->screen()->name(), "Wheel 2");
+        QTRY_VERIFY(!window->isVisible());
+        QCOMPARE(messages().filter("already has the map").size(), 1);
+        m_gui.window->setPosition(before);
+        QTRY_VERIFY(window->isVisible());
+        QCOMPARE(window->screen()->name(), "Wheel 2");
+
+        /* at the start the main window is moved to its last place after everything was created */
+        m_gui.window->hide();
+        cluster()->setMainWindow(nullptr);
+        cluster()->setSettings({.show = "screen", .screen = "2"});
+        cluster()->setMainWindow(m_gui.window);
+        int shown = 0;
+        const auto watch = connect(window, &QWindow::visibleChanged, this, [&](bool visible) { shown += visible; });
+        m_gui.window->show();
+        m_gui.window->setPosition(2010, 20);
+        QTest::qWait(400);
+        disconnect(watch);
+        QCOMPARE(shown, 0);
+        m_gui.window->setPosition(before);
+        QTRY_VERIFY(window->isVisible());
     }
 #endif
 
