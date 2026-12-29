@@ -11,6 +11,9 @@
  * main window gets its place after it was created. */
 static constexpr int settling_time = 100;
 
+/** In milliseconds, see ClusterScreen::isStarting() */
+static constexpr int starting_time = 2000;
+
 ClusterScreen::ClusterScreen(QObject *parent) : QObject(parent) {
     m_settle.setSingleShot(true);
     m_settle.setInterval(settling_time);
@@ -36,8 +39,12 @@ void ClusterScreen::setMainWindow(QQuickWindow *window) {
     m_main_window = window;
     if (window) {
         connect(window, &QWindow::screenChanged, this, [this] { m_settle.start(); });
-        connect(window, &QWindow::visibleChanged, this, [this] { m_settle.start(); });
+        connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (visible && !m_is_ready) m_start.setRemainingTime(starting_time);
+            m_settle.start();
+        });
         window->installEventFilter(this);
+        m_start.setRemainingTime(starting_time);
         m_settle.start();
     }
     m_is_ready = m_is_map_displaced = false;
@@ -106,7 +113,7 @@ void ClusterScreen::removeScreen(const QScreen *screen) {
 /** The windows and the screens are where they stay now */
 void ClusterScreen::settle() {
     if (!m_main_window || !m_main_window->isVisible()) return;
-    if (!m_is_ready) {
+    if (isStarting()) {
         m_is_ready = true;
         /* Its last place can be from a time without its own screen. In a car nobody could move it away from there. */
         const QList<QScreen *> screens = QGuiApplication::screens();

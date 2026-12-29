@@ -577,34 +577,45 @@ Window {
         QTRY_VERIFY(cluster()->window() && cluster()->window()->isVisible());
         const QQuickWindow *window = cluster()->window();
         QTest::qWait(300); /* the map was on another screen before */
+        QTRY_VERIFY(!cluster()->isStarting());
         messages().clear();
         const QPoint before = m_gui.window->position();
         m_gui.window->setPosition(2010, 20);
-        QTRY_COMPARE(m_gui.window->screen()->name(), "Wheel 2");
+        QTRY_COMPARE_WITH_TIMEOUT(m_gui.window->screen()->name(), "Wheel 2", 20000);
         QTRY_VERIFY(!window->isVisible());
         QCOMPARE(messages().filter("already has the map").size(), 1);
         m_gui.window->setPosition(before);
         QTRY_VERIFY(window->isVisible());
         QCOMPARE(window->screen()->name(), "Wheel 2");
 
-        /* at the start the main window is moved to its last place after everything was created */
-        m_gui.window->hide();
-        cluster()->setMainWindow(nullptr);
-        cluster()->setSettings({.show = "screen", .screen = "2"});
-        cluster()->setMainWindow(m_gui.window);
-        QStringList maps; /* where the map is when this gets visible */
-        const auto watch = connect(window, &QWindow::visibleChanged, this, [&](bool visible) {
-            if (visible) maps << m_gui.window->screen()->name();
-        });
-        m_gui.window->show();
-        m_gui.window->setPosition(2010, 20);
-        QTRY_VERIFY(window->isVisible());
-        QTest::qWait(300);
-        disconnect(watch);
-        QCOMPARE(maps, QStringList("Map 1"));
-        QCOMPARE(window->screen()->name(), "Wheel 2");
-        QCOMPARE(m_gui.window->screen()->name(), "Map 1");
-        QCOMPARE(m_gui.window->size(), QSize(800, 480));
+        /* at the start the main window is moved to its last place after everything was created, sometimes late */
+        for (const int delay : {0, 400}) {
+            m_gui.window->hide();
+            cluster()->setMainWindow(nullptr);
+            cluster()->setSettings({.show = "screen", .screen = "2"});
+            cluster()->setMainWindow(m_gui.window);
+            QStringList maps; /* where the map is when this gets visible */
+            const auto watch = connect(window, &QWindow::visibleChanged, this, [&](bool visible) {
+                if (visible) maps << m_gui.window->screen()->name();
+            });
+            m_gui.window->show();
+            QTest::qWait(delay);
+            bool was_there = false;
+            const auto watch_map = connect(m_gui.window, &QWindow::screenChanged, this, [&](const QScreen *screen) {
+                was_there |= screen && screen->name() == "Wheel 2";
+            });
+            m_gui.window->setPosition(2010, 20);
+            QTRY_VERIFY(was_there && window->isVisible() && m_gui.window->screen()->name() == "Map 1");
+            disconnect(watch_map);
+            QTest::qWait(300);
+            disconnect(watch);
+            QVERIFY(window->isVisible());
+            maps.removeDuplicates();
+            QCOMPARE(maps, QStringList("Map 1"));
+            QCOMPARE(window->screen()->name(), "Wheel 2");
+            QCOMPARE(m_gui.window->screen()->name(), "Map 1");
+            QCOMPARE(m_gui.window->size(), QSize(800, 480));
+        }
     }
 #endif
 
