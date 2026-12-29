@@ -190,6 +190,8 @@ void ClusterScreen::show(QScreen *screen) {
     const bool is_full = m_settings.show == "screen";
     if (is_full) flags |= Qt::FramelessWindowHint;
     m_window->setFlags(flags);
+    /* Windows makes a new window the active one nevertheless. This is what Qt uses for Qt::WA_ShowWithoutActivating. */
+    m_window->setProperty("_q_showWithoutActivating", true);
     if (screen) m_window->setScreen(screen);
     if (is_full) {
         m_window->setGeometry(screen->geometry());
@@ -202,6 +204,8 @@ void ClusterScreen::show(QScreen *screen) {
         m_window->resize(size);
         if (screen) m_window->setPosition(screen->availableGeometry().center() - QRect(QPoint(), size).center());
         m_window->showNormal();
+        /* a new window is in front of the other ones */
+        if (m_window->screen() == m_main_window->screen()) m_main_window->raise();
     }
     qCInfo(lcGui) << "The cluster view is on the screen" << m_window->screen()->name();
 }
