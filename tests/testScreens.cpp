@@ -2462,6 +2462,26 @@ class TestScreens : public QObject {
         QCOMPARE(text("Harbour Road", "A7", {.roads = {number}}, type_street_3_city, false), "Harbour Road (A7)");
     }
 
+    /** Nobody has reached the destination while it is the next thing on the way, but still some kilometres ahead */
+    void arrivalIsAhead() {
+        Maneuver maneuver;
+        maneuver.announceAt.level0 = 30;
+        const auto text = [&](const char *sentence, int distance) {
+            maneuver.shortText = Translations::translate(sentence);
+            maneuver.distance = distance;
+            return NavigationReader::describe(maneuver, false);
+        };
+        const char *arrival = "You have reached your destination", *stop = "You have reached your waypoint";
+        QCOMPARE(text(arrival, 5000), Translations::translate("Destination"));
+        QCOMPARE(text(arrival, 20), Translations::translate(arrival));
+        QCOMPARE(text(stop, 5000), "Waypoint");
+        QCOMPARE(text(stop, 20), Translations::translate(stop));
+        QCOMPARE(
+            text("The route ends 300 m from your destination", 5000), "The route ends 300 m from your destination");
+        maneuver.streetName = "Harbour Road";
+        QCOMPARE(text(arrival, 5000), "Harbour Road");
+    }
+
     /** What the lanes look like depends on these names */
     void lanesHaveNames() {
         const auto names = [](const QByteArray &text) {
