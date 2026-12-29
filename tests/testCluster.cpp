@@ -579,12 +579,18 @@ Window {
         QTest::qWait(300); /* the map was on another screen before */
         QTRY_VERIFY(!cluster()->isStarting());
         messages().clear();
-        const QPoint before = m_gui.window->position();
+        /* It can still have the place that it had on a screen that is gone. That one is on none of these, and the
+         * window wouldn't come back from the other screen with it. */
+        const QPoint before(1020, 30);
+        m_gui.window->setPosition(before);
+        QTRY_COMPARE(m_gui.window->position(), before);
+        QCOMPARE(m_gui.window->screen()->name(), "Map 1");
         m_gui.window->setPosition(2010, 20);
         QTRY_COMPARE_WITH_TIMEOUT(m_gui.window->screen()->name(), "Wheel 2", 20000);
         QTRY_VERIFY(!window->isVisible());
         QCOMPARE(messages().filter("already has the map").size(), 1);
         m_gui.window->setPosition(before);
+        QTRY_COMPARE(m_gui.window->screen()->name(), "Map 1");
         QTRY_VERIFY(window->isVisible());
         QCOMPARE(window->screen()->name(), "Wheel 2");
 
