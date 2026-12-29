@@ -50,6 +50,9 @@ class TestKeyMapping : public QObject {
         QCOMPARE(keys.action(Qt::Key_Tab), KeyAction::None);
         QCOMPARE(keys.action(Qt::Key_VolumeUp), KeyAction::TurnRight);
         QCOMPARE(keys.action(Qt::Key_Return), KeyAction::Press);
+        /* these are never typed */
+        QVERIFY(keys.isOwn(Qt::Key_F1) && keys.isOwn(Qt::Key_VolumeUp));
+        QVERIFY(!keys.isOwn(Qt::Key_Tab) && !keys.isOwn(Qt::Key_Return));
         QVERIFY(keys.wheelTurns());
     }
 

@@ -316,7 +316,7 @@ Item {
                         id: item1
 
                         //* For KeyNavigator, nobody wants this with a press too much
-                        readonly property bool leaves: action === "cancelRoute"
+                        readonly property bool deliberate: action === "cancelRoute"
 
                         width: listView.width
                         height: Theme.touchSize

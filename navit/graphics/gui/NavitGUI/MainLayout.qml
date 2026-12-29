@@ -7,6 +7,7 @@ Item {
     property string prevState: ""
     //* The map, its type depends on the renderer
     readonly property var navit1: mapLoader.item
+    readonly property bool mapAway: navit1 !== null && navit1.away
     //* Of the bars at the bottom
     readonly property int barHeight: Math.max(Theme.touchSize, Math.min(Theme.touchSize * 1.3, width > height ? height * 0.15 : width * 0.2))
     //* The map stays where it is while a place is selected, and follows the vehicle again afterwards
@@ -260,6 +261,12 @@ Item {
 
         if (state !== "tourOpen")
             tourController.close();
+
+    }
+    // also if it has gone back by itself
+    onMapAwayChanged: {
+        if (!mapAway)
+            keys.endPanning();
 
     }
     // the size of the window or the instructions
@@ -799,7 +806,7 @@ Item {
             const area = controls.freeArea;
             return area.width > 0 ? Qt.point(area.x + area.width / 2, area.y + area.height / 2) : Qt.point(__root.width / 2, __root.height / 2);
         }
-        //* The buttons on the map are used, they don't disappear before the user has left them
+        //* The buttons on the map are used
         readonly property bool onButtons: __root.state === "mapControlsVisible"
 
         navit: NavitController
@@ -1080,7 +1087,8 @@ Item {
             id: mapControlsTimer
 
             objectName: "mapControlsTimer"
-            interval: 10000
+            // somebody who has the frame on one of them would have to begin again
+            interval: keys.used ? 30000 : 10000
             running: false
             repeat: false
             onTriggered: {

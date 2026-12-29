@@ -112,6 +112,9 @@ class KeyNavigator : public QObject {
     /** Everything that can be used now, in its order. For tests. */
     QList<QQuickItem *> reachable();
 
+    /** The map isn't where the user has moved it any more, so nobody needs the mark in its middle */
+    Q_INVOKABLE void endPanning() { setPanning(false); }
+
     bool eventFilter(QObject *watched, QEvent *event) override;
 
    signals:
@@ -188,6 +191,7 @@ class KeyNavigator : public QObject {
     QElapsedTimer m_checked;          /**< The last update() */
     QElapsedTimer m_used;             /**< The last time that the user did something that can open a page */
     QElapsedTimer m_opened;           /**< When something has appeared by itself */
+    QElapsedTimer m_replaced;         /**< When the frame has moved by itself, because its item is gone */
     QElapsedTimer m_lost;             /**< Since when the item isn't there any more */
     QPointer<QQuickItem> m_last_item; /**< What had the focus on this page the last time */
     QElapsedTimer m_returned;         /**< Since when it is searched, invalid afterwards */

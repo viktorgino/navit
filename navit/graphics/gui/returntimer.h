@@ -41,6 +41,7 @@ class ReturnTimer : public QObject {
     void setWindow(QQuickWindow *window);
     bool isActive() const { return m_active; }
     void setActive(bool active);
+    double delay() const { return m_delay; }
     double remaining() const { return m_delay > 0 ? 1 - m_passed / m_delay : 1; }
 
     /** @param seconds 0 for never */

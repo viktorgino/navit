@@ -22,7 +22,12 @@ static constexpr int lost_time = 250;
 static bool is_text_field(const QQuickItem *item) { return item && item->inherits("QQuickTextInput"); }
 static bool is_list(const QQuickItem *item) { return item && item->inherits("QQuickFlickable"); }
 
-/** Buttons that only leave a page, see ThemeButton.qml */
+static bool is_settling(const QElapsedTimer &since) { return since.isValid() && since.elapsed() < settling_time; }
+
+/**
+ * What an item says about itself: "primary" is what most people want, "leaves" only leaves a page (see
+ * ThemeButton.qml), and "deliberate" is only for somebody who turns to it himself
+ */
 static bool has_flag(const QQuickItem *item, const char *name) {
     return item->parentItem() && item->parentItem()->property(name).toBool();
 }
@@ -83,6 +88,8 @@ bool KeyScope::isOpen() const { return m_active && area() && area()->isVisible()
 KeyNavigator::KeyNavigator(QObject *parent) : QObject(parent) {
     m_hold.setSingleShot(true);
     connect(&m_hold, &QTimer::timeout, this, [this] {
+        /* a question can have appeared since then */
+        if (topContext()) return;
         m_used.start();
         emit placeRequested();
     });
@@ -321,6 +328,8 @@ void KeyNavigator::update() {
             m_check.start();
         }
         else {
+            /* the next press can still be meant for the last one */
+            m_replaced.start();
             focusNearest();
         }
     }
@@ -388,6 +397,7 @@ void KeyNavigator::returnToPlace() {
         m_check.start();
     }
     else {
+        m_replaced.start();
         focusNearest();
         m_returned.invalidate();
     }
@@ -398,7 +408,7 @@ void KeyNavigator::focusFirst() {
     const auto *scope = qobject_cast<const KeyScope *>(m_context);
     const QObject *page = m_page_item;
     const Target *best = nullptr;
-    int best_rank = 0;
+    int best_rank = -1;
     for (const Target &target : m_targets) {
         if (target.context != m_context) continue;
         int rank = has_flag(target.item, "leaves") ? 1 : 2;
@@ -406,6 +416,7 @@ void KeyNavigator::focusFirst() {
         if (is_text_field(target.item)) rank = std::max(rank, 3);
         if (has_flag(target.item, "primary")) rank = 5;
         if (scope && target.item == scope->first()) rank = 6;
+        if (has_flag(target.item, "deliberate")) rank = 0;
         if (rank <= best_rank) continue;
         best_rank = rank;
         best = &target;
@@ -422,7 +433,8 @@ void KeyNavigator::focusNearest() {
     for (const Target &target : m_targets) {
         /* the user stays in the same drawer, and in the same column */
         const QPointF way = target.rect.center() - m_rect.center();
-        const double distance = std::hypot(way.x() * 0.5, way.y()) + (target.context == m_context ? 0 : 1e6);
+        const double distance = std::hypot(way.x() * 0.5, way.y()) + (target.context == m_context ? 0 : 1e6) +
+                                (has_flag(target.item, "deliberate") ? 1e5 : 0);
         if (distance >= best_distance) continue;
         best_distance = distance;
         best = &target;
@@ -530,6 +542,7 @@ void KeyNavigator::turn(int direction) {
     }
     else {
         /* it is gone, so this is the one that is there now or the one before it */
+        m_replaced.start();
         const auto after = std::ranges::find_if(m_targets, [this](const Target &target) {
             return target.context == m_context && target.rect.center().y() >= m_rect.center().y();
         });
@@ -643,7 +656,7 @@ void KeyNavigator::press() {
         m_hold.start(QGuiApplication::styleHints()->mousePressAndHoldInterval());
         return;
     }
-    if (m_opened.isValid() && m_opened.elapsed() < settling_time) return;
+    if (is_settling(m_opened) || is_settling(m_replaced)) return;
     const Target *target = find(m_item);
     if (!target || target->item == target->list) return;
     m_pressed = target->point;
@@ -727,7 +740,8 @@ void KeyNavigator::run(KeyAction action, bool repeated) {
     emit keyUsed();
     switch (action) {
         case Back:
-            if (repeated) return;
+            /* Nobody has read a question that has just appeared. Without a frame nothing is known about that. */
+            if (repeated || (was_used && m_context && is_settling(m_opened))) return;
             m_used.start();
             back();
             return;
@@ -800,20 +814,25 @@ bool KeyNavigator::pressKey(QKeyEvent *event) {
     if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) return false;
     const KeyAction action = m_mapping.action(event->key());
     const QString text = event->text();
+    const bool is_own = m_mapping.isOwn(event->key());
     if (textField()) {
-        const bool is_text = !text.isEmpty() && text.front().isPrint();
+        const QQuickItem *item = current();
+        /* the space is also a press, and a knob can be a keyboard that sends some letters */
+        const bool is_press = action == KeyAction::Press && item && !is_text_field(item);
+        const bool is_text = !text.isEmpty() && text.front().isPrint() && !is_own && !is_press;
         const bool is_editing =
-            QList{Qt::Key_Backspace, Qt::Key_Delete, Qt::Key_Home, Qt::Key_End}.contains(event->key());
+            QList{Qt::Key_Backspace, Qt::Key_Delete, Qt::Key_Home, Qt::Key_End}.contains(event->key()) &&
+            !(is_own && m_is_used);
         /* these are for the field as long as somebody types */
         const bool is_for_field =
-            !m_is_used && (action == KeyAction::Press || action == KeyAction::Left || action == KeyAction::Right);
+            !m_is_used && QList{Qt::Key_Return, Qt::Key_Enter, Qt::Key_Left, Qt::Key_Right}.contains(event->key());
         if (is_text || is_editing || is_for_field) {
             setUsed(false);
             m_is_typing = true;
             return false;
         }
     }
-    else if (!text.isEmpty() && text.front().isLetterOrNumber()) {
+    else if (!is_own && !text.isEmpty() && text.front().isLetterOrNumber()) {
         /* a keyboard was connected, or somebody looks for something without touching the field before */
         m_used.start();
         update();

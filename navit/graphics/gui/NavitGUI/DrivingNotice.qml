@@ -40,6 +40,9 @@ Rectangle {
         }
 
         ThemeButton {
+            //* For KeyNavigator, a press that was for something else must not end the restrictions
+            readonly property bool deliberate: true
+
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             visible: root.driving.passengerOverride

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QSet>
 #include <QString>
 
 #include "config_loader_navit.h"
@@ -33,10 +34,13 @@ class KeyMapping {
 
     /** @param key One of Qt::Key */
     KeyAction action(int key) const { return m_actions.value(key, KeyAction::None); }
+    /** Whether navit.json has an action for it. Such a key is never typed, also if it is one with a letter. */
+    bool isOwn(int key) const { return m_own_keys.contains(key); }
     /** The wheel of a mouse always turns, and not only while keys are used */
     bool wheelTurns() const { return m_wheel_turns; }
 
    private:
     QHash<int, KeyAction> m_actions;
+    QSet<int> m_own_keys;
     bool m_wheel_turns = false;
 };

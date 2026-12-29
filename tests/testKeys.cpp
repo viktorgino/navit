@@ -3,6 +3,7 @@
  * @brief The user interface with a knob, with the keys of a car, and with a keyboard. Nothing is touched here.
  */
 
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QWheelEvent>
@@ -12,6 +13,7 @@
 #include "graphics/gui/linkcontroller.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/onscreenkeyboard.h"
+#include "graphics/gui/returntimer.h"
 #include "graphics/gui/routecontroller.h"
 #include "graphics/gui/searchcontroller.h"
 #include "gui_fixture.h"
@@ -208,7 +210,7 @@ class TestKeys : public QObject {
    private slots:
     void initTestCase() {
         std::vector<PositionRecord> records;
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 400; i++) {
             PositionRecord record;
             record.fix = {
                 .coord = {51.5, 1.991 + 0.00005 * i},
@@ -299,6 +301,36 @@ class TestKeys : public QObject {
         QTRY_VERIFY(!map()->property("away").toBool() && !cross->isVisible());
         key(Qt::Key_Back, 3);
         QVERIFY(m_gui.window->isVisible() && state().isEmpty());
+    }
+
+    /** Nobody uses a key any more, and the map goes back while the vehicle is on its way */
+    void mapReturnsByItself() {
+        auto *timer = m_gui.layout->findChild<ReturnTimer *>();
+        QVERIFY(timer);
+        const double usual = timer->delay();
+        const auto reset = qScopeGuard([&] { timer->setDelay(usual); });
+        QVERIFY(m_gui.setVehicle("Moving"));
+        QTRY_VERIFY(m_gui.navit->getVehicleState().valid);
+        const auto *cross = m_gui.window->findChild<QQuickItem *>("mapCross");
+        timer->setDelay(3);
+        key(Qt::Key_Right);
+        QTRY_VERIFY(map()->property("away").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!map()->property("away").toBool(), 15000 * slower);
+        QTRY_VERIFY(!cross->isVisible());
+        QVERIFY(!m_keys->isPanning());
+    }
+
+    /** Somebody who turns the knob slowly doesn't have to begin at the first button again */
+    void buttonsOfTheMapStay() {
+        const auto *timer = m_gui.layout->findChild<QObject *>("mapControlsTimer");
+        QVERIFY(timer);
+        const int usual = timer->property("interval").toInt();
+        key(Qt::Key_Return);
+        QTRY_COMPARE(state(), "mapControlsVisible");
+        QVERIFY(timer->property("running").toBool());
+        QVERIFY(timer->property("interval").toInt() >= 3 * usual);
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(state().isEmpty());
     }
 
     void placeInTheMiddle() {
@@ -407,7 +439,8 @@ class TestKeys : public QObject {
         QCOMPARE(field()->property("text").toString(), "harbor");
         QTest::keyClick(m_gui.window, 'u');
         waitForResults("harbour");
-        /* nobody wants to go through all the keys on the screen now */
+        /* nobody wants to go through all the keys on the screen now. They stay away if they were closed before. */
+        m_gui.engine->singletonInstance<OnScreenKeyboard *>("NavitGUI", "OnScreenKeyboard")->show();
         QVERIFY(m_gui.findItem("KeyPad")->isVisible());
         key(Qt::Key_Down);
         QVERIFY(!m_gui.findItem("KeyPad")->isVisible());
@@ -422,6 +455,42 @@ class TestKeys : public QObject {
         key(Qt::Key_Down);
         QTRY_COMPARE(current(), "Harbour Market");
         checkFrame();
+        settle();
+        /* it isn't for the text while something else has the frame */
+        QTest::keyClick(m_gui.window, Qt::Key_Space);
+        QTRY_COMPARE(current(), "Navigate");
+        QCOMPARE(field()->property("text").toString(), "harbour ");
+    }
+
+    /** Some knobs and keypads are a keyboard for the system, which only has a few letters */
+    void mappedLetters() {
+        NavitKeysConfig config;
+        config.actions = {{"M", "menu"}, {"8", "up"}, {"Plus", "turnRight"}, {"Minus", "turnLeft"}, {"P", "press"}};
+        m_keys->setMapping(KeyMapping(config));
+        const auto usual = qScopeGuard([this] { m_keys->setMapping(KeyMapping()); });
+        QTest::keyClick(m_gui.window, '8');
+        QVERIFY(m_keys->isPanning() && state().isEmpty());
+        QTest::keyClick(m_gui.window, 'm');
+        QTRY_COMPARE(state(), "menuDrawerOpen");
+        QTest::keyClick(m_gui.window, 'm');
+        QTRY_VERIFY(state().isEmpty());
+
+        openSearch();
+        QTest::keyClick(m_gui.window, 'p');
+        QTRY_COMPARE(current(), "q");
+        settle();
+        QTest::keyClick(m_gui.window, '+');
+        QTest::keyClick(m_gui.window, '+');
+        QCOMPARE(current(), "e");
+        QTest::keyClick(m_gui.window, '-');
+        QCOMPARE(current(), "w");
+        QVERIFY(field()->property("text").toString().isEmpty());
+        QTest::keyClick(m_gui.window, 'p');
+        QCOMPARE(field()->property("text").toString(), "w");
+        /* the other ones are still typed, and these aren't in between */
+        for (const char c : QByteArray("amles")) QTest::keyClick(m_gui.window, c);
+        QTRY_VERIFY(state() != "menuDrawerOpen");
+        QCOMPARE(field()->property("text").toString(), "wales");
     }
 
     void menu() {
@@ -681,6 +750,32 @@ class TestKeys : public QObject {
         checkPage("menu while driving");
     }
 
+    /** The row that has the frame is gone then. The next press was still meant for that one. */
+    void drivingBeginsInTheSettings() {
+        const auto *driving = m_gui.layout->findChild<DrivingState *>();
+        openMenu();
+        choose("Settings", Qt::Key_Backtab);
+        turnTo("Alerts");
+        key(Qt::Key_Return);
+        settle();
+        turnTo("Say alerts, too");
+        QVERIFY(m_gui.setVehicle("Moving"));
+        /* somebody who presses again and again leaves the page after a moment, and doesn't end the restrictions */
+        QElapsedTimer reduced;
+        while (!reduced.isValid() || reduced.elapsed() < 2000) {
+            QTest::keyClick(m_gui.window, Qt::Key_Return);
+            QTest::qWait(60);
+            if (driving->isReduced() && !reduced.isValid()) reduced.start();
+            QVERIFY(driving->isReduced() || !reduced.isValid());
+            QVERIFY(!current().startsWith("I'm a passenger"));
+        }
+        /* he can still say so if he wants to */
+        for (int i = 0; i < 8 && !state().isEmpty(); i++) {
+            settle();
+            key(Qt::Key_Escape);
+        }
+    }
+
 #ifdef NAVIT_ENABLE_DOWNLOADS
     /** The press was for something else */
     void questionThatAppears() {
@@ -703,11 +798,30 @@ class TestKeys : public QObject {
         QTRY_COMPARE(current(), "Display Settings");
         QCOMPARE(state(), "menuDrawerOpen");
 
+        QTest::qWait(1600);
         links->open("https://maps.app.goo.gl/AbC124");
         QTRY_COMPARE(links->state(), LinkController::Asking);
+        /* somebody has just wanted to leave the menu, and hasn't seen the question */
+        key(Qt::Key_Escape);
+        QCOMPARE(links->state(), LinkController::Asking);
+        QTest::qWait(500);
         key(Qt::Key_Escape);
         QCOMPARE(links->state(), LinkController::Idle);
         QCOMPARE(state(), "menuDrawerOpen");
+        QTest::qWait(500);
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(state().isEmpty());
+        settle();
+
+        /* a long press on the map doesn't open a card behind it */
+        QTest::keyPress(m_gui.window, Qt::Key_Return);
+        links->open("https://maps.app.goo.gl/AbC125");
+        QTRY_COMPARE(links->state(), LinkController::Asking);
+        QTest::qWait(2 * QGuiApplication::styleHints()->mousePressAndHoldInterval());
+        QTest::keyRelease(m_gui.window, Qt::Key_Return);
+        QVERIFY(!m_gui.findItem("PlaceSheet")->isVisible());
+        QCOMPARE(links->state(), LinkController::Asking);
+        links->close();
     }
 #endif
 

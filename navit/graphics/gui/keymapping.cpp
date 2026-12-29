@@ -71,6 +71,7 @@ KeyMapping::KeyMapping(const NavitKeysConfig &config) {
             continue;
         }
         m_actions[key] = *action;
+        if (*action != None) m_own_keys << key;
     }
 
     m_wheel_turns = config.wheel == "turn";
