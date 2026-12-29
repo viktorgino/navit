@@ -420,7 +420,7 @@ if(TARGET graphics_qt)
     target_link_libraries(test_trip_restart PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     # All of its screens, saved as pictures if NAVIT_TEST_SCREENSHOTS is set
     navit_add_test_executable(test_screens testScreens.cpp ../navit/navit.qrc)
-    navit_add_test_parts(test_screens 3)
+    navit_add_test_parts(test_screens 5)
     set_target_properties(test_screens PROPERTIES AUTORCC ON)
     target_link_libraries(test_screens PRIVATE graphics_qt Qt6::Qml Qt6::Quick Qt6::Svg)
     if(TARGET translations)

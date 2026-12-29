@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -57,6 +58,12 @@ class ClusterScreen : public QObject {
     int width() const { return m_settings.width; }
     qreal margin() const { return m_settings.margin / 100.; }
 
+    /**
+     * @return Whether the window with the map has only just appeared. It isn't the user who moves it then, but its
+     * place from the last time or the window system, and that can take a while on a slow computer.
+     */
+    bool isStarting() const { return m_main_window && (!m_is_ready || !m_start.hasExpired()); }
+
     /** Use other ones than navit.json has */
     void setSettings(const NavitClusterConfig &settings);
 
@@ -92,6 +99,7 @@ class ClusterScreen : public QObject {
     /* Where the map is. All of it is only known after the window has its place from the last time, and has moved. */
     QTimer m_settle;
     bool m_is_ready = false;
+    QDeadlineTimer m_start; /**< See isStarting() */
     QPointer<QScreen> m_map_screen;
     bool m_is_map_displaced = false; /**< Its own screen isn't there */
     QString m_map_screen_id;         /**< The own one, if it is displaced */

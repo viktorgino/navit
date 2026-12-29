@@ -811,19 +811,19 @@ class TestGui : public QObject {
 
     /** A name is never HTML, whoever has made the map. Nothing is loaded from the network. */
     void showsNamesAsTheyAre() {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-        const QString name = QString("<b>Zoo</b> <img src='http://127.0.0.1:%1/zoo.png'>").arg(server.serverPort());
+        /* Qt opens several connections, some of them late: the one that shows that this works has its own server */
+        QTcpServer server, other_server;
+        QVERIFY(server.listen(QHostAddress::LocalHost) && other_server.listen(QHostAddress::LocalHost));
+        const QString html_text = "<b>Zoo</b> <img src='http://127.0.0.1:%1/zoo.png'>";
+        const QString name = html_text.arg(server.serverPort());
         /* this is what the server would notice */
         QQmlComponent component(m_gui.engine.get());
         component.setData("import QtQuick; Text {}", {});
         std::unique_ptr<QObject> html(component.create());
         QVERIFY(html);
-        html->setProperty("text", name);
-        QTRY_VERIFY(server.hasPendingConnections());
+        html->setProperty("text", html_text.arg(other_server.serverPort()));
+        QTRY_VERIFY(other_server.hasPendingConnections());
         html.reset();
-        QTest::qWait(100); /* Qt opens several connections */
-        while (server.hasPendingConnections()) delete server.nextPendingConnection();
 
         const auto shows_name = [&](const QByteArray &type) {
             return std::ranges::any_of(
@@ -1804,10 +1804,35 @@ class TestGui : public QObject {
         fixture.drag();
         if (QTest::currentTestFailed()) return;
         QVERIFY(fixture.stays());
-        QCOMPARE_GT(distance(usual_place), 40);
+        /* the last picture from before can come late */
+        QTRY_COMPARE_GT_WITH_TIMEOUT(distance(usual_place), 40, timeout);
         m_gui.click(fixture.button("md-locate.svg"));
         QVERIFY(!fixture.isAway());
-        QTRY_COMPARE_LT_WITH_TIMEOUT(distance(usual_place), 3, timeout);
+        /* one unit of the map is up to 16 pixels, and the automatic zoom can change that */
+        QTRY_COMPARE_LT_WITH_TIMEOUT(distance(usual_place), 17, timeout);
+
+        /* also without the button, like after a card is closed */
+        fixture.drag();
+        if (QTest::currentTestFailed()) return;
+        QTRY_COMPARE_GT_WITH_TIMEOUT(distance(usual_place), 40, timeout);
+        map->setProperty("followVehicle", true);
+        QTRY_COMPARE_LT_WITH_TIMEOUT(distance(usual_place), 17, timeout);
+
+        /* and it stays on the map if that is tilted or turned */
+        const auto is_seen = [&] {
+            const QPointF position = vehicle_place(); /* it is null if the vehicle isn't on the picture */
+            return !position.isNull() && QRectF(200, 200, 400, 280).contains(position);
+        };
+        for (const char *name : {"pitch", "orientation"}) {
+            const QVariant before = map->property(name);
+            for (const QVariant &value : {QVariant(45), before}) {
+                map->setProperty(name, value);
+                QTRY_COMPARE(map->property(name), value);
+                CoreThread::run([] {}, true);
+                waitUntilItRests(vehicle_place);
+                QTRY_VERIFY2_WITH_TIMEOUT(is_seen(), qPrintable(QDebug::toString(vehicle_place())), timeout);
+            }
+        }
         fixture.stop();
     }
 
