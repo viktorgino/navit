@@ -3,6 +3,7 @@
 #include <vector>
 
 #include <QDebug>
+#include <QMap>
 #include <QMargins>
 #include <QString>
 #include <QStringList>
@@ -353,6 +354,19 @@ struct NavitClusterConfig {
     }
 };
 
+/** Keys and rotary controllers, see KeyMapping for what is allowed */
+struct NavitKeysConfig {
+    QString wheel = "auto";         /**< "turn" if a controller sends events of a wheel, and there is no mouse */
+    QMap<QString, QString> actions; /**< The action by the name of a key, in addition to the usual ones */
+
+    static constexpr const char *configName = "NavitKeysConfig";
+    template <class Fields>
+    void describe(Fields &f) {
+        f.optional("wheel", wheel);
+        f.optional("actions", actions);
+    }
+};
+
 /** A source of traffic information, only used if Navit is built with NAVIT_ENABLE_TRAFFIC */
 struct NavitTrafficConfig {
     QString type; /**< One of the types provided by the plugins, see NavitTrafficFactory */
@@ -447,6 +461,7 @@ struct NavitConfig {
     NavitAlertsConfig alerts;
     NavitDrivingRestrictionsConfig driving_restrictions; /**< See getDrivingRestrictions() */
     NavitClusterConfig cluster;                          /**< See getCluster() */
+    NavitKeysConfig keys;                                /**< See KeyMapping */
     NavitPerformanceConfig performance;                  /**< See getPerformance() */
     std::vector<NavitTrafficConfig> traffic;
     NavitMapManagerConfig map_manager;
@@ -609,6 +624,7 @@ struct NavitConfig {
         f.optional("alerts", alerts);
         f.optional("driving_restrictions", driving_restrictions);
         f.optional("cluster", cluster);
+        f.optional("keys", keys);
         f.optional("performance", performance);
         f.optional("traffic", traffic);
         f.optional("map_manager", map_manager);

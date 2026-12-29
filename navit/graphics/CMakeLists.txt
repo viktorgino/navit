@@ -20,7 +20,9 @@ navit_add_plugin(
     gui/entriesmodel.h
     gui/entriesmodel.cpp
     gui/clusterscreen.h
+    gui/keymapping.h
     gui/clusterscreen.cpp
+    gui/keymapping.cpp
     gui/externalprograms.h
     gui/externalprograms.cpp
     gui/buildingstate.h

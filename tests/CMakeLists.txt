@@ -361,6 +361,9 @@ if(TARGET graphics_qt)
         target_link_libraries(test_cluster PRIVATE Qt6::GuiPrivate)
         target_compile_definitions(test_cluster PRIVATE NAVIT_TEST_SCREENS=1)
     endif()
+    # Everything without a touch, with a knob or with a keyboard
+    navit_add_test(test_key_mapping testKeyMapping.cpp)
+    target_link_libraries(test_key_mapping PRIVATE graphics_qt Qt6::Quick)
     # The keys on the screen, for devices without a keyboard
     navit_add_test_executable(test_keyboard testKeyboard.cpp ../navit/navit.qrc)
     navit_add_test_parts(test_keyboard 3)

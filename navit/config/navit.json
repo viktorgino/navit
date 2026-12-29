@@ -231,6 +231,10 @@
         "margin": 0,
         "side": "left"
     },
+    "keys": {
+        "wheel": "auto",
+        "actions": {}
+    },
     "performance": {
         "map_cache_mb": 24
     },

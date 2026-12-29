@@ -56,6 +56,7 @@ struct Json {
     static bool load(const QVariant &json, QStringList &out, QString *error);
     static bool load(const QVariant &json, QColor &out, QString *error);
     static bool load(const QVariant &json, QHash<QString, QColor> &out, QString *error);
+    static bool load(const QVariant &json, QMap<QString, QString> &out, QString *error);
     static bool load(const QVariant &json, LayoutRange &out, QString *error);
     static bool load(const QVariant &json, QVector<item_type> &out, QString *error);
     static bool load(const QVariant &json, QVector<int> &out, QString *error);
@@ -166,6 +167,16 @@ bool Json::load(const QVariant &json, QHash<QString, QColor> &out, QString *erro
         if (!load(i.value(), colors[i.key()], error)) return false;
     }
     out = colors;
+    return true;
+}
+
+/** An object with a text for each name. Something else than a text is an empty one. */
+bool Json::load(const QVariant &json, QMap<QString, QString> &out, QString *error) {
+    if (json.typeId() != QMetaType::QVariantMap)
+        return setError(error, QStringLiteral("Expected JSON object for a list of names and texts"));
+    out.clear();
+    const QVariantMap map = json.toMap();
+    for (auto i = map.begin(); i != map.end(); ++i) out[i.key()] = i.value().toString();
     return true;
 }
 
