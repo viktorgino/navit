@@ -426,9 +426,11 @@ if(TARGET graphics_qt)
     if(TARGET translations)
         target_compile_definitions(test_screens PRIVATE NAVIT_TEST_LOCALE_DIR="${CMAKE_BINARY_DIR}/locale")
         add_dependencies(test_screens translations)
-        # Everything once more in a language that is written from right to left
-        foreach(PART 1 2)
-            navit_add_test_run(test_screens_mirrored_${PART} test_screens --part ${PART}/2)
+        # Everything once more in a language that is written from right to left, on fewer screens and without the checks
+        # that don't depend on the direction. GitHub stops a run after 300 s, and its debug builds need about 5 times as
+        # long as an optimized one.
+        foreach(PART RANGE 1 5)
+            navit_add_test_run(test_screens_mirrored_${PART} test_screens --part ${PART}/5)
             set_property(
                 TEST test_screens_mirrored_${PART}
                 APPEND

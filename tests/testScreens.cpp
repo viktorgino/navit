@@ -349,10 +349,14 @@ class TestScreens : public QObject {
         finishAnimations();
         const QString current = m_gui.navit->getCurrentLayout()->getName();
         std::vector<const char *> layouts{"Car", "Car-dark"};
-        /* the colours and most of the sizes are the same in both directions */
-        if (m_mirrored) layouts.pop_back();
+        /* From left to right the colours, all sizes and the keys are checked, and they don't depend on the direction.
+         * It would take too long to do that twice, see tests/CMakeLists.txt. */
+        const bool is_mirrored = Translations::isRightToLeft();
+        if (is_mirrored) layouts.pop_back();
         for (const Display &display : displays) {
-            if (m_mirrored && display.size == displays[1].size) continue;
+            const bool is_like_another = display.size != displays[0].size && display.size != displays[2].size &&
+                                         display.size != displays[4].size;
+            if (is_mirrored && is_like_another) continue;
             const bool needs_picture = display.size == displays[0].size || !m_pictures.isEmpty();
             /* Nearly all of the time is needed to draw: each size is only set once, and there is only a map if somebody
              * looks at it */
@@ -376,7 +380,8 @@ class TestScreens : public QObject {
                 }
                 /* It touches thousands of places. The layouts only have other colours, and the slow builds of GitHub
                  * would need longer for it than for everything else. */
-                if (!picture.isNull() && layout == layouts.front() && slower == 1) checkKeys(top == overlay());
+                if (!picture.isNull() && layout == layouts.front() && slower == 1 && !is_mirrored)
+                    checkKeys(top == overlay());
                 if (QTest::currentTestFailed()) {
                     qInfo() << name << display.size << layout;
                     return;
