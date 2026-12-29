@@ -9,7 +9,7 @@
        d="M 23.54 23.54 A 12 12 0 1 1 32 44"
        style="fill:none;stroke:#ffffff;stroke-width:2;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;stroke-miterlimit:4;stroke-dasharray:2,4" />
     <path
-       d="M 32,63 L 32,44 A 12 12 0 0 1 23.54 23.54 L 19.3 19.3"
+       d="M 32,63 L 32,44 A 12 12 0 0 1 23.54 23.54 L 19.3 19.3 L 17.89 17.89"
        style="fill:none;stroke:#ffffff;stroke-width:8;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;stroke-miterlimit:4;stroke-dasharray:none" />
     <path
          transform="translate(19.3,19.3) scale(2) rotate(315)"

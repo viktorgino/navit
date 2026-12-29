@@ -6,7 +6,7 @@
    height="64px">
   <g>
     <path
-       d="M 48,63 L 48,20 C 48,0 22,0 22,20 L 22 35"
+       d="M 48,63 L 48,20 C 48,0 22,0 22,20 L 22 35 L 22 38"
        style="fill:none;stroke:#ffffff;stroke-width:10;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;stroke-miterlimit:4;stroke-dasharray:none" />
     <path
          transform="translate(22,35) scale(3) rotate(180)"
