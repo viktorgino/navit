@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 
 #include "core/prompt_builder.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 
 namespace {
@@ -265,11 +266,13 @@ QString PromptParts::spokenBeginning(int distance, bool imperial) const {
 QString PromptParts::shown(const RouteManeuver &maneuver, int distance, bool imperial, const QString &road) const {
     QString ret;
     if (PromptBuilder::isAway(maneuver))
-        ret = withColon(placeName(maneuver.action), PromptBuilder::shownDistance(maneuver.distanceToPlace, imperial));
+        ret = withColon(
+            placeName(maneuver.action),
+            ShownText::isolated(PromptBuilder::shownDistance(maneuver.distanceToPlace, imperial)));
     else if (maneuver.action == ManeuverAction::Arrive && distance > 0)
         ret = placeName(maneuver.action); /* not reached yet */
     else
         ret = sentence(maneuver, {}, false, road);
     if (distance <= 0 || ret.isEmpty()) return ret;
-    return QStringLiteral("%1 (%2)").arg(ret, PromptBuilder::shownDistance(distance, imperial));
+    return QStringLiteral("%1 (%2)").arg(ret, ShownText::isolated(PromptBuilder::shownDistance(distance, imperial)));
 }

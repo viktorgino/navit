@@ -29,6 +29,14 @@ QString isolated(const QString &text, bool is_right_to_left = Translations::isRi
 QString joined(
     const QStringList &parts, const QString &separator, bool is_right_to_left = Translations::isRightToLeft());
 
+/**
+ * @brief Put the parts of an address into one line, with commas
+ *
+ * It is one piece if all of it is written from left to right, so `Harbour Road, Bangor` looks the same in every
+ * language. With a name in another direction it is like joined().
+ */
+QString address(const QStringList &parts, bool is_right_to_left = Translations::isRightToLeft());
+
 /** @return What a line has to begin with that has the direction of the user interface, whatever comes behind it. Empty
  * if that is from left to right. */
 QString mark(bool is_right_to_left = Translations::isRightToLeft());

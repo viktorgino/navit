@@ -9,6 +9,7 @@
 
 #include "core/address.h"
 #include "core/place_texts.h"
+#include "core/prompt_builder.h"
 #include "core/shown_text.h"
 #include "core/translations.h"
 #include "test_fonts.h"
@@ -73,6 +74,10 @@ class TestShownText : public QObject {
         QCOMPARE(ShownText::isolated(""), "");
         QCOMPARE(ShownText::isolated("", true), "");
         /* everything is in an interface from right to left, and the line begins at the right */
+        /* an address in one direction is one piece */
+        QCOMPARE(ShownText::address({"Harbour Road 7", "", "Bangor"}, true), "Harbour Road 7, Bangor");
+        QCOMPARE(ShownText::address({"Harbour Road 7", "Bangor"}, false), "Harbour Road 7, Bangor");
+        QCOMPARE(ShownText::address({hebrew, "Bangor"}, true), ShownText::joined({hebrew, "Bangor"}, ", ", true));
         QCOMPARE(ShownText::joined({"a", "b"}, ", ", true), QChar(0x200f) + part("a") + ", " + part("b"));
         /* a letter outside of the first plane of Unicode, from an old script */
         const QString phoenician = QString::fromUcs4(U"\U00010900");
@@ -205,6 +210,22 @@ class TestShownText : public QObject {
             /* the second line of a list is only read */
             place.kind = FoundPlace::Kind::Poi;
             QVERIFY(has_marks(place_detail(place)));
+        }
+    }
+
+    /** The list of the route has the road and the distance in one piece, the voice says them without any marks */
+    void instructionsAreForReading() {
+        const RouteManeuver maneuver{
+            .action = ManeuverAction::Left, .streetName = "Harbour Road", .streetNameSystematic = "A487"};
+        for (const char *language : {"he", "ar", "fa"}) {
+            QVERIFY(Translations::load(language, NAVIT_TEST_LOCALE_DIR));
+            const PromptBuilder prompts;
+            const QString shown = prompts.shown(maneuver, 17000, false);
+            QVERIFY2(shown.contains(part("Harbour Road (A487)")), qPrintable(shown));
+            QVERIFY2(shown.contains(part("17 km")), qPrintable(shown));
+            const QString spoken = prompts.spoken(maneuver, 17000, false).text();
+            QVERIFY(!spoken.isEmpty());
+            QVERIFY(std::ranges::none_of(spoken, [](QChar c) { return c.category() == QChar::Other_Format; }));
         }
     }
 };

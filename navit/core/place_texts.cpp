@@ -454,7 +454,7 @@ QString place_where(const FoundPlace &place) {
     }
     /* a county often has the name of its town */
     const QString context = place.context == place.other_name ? QString() : place.context;
-    return ShownText::joined({street, context}, QStringLiteral(", ")).simplified();
+    return ShownText::address({street, context}).simplified();
 }
 
 QString place_detail(const FoundPlace &place) {

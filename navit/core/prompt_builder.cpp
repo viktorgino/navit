@@ -12,6 +12,7 @@
 
 #include "core/driver_alerts.h"
 #include "core/prompt_parts.h"
+#include "core/shown_text.h"
 #include "core/translations.h"
 
 namespace {
@@ -694,7 +695,8 @@ Prompt PromptBuilder::sentence(
     const bool isAhead = distance > 0;
     const bool isPlace = !maneuver.streetName.isEmpty() || !maneuver.streetNameSystematic.isEmpty();
     const auto distanceText = [&](int meters, bool afterIn) {
-        return isSpoken ? spokenDistance(meters, imperial, afterIn) : shownDistance(meters, imperial);
+        return isSpoken ? spokenDistance(meters, imperial, afterIn)
+                        : ShownText::isolated(shownDistance(meters, imperial));
     };
 
     const char *sentence = isAhead ? situation->ahead : situation->now;
@@ -703,7 +705,7 @@ Prompt PromptBuilder::sentence(
     if (maneuver.action == ManeuverAction::RoundaboutExit) arguments << exitText(maneuver.exitNumber);
     if (situation->isAway) arguments << distanceText(maneuver.distanceToPlace, false);
     qsizetype names = std::numeric_limits<qsizetype>::max();
-    if (const QString road = isSpoken ? spokenRoad(maneuver) : shownRoad(maneuver);
+    if (const QString road = isSpoken ? spokenRoad(maneuver) : ShownText::isolated(shownRoad(maneuver));
         withRoad && situation->nowOnto && !road.isEmpty()) {
         if (isPlace)
             sentence = isAhead ? situation->aheadOnto : situation->nowOnto;
@@ -821,7 +823,7 @@ std::chrono::milliseconds PromptBuilder::duration(const QString &text) {
 
 QString PromptBuilder::shown(const RouteManeuver &maneuver, int distance, bool imperial) const {
     if (!m_parts) return sentence(maneuver, distance, imperial, false, true).text();
-    QString ret = m_parts->shown(maneuver, distance, imperial, shownRoad(maneuver));
+    QString ret = m_parts->shown(maneuver, distance, imperial, ShownText::isolated(shownRoad(maneuver)));
     capitalize(ret, m_language);
     return ret;
 }

@@ -28,6 +28,14 @@ QString ShownText::joined(const QStringList &parts, const QString &separator, bo
     return mark(is_right_to_left) + shown.join(separator);
 }
 
+QString ShownText::address(const QStringList &parts, bool is_right_to_left) {
+    const QString separator = QStringLiteral(", ");
+    QStringList shown = parts;
+    shown.removeAll(QString());
+    const QString text = shown.join(separator);
+    return has_right_to_left(text) ? joined(shown, separator, is_right_to_left) : text;
+}
+
 QString ShownText::withUsualDigits(QString text) {
     for (QChar &c : text) {
         const bool is_arabic = (c >= QChar(0x0660) && c <= QChar(0x0669)) || (c >= QChar(0x06f0) && c <= QChar(0x06f9));
