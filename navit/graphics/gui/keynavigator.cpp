@@ -412,6 +412,7 @@ void KeyNavigator::focusFirst() {
         if (target.context != m_context) continue;
         int rank = has_flag(target.item, "leaves") ? 1 : 2;
         if (!page || is_inside(target.item, page)) rank += 2;
+        if (is_text_field(target.item)) rank = std::max(rank, 3);
         if (has_flag(target.item, "primary")) rank = 5;
         if (scope && target.item == scope->first()) rank = 6;
         if (rank <= best_rank) continue;
@@ -589,8 +590,10 @@ bool KeyNavigator::move(KeyAction direction) {
             const auto [side_begin, side_end] = span(to, !is_vertical);
             const auto [from_side_begin, from_side_end] = span(m_rect, !is_vertical);
             const double beside = std::max({0., side_begin - from_side_end, from_side_begin - side_end});
-            /* what is to the right is in the same row */
-            if (!is_vertical && beside > 0) continue;
+            /* what is to the right is in the same row, the ones above and below can touch it */
+            const double shared = std::min(side_end, from_side_end) - std::max(side_begin, from_side_begin);
+            if (!is_vertical && shared < 0.3 * std::min(side_end - side_begin, from_side_end - from_side_begin))
+                continue;
             const double gap = std::max(0., sign > 0 ? begin - from_end : from_begin - end);
             const double shift = std::abs((side_begin + side_end) - (from_side_begin + from_side_end)) / 2;
             const double distance = gap + 3 * beside + shift / 4 + (target.context == m_context ? 0 : 50);

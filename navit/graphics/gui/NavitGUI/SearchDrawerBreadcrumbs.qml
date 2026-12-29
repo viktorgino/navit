@@ -89,6 +89,8 @@ Item {
         property alias text: label.text
         property bool first: false
         property bool last: false
+        //* For KeyNavigator, the next step is what the user wants
+        readonly property bool leaves: true
 
         signal clicked()
 

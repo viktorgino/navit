@@ -365,6 +365,33 @@ class TestKeys : public QObject {
         QTRY_VERIFY(state().isEmpty() && !m_keys->current());
     }
 
+    /** From a key to its neighbour, and not to another row at the end */
+    void directions() {
+        openSearch();
+        key(Qt::Key_Return);
+        QTRY_COMPARE(current(), "q");
+        settle();
+        key(Qt::Key_Left);
+        QCOMPARE(current(), "q");
+        key(Qt::Key_Right, 2);
+        QCOMPARE(current(), "e");
+        key(Qt::Key_Down);
+        QVERIFY(current() == "s" || current() == "d");
+        key(Qt::Key_Left, 5);
+        QCOMPARE(current(), "a");
+        key(Qt::Key_Down);
+        QCOMPARE(current(), "z");
+        key(Qt::Key_Left, 3);
+        QCOMPARE(current(), "z");
+        key(Qt::Key_Right, 20);
+        QCOMPARE(current(), "backspace");
+        key(Qt::Key_Down);
+        QCOMPARE(current(), "hide");
+        key(Qt::Key_Return);
+        QTRY_VERIFY(!m_gui.findItem("KeyPad")->isVisible());
+        QTRY_COMPARE(m_keys->current(), field());
+    }
+
     /** It is connected, and nobody has to touch the field before */
     void realKeyboard() {
         for (const char c : QByteArray("harbour")) QTest::keyClick(m_gui.window, c);
@@ -471,13 +498,21 @@ class TestKeys : public QObject {
         settle();
         key(Qt::Key_Escape);
         settle();
-        QTest::keyClick(m_gui.window, 'v');
-        QTest::keyClick(m_gui.window, 'a');
+        /* the first page has what had the focus there again */
+        turnTo("md-search.svg", Qt::Key_Backtab);
+        key(Qt::Key_Return);
+        QTRY_VERIFY(m_gui.findItem("KeyPad")->isVisible());
+        typeWithKnob("va");
+        if (QTest::currentTestFailed()) return;
         waitForResults("va");
         checkPage("keyboard");
         key(Qt::Key_Escape);
         settle();
         checkPage("results");
+        choose("Other maps: search step by step");
+        settle();
+        QVERIFY2(current() != "United Kingdom", "this goes one step back");
+        checkPage("steps");
     }
 
     void everyPageOfATrip() {
