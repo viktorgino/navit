@@ -86,6 +86,17 @@ Rectangle {
     border.color: Theme.border
     border.width: 1
 
+    KeyScope {
+        page: __root.choosingOptions
+        movesMap: true
+        onBackRequested: {
+            if (__root.choosingOptions)
+                __root.choosingOptions = false;
+            else
+                __root.closed();
+        }
+    }
+
     // Whether the destination is still open then. It looks for the place again, because a route only has its name.
     PlaceController {
         id: place
@@ -149,10 +160,7 @@ Rectangle {
     }
 
     // Nothing gets to the map behind it
-    MouseArea {
-        anchors.fill: parent
-        onWheel: {
-        }
+    Blocker {
     }
 
     ColumnLayout {

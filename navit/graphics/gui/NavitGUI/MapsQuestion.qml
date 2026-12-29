@@ -18,6 +18,8 @@ Rectangle {
     property bool showsDetails: false
 
     signal answered(string key, bool accepted)
+    //* With the key to go back, the question has no button for it
+    signal leaveRequested()
 
     visible: active
     color: Theme.panel
@@ -31,11 +33,13 @@ Rectangle {
 
     }
 
+    KeyScope {
+        page: __root.question.key || ""
+        onBackRequested: __root.leaveRequested()
+    }
+
     // nothing gets to what is behind it
-    MouseArea {
-        anchors.fill: parent
-        onWheel: {
-        }
+    Blocker {
     }
 
     Flickable {
@@ -125,9 +129,9 @@ Rectangle {
 
     }
 
-    MouseArea {
+    Blocker {
         objectName: "mapsQuestionSettling"
-        anchors.fill: parent
+        momentary: true
         visible: settling.running
     }
 

@@ -13,6 +13,8 @@ Rectangle {
     property string note: ""
     //* What most people want to do here
     property bool primary: false
+    //* It only goes back or closes something, so it isn't what the keys begin with
+    readonly property bool leaves: /md-(arrow-back|close)\.svg$/.test(icon.toString())
     //* A long press and the right button of the mouse do something else than a tap
     property bool hasMenu: false
     readonly property bool highlighted: primary && enabled && !mouseArea.pressed

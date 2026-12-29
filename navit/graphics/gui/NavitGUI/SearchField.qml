@@ -23,6 +23,7 @@ Item {
     property string hint: ""
     //* What the text belongs to, like the street of a house number. It is shown before the text, and can't be changed.
     property string prefix: ""
+    readonly property alias input: field
     //* The driver sees why there is no field, unless there is a text that he can go on with later
     readonly property bool hasNotice: driving.reduced && !open
 
@@ -43,14 +44,6 @@ Item {
     //* The keyboard isn't needed any more, and doesn't come back when the vehicle stops
     function release() {
         field.focus = false;
-    }
-
-    //* The key to go back does the same as the button. The steps never had one.
-    function leave(event) {
-        event.accepted = oneField && open;
-        if (event.accepted)
-            backRequested();
-
     }
 
     implicitHeight: Theme.touchSize
@@ -140,12 +133,6 @@ Item {
 
             }
             onAccepted: __root.accepted()
-            Keys.onEscapePressed: (event) => {
-                return __root.leave(event);
-            }
-            Keys.onBackPressed: (event) => {
-                return __root.leave(event);
-            }
 
             background: Item {
             }

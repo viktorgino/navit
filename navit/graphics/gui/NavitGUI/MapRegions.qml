@@ -127,6 +127,7 @@ Item {
         anchors.fill: list
         visible: active && !__root.driving.reduced
         question: __root.maps.question
+        onLeaveRequested: __root.backRequested()
         onAnswered: (key, accepted) => {
             // the list is there again
             __root.entriesMoved();
@@ -139,6 +140,7 @@ Item {
         anchors.fill: list
         visible: active && !__root.driving.reduced
         question: __root.confirmation
+        onLeaveRequested: answered("", false)
         onAnswered: (key, accepted) => {
             __root.entriesMoved();
             __root.confirmation = {

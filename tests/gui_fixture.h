@@ -181,6 +181,45 @@ class GuiFixture {
 
     static QRectF rect(const QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); }
 
+    /** What a finger would hit at a place, found without the help of KeyNavigator */
+    static QQuickItem *touchedAt(QQuickItem *item, const QPointF &point) {
+        if (!item->isVisible() || !item->isEnabled() || item->opacity() < 0.01) return nullptr;
+        if (item->property("momentary").toBool()) return nullptr; /* it will be gone, see isSettling() */
+        /* a field that is empty has a boundingRect() that is only as large as its cursor */
+        const bool is_inside = item->mapRectToScene(QRectF(QPointF(), item->size())).contains(point);
+        if (item->clip() && !is_inside) return nullptr;
+        QList<QQuickItem *> children = item->childItems();
+        std::ranges::stable_sort(children, {}, &QQuickItem::z);
+        for (auto child = children.rbegin(); child != children.rend(); ++child) {
+            if (QQuickItem *found = touchedAt(*child, point)) return found;
+        }
+        if (!is_inside) return nullptr;
+        if (item->property("isKey").toBool()) return item;
+        for (const char *type :
+             {"QQuickMouseArea", "QQuickTextInput", "QQuickAbstractButton", "QQuickMultiPointTouchArea"}) {
+            if (item->inherits(type)) return item;
+        }
+        return nullptr;
+    }
+    /** The list or the text that can be scrolled with an item in it, null if there is none */
+    static const QQuickItem *listOf(const QQuickItem *item) {
+        const QQuickItem *list = item ? item->parentItem() : nullptr;
+        while (list && !list->inherits("QQuickFlickable")) list = list->parentItem();
+        return list;
+    }
+    /** Everything on the screen that does something if it is touched. All of it is larger than the steps. */
+    QSet<QQuickItem *> touchable() const {
+        QSet<QQuickItem *> ret;
+        for (int y = 6; y < window->height(); y += 12) {
+            for (int x = 6; x < window->width(); x += 12) {
+                QQuickItem *item = touchedAt(window->contentItem(), QPointF(x, y));
+                /* this one is only for the fingers, see KeyPad.qml */
+                if (item && !hasType(item, "Blocker") && !item->inherits("QQuickMultiPointTouchArea")) ret << item;
+            }
+        }
+        return ret;
+    }
+
     /** Click something as soon as it is there and doesn't move any more
      *
      * @param find returns the item, or null if it isn't there yet

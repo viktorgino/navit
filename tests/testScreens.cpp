@@ -20,6 +20,7 @@
 #include "core/translations.h"
 #include "graphics/gui/drivingstate.h"
 #include "graphics/gui/alertstate.h"
+#include "graphics/gui/keynavigator.h"
 #include "graphics/gui/navigationstate.h"
 #include "graphics/gui/navitalternativesmodel.h"
 #include "graphics/gui/navitpoimodel.h"
@@ -339,6 +340,11 @@ class TestScreens : public QObject {
                     qInfo() << name << display.size << layout;
                     return;
                 }
+                if (!picture.isNull()) checkKeys(top == overlay());
+                if (QTest::currentTestFailed()) {
+                    qInfo() << name << display.size << layout;
+                    return;
+                }
                 if (!m_pictures.isEmpty()) savePicture(name);
             }
             std::ranges::reverse(layouts); /* begin with the one that is used already */
@@ -347,6 +353,32 @@ class TestScreens : public QObject {
         setSize(displays[0]);
         m_gui.navit->block(0);
         finishAnimations();
+    }
+
+    /**
+     * Whatever can be touched can also be used with a knob, see testKeys.cpp for the way to it
+     *
+     * @param has_menu A menu is open. A touch beside it only closes it.
+     */
+    void checkKeys(bool has_menu) {
+        auto *keys = m_layout->findChild<KeyNavigator *>();
+        QVERIFY(keys);
+        const QList<QQuickItem *> reachable = keys->reachable();
+        const QSet<QQuickItem *> touchable = m_gui.touchable();
+        const auto text = [](const QQuickItem *item) {
+            return QDebug::toString(item) + QDebug::toString(GuiFixture::rect(item));
+        };
+        for (const QQuickItem *item : touchable) {
+            if (has_menu && !overlay()->isAncestorOf(item)) continue;
+            QVERIFY2(reachable.contains(item), qPrintable("no key for " + text(item)));
+        }
+        for (QQuickItem *item : reachable) {
+            /* the last row can be nearly invisible, its list is scrolled when it gets the focus */
+            const QQuickItem *list = GuiFixture::listOf(item);
+            const bool is_cut = list && !GuiFixture::rect(list).contains(GuiFixture::rect(item));
+            const bool is_text = item->inherits("QQuickFlickable");
+            QVERIFY2(touchable.contains(item) || is_cut || is_text, qPrintable("hidden: " + text(item)));
+        }
     }
 
     void savePicture(const QString &name) {

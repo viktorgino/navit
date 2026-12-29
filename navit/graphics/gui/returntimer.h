@@ -50,6 +50,8 @@ class ReturnTimer : public QObject {
     void addSpeed(double speed);
     /** Count the time since the last call, this is done several times per second */
     void update();
+    /** The user has done something, like with a key that isn't an event for this window any more */
+    Q_INVOKABLE void restart();
     /** Use another clock, for tests */
     void setClock(Clock clock) { m_clock = std::move(clock); }
 
@@ -78,7 +80,6 @@ class ReturnTimer : public QObject {
     bool m_pressed = false; /**< A button of the mouse */
 
     void readVehicle();
-    void restart();
     void setPassed(double passed);
     void startOrStop();
 };
