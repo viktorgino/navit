@@ -340,6 +340,11 @@ Window {
                 if (!known) QVERIFY(!text(view, "clusterNotice").isEmpty());
                 const auto *gauge = GuiFixture::findItems(view, "SpeedGauge").value(0);
                 QVERIFY(gauge && gauge->property("speedKnown").toBool() == known);
+                /* an alert has a background */
+                if (!alert.isEmpty()) {
+                    const QRectF both = GuiFixture::rect(gauge) & GuiFixture::rect(part(view, "clusterAlert"));
+                    QVERIFY2(both.width() < 2 || both.height() < 2, name + ": the alert covers the speed");
+                }
             }
         }
     }

@@ -75,7 +75,7 @@ Rectangle {
         Item {
             id: speedArea
 
-            readonly property real size: __root.wide ? Math.min(parent.height * 0.5, parent.width * 0.26) : Math.min(parent.height * 0.27, parent.width * 0.34)
+            readonly property real size: __root.wide ? Math.min(parent.height * 0.46, parent.width * 0.26) : Math.min(parent.height * 0.27, parent.width * 0.34)
 
             x: 0
             y: parent.height - height
@@ -107,7 +107,8 @@ Rectangle {
                 visible: __root.alert !== null && __root.alert.active
                 border.width: 0
                 textSize: Math.min(__root.textSize, Math.round(speedArea.size * 0.15))
-                signSize: speedArea.size * (__root.wide ? 0.55 : 0.62)
+                // below the speed there is only what is left, and the distance needs some of it too
+                signSize: __root.wide ? Math.min(speedArea.size * 0.6, (parent.height - gauge.y - gauge.height - textSize * 2.3 - 2 * Theme.spacing) / 0.94) : speedArea.size * 0.62
                 x: __root.wide ? gauge.x + (gauge.width - width) / 2 : parent.width - width
                 y: __root.wide ? parent.height - height : (parent.height - height) / 2
                 width: implicitWidth
