@@ -188,8 +188,10 @@ class TestKeys : public QObject {
     /** With the keys on the screen, from one letter to the next one */
     void typeWithKnob(const QString &text) {
         for (const QChar letter : text) {
-            for (int i = 0; i < 60 && current() != letter; i++) QTest::keyClick(m_gui.window, Qt::Key_Tab);
-            for (int i = 0; i < 60 && current() != letter; i++) QTest::keyClick(m_gui.window, Qt::Key_Backtab);
+            /* the results can come in between, and take the item with the frame away */
+            for (const Qt::Key turn : {Qt::Key_Tab, Qt::Key_Backtab, Qt::Key_Tab}) {
+                for (int i = 0; i < 60 && current() != letter; i++) QTest::keyClick(m_gui.window, turn);
+            }
             QCOMPARE(current(), letter);
             key(Qt::Key_Select);
         }
@@ -723,6 +725,10 @@ class TestKeys : public QObject {
         QTest::keyClick(m_gui.window, Qt::Key_Backtab);
         QVERIFY(m_keys->current() && m_keys->current() != tab);
         QVERIFY(m_keys->current()->isVisible());
+        /* he has chosen that himself, so the next press is for it at once */
+        turnTo("q");
+        QTest::keyClick(m_gui.window, Qt::Key_Return);
+        QCOMPARE(field()->property("text").toString(), "harbourq");
     }
 
     /** The driver can't type, but he doesn't have to look for the frame either */

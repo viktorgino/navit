@@ -542,7 +542,6 @@ void KeyNavigator::turn(int direction) {
     }
     else {
         /* it is gone, so this is the one that is there now or the one before it */
-        m_replaced.start();
         const auto after = std::ranges::find_if(m_targets, [this](const Target &target) {
             return target.context == m_context && target.rect.center().y() >= m_rect.center().y();
         });
@@ -792,6 +791,7 @@ void KeyNavigator::run(KeyAction action, bool repeated) {
         scan();
     }
     const auto *scope = qobject_cast<const KeyScope *>(m_context);
+    if (action != Press) m_replaced.invalidate(); /* the user chooses the next one himself */
     switch (action) {
         case Press:
             press();

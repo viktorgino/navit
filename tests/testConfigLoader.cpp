@@ -525,7 +525,8 @@ class TestConfigLoader : public QObject {
                                 << "window" << QSize(480, 480) << 15;
         QTest::newRow("split") << QByteArray(R"("show":"split","side":"right")") << QString() << "split" << usual << 0;
         QTest::newRow("unknown") << QByteArray(R"("show":"yes")") << "show has to be" << "off" << usual << 0;
-        QTest::newRow("no screen") << QByteArray(R"("show":"screen")") << "there is no screen" << "off" << usual << 0;
+        QTest::newRow("no screen") << QByteArray(R"("show":"screen")") << "screen needs the name or the number" << "off"
+                                   << usual << 0;
         QTest::newRow("side") << QByteArray(R"("show":"split","side":"top")") << "side has to be" << "split" << usual
                               << 0;
         QTest::newRow("width") << QByteArray(R"("show":"window","width":0)") << "width has to be" << "window" << usual
