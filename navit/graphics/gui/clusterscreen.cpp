@@ -106,7 +106,14 @@ void ClusterScreen::removeScreen(const QScreen *screen) {
 /** The windows and the screens are where they stay now */
 void ClusterScreen::settle() {
     if (!m_main_window || !m_main_window->isVisible()) return;
-    m_is_ready = true;
+    if (!m_is_ready) {
+        m_is_ready = true;
+        /* Its last place can be from a time without its own screen. In a car nobody could move it away from there. */
+        const QList<QScreen *> screens = QGuiApplication::screens();
+        QScreen *own = m_settings.show == "screen" ? findOwn(screens) : nullptr;
+        const auto other = std::ranges::find_if(screens, [own](const QScreen *screen) { return screen != own; });
+        if (own && own == m_main_window->screen() && other != screens.end()) moveMapTo(*other);
+    }
     if (m_is_map_displaced) {
         const bool is_covered = m_settings.show == "screen" && m_window && m_window->isVisible() &&
                                 m_window->screen() == m_main_window->screen();
@@ -127,7 +134,7 @@ void ClusterScreen::moveMapTo(QScreen *screen) {
     const Qt::WindowStates states = m_main_window->windowStates();
     /* the place of a window that fills the screen isn't used */
     if (states != Qt::WindowNoState) m_main_window->setWindowStates(Qt::WindowNoState);
-    const QRect free = screen->availableGeometry();
+    const QRect free = screen->availableGeometry().marginsRemoved(m_main_window->frameMargins());
     QRect place(QPoint(), m_main_window->size().boundedTo(free.size()));
     place.moveCenter(free.center());
     m_main_window->setScreen(screen);

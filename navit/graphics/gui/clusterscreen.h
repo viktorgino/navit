@@ -20,7 +20,7 @@
  *
  * If the screen of the map is switched off, Qt moves the map to another one, and that can be the one of this view. It
  * stays there then, because the driver needs it more than the map, and the map goes back as soon as its screen is there
- * again. A map that is there for another reason isn't covered.
+ * again. At the start the map makes room for this view, and if the user moves it there later, this view does.
  */
 class ClusterScreen : public QObject {
     Q_OBJECT

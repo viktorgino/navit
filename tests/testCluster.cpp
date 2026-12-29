@@ -587,15 +587,19 @@ Window {
         cluster()->setMainWindow(nullptr);
         cluster()->setSettings({.show = "screen", .screen = "2"});
         cluster()->setMainWindow(m_gui.window);
-        int shown = 0;
-        const auto watch = connect(window, &QWindow::visibleChanged, this, [&](bool visible) { shown += visible; });
+        QStringList maps; /* where the map is when this gets visible */
+        const auto watch = connect(window, &QWindow::visibleChanged, this, [&](bool visible) {
+            if (visible) maps << m_gui.window->screen()->name();
+        });
         m_gui.window->show();
         m_gui.window->setPosition(2010, 20);
-        QTest::qWait(400);
-        disconnect(watch);
-        QCOMPARE(shown, 0);
-        m_gui.window->setPosition(before);
         QTRY_VERIFY(window->isVisible());
+        QTest::qWait(300);
+        disconnect(watch);
+        QCOMPARE(maps, QStringList("Map 1"));
+        QCOMPARE(window->screen()->name(), "Wheel 2");
+        QCOMPARE(m_gui.window->screen()->name(), "Map 1");
+        QCOMPARE(m_gui.window->size(), QSize(800, 480));
     }
 #endif
 
