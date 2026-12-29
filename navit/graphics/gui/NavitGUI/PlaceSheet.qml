@@ -293,9 +293,13 @@ Rectangle {
                 PlainText {
                     id: titleLine
 
+                    // One of the two lines below it can be seen. They can't be asked: which one it is depends on the number
+                    // of lines here, and that on the height.
+                    readonly property bool isDescribed: !__root.choosingStop && (__root.place.kind !== "" || kindLine.distance !== "" || (__root.place.where !== "" && !__root.driving.reduced))
+
                     width: parent.width
                     // Each line needs whole pixels. It is only as high as it has to be if more is known.
-                    height: kindLine.visible || whereLine.visible ? undefined : Math.ceil(metrics.lineSpacing) * 2
+                    height: isDescribed ? undefined : Math.ceil(metrics.lineSpacing) * 2
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
